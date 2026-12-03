@@ -1,4 +1,4 @@
-export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "requester";
+export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "communication" | "requester";
 
 export type Me = {
   email: string;
@@ -90,4 +90,30 @@ export function formatDateRange(start: string | null, end: string | null) {
   const fmt = (d: string) =>
     new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
   return end && end !== start ? `${fmt(start)} – ${fmt(end)}` : fmt(start);
+}
+
+export function isAdmin(me: Me | null) {
+  return !!me && me.roles.includes("admin");
+}
+
+/** The communication coordinator (and admin) manage message templates. */
+export function canTemplates(me: Me | null) {
+  return !!me && (me.roles.includes("admin") || me.roles.includes("communication"));
+}
+
+/** Settings pages are visible to every volunteer role; only the admin can change them (templates: admin or communication). */
+export function canSettings(me: Me | null) {
+  return isStaff(me) || canTemplates(me);
+}
+
+export const ACTIVE_STATUSES = ["Submitted", "Awaiting Web Update", "Web updated"];
+
+export function isoAddDays(d: string, n: number) {
+  const [y, m, day] = d.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, day + n)).toISOString().slice(0, 10);
+}
+
+export function daysBetween(a: string, b: string) {
+  const ms = (s: string) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((ms(b) - ms(a)) / 86400000);
 }
