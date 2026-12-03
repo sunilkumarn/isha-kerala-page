@@ -65,6 +65,7 @@ export default function CreativesPage() {
   const me = useMe();
   const coord = !!me?.roles.some((r) => r === "creative_coordinator" || r === "admin");
   const vol = !coord && !!me?.roles.includes("creative_volunteer");
+  const isComm = !!me?.roles.includes("communication");
   const canDeliver = coord || !!me?.roles.includes("communication");
   const myEmail = (me?.email ?? "").toLowerCase();
   const canWork = (r: Row) => coord || (vol && (r.creative_assignee_email ?? "").toLowerCase() === myEmail);
@@ -277,7 +278,8 @@ export default function CreativesPage() {
         <div className="acts">
           {coord && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Approve, ready to deliver</button>}
           {coord && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => setChg(chg === r.id ? null : r.id)}>Request changes</button>}
-          {canDeliver && k === "ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>Mark delivered</button>}
+          {canDeliver && k === "ready" && ((!viaComm && r.status !== "Central") || isComm) && <button disabled={busy} onClick={() => act(r.id, "shared")}>Mark delivered</button>}
+          {k === "ready" && (viaComm || r.status === "Central") && !isComm && <span className="sub">The communication coordinator marks this as delivered.</span>}
         </div>
         {chg === r.id && (
           <div className="cxp">
