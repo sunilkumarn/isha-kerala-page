@@ -20,13 +20,12 @@ type Row = {
 type Tpl = { program: string; language: string; body: string };
 type Series = { id: string; title: string; program: string | null; note: string | null; send_to: string | null; send_phone: string | null; last_month: string | null };
 type CityRow = { id: string; name: string; med_name: string | null; med_phone: string | null; pot_name: string | null; pot_phone: string | null };
-type Tab = "share" | "wait" | "shared" | "central" | "templates" | "contacts";
+type Tab = "share" | "wait" | "shared" | "central" | "contacts";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const COMM = ["Inner Engineering", "Monthly Satsang"];
-const PH = "{centre} {program} {language} {date} {days} {time} {venue} {map} {pincode} {contact} {fee}";
 const s = (v: unknown) => (v == null ? "" : String(v).trim());
 const ymd = (d: string) => d.split("-").map(Number);
 const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]; };
@@ -84,7 +83,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
         : <div className="fl">{links.map((l, i) => <div key={i} className="fi"><span className="fv"><a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a><span className="sub">Opens in a new tab</span></span></div>)}</div>}
       <label className="lb" htmlFor={`sm_${r.id}`}>Message (you can edit it before sending)</label>
       <textarea id={`sm_${r.id}`} rows={9} value={text} onChange={(e) => setText(e.target.value)} />
-      {!central && !tpl?.body.trim() && <div className="sub">There is no template for {baseName(r.program_name)} in {r.language ?? "English"} yet. Add one in Templates and the message fills in automatically.</div>}
+      {!central && !tpl?.body.trim() && <div className="sub">There is no template for {baseName(r.program_name)} in {r.language ?? "English"} yet. Add one in <Link className="lk2" href="/scheduling/settings/templates">Settings, Templates</Link> and the message fills in automatically.</div>}
       <div className="acts" style={{ flexWrap: "wrap" }}>
         {direct && <button onClick={() => open(waNum(direct))}><Ic n="chat" />{central ? `WhatsApp ${s(d.creativeName) || direct}` : "WhatsApp the centre contact"}</button>}
         {!central && groupBtns(c?.med_name ?? null, c?.med_phone ?? null, "Meditators")}
@@ -112,8 +111,6 @@ export default function CommunicationPage() {
   const [open, setOpen] = useState("");
   const [page, setPage] = useState(0);
   const [q, setQ] = useState("");
-  const [tplEdit, setTplEdit] = useState<string | null>(null);
-  const [tplText, setTplText] = useState("");
   const [cEdit, setCEdit] = useState<string | null>(null);
   const [cf, setCf] = useState({ mn: "", mp: "", pn: "", pp: "" });
   const [nf, setNf] = useState<{ title: string; program: string; note: string; to: string; phone: string; month: string; repeat: boolean } | null>(null);
@@ -165,12 +162,6 @@ export default function CommunicationPage() {
     if (error) setErr(error.message); else await load();
     setBusy(false);
   };
-  const saveTpl = async (t: Tpl) => {
-    setBusy(true); setErr(null);
-    const { error } = await supabase.rpc("save_communication_template", { p_program: t.program, p_language: t.language, p_body: tplText });
-    if (error) setErr(error.message); else { setTplEdit(null); await load(); }
-    setBusy(false);
-  };
   const saveContacts = async (id: string) => {
     setBusy(true); setErr(null);
     const { error } = await supabase.rpc("save_centre_contacts", { p_city: id, p_med_name: cf.mn, p_med_phone: cf.mp, p_pot_name: cf.pn, p_pot_phone: cf.pp });
@@ -203,7 +194,7 @@ export default function CommunicationPage() {
     <button key={t} className={`kpi cl${v ? "" : " zero"}${tab === to ? " on" : ""}`} onClick={() => setTab(to)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
   );
   const tabs: [Tab, string, number | null][] = [["share", "Messages to share", shareList.length], ["wait", "Waiting for creatives", lists.wait.length], ["shared", "Shared", lists.shared.length],
-    ["central", "Central creatives", lists.central.filter((r) => r.creative_state !== "Shared").length], ["templates", "Templates", null], ["contacts", "Centre contacts", null]];
+    ["central", "Central creatives", lists.central.filter((r) => r.creative_state !== "Shared").length], ["contacts", "Centre contacts", null]];
   const chips = (r: Row) => {
     const k = r.creative_state;
     return (
@@ -310,35 +301,6 @@ export default function CommunicationPage() {
     </>
   );
 
-  const templatesView = (
-    <div className="card tw">
-      <div className="cardh"><h2>Message templates</h2><span className="sub">The message that goes with each creative link. Placeholders: {PH}. For Malayalam, {"{venue}"} uses the venue name in Malayalam.</span></div>
-      <table className="stt"><thead><tr><th>Program</th><th>Message</th><th /></tr></thead>
-        <tbody>
-          {tpls.map((t) => {
-            const k = `${t.program}|${t.language}`;
-            return (
-              <Fragment key={k}>
-                <tr>
-                  <td data-l="Program"><b>{t.program}</b><div className="sub">{t.language}</div></td>
-                  <td data-l="Message" lang={t.language === "Malayalam" ? "ml" : undefined}>{t.body.split("\n")[0] || <span className="sub">Empty. Nothing is filled in for this one.</span>}</td>
-                  <td style={{ textAlign: "right" }}><button className="o sm" onClick={() => { setTplEdit(tplEdit === k ? null : k); setTplText(t.body); }}>{tplEdit === k ? "Close" : "Edit"}</button></td>
-                </tr>
-                {tplEdit === k && (
-                  <tr className="xrow"><td colSpan={3}>
-                    <label className="lb" htmlFor={`tp_${k}`}>{t.program} · {t.language}</label>
-                    <textarea id={`tp_${k}`} rows={9} maxLength={3000} lang={t.language === "Malayalam" ? "ml" : undefined} value={tplText} onChange={(e) => setTplText(e.target.value)} />
-                    <div className="acts"><button disabled={busy} onClick={() => saveTpl(t)}>Save template</button><button className="o" onClick={() => setTplEdit(null)}>Cancel</button></div>
-                  </td></tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-
   const cl = cities.filter((c) => !needle || `${c.name} ${c.med_name ?? ""} ${c.pot_name ?? ""}`.toLowerCase().includes(needle));
   const cpages = Math.max(1, Math.ceil(cl.length / 12));
   const contactsView = (
@@ -394,7 +356,6 @@ export default function CommunicationPage() {
       {tab === "wait" && listCard("Nothing is waiting for a creative.")}
       {tab === "shared" && listCard("Nothing has been shared yet.")}
       {tab === "central" && centralView}
-      {tab === "templates" && templatesView}
       {tab === "contacts" && contactsView}
     </>
   );
