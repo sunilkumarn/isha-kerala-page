@@ -68,9 +68,7 @@ function VenueMl({ r, canEdit, onSaved }: { r: Row; canEdit: boolean; onSaved: (
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState("");
-  const [sug, setSug] = useState(false);
-  const [suggested, setSuggested] = useState(false);
-  useEffect(() => { setN(v?.name_ml ?? ""); setA(v?.address_ml ?? ""); setEdit(false); setErr(null); setSuggested(false); }, [r.id, v?.name_ml, v?.address_ml]);
+  useEffect(() => { setN(v?.name_ml ?? ""); setA(v?.address_ml ?? ""); setEdit(false); setErr(null); }, [r.id, v?.name_ml, v?.address_ml]);
   if (!r.venue_id || !v) return <div className="sub">Venue in Malayalam: the venue is not in the venue list yet. It appears here once the request is confirmed.</div>;
   const copy = (t: string, k: string) => { try { navigator.clipboard.writeText(t).then(() => { setCopied(k); setTimeout(() => setCopied(""), 1500); }, () => {}); } catch { /* ignore */ } };
   const save = async () => {
@@ -78,18 +76,6 @@ function VenueMl({ r, canEdit, onSaved }: { r: Row; canEdit: boolean; onSaved: (
     const { error } = await supabase.rpc("set_venue_ml", { p_venue: r.venue_id, p_name: n, p_address: a });
     setBusy(false);
     if (error) setErr(error.message); else { setEdit(false); onSaved(); }
-  };
-  const suggest = async () => {
-    if (!v) return;
-    setSug(true); setErr(null);
-    try {
-      const { data } = await supabase.auth.getSession();
-      const res = await fetch("/api/suggest-ml", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body: JSON.stringify({ name: v.name, address: v.address ?? "" }) });
-      const j = await res.json();
-      if (!res.ok) setErr(j.error ?? "Could not get a suggestion.");
-      else { setN(j.name_ml ?? ""); setA(j.address_ml ?? ""); setSuggested(true); }
-    } catch { setErr("Could not reach the translation service. Type the Malayalam by hand."); }
-    setSug(false);
   };
   const line = (label: string, en: string | null, ml: string | null, k: string) => (
     <div style={{ display: "grid", gap: 2 }}>
@@ -112,8 +98,8 @@ function VenueMl({ r, canEdit, onSaved }: { r: Row; canEdit: boolean; onSaved: (
             <div><label className="lb" htmlFor={`va_${r.id}`}>Address in Malayalam</label><textarea id={`va_${r.id}`} lang="ml" rows={2} value={a} maxLength={400} onChange={(e) => setA(e.target.value)} />
               {v.address ? <a className="lk2" href={googleTranslateUrl(v.address)} target="_blank" rel="noopener noreferrer">Open the address in Google Translate</a> : null}</div>
           </div>
-          <div className="acts"><button disabled={busy || sug} onClick={save}>Save Malayalam</button><button className="o" disabled={sug} onClick={suggest}>{sug ? "Suggesting…" : "Suggest Malayalam"}</button><button className="o" onClick={() => setEdit(false)}>Cancel</button></div>
-          <div className="sub">{suggested ? "This is an automatic suggestion. Check the spelling, edit it if needed, then save. " : ""}Google Translate opens in a new tab: copy the Malayalam from there and paste it into the box. Saved on the venue, so every program held there uses it.</div>
+          <div className="acts"><button disabled={busy} onClick={save}>Save Malayalam</button><button className="o" onClick={() => setEdit(false)}>Cancel</button></div>
+          <div className="sub">Google Translate opens in a new tab: copy the Malayalam from there and paste it into the box. Saved on the venue, so every program held there uses it.</div>
         </>
       )}
       {err && <div className="why"><div>{err}</div></div>}
