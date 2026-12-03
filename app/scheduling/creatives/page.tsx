@@ -13,7 +13,7 @@ type Change = { by: string; note: string; at: string; done: boolean };
 type Row = {
   id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string;
-  creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null; creative_assignee: string | null; creative_links: Link[] | null;
+  creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null; creative_assignee: string | null; creative_assignee_email: string | null; creative_links: Link[] | null;
   creative_changes: Change[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; cities: { name: string } | null;
 };
 type Key = "make" | "assigned" | "review" | "ready" | "shared" | "cx";
@@ -61,11 +61,14 @@ function Tile({ r }: { r: Row }) {
 
 export default function CreativesPage() {
   const me = useMe();
-  const canMake = !!me?.roles.some((r) => r === "creative" || r === "admin");
-  const canDeliver = canMake || !!me?.roles.includes("communication");
+  const coord = !!me?.roles.some((r) => r === "creative_coordinator" || r === "admin");
+  const vol = !coord && !!me?.roles.includes("creative_volunteer");
+  const canDeliver = coord || !!me?.roles.includes("communication");
+  const myEmail = (me?.email ?? "").toLowerCase();
+  const canWork = (r: Row) => coord || (vol && (r.creative_assignee_email ?? "").toLowerCase() === myEmail);
   const [rows, setRows] = useState<Row[]>([]);
-  const [team, setTeam] = useState<string[]>([]);
-  const [view, setView] = useState<View>("dash");
+  const [team, setTeam] = useState<{ name: string; email: string }[]>([]);
+  const [view, setView] = useState<View>("list");
   const [filter, setFilter] = useState<"all" | Key>("all");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
@@ -83,14 +86,14 @@ export default function CreativesPage() {
   const load = useCallback(async () => {
     const [r, t] = await Promise.all([
       supabase.from("requests")
-        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
+        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
         .in("status", ["Awaiting Web Update", "Web updated", "Cancelled", "Postponed"])
         .order("start_date", { ascending: true }),
       supabase.rpc("creative_team"),
     ]);
     if (r.error) setErr(r.error.message);
     setRows((r.data ?? []) as unknown as Row[]);
-    setTeam(((t.data ?? []) as { name: string }[]).map((x) => x.name));
+    setTeam((t.data ?? []) as { name: string; email: string }[]);
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -138,6 +141,7 @@ export default function CreativesPage() {
   };
   const goList = (f: "all" | Key) => { setFilter(f); setView("list"); };
 
+  useEffect(() => { if (coord) setView("dash"); }, [coord]);
   const tabBar = (
     <div className="inr" role="tablist">
       <button className={`tb${view === "dash" ? " on" : ""}`} role="tab" aria-selected={view === "dash"} onClick={() => setView("dash")}><Ic n="chart" />Dashboard</button>
@@ -145,7 +149,7 @@ export default function CreativesPage() {
     </div>
   );
 
-  if (!canDeliver) return <div className="card"><p className="sub">The Creatives page is for the creative and communication teams.</p></div>;
+  if (!coord && !vol && !canDeliver) return <div className="card"><p className="sub">The Creatives page is for the creative and communication teams.</p></div>;
 
   const tile = (v: number, t: string, sub: string, f: "all" | Key, icon: string) => (
     <button key={t} className={`kpi cl${v ? "" : " zero"}`} onClick={() => goList(f)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
@@ -182,7 +186,7 @@ export default function CreativesPage() {
     const prog = baseName(r.program_name);
     const links = r.creative_links ?? [];
     const expired = isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today;
-    const editable = canMake && (k === "make" || k === "assigned");
+    const editable = canWork(r) && (k === "make" || k === "assigned");
     const viaComm = COMM.includes(prog);
     const to = viaComm ? { name: "", phone: s(d.contact1) } : { name: s(d.creativeName), phone: s(d.creativePhone) };
     const notes = (r.creative_changes ?? []).slice().reverse();
@@ -191,15 +195,15 @@ export default function CreativesPage() {
         {notes.map((c, i) => (
           <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · {c.by}</b>{c.note}</div>
         ))}
-        {canMake && k !== "cx" && k !== "shared" && !expired && (
+        {coord && k !== "cx" && k !== "shared" && !expired && (
           <div className="pn">
-            <label className="lb" htmlFor={`who_${r.id}`}>{r.creative_assignee ? "Assigned to" : "Who will make this creative?"}</label>
+            <label className="lb" htmlFor={`who_${r.id}`}>{r.creative_assignee ? "Assigned to" : "Which creative volunteer will make this?"}</label>
             <div className="acts">
               <select id={`who_${r.id}`} value={who} onChange={(e) => setWho(e.target.value)} disabled={busy}>
                 <option value="">Select a person</option>
-                {team.map((n) => <option key={n} value={n}>{n}</option>)}
+                {team.map((t) => <option key={t.email} value={t.email}>{t.name}</option>)}
               </select>
-              <button className={r.creative_assignee ? "o" : ""} disabled={busy || !who || who === r.creative_assignee} onClick={() => act(r.id, "assign", { text: who })}>{r.creative_assignee ? "Change person" : "Assign"}</button>
+              <button className={r.creative_assignee ? "o" : ""} disabled={busy || !who || who.toLowerCase() === (r.creative_assignee_email ?? "").toLowerCase()} onClick={() => act(r.id, "assign", { text: who })}>{r.creative_assignee ? "Change person" : "Assign"}</button>
             </div>
           </div>
         )}
@@ -238,8 +242,8 @@ export default function CreativesPage() {
           : <div className="sub">No contact was given for delivery.</div>)}
 
         <div className="acts">
-          {canMake && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Approve, ready to deliver</button>}
-          {canMake && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => setChg(chg === r.id ? null : r.id)}>Request changes</button>}
+          {coord && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Approve, ready to deliver</button>}
+          {coord && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => setChg(chg === r.id ? null : r.id)}>Request changes</button>}
           {canDeliver && k === "ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>Mark delivered</button>}
         </div>
         {chg === r.id && (
@@ -258,9 +262,9 @@ export default function CreativesPage() {
 
   const listView = (
     <>
-      <div className="pghd"><h1>Creatives</h1><div className="sub">Confirmed and web updated programs. Tap a program to assign it, add links, review or deliver it.</div></div>
+      <div className="pghd"><h1>Creatives</h1><div className="sub">{coord ? "Confirmed and web updated programs. Tap a program to assign it, add links, review or deliver it." : vol ? "The programs assigned to you. Tap one to add your Drive links, then send it for review." : "Programs that are ready to deliver."}</div></div>
       <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
-        {([["all", "All", mine.length], ...KEYS.map((k) => [k, LABEL[k], counts[k]])] as [string, string, number][]).map(([k, label, n]) => (
+        {([["all", "All", mine.length], ...KEYS.filter((k) => !vol || (k !== "make" && k !== "cx")).map((k) => [k, LABEL[k], counts[k]])] as [string, string, number][]).map(([k, label, n]) => (
           <button key={k} role="tab" className={filter === k ? "on" : ""} onClick={() => setFilter(k as "all" | Key)}>{label} {n}</button>
         ))}
       </div>
@@ -280,8 +284,8 @@ export default function CreativesPage() {
             return (
               <div key={r.id} className={`rq ${PK[prog] ?? "IE"}${gone(r) ? " cx" : ""} cmp${isOpen ? " sel" : ""}`}>
                 <div className="top tg" role="button" tabIndex={0} title={isOpen ? "Tap to close" : "Tap for details"}
-                  onClick={() => { setOpen(isOpen ? "" : r.id); setWho(r.creative_assignee ?? ""); setErr(null); setChg(null); }}
-                  onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen ? "" : r.id); setWho(r.creative_assignee ?? ""); setChg(null); } }}>
+                  onClick={() => { setOpen(isOpen ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setErr(null); setChg(null); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
                   <Tile r={r} />
                   <div className="mid">
                     <div className="cen">{r.cities?.name}</div>
@@ -317,7 +321,7 @@ export default function CreativesPage() {
 
   return (
     <>
-      {slot && createPortal(tabBar, slot)}
+      {slot && coord && createPortal(tabBar, slot)}
       {loading && !rows.length ? <p className="sub">Loading…</p> : view === "dash" ? dash : listView}
     </>
   );

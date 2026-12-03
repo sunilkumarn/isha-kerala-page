@@ -78,7 +78,9 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
       </div>
     );
 
-  const items: [string, string, string, boolean][] = [
+  // A volunteer who is only on the creative team sees just the Creatives page.
+  const creativeOnly = !isStaff(me) && isCreative(me) && !me.roles.includes("requester") && !me.roles.includes("communication");
+  const items: [string, string, string, boolean][] = creativeOnly ? [] : [
     ["home", isStaff(me) ? "Home" : "My requests", "/scheduling", pathname === "/scheduling"],
     ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"],
   ];
