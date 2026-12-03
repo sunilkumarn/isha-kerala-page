@@ -1,104 +1,108 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { isAdmin } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
+import { CardH, SetPage } from "../../SetPage";
 
-type City = { id: string; name: string };
-type V = { id: string; name: string; address: string | null; pincode: string | null; google_maps_url: string | null; active: boolean | null };
-const PAGE = 10;
+type V = { id: string; city_id: string; name: string; pincode: string | null; google_maps_url: string | null; cities: { name: string } | null };
+type C = { id: string; name: string };
+const PAGE = 15;
+const slugOf = (n: string) => `${n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50)}-${Date.now().toString(36)}`;
 
 export default function VenuesPage() {
-  const me = useMe();
-  const [cities, setCities] = useState<City[]>([]);
-  const [city, setCity] = useState("");
+  const ed = isAdmin(useMe());
   const [rows, setRows] = useState<V[]>([]);
-  const [edit, setEdit] = useState<Partial<V> | null>(null);
+  const [cities, setCities] = useState<C[]>([]);
+  const [centre, setCentre] = useState("");
+  const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  useEffect(() => {
-    supabase.from("cities").select("id, name").order("name").then(({ data, error }) => {
-      if (error) setMsg({ ok: false, text: error.message });
-      const list = (data ?? []) as City[];
-      setCities(list);
-      if (list.length) setCity((c) => c || list[0].id);
-    });
-  }, []);
+  const [form, setForm] = useState<{ id: string | null; city_id: string; name: string; pin: string; map: string } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!city) return;
-    const { data, error } = await supabase.from("venues").select("id, name, address, pincode, google_maps_url, active").eq("city_id", city).order("name");
-    if (error) setMsg({ ok: false, text: error.message });
-    setRows((data ?? []) as V[]);
-  }, [city]);
-  useEffect(() => { load(); setPage(0); setEdit(null); }, [load]);
+    const [v, c] = await Promise.all([
+      supabase.from("venues").select("id, city_id, name, pincode, google_maps_url, active, cities(name)").or("active.is.null,active.eq.true").order("name").limit(3000),
+      supabase.from("cities").select("id, name").order("name"),
+    ]);
+    const err = v.error ?? c.error;
+    if (err) setMsg(err.message);
+    setRows((v.data ?? []) as unknown as V[]);
+    setCities((c.data ?? []) as C[]);
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
-  if (!isAdmin(me)) return <div className="card"><h2>Not available</h2><p className="sub">Venues are managed by the admin.</p></div>;
+  const list = useMemo(() => {
+    const s = q.toLowerCase();
+    return rows.filter((v) => (!centre || v.city_id === centre) && (!s || `${v.name} ${v.pincode ?? ""}`.toLowerCase().includes(s)))
+      .sort((a, b) => (a.cities?.name ?? "").localeCompare(b.cities?.name ?? "") || a.name.localeCompare(b.name));
+  }, [rows, centre, q]);
 
   const save = async () => {
-    if (!edit?.name?.trim()) return setMsg({ ok: false, text: "Give the venue a name." });
-    const body = { name: edit.name.trim(), address: edit.address || null, pincode: edit.pincode || null, google_maps_url: edit.google_maps_url || null, active: edit.active ?? true };
-    const res = edit.id
-      ? await supabase.from("venues").update(body).eq("id", edit.id)
-      : await supabase.from("venues").insert({ ...body, city_id: city, slug: `${body.name}-${Date.now()}`.toLowerCase().replace(/[^a-z0-9]+/g, "-") });
-    if (res.error) return setMsg({ ok: false, text: res.error.message });
-    setMsg({ ok: true, text: "Saved." }); setEdit(null); load();
+    if (!form || !form.city_id || !form.name.trim()) return setMsg("Choose a centre and give the venue a name.");
+    const body = { city_id: form.city_id, name: form.name.trim(), pincode: form.pin || null, google_maps_url: form.map || null };
+    const res = form.id ? await supabase.from("venues").update(body).eq("id", form.id) : await supabase.from("venues").insert({ ...body, slug: slugOf(form.name), active: true });
+    if (res.error) return setMsg(res.error.message);
+    setForm(null); setMsg(null); load();
+  };
+
+  const remove = async (v: V) => {
+    if (!confirm(`Delete this venue for ${v.cities?.name}?\n\n${v.name}\n\nOld requests keep their venue. It only stops appearing as a choice on the form.`)) return;
+    const { error } = await supabase.from("venues").update({ active: false }).eq("id", v.id);
+    if (error) setMsg(error.message); else load();
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div className="bar">
-        <div style={{ marginRight: "auto" }}>
-          <h2 style={{ fontSize: 20, color: "var(--ink)" }}>Venues</h2>
-          <p className="sub">Each centre’s venues. These also appear on the public website, so keep names clear.</p>
-        </div>
-        <select value={city} onChange={(e) => setCity(e.target.value)}>
-          {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <button className="btn" onClick={() => { setEdit({ active: true }); setMsg(null); }}>New venue</button>
-      </div>
-      {msg && <p className={msg.ok ? "ok-msg" : "err"}>{msg.text}</p>}
-
-      {edit && (
+    <SetPage title="Venues" sub="Where programs are held, with the pincode and map link the request form fills in.">
+      {form && (
         <div className="card">
-          <h2>{edit.id ? "Edit venue" : "New venue"}</h2>
-          <div className="grid2">
-            <label className="fld">Name<input type="text" value={edit.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
-            <label className="fld">Pincode<input type="text" value={edit.pincode ?? ""} onChange={(e) => setEdit({ ...edit, pincode: e.target.value })} /></label>
-            <label className="fld">Map link<input type="text" value={edit.google_maps_url ?? ""} onChange={(e) => setEdit({ ...edit, google_maps_url: e.target.value })} /></label>
+          <h2>{form.id ? "Edit venue" : "Add venue"}</h2>
+          <div className="sub">These appear as choices on the request form for that centre. Pincode and map link fill in automatically when a venue is picked.</div>
+          <div className="f">
+            <div><label htmlFor="v_c">Centre</label>
+              <select id="v_c" value={form.city_id} onChange={(e) => setForm({ ...form, city_id: e.target.value })}>
+                <option value="">Choose centre</option>{cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select></div>
+            <div><label htmlFor="v_n">Venue name and address</label><input id="v_n" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+            <div><label htmlFor="v_p">Pincode</label><input id="v_p" inputMode="numeric" maxLength={6} value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} /></div>
+            <div><label htmlFor="v_m">Map link</label><input id="v_m" inputMode="url" value={form.map} onChange={(e) => setForm({ ...form, map: e.target.value })} /></div>
           </div>
-          <label className="fld">Address<input type="text" value={edit.address ?? ""} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></label>
-          <label className="hrow" style={{ alignItems: "center" }}><input type="checkbox" checked={edit.active ?? true} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />In use</label>
-          <div className="row"><button className="btn" onClick={save}>Save</button><button className="btn o" onClick={() => setEdit(null)}>Close</button></div>
+          <div className="acts"><button onClick={save}>{form.id ? "Save changes" : "Add venue"}</button><button className="o" onClick={() => setForm(null)}>Cancel</button></div>
         </div>
       )}
-
-      <div className="card">
-        <div className="scroll-x">
-          <table className="lst">
-            <thead><tr><th>Venue</th><th>Pincode</th><th>Map link</th><th>In use</th><th /></tr></thead>
+      <div className="card tw">
+        <CardH title="Venues" act={ed ? <button onClick={() => { setForm({ id: null, city_id: centre, name: "", pin: "", map: "" }); window.scrollTo(0, 0); }}>Add venue</button> : undefined} />
+        <div className="filt" style={{ margin: "0 0 8px" }}>
+          <div><label htmlFor="vf">Centre</label>
+            <select id="vf" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
+              <option value="">All centres</option>{cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select></div>
+          <div><label htmlFor="vq">Search</label><input id="vq" value={q} placeholder="Venue or pincode" onChange={(e) => { setQ(e.target.value); setPage(0); }} /></div>
+        </div>
+        {msg && <div className="sub" role="status">{msg}</div>}
+        {list.length ? (
+          <table className="stt">
+            <thead><tr><th>Venue</th><th>Centre</th><th>Pincode</th><th>Map link</th><th /></tr></thead>
             <tbody>
-              {rows.slice(page * PAGE, page * PAGE + PAGE).map((r) => (
-                <tr key={r.id}>
-                  <td>{r.name}<div className="sub">{r.address}</div></td>
-                  <td>{r.pincode ?? "—"}</td>
-                  <td>{r.google_maps_url ? <a href={r.google_maps_url} target="_blank" rel="noreferrer" style={{ color: "var(--ac)" }}>Open map</a> : "—"}</td>
-                  <td>{r.active === false ? "No" : "Yes"}</td>
-                  <td><button className="btn o" style={{ minHeight: 34 }} onClick={() => { setEdit(r); setMsg(null); }}>Edit</button></td>
+              {list.slice(page * PAGE, page * PAGE + PAGE).map((v) => (
+                <tr key={v.id}>
+                  <td data-l="Venue">{v.name}</td>
+                  <td data-l="Centre">{v.cities?.name}</td>
+                  <td data-l="Pincode">{v.pincode || <span className="sub">not set</span>}</td>
+                  <td data-l="Map link">{v.google_maps_url ? <a href={v.google_maps_url} target="_blank" rel="noopener noreferrer">Open</a> : <span className="sub">none</span>}</td>
+                  <td style={{ textAlign: "right" }}>{ed && <div className="acts" style={{ justifyContent: "flex-end" }}><button className="o sm" onClick={() => { setForm({ id: v.id, city_id: v.city_id, name: v.name, pin: v.pincode ?? "", map: v.google_maps_url ?? "" }); window.scrollTo(0, 0); }}>Edit</button><button className="o sm" onClick={() => remove(v)}>Remove</button></div>}</td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={5} className="sub">No venues for this centre yet.</td></tr>}
             </tbody>
           </table>
-        </div>
-        <div className="row">
-          <button className="btn o" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-          <span className="sub">Page {page + 1} of {Math.max(1, Math.ceil(rows.length / PAGE))}</span>
-          <button className="btn o" disabled={(page + 1) * PAGE >= rows.length} onClick={() => setPage(page + 1)}>Next</button>
+        ) : <p className="sub">No venues found.</p>}
+        <div className="acts">
+          <button className="o sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+          <span className="sub">Page {page + 1} of {Math.max(1, Math.ceil(list.length / PAGE))}</span>
+          <button className="o sm" disabled={(page + 1) * PAGE >= list.length} onClick={() => setPage(page + 1)}>Next</button>
         </div>
       </div>
-    </div>
+    </SetPage>
   );
 }

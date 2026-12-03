@@ -21,6 +21,7 @@ export default function SharePage() {
   const [confirmRenew, setConfirmRenew] = useState(false);
   const [waCopied, setWaCopied] = useState(false);
   const [waText, setWaText] = useState("");
+  const [counts, setCounts] = useState<{ total: number; by: Record<string, number> }>({ total: 0, by: {} });
 
   const load = async () => {
     const { data, error } = await supabase
@@ -36,6 +37,15 @@ export default function SharePage() {
     setLoading(false);
   };
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (!token) return;
+    supabase.rpc("upcoming_for_token", { p_token: token }).then(({ data }) => {
+      const rows = (data ?? []) as { state: string }[];
+      const by: Record<string, number> = {};
+      rows.forEach((r) => { by[r.state] = (by[r.state] ?? 0) + 1; });
+      setCounts({ total: rows.length, by });
+    });
+  }, [token]);
 
   if (!isStaff(me)) return <p className="text-sm text-gray-600">Only the scheduling team can manage the shared link.</p>;
 
@@ -83,43 +93,45 @@ export default function SharePage() {
     }
   };
 
+  const L: Record<string, string> = { confirmed: "confirmed", center_unconfirmed: "centre yet to confirm", hall_unfinalized: "hall yet to be finalised", ishanga_pending: "Ishanga yet to be assigned", planned: "planned", cancelled: "cancelled or postponed" };
+  const parts = Object.keys(L).filter((k) => counts.by[k]).map((k) => `${counts.by[k]} ${L[k]}`);
+
   return (
-    <div className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6">
-      <h1 className="text-xl font-semibold text-[var(--ac)]">Shared upcoming list</h1>
-      <p className="text-sm text-gray-600">
-        Anyone with this link can see planned and confirmed programs, read-only: centre, program, dates and status.
-        No names or phone numbers are shown, and private-institution programs are left out.
-      </p>
-      {error && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-      {loading ? (
-        <p className="text-sm text-gray-500">Loading…</p>
-      ) : token ? (
-        <>
-          <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className="w-full rounded-lg border border-gray-300 bg-[var(--sel)] px-3 py-2 text-sm" />
-          <div className="flex flex-wrap gap-2">
-            <button onClick={copy} className="rounded-lg bg-[var(--ac)] px-3 py-1.5 text-sm font-medium text-[var(--on)]">{copied ? "Copied" : "Copy link"}</button>
-            <a href={url} target="_blank" rel="noreferrer" className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm">Open</a>
-            {!confirmRenew ? (
-              <button onClick={() => setConfirmRenew(true)} className="rounded-lg border border-rose-300 px-3 py-1.5 text-sm text-rose-700">Make a new link</button>
-            ) : (
-              <span className="flex items-center gap-2 text-sm">
-                The old link will stop working.
-                <button onClick={renew} className="rounded-lg bg-rose-600 px-3 py-1.5 text-[var(--on)]">Yes, make a new link</button>
-                <button onClick={() => setConfirmRenew(false)} className="underline">Keep the old one</button>
-              </span>
-            )}
-          </div>
-          <div className="border-t border-[var(--line)] pt-4">
-            <h2 className="mb-1 text-sm font-semibold text-[var(--ac)]">WhatsApp message</h2>
-            <p className="mb-2 text-xs text-gray-500">For the scheduling team to paste into groups. It is not shown on the public link.</p>
-            <button onClick={copyWhatsapp} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium">{waCopied ? "Copied" : "Copy as WhatsApp update"}</button>
-            {waText && (
-              <textarea readOnly value={waText} onFocus={(e) => e.currentTarget.select()} aria-label="WhatsApp update text" className="mt-3 min-h-48 w-full rounded-lg border border-gray-300 bg-[var(--sel)] p-2 font-mono text-xs" />
-            )}
-          </div>
-        </>
-      ) : (
-        <button onClick={renew} className="rounded-lg bg-[var(--ac)] px-3 py-1.5 text-sm font-medium text-[var(--on)]">Create shared link</button>
+    <div className="spg">
+      <div className="pghd"><h1>Upcoming list</h1></div>
+      <div className="card">
+        <h2>Read-only link</h2>
+        <div className="sub">
+          The list of planned and confirmed programs, with one status for each: Confirmed, Ishanga yet to be assigned, Centre yet to confirm, Hall yet to be finalised, Planned, Cancelled.
+          Anyone with this link can see it without signing in. They cannot change anything, and no person&apos;s name or phone number is shown. Search engines are told not to list it.
+        </div>
+        {error && <div className="err" role="alert">{error}</div>}
+        {loading ? <div className="sub">Loading…</div> : token ? (
+          <>
+            <input id="uu" readOnly value={url} onClick={(e) => e.currentTarget.select()} aria-label="Read-only link" />
+            <div className="acts">
+              <button onClick={copy}>{copied ? "Copied" : "Copy link"}</button>
+              <button className="o" onClick={() => window.open(url, "_blank")}>Open the list</button>
+              {!confirmRenew ? <button className="o" onClick={() => setConfirmRenew(true)}>Make a new link</button> : (
+                <>
+                  <span className="sub">The old link stops working at once, so send the new one to everyone who needs it.</span>
+                  <button onClick={renew}>Yes, make a new link</button>
+                  <button className="o" onClick={() => setConfirmRenew(false)}>Keep the old one</button>
+                </>
+              )}
+              <button className="o" onClick={copyWhatsapp}>{waCopied ? "Copied" : "Copy as WhatsApp update"}</button>
+            </div>
+            <div className="sub" style={{ marginTop: 10 }}>
+              {counts.total ? `Right now the list has ${counts.total} ${counts.total === 1 ? "program" : "programs"}: ${parts.join(", ")}.` : "Right now the list is empty. It shows programs that have not ended yet: requests that are not archived, and Ishanga plans a centre asks for that have no request."}
+            </div>
+            {waText && <textarea readOnly value={waText} onFocus={(e) => e.currentTarget.select()} aria-label="WhatsApp update text" style={{ minHeight: 190, fontSize: 13 }} />}
+          </>
+        ) : <div className="acts"><button onClick={renew}>Create shared link</button></div>}
+      </div>
+      {token && (
+        <div className="card" style={{ marginTop: 12, padding: 0, overflow: "hidden" }}>
+          <iframe title="Upcoming programs" src={url} style={{ width: "100%", height: "calc(100vh - 260px)", minHeight: 520, border: 0, display: "block" }} />
+        </div>
       )}
     </div>
   );

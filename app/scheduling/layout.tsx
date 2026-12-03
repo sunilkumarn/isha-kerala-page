@@ -1,13 +1,14 @@
 "use client";
 
+import "./sheets.css";
 import "./scheduling.css";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Hanken_Grotesk } from "next/font/google";
 import { supabase } from "@/lib/supabase";
-import { canSettings, isAdmin, isStaff, type Me } from "@/lib/scheduling";
+import { canTemplates, isAdmin, isStaff, type Me } from "@/lib/scheduling";
 import { MeContext } from "./MeContext";
+import { Ic } from "./Icons";
 
 const hanken = Hanken_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-hanken", display: "swap" });
 
@@ -59,11 +60,11 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     };
   }, [router]);
 
-  if (state === "loading") return <div className={`sch ${hanken.variable}`}><p className="sch-main sub">Loading…</p></div>;
+  if (state === "loading") return <div className={`sch ${hanken.variable}`}><div className="w"><p className="sub">Loading…</p></div></div>;
   if (state === "denied" || !me)
     return (
       <div className={`sch ${hanken.variable}`}>
-        <main className="sch-main">
+        <main className="w">
           <div className="card">
             <h2>No access yet</h2>
             <p className="sub">Your login is not set up for program scheduling. Ask the scheduling team to add your email.</p>
@@ -72,37 +73,58 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
       </div>
     );
 
-  const tab = (href: string, label: string) => (
-    <Link href={href} className={pathname === href ? "on" : ""}>{label}</Link>
-  );
+  const items: [string, string, string, boolean][] = [
+    ["home", isStaff(me) ? "Home" : "My requests", "/scheduling", pathname === "/scheduling"],
+    ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"],
+  ];
+  if (isStaff(me)) items.push(["calendar", "Ishanga scheduling", "/scheduling/ishangas", pathname.startsWith("/scheduling/ishangas")]);
+  if (isStaff(me)) items.push(["calendar", "Upcoming list", "/scheduling/share", pathname.startsWith("/scheduling/share")]);
+  if (isAdmin(me)) items.push(["users", "People", "/scheduling/people", pathname.startsWith("/scheduling/people")]);
+  const sets: [string, string, string][] = [];
+  if (isStaff(me)) sets.push(["sliders", "Program setup", "/scheduling/settings/program-setup"]);
+  if (isAdmin(me)) sets.push(["tag", "Plan labels", "/scheduling/settings/plan-labels"]);
+  if (canTemplates(me)) sets.push(["file", "Templates", "/scheduling/settings/templates"]);
+  if (isAdmin(me)) sets.push(["building", "Venues", "/scheduling/settings/venues"]);
+  if (isAdmin(me)) sets.push(["pin", "Centres", "/scheduling/settings/centres"], ["rupee", "Fees", "/scheduling/settings/fees"]);
+  if (sets.length) items.push(["sliders", "Settings", sets[0][2], pathname.startsWith("/scheduling/settings")]);
+  const inSettings = pathname.startsWith("/scheduling/settings");
 
   return (
     <MeContext.Provider value={me}>
       <div className={`sch ${hanken.variable}`}>
-        <header className="sch-bar">
-          <div>
-            <span className="sch-brand"><Logo />Kerala Program Scheduling</span>
-            <nav className="sch-nav">
-              {tab("/scheduling", isStaff(me) ? "Home" : "My requests")}
-              {tab("/scheduling/new", "New request")}
-              {isStaff(me) && tab("/scheduling/ishangas", "Ishanga scheduling")}
-              {isStaff(me) && tab("/scheduling/share", "Upcoming list")}
-              {isAdmin(me) && tab("/scheduling/people", "People")}
-              {canSettings(me) && <Link href="/scheduling/settings" className={pathname.startsWith("/scheduling/settings") ? "on" : ""}>Settings</Link>}
-            </nav>
-            <span style={{ marginLeft: "auto", fontSize: 13, opacity: 0.85 }}>{me.full_name ?? me.email}</span>
-            <button
-              style={{ background: "none", border: 0, color: "inherit", textDecoration: "underline", fontSize: 13, cursor: "pointer" }}
-              onClick={async () => {
-                await supabase.auth.signOut();
-                router.push("/login");
-              }}
-            >
-              Sign out
-            </button>
+        <header className="bar">
+          <div className="inr">
+            <div className="brand"><Logo /><span>Kerala Programs</span></div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <button
+                className="o sm"
+                style={{ color: "#fff", borderColor: "#4A6AA3" }}
+                onClick={async () => {
+                  await supabase.auth.signOut();
+                  router.push("/login");
+                }}
+              >
+                Sign out
+              </button>
+              <div id="who" title={me.full_name ?? me.email}>{(me.full_name ?? me.email).slice(0, 1).toUpperCase()}</div>
+            </div>
+          </div>
+          <div className="tools">
+            {items.map(([icon, label, href, on]) => (
+              <button key={label} className={on ? "on" : ""} onClick={() => router.push(href)}><Ic n={icon} />{label}</button>
+            ))}
           </div>
         </header>
-        <main className="sch-main">{children}</main>
+        <div className="tbar">
+          {inSettings && (
+            <div className="inr" role="tablist">
+              {sets.map(([icon, label, href]) => (
+                <button key={label} className={`tb ${pathname.startsWith(href) ? "on" : ""}`} role="tab" aria-selected={pathname.startsWith(href)} onClick={() => router.push(href)}><Ic n={icon} />{label}</button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="w">{children}</div>
       </div>
     </MeContext.Provider>
   );
