@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { isStaff } from "@/lib/scheduling";
 import { formatUpcomingWhatsapp } from "@/lib/upcoming-whatsapp";
 import { useMe } from "../MeContext";
+import { Ic } from "../Icons";
 
 function newToken() {
   const a = new Uint8Array(18);
@@ -96,41 +97,38 @@ export default function SharePage() {
   const L: Record<string, string> = { confirmed: "confirmed", center_unconfirmed: "centre yet to confirm", hall_unfinalized: "hall yet to be finalised", ishanga_pending: "Ishanga yet to be assigned", planned: "planned", cancelled: "cancelled or postponed" };
   const parts = Object.keys(L).filter((k) => counts.by[k]).map((k) => `${counts.by[k]} ${L[k]}`);
 
+  const ib = { width: 40, minWidth: 40, padding: 0, display: "inline-grid", placeItems: "center" } as const;
+  const icon = (n: string) => <Ic n={n} />;
+
   return (
     <div className="spg">
       <div className="pghd"><h1>Upcoming list</h1></div>
       <div className="card">
-        <h2>Read-only link</h2>
-        <div className="sub">
-          The list of planned and confirmed programs, with one status for each: Confirmed, Ishanga yet to be assigned, Centre yet to confirm, Hall yet to be finalised, Planned, Cancelled.
-          Anyone with this link can see it without signing in. They cannot change anything, and no person&apos;s name or phone number is shown. Search engines are told not to list it.
-        </div>
         {error && <div className="err" role="alert">{error}</div>}
         {loading ? <div className="sub">Loading…</div> : token ? (
           <>
-            <input id="uu" readOnly value={url} onClick={(e) => e.currentTarget.select()} aria-label="Read-only link" />
-            <div className="acts">
-              <button onClick={copy}>{copied ? "Copied" : "Copy link"}</button>
-              <button className="o" onClick={() => window.open(url, "_blank")}>Open the list</button>
-              {!confirmRenew ? <button className="o" onClick={() => setConfirmRenew(true)}>Make a new link</button> : (
-                <>
-                  <span className="sub">The old link stops working at once, so send the new one to everyone who needs it.</span>
-                  <button onClick={renew}>Yes, make a new link</button>
-                  <button className="o" onClick={() => setConfirmRenew(false)}>Keep the old one</button>
-                </>
-              )}
-              <button className="o" onClick={copyWhatsapp}>{waCopied ? "Copied" : "Copy as WhatsApp update"}</button>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <input id="uu" readOnly value={url} onClick={(e) => e.currentTarget.select()} aria-label="Read-only link" style={{ flex: "1 1 260px", minWidth: 0 }} />
+              <button className="o" style={ib} onClick={copy} title={copied ? "Copied" : "Copy link"} aria-label="Copy link">{icon(copied ? "check" : "copy")}</button>
+              <button className="o" style={ib} onClick={() => window.open(url, "_blank")} title="Open the list" aria-label="Open the list">{icon("ext")}</button>
+              <button className="o" style={ib} onClick={() => setConfirmRenew(true)} title="Make a new link" aria-label="Make a new link">{icon("refresh")}</button>
+              <button className="o" style={ib} onClick={copyWhatsapp} title={waCopied ? "Copied" : "Copy as WhatsApp update"} aria-label="Copy as WhatsApp update">{icon(waCopied ? "check" : "chat")}</button>
             </div>
-            <div className="sub" style={{ marginTop: 10 }}>
-              {counts.total ? `Right now the list has ${counts.total} ${counts.total === 1 ? "program" : "programs"}: ${parts.join(", ")}.` : "Right now the list is empty. It shows programs that have not ended yet: requests that are not archived, and Ishanga plans a centre asks for that have no request."}
-            </div>
+            {confirmRenew && (
+              <div className="acts">
+                <span className="sub">The old link stops working at once.</span>
+                <button onClick={renew}>Make new link</button>
+                <button className="o" onClick={() => setConfirmRenew(false)}>Keep the old one</button>
+              </div>
+            )}
+            <div className="sub" title={parts.join(", ")}>{counts.total ? `${counts.total} ${counts.total === 1 ? "program" : "programs"} on the list${parts.length ? ` · ${parts.join(" · ")}` : ""}` : "The list is empty right now."}</div>
             {waText && <textarea readOnly value={waText} onFocus={(e) => e.currentTarget.select()} aria-label="WhatsApp update text" style={{ minHeight: 190, fontSize: 13 }} />}
           </>
         ) : <div className="acts"><button onClick={renew}>Create shared link</button></div>}
       </div>
       {token && (
         <div className="card" style={{ marginTop: 12, padding: 0, overflow: "hidden" }}>
-          <iframe title="Upcoming programs" src={`${url}?embed=1`} style={{ width: "100%", height: "calc(100vh - 260px)", minHeight: 520, border: 0, display: "block" }} />
+          <iframe title="Upcoming programs" src={`${url}?embed=1`} style={{ width: "100%", height: "calc(100vh - 220px)", minHeight: 520, border: 0, display: "block" }} />
         </div>
       )}
     </div>

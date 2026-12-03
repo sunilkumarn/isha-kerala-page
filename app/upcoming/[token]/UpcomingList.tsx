@@ -56,7 +56,7 @@ function dateText(a: string, b?: string | null) {
   return { t: `${x.getUTCDate()} ${MON[x.getUTCMonth()]} – ${y.getUTCDate()} ${MON[y.getUTCMonth()]}`, w: "" };
 }
 
-export default function UpcomingList({ items }: { items: UpcomingItem[] }) {
+export default function UpcomingList({ items, showCopy = false, embed = false }: { items: UpcomingItem[]; showCopy?: boolean; embed?: boolean }) {
   const [program, setProgram] = useState("");
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
@@ -135,8 +135,8 @@ export default function UpcomingList({ items }: { items: UpcomingItem[] }) {
   });
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl bg-slate-50 px-4 pb-10 text-slate-900">
-      <header className="flex items-center gap-3 pb-1 pt-4">
+    <main className={`mx-auto max-w-3xl bg-slate-50 px-4 pb-10 text-slate-900 ${embed ? "pt-3" : "min-h-screen"}`}>
+      <header className={`${embed ? "hidden" : "flex"} items-center gap-3 pb-1 pt-4`}>
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white" aria-hidden="true">ഈ</div>
         <div>
           <h1 className="text-xl font-bold">Upcoming programs in Kerala</h1>
@@ -167,11 +167,13 @@ export default function UpcomingList({ items }: { items: UpcomingItem[] }) {
 
       <div className="my-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-slate-500" aria-live="polite">{view.length} {view.length === 1 ? "program" : "programs"}</p>
-        <button type="button" onClick={copyWhatsapp} className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-100">
+        {showCopy && (
+          <button type="button" onClick={copyWhatsapp} className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-100">
           {copied ? "Copied" : "Copy as WhatsApp update"}
-        </button>
+          </button>
+        )}
       </div>
-      {fallback && (
+      {showCopy && fallback && (
         <textarea readOnly value={fallback} onFocus={(e) => e.currentTarget.select()} aria-label="WhatsApp update text" className="mb-3 min-h-40 w-full rounded-lg border border-slate-300 bg-white p-2 font-mono text-xs" />
       )}
 
