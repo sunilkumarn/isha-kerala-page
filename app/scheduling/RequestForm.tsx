@@ -94,8 +94,10 @@ const addDays = (d: string, n: number) => {
   return x.toISOString().slice(0, 10);
 };
 
-export default function RequestForm({ initial }: { initial?: RequestRow }) {
+/** `open`: the public form at /request. Anyone can fill it in without signing in. */
+export default function RequestForm({ initial, open = false }: { initial?: RequestRow; open?: boolean }) {
   const me = useMe();
+  const [done, setDone] = useState(false);
   const router = useRouter();
   const staff = isStaff(me);
   const [cities, setCities] = useState<City[]>([]);
@@ -150,7 +152,7 @@ export default function RequestForm({ initial }: { initial?: RequestRow }) {
   const isIE = base === "Inner Engineering";
   const isPrivate = program === privName;
   const usesHall = !isVisit && !isTemple;
-  const myCities = useMemo(() => (staff ? cities : cities.filter((c) => me?.centre_ids.includes(c.id))), [cities, staff, me]);
+  const myCities = useMemo(() => (staff || open ? cities : cities.filter((c) => me?.centre_ids.includes(c.id))), [cities, staff, open, me]);
   const cityVenues = venues.filter((v) => v.city_id === s.cityId);
 
   useEffect(() => { if (chosen?.default_city_id && !initial) set("cityId", chosen.default_city_id); }, [chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -208,7 +210,7 @@ export default function RequestForm({ initial }: { initial?: RequestRow }) {
     if (isVisit) { start = s.visit.vdd; end = s.visit.vad; }
 
     const details: Record<string, unknown> = {
-      origin: staff ? "Scheduler" : "Centre",
+      origin: open ? "Public form" : staff ? "Scheduler" : "Centre",
       sender: s.sender.trim(), senderPhone: s.sphone.trim(),
       hallBooked: usesHall ? s.hall : "", hallRent: s.rent, regExpected: isVisit ? s.visit.ve : s.reg,
       venueText: s.venueId === OTHER ? s.venueText.trim() : "", pincode: s.pin, map: s.map,
@@ -238,6 +240,16 @@ export default function RequestForm({ initial }: { initial?: RequestRow }) {
       }
       return router.push(`/scheduling/${initial.id}`);
     }
+    if (open) {
+      // Visitors can add a request but not read requests back, so no .select() and no history row here.
+      const { error } = await supabase.from("requests").insert({ ...row, status: "Submitted", created_by: null });
+      setSaving(false);
+      if (error) return setError("The request could not be sent. Please check the details and try again, or contact the scheduling team.");
+      setS(EMPTY);
+      setDone(true);
+      window.scrollTo(0, 0);
+      return;
+    }
     const { data, error } = await supabase.from("requests").insert({ ...row, status: "Submitted", created_by: me?.email }).select("id").single();
     if (error) {
       setSaving(false);
@@ -246,6 +258,17 @@ export default function RequestForm({ initial }: { initial?: RequestRow }) {
     await supabase.from("request_history").insert({ request_id: data.id, by_email: me?.email, action: "Created" });
     router.push(`/scheduling/${data.id}`);
   };
+
+  if (done)
+    return (
+      <div className="sch-form">
+        <section className="card">
+          <h2>Request sent</h2>
+          <p className="sub">Thank you. The scheduling team will look at it and contact the person who asked for this program.</p>
+          <button type="button" className="btn" onClick={() => setDone(false)}>Raise another request</button>
+        </section>
+      </div>
+    );
 
   return (
     <form onSubmit={submit} className="sch-form">
