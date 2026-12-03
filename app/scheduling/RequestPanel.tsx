@@ -161,7 +161,8 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   // A trip is listed on the website like any program but has no venue; the boarding point is a separate field on the request.
   const travel = !!(r.details as Record<string, unknown> | null)?.visitType || /visit$|Shivaratri at Isha/i.test(baseName(r.program_name));
   const canPub = publishable;
-  const venueOk = travel || !!r.venue_id;
+  const typedVenue = String((r.details as Record<string, unknown> | null)?.venueText ?? "").trim();
+  const venueOk = travel || !!r.venue_id || !!typedVenue;
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
   const direct = !toWeb && canPub;
   const needVenue = direct && !venueOk;
@@ -408,14 +409,14 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         </div>
       )}
 
-      {staff && canPub && !venueOk && (status === "Awaiting Web Update" || (status === "Submitted" && direct)) && (
+      {staff && canPub && !travel && !r.venue_id && (status === "Awaiting Web Update" || (status === "Submitted" && direct)) && (
         <div className="venuebox rb">
-          <label className="lb" style={{ fontSize: 12, fontWeight: 600, color: "var(--mut)" }}>Pick the venue to publish (edit the address under Edit request)</label>
+          <label className="lb" style={{ fontSize: 12, fontWeight: 600, color: "var(--mut)" }}>{typedVenue ? "Venue" : "Pick the venue to publish"}</label>
           <select disabled={busy} value={r.venue_id ?? ""} onChange={(e) => change({ venue_id: e.target.value || null }, "Venue changed")}>
-            <option value="">{d.venueText ? `Not set (centre typed: ${String(d.venueText)})` : "Not decided yet"}</option>
+            <option value="">{typedVenue ? `New venue from the centre: ${typedVenue}` : "Not decided yet"}</option>
             {venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
-          <div className="why"><div>Publishing needs a venue from the list. A venue typed by the centre must be added to the venue list first.</div></div>
+          <div className="why"><div>{typedVenue ? "The centre typed this venue. It is added to the venue list, with its address and map link, when this is published. Or pick an existing venue." : "Publishing needs a venue from the list."}</div></div>
         </div>
       )}
 
