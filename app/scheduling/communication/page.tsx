@@ -74,7 +74,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
   const msgs = [{ key: "text", label: "Message", body: text }, ...links.map((l, i) => ({ key: `l${i}`, label: l.name || "Creative", body: `${l.name ? `${l.name}: ` : ""}${l.url}` }))];
   const direct = central ? s(d.creativePhone) : s(d.contact1);
   const people: { id: string; label: string; num: string }[] = [];
-  if (direct) people.push({ id: "c", label: central ? s(d.creativeName) || direct : "Centre contact", num: waNum(direct) });
+  if (direct) people.push({ id: "c", label: central ? s(d.creativeName) || direct : "Centre coordinator", num: waNum(direct) });
   if (!central) {
     persons(c?.med_name ?? null, c?.med_phone ?? null).filter((p) => p.phones.length).forEach((p, i) => people.push({ id: `m${i}`, label: `Meditators${p.name ? `: ${p.name}` : ""}`, num: waNum(p.phones[0]) }));
   }
@@ -94,7 +94,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
 
       <div className="shh"><b>Send to</b>
         {people.length === 0
-          ? <span className="sub">No WhatsApp contact is set. {central ? "" : "Add the centre or meditators coordinator under Centre contacts."}</span>
+          ? <span className="sub">No WhatsApp number is set. {central ? "" : "Add the centre or meditators coordinator under Centre coordinators."}</span>
           : <span className="shw">{people.map((p) => <button key={p.id} className={`shc${p.id === cur?.id ? " on" : ""}`} aria-pressed={p.id === cur?.id} onClick={() => open(p.id)}>{p.label}</button>)}</span>}
       </div>
 
@@ -120,7 +120,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
         {cur && !next && <span className="stc ok"><Ic n="check" />All sent to {cur.label}</span>}
         <button className="o" disabled={busy} onClick={() => onShared(r.id)}><Ic n="check" />Mark shared</button>
       </div>
-      {!central && !c?.med_phone && !direct && <div className="sub">No contacts are set for {c?.name ?? "this centre"}. Add them under Centre contacts.</div>}
+      {!central && !c?.med_phone && !direct && <div className="sub">No contacts are set for {c?.name ?? "this centre"}. Add them under Centre coordinators.</div>}
     </div>
   );
 }
@@ -234,7 +234,7 @@ export default function CommunicationPage() {
     <button key={t} className={`kpi cl${v ? "" : " zero"}${tab === to ? " on" : ""}`} onClick={() => setTab(to)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
   );
   const tabs: [Tab, string, number | null][] = [["share", "Messages to share", shareList.length], ["wait", "Waiting for creatives", lists.wait.length], ["shared", "Shared", lists.shared.length],
-    ["central", "Central creatives", lists.central.filter((r) => r.creative_state !== "Shared").length], ["contacts", "Centre contacts", null]];
+    ["central", "Central creatives", lists.central.filter((r) => r.creative_state !== "Shared").length], ["contacts", "Centre coordinators", null]];
   const chips = (r: Row) => {
     const k = r.creative_state;
     return (
@@ -346,7 +346,7 @@ export default function CommunicationPage() {
   const cpages = Math.max(1, Math.ceil(cl.length / 12));
   const contactsView = (
     <div className="card tw">
-      <div className="cardh" style={{ display: "block" }}><h2>Centre contacts</h2>
+      <div className="cardh" style={{ display: "block" }}><h2>Centre coordinators</h2>
         <div className="sub">The two WhatsApp contacts for each centre. The share screen shows one button for each person.</div>
         <input style={{ width: "100%", marginTop: 8 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or name" aria-label="Search" /></div>
       <table className="stt"><thead><tr><th>Centre</th><th>Meditators</th><th>Potential meditators</th><th /></tr></thead>
