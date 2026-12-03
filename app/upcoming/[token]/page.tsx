@@ -23,10 +23,13 @@ type Row = {
 
 export default async function UpcomingPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ embed?: string }>;
 }) {
   const { token } = await params;
+  const embed = (await searchParams).embed === "1";
   const supabase = await createSupabaseServerClient();
 
   // The database only answers for a valid, un-revoked share link, and only returns
@@ -49,5 +52,5 @@ export default async function UpcomingPage({
     end_date: r.end_date,
     status: r.state,
   }));
-  return <UpcomingList items={items} />;
+  return <UpcomingList items={items} embed={embed} />;
 }
