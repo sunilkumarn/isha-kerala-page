@@ -177,7 +177,12 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
     await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: toWeb ? "Confirmed" : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)", changes: patch });
     if (direct) {
       const pub = await supabase.rpc("publish_request", { p_request: id });
-      if (pub.error) setError(`Confirmed, but it is not on the website yet: ${pub.error.message}`);
+      if (pub.error) {
+        // Publishing failed: put the request back in Requests so it does not sit in the web update tab by mistake.
+        await supabase.from("requests").update({ status: "Submitted", teacher_id: r.teacher_id ?? null, updated_at: new Date().toISOString() }).eq("id", id);
+        await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: `Not confirmed: publishing to the website failed (${pub.error.message})` });
+        setError(`Not confirmed. It could not be published to the website: ${pub.error.message}`);
+      }
     }
     await done();
     setBusy(false);
@@ -442,7 +447,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
                   <button className="o" onClick={() => setAskAshram(false)}>Not yet</button>
                 </div>
               </div>
-            : <button disabled={busy || (canPub && !venueOk)} onClick={() => { if (unlinked) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else setAskAshram(true); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{canPub ? "Web update" : "Mark web updated"}</button>)}
+            : <button disabled={busy || (canPub && !venueOk)} onClick={() => { if (unlinked) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else setAskAshram(true); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{canPub ? "Web update" : "Mark web updated"}</button>)}
           {staff && status === "Web updated" && <button className="o" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
           {staff && (status === "Cancelled" || status === "Postponed") && nextOk.some((n) => n.to === "Submitted") && (
             <button className="o" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>
