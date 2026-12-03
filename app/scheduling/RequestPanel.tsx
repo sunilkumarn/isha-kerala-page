@@ -7,6 +7,7 @@ import { ACTIVE_STATUSES, NEXT_STATUS, canTemplates, daysBetween, formatDateRang
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { CallBtns, persons } from "./Contact";
+import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null };
 type Teacher = { id: string; name: string };
@@ -56,6 +57,8 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   const [publishable, setPublishable] = useState(false);
   const [optional, setOptional] = useState(true);
   const [hasPriv, setHasPriv] = useState(false);
+  const [fctx, setFctx] = useState<FeeCtx | null>(null);
+  useEffect(() => { loadFeeCtx().then(setFctx).catch(() => setFctx(null)); }, []);
   const [cxOpen, setCxOpen] = useState(false);
   const [tpls, setTpls] = useState<Tpl[]>([]);
   const [tplId, setTplId] = useState("");
@@ -248,6 +251,26 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
           {d.hallRent !== undefined && d.hallRent !== "" && !visit && <span className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>}
         </div>
       )}
+
+      {status === "Submitted" && fctx && (() => {
+        const h = hathaCheck(fctx, r), i = h ? null : ieCheck(fctx, r);
+        const lnk = staff ? <Link href={`/scheduling/${id}/edit`} className="fxl">Check fee or update</Link> : null;
+        if (h) return (
+          <div className="fsl"><div className={`ln ${h.ok ? "fy" : "fn"}`}><Ic n={h.ok ? "check" : "alert"} /><div>
+            <b>{h.ok ? "Covers teacher expenses" : "Does not cover teacher expenses"}</b>
+            <div className="wsub">Expected income {rupees(h.inc)} minus hall rent {rupees(h.rent)}{h.oe ? ` and other expenses ${rupees(h.oe)}` : ""} leaves {rupees(h.left)} (minimum {rupees(h.min)})</div>
+            {!h.ok && lnk}
+          </div></div></div>
+        );
+        if (i) return (
+          <div className="fsl"><div className={`ln ${i.ok ? "fy" : "fn"}`}><Ic n={i.ok ? "check" : "alert"} /><div>
+            <b>Hall rent {i.ok ? "within" : "above"} the {IE_PCT}% limit</b>
+            <div className="wsub">Hall rent {rupees(i.rent)} against the limit of {rupees(Math.round(i.lim))} ({IE_PCT}% of expected income {rupees(i.inc)})</div>
+            {!i.ok && lnk}
+          </div></div></div>
+        );
+        return null;
+      })()}
 
       {(() => {
         const progRows: React.ReactNode[] = [];
