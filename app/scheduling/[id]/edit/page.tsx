@@ -10,7 +10,7 @@ import { baseName } from "../../RequestPanel";
 
 type Venue = { id: string; name: string };
 type Edit = { at: string; by: string; note: string; ch: [string, string, string][] };
-type Vals = { hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; start: string; end: string; batches: string[] };
+type Vals = { venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; start: string; end: string; batches: string[] };
 const BATCHES = ["6:00 am", "10:00 am", "6:00 pm"];
 const s = (v: unknown) => (v == null ? "" : String(v));
 const dmy = (x: string) => { if (!x) return ""; const [y, m, d] = x.split("-"); return `${d}/${m}/${y}`; };
@@ -37,7 +37,7 @@ export default function EditRequestPage() {
       const d = (row.details ?? {}) as Record<string, unknown>;
       setR(row);
       setV({
-        hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: row.venue_id ?? "", pin: s(d.pincode), map: s(d.map),
+        hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: row.venue_id ?? (d.venueText ? "other" : ""), venueText: s(d.venueText), pin: s(d.pincode), map: s(d.map),
         start: row.start_date ?? "", end: row.end_date ?? row.start_date ?? "", batches: Array.isArray(d.batches) ? (d.batches as string[]) : [],
       });
       const vn = await supabase.from("venues").select("id, name").eq("city_id", row.city_id).order("name");
@@ -74,7 +74,9 @@ export default function EditRequestPage() {
     if (v.rent.trim() !== s(d.hallRent).trim()) ch.push(["Hall rent", inr(s(d.hallRent)) || "not set", inr(v.rent.trim()) || "not set"]);
     num(v.reg, "expected registrations");
     if (v.reg.trim() !== s(d.regExpected).trim()) ch.push(["Expected registrations", s(d.regExpected) || "not set", v.reg.trim() || "not set"]);
-    if (v.venueId !== (r.venue_id ?? "")) ch.push(["Venue", venueNow0 || "not set", venueName(v.venueId) || "not set"]);
+    const vNow = v.venueId === "other" ? v.venueText.trim() : venueName(v.venueId);
+    if (v.venueId === "other" && !v.venueText.trim()) bad.push("venue address");
+    else if ((v.venueId === "other" ? "" : v.venueId) !== (r.venue_id ?? "") || (v.venueId === "other" && v.venueText.trim() !== s(d.venueText).trim())) ch.push(["Venue", venueNow0 || "not set", vNow || "not set"]);
     if (v.pin.trim() && !/^[0-9]{6}$/.test(v.pin.trim())) bad.push("pincode (6 digits)");
     else if (v.pin.trim() !== s(d.pincode).trim()) ch.push(["Pincode", s(d.pincode) || "not set", v.pin.trim() || "not set"]);
     if (v.map.trim() && !/^https?:\/\/\S+$/.test(v.map.trim())) bad.push("map link (starts with http:// or https://)");
@@ -106,12 +108,12 @@ export default function EditRequestPage() {
     setBusy(true); setErr(null);
     const nextSent = { ...was, batches: was.batches };
     const details: Record<string, unknown> = {
-      ...d, hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: v.pin.trim(), map: v.map.trim(),
+      ...d, venueText: v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: v.pin.trim(), map: v.map.trim(),
       ...(showBatches ? { batches: v.batches } : {}),
       sent: nextSent,
       edits: [...edits, { at: new Date().toISOString(), by: me?.email ?? "", note: note.trim(), ch: calc.ch }],
     };
-    const patch = { start_date: v.start, end_date: v.end || v.start, venue_id: v.venueId || null, details, updated_at: new Date().toISOString() };
+    const patch = { start_date: v.start, end_date: v.end || v.start, venue_id: v.venueId && v.venueId !== "other" ? v.venueId : null, details, updated_at: new Date().toISOString() };
     const { error } = await supabase.from("requests").update(patch).eq("id", id);
     if (error) { setErr(error.message); setBusy(false); return; }
     await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: `Edited: ${note.trim()}`, changes: { changes: calc.ch } });
@@ -127,12 +129,16 @@ export default function EditRequestPage() {
       cell: <input inputMode="numeric" value={v.rent} onChange={(e) => set({ rent: e.target.value })} aria-label="Hall rent" /> },
     { g: "Hall and fees", label: "Expected registrations", sent: was.reg || "not set", now: v.reg || "not set",
       cell: <input inputMode="numeric" value={v.reg} onChange={(e) => set({ reg: e.target.value })} aria-label="Expected registrations" /> },
-    { g: "Venue", label: "Venue", sent: was.venue || "not set", now: venueName(v.venueId) || venueNow0 || "not set",
+    { g: "Venue", label: "Venue address", sent: was.venue || "not set", now: (v.venueId === "other" ? v.venueText : venueName(v.venueId)) || venueNow0 || "not set",
       cell: (
-        <select value={v.venueId} onChange={(e) => set({ venueId: e.target.value })} aria-label="Venue">
-          <option value="">{d.venueText ? `Not set (centre typed: ${s(d.venueText)})` : "Not decided yet"}</option>
-          {venues.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-        </select>
+        <>
+          <select value={v.venueId} onChange={(e) => set({ venueId: e.target.value })} aria-label="Venue">
+            <option value="">Not decided yet</option>
+            {venues.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            <option value="other">Other (type the address)</option>
+          </select>
+          {v.venueId === "other" && <input className="tx" style={{ marginTop: 6 }} value={v.venueText} onChange={(e) => set({ venueText: e.target.value })} aria-label="Venue address" placeholder="Venue name and address" />}
+        </>
       ) },
     { g: "Venue", label: "Pincode", sent: was.pin || "not set", now: v.pin || "not set",
       cell: <input className="tx" inputMode="numeric" value={v.pin} onChange={(e) => set({ pin: e.target.value })} aria-label="Pincode" /> },
