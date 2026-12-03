@@ -853,3 +853,22 @@
 
 /* Call and WhatsApp stay together on one line */
 .sch .cbs{display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap;white-space:nowrap;vertical-align:middle}
+
+/* Share card (Communication) */
+.sch .shr{margin-top:10px;display:flex;flex-direction:column;gap:12px}
+.sch .shh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.sch .shw{display:flex;flex-wrap:wrap;gap:6px}
+.sch .shc{border:1px solid var(--line,#d8dee9);background:#fff;color:inherit;border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
+.sch .shc.on{background:#1d4e9e;border-color:#1d4e9e;color:#fff}
+.sch .shl{display:flex;flex-direction:column;gap:8px}
+.sch .shm{display:flex;align-items:flex-start;gap:10px;background:#fff;border:1px solid var(--line,#d8dee9);border-radius:10px;padding:10px}
+.sch .shm.done{background:#f3faf5;border-color:#bfe3c9}
+.sch .shn{flex:none;width:24px;height:24px;border-radius:50%;background:#e8eefb;color:#1d4e9e;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.sch .shm.done .shn{background:#2e9e5b;color:#fff}
+.sch .shb{flex:1;min-width:0}
+.sch .shk{font-size:12px;font-weight:600;color:#55627a;margin-bottom:4px}
+.sch .shb textarea{width:100%;box-sizing:border-box}
+.sch .shu{font-size:13px;color:#55627a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sch .shm .cbs{flex:none}
+.sch .shf{flex-wrap:wrap;justify-content:flex-start}
+@media (max-width:640px){.sch .shm{flex-wrap:wrap}.sch .shm .cbs{margin-left:34px}}

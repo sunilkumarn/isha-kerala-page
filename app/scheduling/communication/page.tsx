@@ -63,36 +63,64 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
   const links = liveLinks(r);
   const central = isCentral(r);
   const base = central ? `${s(r.details?.title)} (${monthLbl(s(r.details?.month) || (r.start_date ?? "").slice(0, 7))}):` : tpl?.body.trim() ? fill(r, tpl.body) : `Creative for ${baseName(r.program_name)} at ${r.cities?.name ?? ""}:`;
-  const initial = base + (links.length ? `\n\n${links.map((x) => `${x.name}: ${x.url}`).join("\n")}` : "");
-  const [text, setText] = useState(initial);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => { setText(initial); }, [initial]);
+  const [text, setText] = useState(base);
+  const [sent, setSent] = useState<Record<string, boolean>>({});
+  const [who, setWho] = useState(0);
+  const [copied, setCopied] = useState("");
+  useEffect(() => { setText(base); }, [base]);
   const d = r.details ?? {};
-  const direct = central ? s(d.creativePhone) : s(d.contact1);
-  const open = (num: string) => window.open(`https://wa.me/${num}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   const c = r.cities;
-  const groupBtns = (nm: string | null, ph: string | null, label: string) =>
-    persons(nm, ph).filter((p) => p.phones.length).map((p, i) => (
-      <button key={label + i} className="o" onClick={() => open(waNum(p.phones[0]))}><Ic n="chat" />{label}{p.name ? `: ${p.name}` : ""}</button>
-    ));
-  const copy = () => { try { navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {}); } catch { /* ignore */ } };
+  // Every message goes on its own: the text first, then each creative link.
+  const msgs = [{ key: "text", label: "Message", body: text }, ...links.map((l, i) => ({ key: `l${i}`, label: l.name || "Creative", body: `${l.name ? `${l.name}: ` : ""}${l.url}` }))];
+  const direct = central ? s(d.creativePhone) : s(d.contact1);
+  const people: { id: string; label: string; num: string }[] = [];
+  if (direct) people.push({ id: "c", label: central ? s(d.creativeName) || direct : "Centre contact", num: waNum(direct) });
+  if (!central) {
+    persons(c?.med_name ?? null, c?.med_phone ?? null).filter((p) => p.phones.length).forEach((p, i) => people.push({ id: `m${i}`, label: `Meditators${p.name ? `: ${p.name}` : ""}`, num: waNum(p.phones[0]) }));
+  }
+  const cur = people[Math.min(who, people.length - 1)];
+  const mark = (k: string) => setSent((o) => ({ ...o, [`${cur?.id ?? "x"}|${k}`]: true }));
+  const isSent = (k: string) => !!sent[`${cur?.id ?? "x"}|${k}`];
+  const send = (k: string, body: string) => { window.open(`https://wa.me/${cur ? cur.num : ""}?text=${encodeURIComponent(body)}`, "_blank", "noopener"); if (cur) mark(k); };
+  const next = msgs.find((m) => !isSent(m.key));
+  const copy = (k: string, body: string) => { try { navigator.clipboard.writeText(body).then(() => { setCopied(k); setTimeout(() => setCopied(""), 1500); }, () => {}); } catch { /* ignore */ } };
+  const open = (id: string) => { setWho(people.findIndex((x) => x.id === id)); };
+  const left = Array.from(new Set(text.match(/\{\w+\}/g) ?? []));
   return (
-    <div className="pn" style={{ marginTop: 10 }}>
-      {links.length === 0
-        ? <div className="why"><div>The creative links have expired, so none are added to the message.</div></div>
-        : <div className="fl">{links.map((l, i) => <div key={i} className="fi"><span className="fv"><a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a><span className="sub">Opens in a new tab</span></span></div>)}</div>}
-      <label className="lb" htmlFor={`sm_${r.id}`}>Message (you can edit it before sending)</label>
-      <textarea id={`sm_${r.id}`} rows={9} value={text} onChange={(e) => setText(e.target.value)} />
-      {!central && !tpl?.body.trim() && <div className="sub">There is no approved message for {baseName(r.program_name)} in {r.language ?? "English"} yet. Add or approve one in <Link className="lk2" href="/scheduling/settings/templates">Settings, Templates</Link> and the message fills in automatically.</div>}
-      <div className="acts" style={{ flexWrap: "wrap" }}>
-        {direct && <button onClick={() => open(waNum(direct))}><Ic n="chat" />{central ? `WhatsApp ${s(d.creativeName) || direct}` : "WhatsApp the centre contact"}</button>}
-        {!central && groupBtns(c?.med_name ?? null, c?.med_phone ?? null, "Meditators")}
-        {!central && groupBtns(c?.pot_name ?? null, c?.pot_phone ?? null, "Potential meditators")}
-        <button className="o" onClick={() => open("")}><Ic n="ext" />Share to…</button>
-        <button className="o" onClick={copy}><Ic n="copy" />{copied ? "Copied" : "Copy"}</button>
+    <div className="pn shr">
+      {links.length === 0 && <div className="why"><div>The creative links have expired, so only the message is sent.</div></div>}
+      {left.length > 0 && <div className="why"><div>The message still has {left.join(" ")} to fill in. Edit it before sending.</div></div>}
+      {!central && !tpl?.body.trim() && <div className="why"><div>There is no approved message for {baseName(r.program_name)} in {r.language ?? "English"} yet. Add or approve one in <Link className="lk2" href="/scheduling/settings/templates">Settings, Templates</Link> and it fills in automatically.</div></div>}
+
+      <div className="shh"><b>Send to</b>
+        {people.length === 0
+          ? <span className="sub">No WhatsApp contact is set. {central ? "" : "Add the centre or meditators coordinator under Centre contacts."}</span>
+          : <span className="shw">{people.map((p) => <button key={p.id} className={`shc${p.id === cur?.id ? " on" : ""}`} aria-pressed={p.id === cur?.id} onClick={() => open(p.id)}>{p.label}</button>)}</span>}
+      </div>
+
+      <div className="shl">
+        {msgs.map((m, i) => (
+          <div key={m.key} className={`shm${isSent(m.key) ? " done" : ""}`}>
+            <span className="shn">{isSent(m.key) ? <Ic n="check" /> : i + 1}</span>
+            <div className="shb">
+              <div className="shk">{i === 0 ? "Message" : m.label}</div>
+              {m.key === "text"
+                ? <textarea id={`sm_${r.id}`} aria-label="Message" rows={7} value={text} onChange={(e) => setText(e.target.value)} lang={r.language === "Malayalam" ? "ml" : undefined} />
+                : <div className="shu">{(links[i - 1]?.url ?? "")}</div>}
+            </div>
+            <span className="cbs">
+              <button className="o sm" onClick={() => copy(m.key, m.body)} aria-label={`Copy ${m.label}`}>{copied === m.key ? "Copied" : "Copy"}</button>
+              {cur && <button className="sm" onClick={() => send(m.key, m.body)}><Ic n="chat" />{isSent(m.key) ? "Again" : "Send"}</button>}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="acts shf">
+        {cur && next && <button onClick={() => send(next.key, next.body)}><Ic n="chat" />Send next{next.key === "text" ? "" : `: ${next.label}`}</button>}
+        {cur && !next && <span className="stc ok"><Ic n="check" />All sent to {cur.label}</span>}
         <button className="o" disabled={busy} onClick={() => onShared(r.id)}><Ic n="check" />Mark shared</button>
       </div>
-      {!central && !(c?.med_phone || c?.pot_phone) && <div className="sub">No meditator contacts are set for {c?.name ?? "this centre"}. Add them under Centre contacts.</div>}
+      {!central && !c?.med_phone && !direct && <div className="sub">No contacts are set for {c?.name ?? "this centre"}. Add them under Centre contacts.</div>}
     </div>
   );
 }
