@@ -1,0 +1,92 @@
+export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "requester";
+
+export type Me = {
+  email: string;
+  full_name: string | null;
+  roles: Role[];
+  centre_ids: string[];
+};
+
+export const STATUSES = [
+  "Submitted",
+  "Awaiting Web Update",
+  "Web updated",
+  "Postponed",
+  "Cancelled",
+  "Archived",
+] as const;
+export type Status = (typeof STATUSES)[number];
+
+export const STATUS_STYLE: Record<string, string> = {
+  Submitted: "bg-amber-50 text-amber-800 border-amber-200",
+  "Awaiting Web Update": "bg-sky-50 text-sky-800 border-sky-200",
+  "Web updated": "bg-emerald-50 text-emerald-800 border-emerald-200",
+  Postponed: "bg-purple-50 text-purple-800 border-purple-200",
+  Cancelled: "bg-rose-50 text-rose-800 border-rose-200",
+  Archived: "bg-gray-100 text-gray-600 border-gray-200",
+};
+
+/** Which statuses a scheduler can move a request to, from its current status. */
+export const NEXT_STATUS: Record<string, { to: Status; label: string }[]> = {
+  Submitted: [
+    { to: "Awaiting Web Update", label: "Confirm" },
+    { to: "Postponed", label: "Postpone" },
+    { to: "Cancelled", label: "Cancel" },
+  ],
+  "Awaiting Web Update": [
+    { to: "Web updated", label: "Mark web updated" },
+    { to: "Postponed", label: "Postpone" },
+    { to: "Cancelled", label: "Cancel" },
+  ],
+  "Web updated": [
+    { to: "Archived", label: "Archive" },
+    { to: "Cancelled", label: "Cancel" },
+  ],
+  Postponed: [
+    { to: "Submitted", label: "Reopen" },
+    { to: "Cancelled", label: "Cancel" },
+  ],
+  Cancelled: [{ to: "Submitted", label: "Reopen" }],
+  Archived: [],
+};
+
+export type ProgramSetup = {
+  name: string;
+  active: boolean;
+  conducted_by: string | null;
+  fee: string | null;
+  assignment: string | null;
+  centre_requestable: boolean;
+  centre_specific: boolean;
+  default_city_id: string | null;
+  note: string | null;
+};
+
+export type RequestRow = {
+  id: string;
+  city_id: string;
+  program_name: string;
+  status: string;
+  start_date: string | null;
+  end_date: string | null;
+  language: string | null;
+  teacher_id: string | null;
+  venue_id: string | null;
+  details: Record<string, unknown> | null;
+  created_by: string | null;
+  created_at: string;
+  cities?: { name: string } | null;
+  venues?: { name: string } | null;
+  teachers?: { name: string } | null;
+};
+
+export function isStaff(me: Me | null) {
+  return !!me && me.roles.some((r) => r === "admin" || r === "scheduling" || r === "hatha_scheduling" || r === "web_update");
+}
+
+export function formatDateRange(start: string | null, end: string | null) {
+  if (!start) return "Date to be decided";
+  const fmt = (d: string) =>
+    new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return end && end !== start ? `${fmt(start)} – ${fmt(end)}` : fmt(start);
+}
