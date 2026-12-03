@@ -11,10 +11,33 @@ type Hist = { id: number; at: string; by_email: string | null; action: string | 
 type Teacher = { id: string; name: string };
 type Venue = { id: string; name: string };
 
-const LABELS: Record<string, string> = {
-  venueText: "Venue (new)", hallBooked: "Hall booked", regExpected: "Expected registrations",
-  contact1: "Contact phone", contact2: "Second contact", note: "Note", origin: "Raised by",
+
+
+const NICE: Record<string, string> = {
+  sender: "Asked by", senderPhone: "Their number", hallBooked: "Hall booked", hallRent: "Hall rent (₹)", regExpected: "Expected registrations",
+  pincode: "Pincode", map: "Map link", contact1: "Inquiry contact 1", contact2: "Inquiry contact 2", gamesGround: "Games ground",
+  classMaterials: "Class materials", batches: "Batches", youth: "Youth program", creativeName: "Creative contact", creativePhone: "Creative phone",
+  note: "Note", origin: "Raised by", venueText: "Venue (typed by centre)", visitType: "Type of visit", boarding: "Boarding point",
+  departDate: "Departure date", departTime: "Departure time", arriveDate: "Arrival date", arriveTime: "Arrival time", regLink: "Registration link",
+  fee: "Fee (₹)", occasion: "Occasion", offerings: "Offerings",
 };
+const SKIP = new Set(["form", "closingMorning"]);
+function flat(v: unknown): string {
+  if (v == null || v === "") return "";
+  if (Array.isArray(v)) return v.map(flat).filter(Boolean).join(", ");
+  if (typeof v === "object") return Object.entries(v as Record<string, unknown>).map(([k, x]) => (flat(x) ? `${k}: ${flat(x)}` : "")).filter(Boolean).join(" · ");
+  return String(v);
+}
+function detailRows(d: Record<string, unknown>): [string, string][] {
+  const out: [string, string][] = [];
+  for (const [k, v] of Object.entries(d)) {
+    if (SKIP.has(k)) continue;
+    const t = flat(v);
+    if (!t || t === "No" && k === "youth") continue;
+    out.push([NICE[k] ?? (k === "practices" ? "Hatha programs" : k === "institution" ? "Private institution" : k === "temple" ? "Temple" : k), t]);
+  }
+  return out;
+}
 
 export default function RequestDetail() {
   const { id } = useParams<{ id: string }>();
@@ -36,8 +59,8 @@ export default function RequestDetail() {
     if (a.error) setError(a.error.message);
     setR((a.data ?? null) as RequestRow | null);
     if (a.data) {
-      const ps = await supabase.from("program_setup").select("events_publication, program_id").eq("name", (a.data as RequestRow).program_name).maybeSingle();
-      setPublishable(!!ps.data?.events_publication && !!ps.data?.program_id);
+      const ps = await supabase.from("program_setup").select("internal_portal, program_id").eq("name", (a.data as RequestRow).program_name).maybeSingle();
+      setPublishable(!!ps.data?.internal_portal && !!ps.data?.program_id);
     }
     setHist((h.data ?? []) as Hist[]);
     if (a.data) {
@@ -71,15 +94,18 @@ export default function RequestDetail() {
   };
 
   if (!r) return error ? <p className="text-sm text-rose-700">{error}</p> : <p className="text-sm text-gray-500">Loading…</p>;
-  const d = (r.details ?? {}) as Record<string, string>;
+  const d = (r.details ?? {}) as Record<string, unknown>;
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <Link href="/scheduling" className="text-sm text-[#1F2A63] underline">← Back to requests</Link>
-      <div className="rounded-2xl border border-[#E2DED3] bg-white p-6">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <Link href="/scheduling" className="text-sm text-[var(--ac)] underline">← Back to requests</Link>
+        {staff && <Link href={`/scheduling/${id}/edit`} className="btn o" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Edit request</Link>}
+      </div>
+      <div className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6">
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-semibold text-[#1F2A63]">{r.program_name}</h1>
+            <h1 className="text-xl font-semibold text-[var(--ac)]">{r.program_name}</h1>
             <p className="text-sm text-gray-600">{r.cities?.name} · {formatDateRange(r.start_date, r.end_date)}</p>
           </div>
           <span className={`rounded-md border px-2 py-0.5 text-xs ${STATUS_STYLE[r.status] ?? ""}`}>{r.status}</span>
@@ -90,19 +116,19 @@ export default function RequestDetail() {
           <dt className="text-gray-500">Venue</dt>
           <dd>
             {staff ? (
-              <select disabled={busy} value={r.venue_id ?? ""} className="max-w-full rounded-lg border border-gray-300 bg-white px-2 py-1"
+              <select disabled={busy} value={r.venue_id ?? ""} className="max-w-full rounded-lg border border-gray-300 bg-[var(--card)] px-2 py-1"
                 onChange={(e) => change({ venue_id: e.target.value || null }, "Venue changed")}>
-                <option value="">{d.venueText ? `Not set (centre typed: ${d.venueText})` : "Not decided yet"}</option>
+                <option value="">{d.venueText ? `Not set (centre typed: ${String(d.venueText)})` : "Not decided yet"}</option>
                 {venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               </select>
-            ) : (r.venues?.name ?? d.venueText ?? "Not decided yet")}
+            ) : (r.venues?.name ?? (d.venueText ? String(d.venueText) : "Not decided yet"))}
           </dd>
-          {Object.entries(LABELS).map(([k, l]) => d[k] ? (<><dt key={`${k}t`} className="text-gray-500">{l}</dt><dd key={`${k}d`}>{d[k]}</dd></>) : null)}
+          {detailRows(d).map(([k, v]) => (<><dt key={`${k}t`} className="text-gray-500">{k}</dt><dd key={`${k}d`}>{v}</dd></>))}
           <dt className="text-gray-500">Created by</dt><dd>{r.created_by}</dd>
           {staff && (<>
             <dt className="text-gray-500">Teacher</dt>
             <dd>
-              <select disabled={busy} value={r.teacher_id ?? ""} className="rounded-lg border border-gray-300 bg-white px-2 py-1"
+              <select disabled={busy} value={r.teacher_id ?? ""} className="rounded-lg border border-gray-300 bg-[var(--card)] px-2 py-1"
                 onChange={(e) => change({ teacher_id: e.target.value || null }, "Teacher changed")}>
                 <option value="">Not assigned</option>
                 {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -113,9 +139,9 @@ export default function RequestDetail() {
 
         {error && <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
         {staff && (NEXT_STATUS[r.status] ?? []).length > 0 && (
-          <div className="mt-5 flex flex-wrap gap-2 border-t border-[#EFEBE2] pt-4">
+          <div className="mt-5 flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
             {r.status === "Awaiting Web Update" && publishable && (
-              <button disabled={busy} onClick={publish} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60">
+              <button disabled={busy} onClick={publish} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-medium text-[var(--on)] disabled:opacity-60">
                 Publish to website
               </button>
             )}
@@ -123,7 +149,7 @@ export default function RequestDetail() {
               .filter((n) => !(n.to === "Web updated" && publishable))
               .map((n) => (
               <button key={n.to} disabled={busy} onClick={() => change({ status: n.to }, `Status: ${r.status} → ${n.to}`)}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-60 ${n.to === "Cancelled" ? "border border-rose-300 text-rose-700" : "bg-[#1F2A63] text-white"}`}>
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-60 ${n.to === "Cancelled" ? "border border-rose-300 text-rose-700" : "bg-[var(--ac)] text-[var(--on)]"}`}>
                 {n.label}
               </button>
             ))}
@@ -135,8 +161,8 @@ export default function RequestDetail() {
         {!staff && <p className="mt-4 text-xs text-gray-500">The scheduling team will confirm this request.</p>}
       </div>
 
-      <div className="rounded-2xl border border-[#E2DED3] bg-white p-6">
-        <h2 className="mb-3 text-sm font-semibold text-[#1F2A63]">History</h2>
+      <div className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6">
+        <h2 className="mb-3 text-sm font-semibold text-[var(--ac)]">History</h2>
         <ul className="space-y-2 text-sm">
           {hist.map((h) => (
             <li key={h.id} className="flex gap-3">

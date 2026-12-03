@@ -48,16 +48,16 @@ export default function RequestsPage() {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <h1 className="mr-auto text-xl font-semibold text-[#1F2A63]">
+        <h1 className="mr-auto text-xl font-semibold text-[var(--ac)]">
           {isStaff(me) ? "All requests" : "My requests"}
         </h1>
         {isStaff(me) && (
-          <select value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }} className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm">
+          <select value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }} className="rounded-lg border border-gray-300 bg-[var(--card)] px-2 py-1.5 text-sm">
             <option value="">All centres</option>
             {centres.map((c) => <option key={c}>{c}</option>)}
           </select>
         )}
-        <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm">
+        <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} className="rounded-lg border border-gray-300 bg-[var(--card)] px-2 py-1.5 text-sm">
           <option value="">All statuses</option>
           {STATUSES.map((s) => <option key={s}>{s}</option>)}
         </select>
@@ -65,7 +65,7 @@ export default function RequestsPage() {
           <input type="checkbox" checked={showPast} onChange={(e) => { setShowPast(e.target.checked); setPage(0); }} />
           Show past
         </label>
-        <Link href="/scheduling/new" className="rounded-lg bg-[#1F2A63] px-3 py-1.5 text-sm font-medium text-white">
+        <Link href="/scheduling/new" className="rounded-lg bg-[var(--ac)] px-3 py-1.5 text-sm font-medium text-[var(--on)]">
           New request
         </Link>
       </div>
@@ -74,15 +74,15 @@ export default function RequestsPage() {
       {loading ? (
         <p className="text-sm text-gray-500">Loading…</p>
       ) : filtered.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
+        <p className="rounded-xl border border-dashed border-gray-300 bg-[var(--card)] p-8 text-center text-sm text-gray-500">
           No requests yet. Use “New request” to raise one.
         </p>
       ) : (
-        <ul className="divide-y divide-[#EFEBE2] overflow-hidden rounded-xl border border-[#E2DED3] bg-white">
+        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)]">
           {pageRows.map((r) => (
             <li key={r.id}>
-              <Link href={`/scheduling/${r.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-[#FAF8F3]">
-                <span className="w-44 shrink-0 text-sm font-medium text-[#1F2A63]">{formatDateRange(r.start_date, r.end_date)}</span>
+              <Link href={`/scheduling/${r.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-[var(--sel)]">
+                <span className="w-44 shrink-0 text-sm font-medium text-[var(--ac)]">{formatDateRange(r.start_date, r.end_date)}</span>
                 <span className="min-w-0 flex-1 text-sm">
                   <span className="font-medium">{r.program_name}</span>
                   <span className="text-gray-500"> · {r.cities?.name}</span>
@@ -98,9 +98,9 @@ export default function RequestsPage() {
 
       {filtered.length > PAGE && (
         <div className="mt-4 flex items-center justify-center gap-3 text-sm">
-          <button disabled={page === 0} onClick={() => setPage(page - 1)} className="rounded-lg border bg-white px-3 py-1 disabled:opacity-40">Previous</button>
+          <button disabled={page === 0} onClick={() => setPage(page - 1)} className="rounded-lg border bg-[var(--card)] px-3 py-1 disabled:opacity-40">Previous</button>
           <span className="text-gray-500">{page * PAGE + 1}–{Math.min((page + 1) * PAGE, filtered.length)} of {filtered.length}</span>
-          <button disabled={(page + 1) * PAGE >= filtered.length} onClick={() => setPage(page + 1)} className="rounded-lg border bg-white px-3 py-1 disabled:opacity-40">Next</button>
+          <button disabled={(page + 1) * PAGE >= filtered.length} onClick={() => setPage(page + 1)} className="rounded-lg border bg-[var(--card)] px-3 py-1 disabled:opacity-40">Next</button>
         </div>
       )}
     </div>

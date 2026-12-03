@@ -1,0 +1,468 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { isStaff, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { useMe } from "./MeContext";
+
+type City = { id: string; name: string };
+type Venue = { id: string; name: string; city_id: string; google_maps_url: string | null; pincode: string | null };
+
+const OTHER = "__other";
+const YN = ["Yes", "No"];
+const TOP = ["Inner Engineering", "Monthly Satsang", "Guru Pooja", "Hatha Yoga"];
+const GROUPS: Record<string, string[]> = {
+  "Annual offerings": ["Isha Sangamam", "Samyama Satsang", "Bhairavi Sadhana", "Shivanga Sadhana"],
+  "Live streaming": ["Guru Purnima", "Enlightenment Day", "Sadhguru Satsang"],
+  "Free offerings": ["Free Yoga", "Free Inner Engineering Intro", "Temple offerings"],
+  Meetings: ["Ananda Alai Meet", "Volunteers Meet", "Practice Correction Session"],
+};
+const VISITS = ["Ashram Visit", "Temple visit", "Maha Shivaratri at Isha"];
+const VPROG: Record<string, string> = {
+  "One day Ashram Visit": "Ashram Visit",
+  "Ashram Visit with Stay": "Ashram Visit",
+  "Temple visit": "Temple visit",
+  "Maha Shivaratri at Isha": "Maha Shivaratri at Isha",
+};
+const NOLANG = ["Ashram Visit", "Temple visit", "Maha Shivaratri at Isha", "Temple offerings", "Ananda Alai Meet", "Volunteers Meet", "Practice Correction Session"];
+const LANG_REQ = ["Inner Engineering", "Monthly Satsang", "Isha Sangamam", "Samyama Satsang", "Bhairavi Sadhana", "Shivanga Sadhana", "Free Inner Engineering Intro"];
+const HATHA: [string, string][] = [
+  ["Angamardana", "5 days · 2 hr 15 min each"], ["Bhastrika Kriya", ""], ["Bhuta Shuddhi", "1 day · 1.5 hours"], ["Jalaneti", "1 day · 1.5 hours"],
+  ["Shanmukhi Mudra", "1 day · 2 hours"], ["Sunayana Eye care", "2 days · 1.5 hours each"], ["Surya Kriya", "4 days · 2 hours each"],
+  ["Surya Shakti", ""], ["Yogasanas", "5 days · 2 hr 15 min each"],
+];
+const FACILITIES = ["Chairs", "Screen", "Audio video setup", "Generator", "Power"];
+
+type Practice = { on: boolean; start: string; end: string; from: string; to: string };
+type S = {
+  cityId: string; sender: string; sphone: string;
+  pg: string; sp: string; vt: string; aud: string; language: string; days: string;
+  start: string; end: string; batches: string[]; closingMorning: boolean; youth: string;
+  practices: Record<string, Practice>;
+  visit: Record<string, string>; inst: Record<string, string>;
+  temple: Record<string, string>; tof: string[]; tfa: string[];
+  hall: string; rent: string; reg: string; venueId: string; venueText: string; pin: string; map: string;
+  c1: string; c2: string; games: string; mats: string; cn: string; cp: string; csame: boolean; note: string;
+};
+const EMPTY: S = {
+  cityId: "", sender: "", sphone: "", pg: "", sp: "", vt: "One day Ashram Visit", aud: "Public", language: "", days: "7",
+  start: "", end: "", batches: [], closingMorning: false, youth: "No", practices: {},
+  visit: {}, inst: {}, temple: {}, tof: [], tfa: [],
+  hall: "", rent: "", reg: "", venueId: "", venueText: "", pin: "", map: "",
+  c1: "", c2: "", games: "", mats: "", cn: "", cp: "", csame: false, note: "",
+};
+
+function Seg({ name, list, value, onChange, tiles }: { name: string; list: string[]; value: string; onChange: (v: string) => void; tiles?: boolean }) {
+  return (
+    <div className={`sg ${tiles ? "tiles" : ""}`} role="radiogroup">
+      {list.map((o) => (
+        <label key={o}>
+          <input type="radio" name={name} value={o} checked={value === o} onChange={() => onChange(o)} />
+          <span>{o}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+function Multi({ list, value, onChange }: { list: string[]; value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <div className="sg">
+      {list.map((o) => (
+        <label key={o}>
+          <input type="checkbox" checked={value.includes(o)} onChange={(e) => onChange(e.target.checked ? [...value, o] : value.filter((x) => x !== o))} />
+          <span>{o}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+function Field({ label, req, hint, children, hide }: { label: string; req?: boolean; hint?: string; children: React.ReactNode; hide?: boolean }) {
+  if (hide) return null;
+  return (
+    <div>
+      <label className="lb">{label}{req && <span className="req"> *</span>}</label>
+      {children}
+      {hint && <div className="hint">{hint}</div>}
+    </div>
+  );
+}
+
+const addDays = (d: string, n: number) => {
+  const x = new Date(`${d}T00:00:00Z`);
+  x.setUTCDate(x.getUTCDate() + n);
+  return x.toISOString().slice(0, 10);
+};
+
+export default function RequestForm({ initial }: { initial?: RequestRow }) {
+  const me = useMe();
+  const router = useRouter();
+  const staff = isStaff(me);
+  const [cities, setCities] = useState<City[]>([]);
+  const [programs, setPrograms] = useState<ProgramSetup[]>([]);
+  const [venues, setVenues] = useState<Venue[]>([]);
+  const [s, setS] = useState<S>(() => {
+    const saved = (initial?.details as { form?: Partial<S> } | null)?.form;
+    if (saved) return { ...EMPTY, ...saved };
+    if (initial) return { ...EMPTY, cityId: initial.city_id, start: initial.start_date ?? "", end: initial.end_date ?? "", language: initial.language ?? "", venueId: initial.venue_id ?? "" };
+    return EMPTY;
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const set = <K extends keyof S>(k: K, v: S[K]) => setS((p) => ({ ...p, [k]: v }));
+  const setIn = (g: "visit" | "inst" | "temple", k: string, v: string) => setS((p) => ({ ...p, [g]: { ...p[g], [k]: v } }));
+  const today = new Date().toISOString().slice(0, 10);
+
+  useEffect(() => {
+    (async () => {
+      const [c, p, v] = await Promise.all([
+        supabase.from("cities").select("id, name").order("name"),
+        supabase.from("program_setup").select("name, active, conducted_by, fee, assignment, centre_requestable, centre_specific, default_city_id, note, internal_portal").eq("active", true),
+        supabase.from("venues").select("id, name, city_id, google_maps_url, pincode").order("name"),
+      ]);
+      const err = c.error ?? p.error ?? v.error;
+      if (err) setError(err.message);
+      setCities((c.data ?? []) as City[]);
+      setPrograms((p.data ?? []) as ProgramSetup[]);
+      setVenues((v.data ?? []) as Venue[]);
+    })();
+  }, []);
+
+  // Programs this person may raise; everything else is hidden from the tiles.
+  const allowed = useMemo(() => new Set(programs.filter((p) => staff || p.centre_requestable).map((p) => p.name)), [programs, staff]);
+  const has = (n: string) => allowed.has(n);
+  const groupItems = (g: string) => GROUPS[g].filter(has);
+  const tiles = [
+    ...TOP.filter(has),
+    ...(VISITS.some(has) ? ["Ashram Visit"] : []),
+    ...Object.keys(GROUPS).filter((g) => groupItems(g).length),
+    ...(has("Other") ? ["Other"] : []),
+  ];
+  const inGroup = !!GROUPS[s.pg];
+  const base = !s.pg ? "" : inGroup ? s.sp : s.pg === "Ashram Visit" ? VPROG[s.vt] ?? "Ashram Visit" : s.pg;
+  const privName = `${base} (Private institution)`;
+  const canPrivate = !!base && has(privName);
+  const program = base && s.aud === "Private institution" && canPrivate ? privName : base;
+  const chosen = programs.find((p) => p.name === program);
+  const isVisit = VISITS.includes(base);
+  const isTemple = base === "Temple offerings";
+  const isHatha = base === "Hatha Yoga";
+  const isIE = base === "Inner Engineering";
+  const isPrivate = program === privName;
+  const usesHall = !isVisit && !isTemple;
+  const myCities = useMemo(() => (staff ? cities : cities.filter((c) => me?.centre_ids.includes(c.id))), [cities, staff, me]);
+  const cityVenues = venues.filter((v) => v.city_id === s.cityId);
+
+  useEffect(() => { if (chosen?.default_city_id && !initial) set("cityId", chosen.default_city_id); }, [chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!s.cityId && myCities.length === 1) set("cityId", myCities[0].id); }, [myCities, s.cityId]);
+  useEffect(() => { if (isIE && s.start) set("end", addDays(s.start, Number(s.days) - 1)); }, [isIE, s.start, s.days]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pickVenue = (id: string) => {
+    const v = venues.find((x) => x.id === id);
+    setS((p) => ({ ...p, venueId: id, pin: v?.pincode ?? p.pin, map: v?.google_maps_url ?? p.map }));
+  };
+  const toggleHatha = (name: string, on: boolean) =>
+    setS((p) => ({ ...p, practices: { ...p.practices, [name]: { start: "", end: "", from: "", to: "", ...(p.practices[name] as Practice | undefined), on } } }));
+  const setPractice = (name: string, k: keyof Practice, v: string) =>
+    setS((p) => ({ ...p, practices: { ...p.practices, [name]: { ...p.practices[name], [k]: v } } }));
+
+  const check = (): string | null => {
+    if (!s.cityId) return "Choose the centre.";
+    if (!program) return "Choose the program.";
+    if (inGroup && !s.sp) return "Choose which program inside the group.";
+    if (!s.sender.trim()) return "Enter the name of the person who asked for this program.";
+    if (s.sphone.replace(/\D/g, "").length < 10) return "Enter their 10 digit contact number.";
+    if (LANG_REQ.includes(base) && !s.language) return "Choose the language.";
+    if (isHatha) {
+      const on = Object.entries(s.practices).filter(([, p]) => p.on);
+      if (!on.length) return "Pick at least one Hatha Yoga program.";
+      for (const [n, p] of on) if (!p.start || !p.end || p.end < p.start) return `Enter valid dates for ${n}.`;
+    } else if (isVisit) {
+      const v = s.visit;
+      if (!v.vb || !v.vdd || !v.vdt || !v.vad || !v.vat || !v.vc || !v.ve || !v.vf || !v.vm) return "Fill in all the Ashram Visit details (boarding, dates and times, contact, participants, fee, map link).";
+      if (v.vad < v.vdd) return "The arrival date is before the departure date.";
+    } else {
+      if (!s.start) return "Choose the start date.";
+      if (s.end && s.end < s.start) return "The end date is before the start date.";
+    }
+    if (isPrivate) for (const k of ["in", "ia", "ip", "ic", "iph", "iv", "ivp"]) if (!s.inst[k]) return "Fill in all the private institution details.";
+    if (isTemple) {
+      const t = s.temple;
+      if (!t.toc || !s.tof.length || !t.tn || !t.ta || !t.tp || !t.tc || !t.tph) return "Fill in the temple offering details (occasion, offerings, temple name, address, pincode and contact).";
+    }
+    if (usesHall && (!s.hall || !s.reg || !s.c1)) return "Fill in hall booked, registrations expected and the first inquiry contact.";
+    return null;
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const problem = check();
+    if (problem) return setError(problem);
+    setSaving(true);
+
+    const on = Object.entries(s.practices).filter(([, p]) => p.on);
+    const practices = Object.fromEntries(on.map(([n, p]) => [n, { start: p.start, end: p.end, from: p.from, to: p.to }]));
+    let start = s.start, end = s.end || s.start;
+    if (isHatha) { start = on.map(([, p]) => p.start).sort()[0]; end = on.map(([, p]) => p.end).sort().slice(-1)[0]; }
+    if (isVisit) { start = s.visit.vdd; end = s.visit.vad; }
+
+    const details: Record<string, unknown> = {
+      origin: staff ? "Scheduler" : "Centre",
+      sender: s.sender.trim(), senderPhone: s.sphone.trim(),
+      hallBooked: usesHall ? s.hall : "", hallRent: s.rent, regExpected: isVisit ? s.visit.ve : s.reg,
+      venueText: s.venueId === OTHER ? s.venueText.trim() : "", pincode: s.pin, map: s.map,
+      contact1: isVisit ? s.visit.vc : s.c1, contact2: s.c2, gamesGround: s.games, classMaterials: s.mats,
+      batches: s.batches, closingMorning: s.closingMorning, youth: s.youth,
+      creativeName: s.cn, creativePhone: s.cp, note: s.note.trim(),
+      ...(isHatha ? { practices } : {}),
+      ...(isVisit ? { visitType: s.vt, boarding: s.visit.vb, departDate: s.visit.vdd, departTime: s.visit.vdt, arriveDate: s.visit.vad, arriveTime: s.visit.vat, regLink: s.visit.vr, fee: s.visit.vf } : {}),
+      ...(isPrivate ? { institution: s.inst } : {}),
+      ...(isTemple ? { occasion: s.temple.toc === "Other occasion" ? s.temple.ton || "Other occasion" : s.temple.toc, offerings: s.tof, temple: { ...s.temple, facilities: s.tfa } } : {}),
+      form: s,   // the whole form, so Edit request can reopen it exactly as it was filled in
+    };
+    const row = {
+      city_id: s.cityId, program_name: program, start_date: start, end_date: end,
+      language: NOLANG.includes(base) ? null : s.language || null,
+      venue_id: s.venueId && s.venueId !== OTHER ? s.venueId : null, details,
+    };
+
+    if (initial) {
+      const { error } = await supabase.from("requests").update({ ...row, updated_at: new Date().toISOString() }).eq("id", initial.id);
+      if (error) { setSaving(false); return setError(error.message); }
+      await supabase.from("request_history").insert({ request_id: initial.id, by_email: me?.email, action: "Edited" });
+      // A request that is already on the website is refreshed there too.
+      if (initial.status === "Web updated") {
+        const r = await supabase.rpc("publish_request", { p_request: initial.id });
+        if (r.error) { setSaving(false); return setError(`Saved, but the website could not be updated: ${r.error.message}`); }
+      }
+      return router.push(`/scheduling/${initial.id}`);
+    }
+    const { data, error } = await supabase.from("requests").insert({ ...row, status: "Submitted", created_by: me?.email }).select("id").single();
+    if (error) {
+      setSaving(false);
+      return setError(error.message.includes("row-level security") ? "You can't raise this request (check the centre and program)." : error.message);
+    }
+    await supabase.from("request_history").insert({ request_id: data.id, by_email: me?.email, action: "Created" });
+    router.push(`/scheduling/${data.id}`);
+  };
+
+  return (
+    <form onSubmit={submit} className="sch-form">
+      <div>
+        <h1>{initial ? "Edit request" : "Kerala Program Request"}</h1>
+        <div className="sub">Fill this in once with everything about the program. The scheduler takes it from here.</div>
+      </div>
+
+      <section className="card">
+        <h2>Who asked for this</h2>
+        <div className="f">
+          <Field label="Centre" req>
+            <select value={s.cityId} onChange={(e) => set("cityId", e.target.value)}>
+              <option value="">Select the centre</option>
+              {(chosen?.default_city_id && !staff ? cities : myCities).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Name" req><input maxLength={60} value={s.sender} onChange={(e) => set("sender", e.target.value)} autoComplete="off" /></Field>
+          <Field label="Contact number" req hint="The person at the centre who asked for this program.">
+            <input inputMode="numeric" maxLength={10} value={s.sphone} onChange={(e) => set("sphone", e.target.value)} autoComplete="off" />
+          </Field>
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>Program</h2>
+        <div className="stack">
+          <Field label="Which program" req>
+            <Seg name="pg" tiles list={tiles} value={s.pg} onChange={(v) => setS((p) => ({ ...p, pg: v, sp: GROUPS[v] && groupItems(v).length === 1 ? groupItems(v)[0] : "", aud: "Public" }))} />
+          </Field>
+          {inGroup && (
+            <Field label="Which one" req>
+              <Seg name="sp" tiles list={groupItems(s.pg)} value={s.sp} onChange={(v) => setS((p) => ({ ...p, sp: v, aud: "Public" }))} />
+            </Field>
+          )}
+          {isVisit && (
+            <Field label="Type of visit" req>
+              <Seg name="vt" list={Object.keys(VPROG).filter((n) => has(VPROG[n]))} value={s.vt} onChange={(v) => set("vt", v)} />
+            </Field>
+          )}
+          {chosen?.note && <div className="hint">{chosen.note}</div>}
+          <Field label="Conducted for" req hide={!canPrivate}>
+            <Seg name="aud" list={["Public", "Private institution"]} value={s.aud} onChange={(v) => set("aud", v)} />
+          </Field>
+          <Field label="Language" req={LANG_REQ.includes(base)} hide={!base || NOLANG.includes(base)}>
+            <Seg name="language" list={["Malayalam", "English"]} value={s.language} onChange={(v) => set("language", v)} />
+          </Field>
+          <Field label="Number of days" req hide={!isIE}>
+            <Seg name="days" list={["7", "4"]} value={s.days} onChange={(v) => set("days", v)} />
+          </Field>
+          {base && !isHatha && !isVisit && (
+            <div className="f two">
+              <Field label="Start date" req><input type="date" min={initial ? undefined : today} value={s.start} onChange={(e) => set("start", e.target.value)} /></Field>
+              <Field label="End date" hint={isIE ? "Worked out from the number of days." : "Leave empty for a single day."}>
+                <input type="date" min={s.start || today} value={s.end} readOnly={isIE} onChange={(e) => set("end", e.target.value)} />
+              </Field>
+            </div>
+          )}
+          <Field label="Batches" req hide={!isIE} hint="Pick every batch you plan to run.">
+            <Multi list={["6:00 am", "10:00 am", "6:00 pm"]} value={s.batches} onChange={(v) => set("batches", v)} />
+            <label className="hrow" style={{ marginTop: 8 }}>
+              <input type="checkbox" checked={s.closingMorning} onChange={(e) => set("closingMorning", e.target.checked)} />
+              <span>Closing day: morning session only</span>
+            </label>
+          </Field>
+          <Field label="Youth program" hide={!isIE} hint="Choose Yes for a free, CSR-supported Youth program. The fee is then zero.">
+            <Seg name="youth" list={["No", "Yes"]} value={s.youth} onChange={(v) => set("youth", v)} />
+          </Field>
+        </div>
+        {isHatha && (
+          <div className="stack">
+            <label className="lb">Hatha Yoga programs (pick one or more) <span className="req">*</span></label>
+            <div className="hpick">
+              {HATHA.map(([name, hint]) => {
+                const p = s.practices[name];
+                return (
+                  <div key={name}>
+                    <label className="hrow">
+                      <input type="checkbox" checked={!!p?.on} onChange={(e) => toggleHatha(name, e.target.checked)} />
+                      <span><b>{name}</b>{hint && <span className="sub"> · usually {hint}</span>}</span>
+                    </label>
+                    {p?.on && (
+                      <div className="f two hsub">
+                        <Field label="Start date" req><input type="date" min={today} value={p.start} onChange={(e) => setPractice(name, "start", e.target.value)} /></Field>
+                        <Field label="End date" req><input type="date" min={p.start || today} value={p.end} onChange={(e) => setPractice(name, "end", e.target.value)} /></Field>
+                        <Field label="Daily from (optional)"><input type="time" value={p.from} onChange={(e) => setPractice(name, "from", e.target.value)} /></Field>
+                        <Field label="Daily to (optional)"><input type="time" value={p.to} onChange={(e) => setPractice(name, "to", e.target.value)} /></Field>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="sub">Durations are only a guide. Dates are required for each program you pick.</div>
+          </div>
+        )}
+      </section>
+
+      {isVisit && (
+        <section className="card">
+          <h2>{s.vt}</h2>
+          <div className="stack">
+            <Field label="Boarding point" req><input maxLength={200} value={s.visit.vb ?? ""} onChange={(e) => setIn("visit", "vb", e.target.value)} placeholder="Where the group boards, e.g. Mavungal, Kanhangad" /></Field>
+            <div className="f two">
+              <Field label="Departure date" req><input type="date" min={today} value={s.visit.vdd ?? ""} onChange={(e) => setIn("visit", "vdd", e.target.value)} /></Field>
+              <Field label="Departure time" req><input type="time" value={s.visit.vdt ?? ""} onChange={(e) => setIn("visit", "vdt", e.target.value)} /></Field>
+              <Field label="Arrival date" req><input type="date" min={s.visit.vdd || today} value={s.visit.vad ?? ""} onChange={(e) => setIn("visit", "vad", e.target.value)} /></Field>
+              <Field label="Arrival time" req><input type="time" value={s.visit.vat ?? ""} onChange={(e) => setIn("visit", "vat", e.target.value)} /></Field>
+            </div>
+            <Field label="Inquiry contact number" req hint="The number people call to ask about the visit."><input inputMode="numeric" maxLength={10} value={s.visit.vc ?? ""} onChange={(e) => setIn("visit", "vc", e.target.value)} /></Field>
+            <Field label="Registration form link" hint="Only if you have one."><input inputMode="url" placeholder="https://…" value={s.visit.vr ?? ""} onChange={(e) => setIn("visit", "vr", e.target.value)} /></Field>
+            <div className="f two">
+              <Field label="Expected participants" req><input inputMode="numeric" maxLength={4} value={s.visit.ve ?? ""} onChange={(e) => setIn("visit", "ve", e.target.value)} /></Field>
+              <Field label="Visit fee (₹)" req><input inputMode="numeric" maxLength={6} value={s.visit.vf ?? ""} onChange={(e) => setIn("visit", "vf", e.target.value)} /></Field>
+            </div>
+            <Field label="Google map link of the boarding point" req><input inputMode="url" placeholder="https://…" value={s.visit.vm ?? ""} onChange={(e) => setIn("visit", "vm", e.target.value)} /></Field>
+          </div>
+        </section>
+      )}
+
+      {isPrivate && (
+        <section className="card">
+          <h2>Private institution</h2>
+          <div className="stack">
+            <Field label="Institution name" req><input maxLength={120} value={s.inst.in ?? ""} onChange={(e) => setIn("inst", "in", e.target.value)} /></Field>
+            <Field label="Institution address" req><input maxLength={250} value={s.inst.ia ?? ""} onChange={(e) => setIn("inst", "ia", e.target.value)} /></Field>
+            <div className="f two">
+              <Field label="Pincode" req><input inputMode="numeric" maxLength={6} value={s.inst.ip ?? ""} onChange={(e) => setIn("inst", "ip", e.target.value)} /></Field>
+              <Field label="Map link"><input inputMode="url" placeholder="https://…" value={s.inst.im ?? ""} onChange={(e) => setIn("inst", "im", e.target.value)} /></Field>
+              <Field label="Institution point of contact" req><input maxLength={60} value={s.inst.ic ?? ""} onChange={(e) => setIn("inst", "ic", e.target.value)} /></Field>
+              <Field label="Their phone" req><input inputMode="numeric" maxLength={10} value={s.inst.iph ?? ""} onChange={(e) => setIn("inst", "iph", e.target.value)} /></Field>
+              <Field label="Volunteer point of contact" req><input maxLength={60} value={s.inst.iv ?? ""} onChange={(e) => setIn("inst", "iv", e.target.value)} /></Field>
+              <Field label="Their phone" req><input inputMode="numeric" maxLength={10} value={s.inst.ivp ?? ""} onChange={(e) => setIn("inst", "ivp", e.target.value)} /></Field>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {isTemple && (
+        <section className="card">
+          <h2>Temple offerings</h2>
+          <div className="stack">
+            <Field label="Occasion" req><Seg name="toc" list={["Maha Shivaratri", "Other occasion"]} value={s.temple.toc ?? ""} onChange={(v) => setIn("temple", "toc", v)} /></Field>
+            <Field label="Occasion name" req hide={s.temple.toc !== "Other occasion"}><input maxLength={80} value={s.temple.ton ?? ""} onChange={(e) => setIn("temple", "ton", e.target.value)} /></Field>
+            <Field label="Offerings" req hint="Pick every offering you want, for Maha Shivaratri or any other occasion.">
+              <Multi list={["Rudraksha Diksha", "Live streaming"]} value={s.tof} onChange={(v) => set("tof", v)} />
+            </Field>
+            <div className="f two">
+              <Field label="Participants expected (Rudraksha Diksha)" hide={!s.tof.includes("Rudraksha Diksha")}><input inputMode="numeric" maxLength={5} value={s.temple.tpe ?? ""} onChange={(e) => setIn("temple", "tpe", e.target.value)} /></Field>
+              <Field label="Footfall expected (live streaming)" hide={!s.tof.includes("Live streaming")}><input inputMode="numeric" maxLength={5} value={s.temple.tfo ?? ""} onChange={(e) => setIn("temple", "tfo", e.target.value)} /></Field>
+              <Field label="Temple confirmed Rudraksha Diksha" hide={!s.tof.includes("Rudraksha Diksha")}><Seg name="tdc" list={YN} value={s.temple.tdc ?? ""} onChange={(v) => setIn("temple", "tdc", v)} /></Field>
+              <Field label="Temple confirmed live streaming" hide={!s.tof.includes("Live streaming")}><Seg name="tlc" list={YN} value={s.temple.tlc ?? ""} onChange={(v) => setIn("temple", "tlc", v)} /></Field>
+            </div>
+            <Field label="Temple name" req><input maxLength={120} value={s.temple.tn ?? ""} onChange={(e) => setIn("temple", "tn", e.target.value)} /></Field>
+            <Field label="Temple address" req><input maxLength={250} value={s.temple.ta ?? ""} onChange={(e) => setIn("temple", "ta", e.target.value)} /></Field>
+            <div className="f two">
+              <Field label="Pincode" req><input inputMode="numeric" maxLength={6} value={s.temple.tp ?? ""} onChange={(e) => setIn("temple", "tp", e.target.value)} /></Field>
+              <Field label="Map link"><input inputMode="url" placeholder="https://…" value={s.temple.tm ?? ""} onChange={(e) => setIn("temple", "tm", e.target.value)} /></Field>
+              <Field label="Point of contact" req><input maxLength={60} value={s.temple.tc ?? ""} onChange={(e) => setIn("temple", "tc", e.target.value)} /></Field>
+              <Field label="Their phone" req><input inputMode="numeric" maxLength={10} value={s.temple.tph ?? ""} onChange={(e) => setIn("temple", "tph", e.target.value)} /></Field>
+            </div>
+            <Field label="Facilities at the temple"><Multi list={FACILITIES} value={s.tfa} onChange={(v) => set("tfa", v)} /></Field>
+          </div>
+        </section>
+      )}
+
+      {usesHall && base && (
+        <section className="card">
+          <h2>Venue and hall</h2>
+          <div className="stack">
+            <Field label="Hall booked" req hint="If not booked yet, choose No. The scheduler will follow up with the centre coordinator.">
+              <Seg name="hall" list={YN} value={s.hall} onChange={(v) => set("hall", v)} />
+            </Field>
+            <div className="f two">
+              <Field label="Total hall rent (₹)" hint="Enter 0 if none."><input inputMode="numeric" value={s.rent} onChange={(e) => set("rent", e.target.value)} /></Field>
+              <Field label="Registrations expected" req><input inputMode="numeric" value={s.reg} onChange={(e) => set("reg", e.target.value)} /></Field>
+            </div>
+            <Field label="Venue" hint="Pincode and map link are filled in from the venue list.">
+              <select value={s.venueId} disabled={!s.cityId} onChange={(e) => pickVenue(e.target.value)}>
+                <option value="">{s.cityId ? "Not decided yet" : "Choose a centre first"}</option>
+                {cityVenues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                {s.cityId && <option value={OTHER}>Other / new venue…</option>}
+              </select>
+              {s.venueId === OTHER && <input style={{ marginTop: 8 }} maxLength={200} placeholder="Venue name and address" value={s.venueText} onChange={(e) => set("venueText", e.target.value)} />}
+            </Field>
+            <div className="f two">
+              <Field label="Pincode"><input inputMode="numeric" maxLength={6} value={s.pin} onChange={(e) => set("pin", e.target.value)} /></Field>
+              <Field label="Map link"><input inputMode="url" value={s.map} onChange={(e) => set("map", e.target.value)} /></Field>
+              <Field label="Inquiry contact 1 (primary)" req><input inputMode="numeric" maxLength={10} value={s.c1} onChange={(e) => set("c1", e.target.value)} /></Field>
+              <Field label="Inquiry contact 2 (secondary)"><input inputMode="numeric" maxLength={10} value={s.c2} onChange={(e) => set("c2", e.target.value)} /></Field>
+              <Field label="Games ground"><Seg name="games" list={YN} value={s.games} onChange={(v) => set("games", v)} /></Field>
+              <Field label="Class materials"><Seg name="mats" list={YN} value={s.mats} onChange={(v) => set("mats", v)} /></Field>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {base && (
+        <section className="card">
+          <h2>Creative delivery</h2>
+          <div className="stack">
+            <div className="hint">The creative team sends the poster and videos for this program to this person.</div>
+            <label className="hrow">
+              <input type="checkbox" checked={s.csame} onChange={(e) => setS((p) => ({ ...p, csame: e.target.checked, cn: e.target.checked ? p.sender : "", cp: e.target.checked ? p.sphone : "" }))} />
+              <span>Creative contact is the person who asked (use their name and number)</span>
+            </label>
+            <div className="f two">
+              <Field label="Contact name"><input maxLength={60} readOnly={s.csame} value={s.cn} onChange={(e) => set("cn", e.target.value)} /></Field>
+              <Field label="Contact phone"><input inputMode="numeric" maxLength={10} readOnly={s.csame} value={s.cp} onChange={(e) => set("cp", e.target.value)} /></Field>
+            </div>
+            <Field label="Note for the scheduler (optional)"><textarea rows={3} value={s.note} onChange={(e) => set("note", e.target.value)} /></Field>
+          </div>
+        </section>
+      )}
+
+      {error && <div className="err" role="alert">{error}</div>}
+      <button className="btn go" disabled={saving}>{saving ? "Saving…" : initial ? "Save changes" : "Submit request"}</button>
+    </form>
+  );
+}
