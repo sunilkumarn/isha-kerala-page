@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, NEXT_STATUS, STATUS_STYLE, canTemplates, formatDateRange, isStaff, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, daysBetween, STATUS_STYLE, canTemplates, formatDateRange, isStaff, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null; changes: Record<string, unknown> | null };
@@ -137,6 +137,8 @@ export default function RequestDetail() {
       centre: r.cities?.name ?? "", program: r.program_name, dates: formatDateRange(r.start_date, r.end_date),
       time: flat(dd.time ?? dd.startTime ?? ""), venue: r.venues?.name ?? flat(dd.venueText), pincode: flat(dd.pincode), map: flat(dd.map),
       link: flat(dd.regLink), contact: flat(dd.contact1), fee: flat(dd.fee),
+      language: r.language ?? "", date: formatDateRange(r.start_date, r.end_date),
+      days: r.start_date ? String(daysBetween(r.start_date, r.end_date ?? r.start_date) + 1) : "",
     };
     return tpl.body.replace(/\{(\w+)\}/g, (m, k) => (val[k] ? val[k] : m));
   })();

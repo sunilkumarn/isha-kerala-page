@@ -4,118 +4,125 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { isAdmin } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
+import { CardH, SetPage } from "../../SetPage";
 
-type L = { id: string; label: string; colour: string | null; kind: string | null; default_days: number | null; program_name: string | null; days: number | null; language: string | null };
-const KINDS: Record<string, string> = { c: "Centre asked", r: "Regional or central", o: "Other" };
-const PAGE = 10;
+type L = { id: string; name: string; colour: string; days: number; kind: string; program: string; progDays: number; language: string; inUse: number; isNew?: boolean };
+const KINDS: Record<string, string> = { c: "Centre asks", r: "Regional or central", o: "Other" };
 
 export default function PlanLabelsPage() {
-  const me = useMe();
-  const admin = isAdmin(me);
+  const ed = isAdmin(useMe());
   const [rows, setRows] = useState<L[]>([]);
-  const [programs, setPrograms] = useState<string[]>([]);
-  const [edit, setEdit] = useState<Partial<L> | null>(null);
-  const [page, setPage] = useState(0);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [progs, setProgs] = useState<string[]>([]);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const [l, p] = await Promise.all([
+    const [l, p, t, r] = await Promise.all([
       supabase.from("plan_labels").select("id, label, colour, kind, default_days, program_name, days, language").order("kind").order("label"),
       supabase.from("program_setup").select("name").order("name"),
+      supabase.from("teacher_plans").select("label_id"),
+      supabase.from("requests").select("id").limit(1),
     ]);
-    const err = l.error ?? p.error;
-    if (err) setMsg({ ok: false, text: err.message });
-    setRows((l.data ?? []) as L[]);
-    setPrograms(((p.data ?? []) as { name: string }[]).map((x) => x.name));
+    void r;
+    const err = l.error ?? p.error ?? t.error;
+    if (err) setMsg(err.message);
+    const used = new Map<string, number>();
+    ((t.data ?? []) as { label_id: string | null }[]).forEach((x) => x.label_id && used.set(x.label_id, (used.get(x.label_id) ?? 0) + 1));
+    setRows(((l.data ?? []) as { id: string; label: string; colour: string | null; kind: string | null; default_days: number | null; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({
+      id: x.id, name: x.label, colour: x.colour ?? "#E6E6E6", days: x.default_days ?? 1, kind: x.kind ?? "c", program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "", inUse: used.get(x.id) ?? 0,
+    })));
+    const names: string[] = [];
+    ((p.data ?? []) as { name: string }[]).forEach((x) => { const n = x.name.replace(/ \(Private institution\)$/, ""); if (!names.includes(n)) names.push(n); });
+    setProgs(names);
+    setDirty(false);
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  const set = (i: number, p: Partial<L>) => {
+    setRows((rs) => rs.map((r, j) => {
+      if (j !== i) return r;
+      const n = { ...r, ...p };
+      if (p.program !== undefined && p.program !== "Inner Engineering") { n.progDays = 0; if (p.program !== "Free Inner Engineering Intro") n.language = ""; }
+      return n;
+    }));
+    setDirty(true);
+  };
+
+  const add = () => { setRows((rs) => [...rs, { id: "", name: "", colour: "#E6E6E6", days: 1, kind: "c", program: "", progDays: 0, language: "", inUse: 0, isNew: true }]); setDirty(true); };
+
+  const del = async (i: number) => {
+    const r = rows[i];
+    if (!r.id) { setRows((rs) => rs.filter((_, j) => j !== i)); return; }
+    if (!confirm(`Remove the label "${r.name}"?`)) return;
+    const { error } = await supabase.from("plan_labels").delete().eq("id", r.id);
+    if (error) return setMsg(error.message.includes("foreign key") ? "This label is on the calendar, so it cannot be removed." : error.message);
+    load();
+  };
+
   const save = async () => {
-    if (!edit?.label?.trim()) return setMsg({ ok: false, text: "Give the label a name." });
-    const body = {
-      label: edit.label.trim(), colour: edit.colour || "#E5E7EB", kind: edit.kind || "c", default_days: edit.default_days || 1,
-      program_name: edit.program_name || null, days: edit.days || null, language: edit.language || null,
-    };
-    const res = edit.id ? await supabase.from("plan_labels").update(body).eq("id", edit.id) : await supabase.from("plan_labels").insert(body);
-    if (res.error) return setMsg({ ok: false, text: res.error.message });
-    setMsg({ ok: true, text: "Saved." }); setEdit(null); load();
+    if (rows.some((r) => !r.name.trim())) return setMsg("Every label needs a name.");
+    setBusy(true);
+    let err: string | null = null;
+    for (const r of rows) {
+      const body = { label: r.name.trim(), colour: r.colour, kind: r.kind, default_days: r.days || 1, program_name: r.program || null, days: r.progDays || null, language: r.language || null };
+      const { error } = r.id ? await supabase.from("plan_labels").update(body).eq("id", r.id) : await supabase.from("plan_labels").insert(body);
+      if (error) { err = error.message; break; }
+    }
+    setBusy(false);
+    if (err) return setMsg(err);
+    setMsg("Plan labels saved.");
+    load();
   };
 
-  const remove = async (id: string) => {
-    const { error } = await supabase.from("plan_labels").delete().eq("id", id);
-    if (error) return setMsg({ ok: false, text: error.message.includes("foreign key") ? "This label is used on the calendar, so it cannot be removed." : error.message });
-    setEdit(null); setMsg({ ok: true, text: "Removed." }); load();
-  };
-
+  const d = !ed;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div className="bar">
-        <div style={{ marginRight: "auto" }}>
-          <h2 style={{ fontSize: 20, color: "var(--ink)" }}>Plan labels</h2>
-          <p className="sub">The labels used when planning Ishangas on the calendar. A label ties to a program, and for Inner Engineering also to days and language.</p>
+    <SetPage title="Plan labels" sub="The labels used on the Ishanga calendar, and which requests each one stands for.">
+      <div className="card tw">
+        <CardH title="Plan labels" act={ed ? <button disabled={busy || !dirty} onClick={save}>Save labels</button> : undefined} />
+        <div className="sub" style={{ margin: "0 0 10px" }}>
+          The labels the scheduling admin picks on the Ishanga calendar. Each one can stand for a request, so a request finds its planned entry on its own. Days and language apply to Inner Engineering (for example Malayalam 7 days, Hindi 7 days, English 4 days). Language alone applies to the Free Inner Engineering Intro. Labels with no program are for meetings, training and breaks. A label that is on the calendar cannot be removed. Renaming one renames it on the calendar too.
         </div>
-        {admin && <button className="btn" onClick={() => { setEdit({ colour: "#E5E7EB", kind: "c", default_days: 1 }); setMsg(null); }}>New label</button>}
-      </div>
-      {!admin && <p className="info">Only the admin can change plan labels.</p>}
-      {msg && <p className={msg.ok ? "ok-msg" : "err"}>{msg.text}</p>}
-
-      {edit && admin && (
-        <div className="card">
-          <h2>{edit.id ? "Edit label" : "New label"}</h2>
-          <div className="grid2">
-            <label className="fld">Label<input type="text" value={edit.label ?? ""} onChange={(e) => setEdit({ ...edit, label: e.target.value })} /></label>
-            <label className="fld">Colour<input type="color" value={edit.colour ?? "#E5E7EB"} onChange={(e) => setEdit({ ...edit, colour: e.target.value })} style={{ height: 40, width: 80 }} /></label>
-            <label className="fld">Kind
-              <select value={edit.kind ?? "c"} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}>
-                {Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </label>
-            <label className="fld">Usual days<input type="number" min={1} value={edit.default_days ?? 1} onChange={(e) => setEdit({ ...edit, default_days: Number(e.target.value) })} /></label>
-            <label className="fld">Program (matches requests)
-              <select value={edit.program_name ?? ""} onChange={(e) => setEdit({ ...edit, program_name: e.target.value || null })}>
-                <option value="">None (regional or other)</option>
-                {programs.map((p) => <option key={p}>{p}</option>)}
-              </select>
-            </label>
-            <label className="fld">Match days (Inner Engineering)<input type="number" min={1} value={edit.days ?? ""} onChange={(e) => setEdit({ ...edit, days: e.target.value ? Number(e.target.value) : null })} /></label>
-            <label className="fld">Match language
-              <select value={edit.language ?? ""} onChange={(e) => setEdit({ ...edit, language: e.target.value || null })}>
-                <option value="">Any</option><option>English</option><option>Malayalam</option><option>Hindi</option>
-              </select>
-            </label>
-          </div>
-          <div className="row">
-            <button className="btn" onClick={save}>Save</button>
-            <button className="btn o" onClick={() => setEdit(null)}>Close</button>
-            {edit.id && <button className="btn danger" style={{ marginLeft: "auto" }} onClick={() => remove(edit.id!)}>Remove</button>}
-          </div>
-        </div>
-      )}
-
-      <div className="card">
-        <div className="scroll-x">
-          <table className="lst">
-            <thead><tr><th>Label</th><th>Kind</th><th>Program</th><th>Days</th><th>Language</th><th /></tr></thead>
-            <tbody>
-              {rows.slice(page * PAGE, page * PAGE + PAGE).map((r) => (
-                <tr key={r.id}>
-                  <td><i style={{ display: "inline-block", width: 14, height: 14, borderRadius: 4, background: r.colour ?? "#ddd", marginRight: 8, verticalAlign: -2, border: "1px solid #0002" }} />{r.label}</td>
-                  <td>{KINDS[r.kind ?? "c"]}</td>
-                  <td>{r.program_name ?? "—"}</td>
-                  <td>{r.days ?? "—"}</td>
-                  <td>{r.language ?? "—"}</td>
-                  <td>{admin && <button className="btn o" style={{ minHeight: 34 }} onClick={() => { setEdit(r); setMsg(null); }}>Edit</button>}</td>
+        {msg && <div className="sub" role="status" style={{ margin: "0 0 8px" }}>{msg}</div>}
+        {ed && <div style={{ margin: "0 0 10px" }}><button className="o" onClick={add}>Add label</button></div>}
+        <table className="mx">
+          <thead><tr><th>Calendar label</th><th>Colour</th><th>Default days</th><th>Kind</th><th>Matches requests for</th><th>Days</th><th>Language</th><th /></tr></thead>
+          <tbody>
+            {rows.map((l, i) => {
+              const ie = l.program === "Inner Engineering", fi = l.program === "Free Inner Engineering Intro";
+              return (
+                <tr key={l.id || `n${i}`}>
+                  <td data-l="Calendar label"><input aria-label="Label name" maxLength={40} value={l.name} disabled={d} onChange={(e) => set(i, { name: e.target.value })} /></td>
+                  <td data-l="Colour"><input type="color" aria-label="Colour" value={l.colour} disabled={d} onChange={(e) => set(i, { colour: e.target.value })} /></td>
+                  <td data-l="Default days"><input aria-label="Default days" type="number" min={1} max={30} value={l.days} disabled={d} onChange={(e) => set(i, { days: Number(e.target.value) || 0 })} /></td>
+                  <td data-l="Kind">
+                    <select aria-label="Kind" disabled={d} value={l.kind} onChange={(e) => set(i, { kind: e.target.value })}>
+                      {Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    </select>
+                  </td>
+                  <td data-l="Matches requests for">
+                    <select aria-label="Request program it stands for" disabled={d} value={l.program} onChange={(e) => set(i, { program: e.target.value })}>
+                      <option value="">No request program</option>
+                      {progs.map((p) => <option key={p}>{p}</option>)}
+                    </select>
+                  </td>
+                  <td data-l="Days">
+                    <select aria-label="Days" disabled={!(ie && ed)} value={ie ? String(l.progDays) : "0"} onChange={(e) => set(i, { progDays: Number(e.target.value) })}>
+                      {ie ? (<><option value="0">Any days</option><option value="4">4 days</option><option value="7">7 days</option></>) : <option value="0">Any</option>}
+                    </select>
+                  </td>
+                  <td data-l="Language">
+                    <select aria-label="Language" disabled={!((ie || fi) && ed)} value={ie || fi ? l.language : ""} onChange={(e) => set(i, { language: e.target.value })}>
+                      {ie || fi ? (<><option value="">Any language</option>{["English", "Hindi", "Malayalam"].map((g) => <option key={g}>{g}</option>)}</>) : <option value="">Any</option>}
+                    </select>
+                  </td>
+                  <td style={{ textAlign: "right" }}>{!ed ? null : l.inUse ? <span className="sub">{l.inUse} on calendar</span> : <button className="o sm" onClick={() => del(i)}>Remove</button>}</td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="row">
-          <button className="btn o" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-          <span className="sub">Page {page + 1} of {Math.max(1, Math.ceil(rows.length / PAGE))}</span>
-          <button className="btn o" disabled={(page + 1) * PAGE >= rows.length} onClick={() => setPage(page + 1)}>Next</button>
-        </div>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-    </div>
+    </SetPage>
   );
 }
