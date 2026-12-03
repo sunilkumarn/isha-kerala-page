@@ -9,7 +9,7 @@ import { CardH } from "../SetPage";
 type U = { email: string; full_name: string | null; roles: string[]; active: boolean };
 type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[]; active: boolean };
 
-const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["communication", "Communication"], ["admin", "Admin"]];
+const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["communication", "Communication"], ["creative", "Creative"], ["admin", "Admin"]];
 const CAPS = ["IE", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
 const initials = (n: string) => { const a = (n || "?").trim().split(/\s+/); return (a[0][0] + (a.length > 1 ? a[a.length - 1][0] : "")).toUpperCase(); };

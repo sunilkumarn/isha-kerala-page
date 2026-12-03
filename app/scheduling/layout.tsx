@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Hanken_Grotesk } from "next/font/google";
 import { supabase } from "@/lib/supabase";
-import { canTemplates, isAdmin, isStaff, type Me } from "@/lib/scheduling";
+import { canTemplates, isAdmin, isCreative, isStaff, type Me } from "@/lib/scheduling";
 import { MeContext } from "./MeContext";
 import { Ic } from "./Icons";
 
@@ -60,6 +60,11 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     };
   }, [router]);
 
+  // Someone who is only on the creative or communication team starts on the Creatives page.
+  useEffect(() => {
+    if (state === "ok" && me && !isStaff(me) && isCreative(me) && pathname === "/scheduling") router.replace("/scheduling/creatives");
+  }, [state, me, pathname, router]);
+
   if (state === "loading") return <div className={`sch ${hanken.variable}`}><div className="w"><p className="sub">Loading…</p></div></div>;
   if (state === "denied" || !me)
     return (
@@ -79,6 +84,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   ];
   if (isStaff(me)) items.push(["calendar", "Ishanga scheduling", "/scheduling/ishangas", pathname.startsWith("/scheduling/ishangas")]);
   if (isStaff(me)) items.push(["calendar", "Upcoming list", "/scheduling/share", pathname.startsWith("/scheduling/share")]);
+  if (isCreative(me) || me.roles.includes("communication")) items.push(["image", "Creatives", "/scheduling/creatives", pathname.startsWith("/scheduling/creatives")]);
   if (isAdmin(me)) items.push(["users", "People", "/scheduling/people", pathname.startsWith("/scheduling/people")]);
   const sets: [string, string, string][] = [];
   if (isStaff(me)) sets.push(["sliders", "Program setup", "/scheduling/settings/program-setup"]);

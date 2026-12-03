@@ -1,4 +1,4 @@
-export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "communication" | "requester";
+export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "communication" | "creative" | "requester";
 
 export type Me = {
   email: string;
@@ -90,6 +90,11 @@ export function formatDateRange(start: string | null, end: string | null) {
   const fmt = (d: string) =>
     new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
   return end && end !== start ? `${fmt(start)} – ${fmt(end)}` : fmt(start);
+}
+
+/** The creative team (and admin) make and review creatives. */
+export function isCreative(me: Me | null) {
+  return !!me && (me.roles.includes("admin") || me.roles.includes("creative"));
 }
 
 export function isAdmin(me: Me | null) {
