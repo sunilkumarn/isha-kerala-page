@@ -22,7 +22,7 @@ const CAPL = ["IE", "Satsang", "Guru Pooja", "Hatha teacher"];
 const base = (n: string) => n.replace(/ \(Private institution\)$/, "");
 const grp = (n: string) => GT[base(n)] ?? 5;
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
-const web = (p: P) => (p.conducted_by === "Per request" ? "Per request" : p.conducted_by === "Ashram" || p.internal_portal ? "Yes" : "No, confirm only");
+const web = (p: P) => (p.conducted_by === "Per request" ? "Per request" : p.conducted_by === "Ashram" ? "Ashram" : p.internal_portal ? "Internal" : "None");
 
 export default function ProgramSetupPage() {
   const ed = isAdmin(useMe());
@@ -123,8 +123,8 @@ export default function ProgramSetupPage() {
         <div className="sub">You can see how each program is handled. Only an Admin can change it.</div>
       )}
       {msg && <div className="sub" role="status">{msg}</div>}
-      {card("Registration by Ashram", "Web update ticks Accounts, Registration and Events for paid programs, and Registration and Events for free programs. Only the Internal portal is chosen here.", "Ashram", 8)}
-      {card("Registration by Centre", "Only the Internal portal applies. A program with it unticked is confirmed by the scheduler and does not go to Web update.", "Centre", 8)}
+      {card("Registration by Ashram", "Web update ticks Accounts, Registration and Events for paid programs, and Registration and Events for free programs. Only the Internal portal is chosen here. After web update the program is published on our website.", "Ashram", 8)}
+      {card("Registration by Centre", "Only the Internal portal applies. Ticked: Confirm publishes it on our website straight away. Unticked: Confirm completes it, with no web update.", "Centre", 8)}
       {card("Per request", "The scheduler decides for each request.", "Per request", 7)}
     </SetPage>
   );
