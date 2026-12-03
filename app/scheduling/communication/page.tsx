@@ -156,6 +156,12 @@ export default function CommunicationPage() {
   const pages = Math.max(1, Math.ceil(cur_list.length / PAGE));
   const shown = cur_list.slice(page * PAGE, page * PAGE + PAGE);
 
+  const unshare = async (id: string) => {
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: "unshare", p_text: null, p_url: null, p_idx: null });
+    if (error) setErr(error.message); else await load();
+    setBusy(false);
+  };
   const markShared = async (id: string) => {
     setBusy(true); setErr(null);
     const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: "shared", p_text: null, p_url: null, p_idx: null });
@@ -219,6 +225,7 @@ export default function CommunicationPage() {
             <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
               {r.creative_assignee && mode !== "shared" && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
               {mode === "shared" && dt && <span className="stc mu"><Ic n="check" />Delivered {dt}</span>}
+              {mode === "shared" && <button className="o sm" disabled={busy} onClick={() => unshare(r.id)}>Not shared yet</button>}
               {mode === "wait" && r.creative_state === "Ready" && <span className="stc mu"><Ic n="clock" />Delivery after the web update</span>}
             </div>
           </div>
