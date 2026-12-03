@@ -63,9 +63,9 @@ function getProgramHref(program: SlideshowProgram): string {
   }
   return `/programs/${program.slug}`;
 }
-
+const NO_FALLBACK_PROGRAMS: SlideshowProgram[] = [];
 export default function FirstSevenDaysSlideshow({
-  fallbackPrograms = [],
+  fallbackPrograms = NO_FALLBACK_PROGRAMS,
   autoPlayMs = 5000,
 }: {
   fallbackPrograms?: SlideshowProgram[];
