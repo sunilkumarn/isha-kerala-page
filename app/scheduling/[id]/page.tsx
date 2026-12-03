@@ -1,0 +1,114 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { NEXT_STATUS, STATUS_STYLE, formatDateRange, isStaff, type RequestRow } from "@/lib/scheduling";
+import { useMe } from "../MeContext";
+
+type Hist = { id: number; at: string; by_email: string | null; action: string | null; changes: Record<string, unknown> | null };
+type Teacher = { id: string; name: string };
+
+const LABELS: Record<string, string> = {
+  venueText: "Venue (new)", hallBooked: "Hall booked", regExpected: "Expected registrations",
+  contact1: "Contact phone", contact2: "Second contact", note: "Note", origin: "Raised by",
+};
+
+export default function RequestDetail() {
+  const { id } = useParams<{ id: string }>();
+  const me = useMe();
+  const staff = isStaff(me);
+  const [r, setR] = useState<RequestRow | null>(null);
+  const [hist, setHist] = useState<Hist[]>([]);
+  const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const [a, h] = await Promise.all([
+      supabase.from("requests").select("*, cities(name), venues(name), teachers(name)").eq("id", id).maybeSingle(),
+      supabase.from("request_history").select("id, at, by_email, action, changes").eq("request_id", id).order("at", { ascending: false }),
+    ]);
+    if (a.error) setError(a.error.message);
+    setR((a.data ?? null) as RequestRow | null);
+    setHist((h.data ?? []) as Hist[]);
+    if (staff) {
+      const t = await supabase.from("teachers").select("id, name").eq("active", true).order("name");
+      setTeachers((t.data ?? []) as Teacher[]);
+    }
+  }, [id, staff]);
+  useEffect(() => { load(); }, [load]);
+
+  const change = async (patch: Record<string, unknown>, action: string) => {
+    setBusy(true); setError(null);
+    const { error } = await supabase.from("requests").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) setError(error.message);
+    else {
+      await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action, changes: patch });
+      await load();
+    }
+    setBusy(false);
+  };
+
+  if (!r) return error ? <p className="text-sm text-rose-700">{error}</p> : <p className="text-sm text-gray-500">Loading…</p>;
+  const d = (r.details ?? {}) as Record<string, string>;
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      <Link href="/scheduling" className="text-sm text-[#1F2A63] underline">← Back to requests</Link>
+      <div className="rounded-2xl border border-[#E2DED3] bg-white p-6">
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-semibold text-[#1F2A63]">{r.program_name}</h1>
+            <p className="text-sm text-gray-600">{r.cities?.name} · {formatDateRange(r.start_date, r.end_date)}</p>
+          </div>
+          <span className={`rounded-md border px-2 py-0.5 text-xs ${STATUS_STYLE[r.status] ?? ""}`}>{r.status}</span>
+        </div>
+
+        <dl className="mt-4 grid grid-cols-[10rem_1fr] gap-y-2 text-sm">
+          {r.language && (<><dt className="text-gray-500">Language</dt><dd>{r.language}</dd></>)}
+          <dt className="text-gray-500">Venue</dt><dd>{r.venues?.name ?? d.venueText ?? "Not decided yet"}</dd>
+          {Object.entries(LABELS).map(([k, l]) => d[k] ? (<><dt key={`${k}t`} className="text-gray-500">{l}</dt><dd key={`${k}d`}>{d[k]}</dd></>) : null)}
+          <dt className="text-gray-500">Created by</dt><dd>{r.created_by}</dd>
+          {staff && (<>
+            <dt className="text-gray-500">Teacher</dt>
+            <dd>
+              <select disabled={busy} value={r.teacher_id ?? ""} className="rounded-lg border border-gray-300 bg-white px-2 py-1"
+                onChange={(e) => change({ teacher_id: e.target.value || null }, "Teacher changed")}>
+                <option value="">Not assigned</option>
+                {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </dd>
+          </>)}
+        </dl>
+
+        {error && <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+        {staff && (NEXT_STATUS[r.status] ?? []).length > 0 && (
+          <div className="mt-5 flex flex-wrap gap-2 border-t border-[#EFEBE2] pt-4">
+            {(NEXT_STATUS[r.status] ?? []).map((n) => (
+              <button key={n.to} disabled={busy} onClick={() => change({ status: n.to }, `Status: ${r.status} → ${n.to}`)}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-60 ${n.to === "Cancelled" ? "border border-rose-300 text-rose-700" : "bg-[#1F2A63] text-white"}`}>
+                {n.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {!staff && <p className="mt-4 text-xs text-gray-500">The scheduling team will confirm this request.</p>}
+      </div>
+
+      <div className="rounded-2xl border border-[#E2DED3] bg-white p-6">
+        <h2 className="mb-3 text-sm font-semibold text-[#1F2A63]">History</h2>
+        <ul className="space-y-2 text-sm">
+          {hist.map((h) => (
+            <li key={h.id} className="flex gap-3">
+              <span className="w-36 shrink-0 text-xs text-gray-500">{new Date(h.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span>
+              <span>{h.action} <span className="text-gray-500">— {h.by_email}</span></span>
+            </li>
+          ))}
+          {hist.length === 0 && <li className="text-gray-500">No history yet.</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}

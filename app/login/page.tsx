@@ -32,6 +32,19 @@ export default function LoginPage() {
     // Smart Routing based on who is logging in
     const loggedInEmail = data.user?.email;
     
+    // Program scheduling users (set up in the app_users table) go to the scheduling app.
+    if (loggedInEmail) {
+      const { data: schedUser } = await supabase
+        .from("app_users")
+        .select("roles, active")
+        .eq("email", loggedInEmail.toLowerCase())
+        .maybeSingle();
+      if (schedUser?.active && schedUser.roles?.length) {
+        router.push("/scheduling");
+        return;
+      }
+    }
+
     if (loggedInEmail === "kavitha@ishakerala.com") {
       router.push("/schedule"); // Direct Kavitha to her schedule management page
     } else {
