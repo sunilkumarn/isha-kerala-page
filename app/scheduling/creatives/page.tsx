@@ -93,10 +93,11 @@ export default function CreativesPage() {
   useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
 
   const load = useCallback(async () => {
+    await supabase.rpc("spawn_central_creatives");   // a repeating central creative gets this month's request the first time the page opens
     const [r, t] = await Promise.all([
       supabase.from("requests")
         .select("id, city_id, venue_id, venues(name, address, name_ml, address_ml, ml_source), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
-        .in("status", ["Awaiting Web Update", "Web updated", "Cancelled", "Postponed"])
+        .in("status", ["Awaiting Web Update", "Web updated", "Cancelled", "Postponed", "Central"])
         .order("start_date", { ascending: true }),
       supabase.rpc("creative_team"),
     ]);
@@ -156,7 +157,14 @@ export default function CreativesPage() {
     setBusy(false);
   };
   const selRow = list.find((x) => x.id === open) ?? null;
-  const detail = (r: Row) => (
+  const detail = (r: Row) => r.status === "Central" ? (
+    <div className="rq pdp" style={{ display: "grid", gap: 10 }}>
+      <div><h2 style={{ margin: 0 }}>{s(r.details?.title) || "Central creative"}</h2>
+        <div className="sub">{[s(r.details?.program), r.start_date ? `${MON[ymd(r.start_date)[1] - 1]} ${ymd(r.start_date)[0]}` : ""].filter(Boolean).join(" · ")}</div></div>
+      {s(r.details?.note) && <div className="ln"><Ic n="info" /><div>{s(r.details?.note)}</div></div>}
+      <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{body(r)}</div>
+    </div>
+  ) : (
     <RequestPanel r={r as unknown as RequestRow} creative onChanged={load} extra={<div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{body(r)}</div>} />
   );
   const goList = (f: "all" | Key) => { setFilter(f); setView("list"); };
@@ -215,7 +223,7 @@ export default function CreativesPage() {
         {notes.map((c, i) => (
           <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · {c.by}</b>{c.note}</div>
         ))}
-        {k !== "cx" && (d.visitType || /visit$|Shivaratri at Isha/i.test(prog) ? <BoardingMl r={r} canEdit={coord} onSaved={load} /> : <VenueMl r={r} canEdit={coord} onSaved={load} />)}
+        {k !== "cx" && r.status !== "Central" && (d.visitType || /visit$|Shivaratri at Isha/i.test(prog) ? <BoardingMl r={r} canEdit={coord} onSaved={load} /> : <VenueMl r={r} canEdit={coord} onSaved={load} />)}
         {coord && k !== "cx" && k !== "shared" && !expired && (
           <div className="pn">
             <label className="lb" htmlFor={`who_${r.id}`}>{r.creative_assignee ? "Assigned to" : "Which creative volunteer will make this?"}</label>
@@ -311,7 +319,7 @@ export default function CreativesPage() {
                   onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
                   <Tile r={r} />
                   <div className="mid">
-                    <div className="cen">{r.cities?.name}</div>
+                    <div className="cen">{r.status === "Central" ? s(r.details?.title) || "Central creative" : r.cities?.name}</div>
                     <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {since && <span className="stc mu"><Ic n="clock" />{since}</span>}
