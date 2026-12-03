@@ -349,14 +349,14 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         </div>
       )}
 
-      {staff && (
+      {staff && status === "Awaiting Web Update" && publishable && !r.venue_id && (
         <div className="venuebox rb">
-          <label className="lb" style={{ fontSize: 12, fontWeight: 600, color: "var(--mut)" }}>Venue</label>
+          <label className="lb" style={{ fontSize: 12, fontWeight: 600, color: "var(--mut)" }}>Pick the venue to publish (edit the address under Edit request)</label>
           <select disabled={busy} value={r.venue_id ?? ""} onChange={(e) => change({ venue_id: e.target.value || null }, "Venue changed")}>
             <option value="">{d.venueText ? `Not set (centre typed: ${String(d.venueText)})` : "Not decided yet"}</option>
             {venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
-          {status === "Awaiting Web Update" && publishable && !r.venue_id && <div className="why"><div>Publishing needs a venue from the list. A venue typed by the centre must be added to the venue list first.</div></div>}
+          <div className="why"><div>Publishing needs a venue from the list. A venue typed by the centre must be added to the venue list first.</div></div>
         </div>
       )}
 
