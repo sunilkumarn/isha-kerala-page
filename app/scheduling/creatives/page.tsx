@@ -3,15 +3,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "@/lib/supabase";
-import { isoAddDays } from "@/lib/scheduling";
+import { isoAddDays, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
-import { baseName } from "../RequestPanel";
+import RequestPanel, { baseName } from "../RequestPanel";
 
 type Link = { name: string; url: string; by?: string; added?: string };
 type Change = { by: string; note: string; at: string; done: boolean };
 type Row = {
-  id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
+  id: string; city_id: string; venue_id: string | null; venues: { name: string } | null; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string;
   creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null; creative_assignee: string | null; creative_assignee_email: string | null; creative_links: Link[] | null;
   creative_changes: Change[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; cities: { name: string } | null;
@@ -23,7 +23,6 @@ const KEYS: Key[] = ["make", "assigned", "review", "ready", "shared", "cx"];
 const LABEL: Record<Key, string> = { make: "To make", assigned: "Assigned", review: "Under review", ready: "Ready to deliver", shared: "Delivered", cx: "Cancelled / Postponed" };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const PAGE = 10;
 const COMM = ["Inner Engineering", "Monthly Satsang"];
 const PK: Record<string, string> = {
   "Inner Engineering": "IE", "Monthly Satsang": "SA", "Isha Sangamam": "SA", "Guru Pooja": "GP", "Hatha Yoga": "HY", "Free Yoga": "FY", "Ashram Visit": "AV",
@@ -80,13 +79,20 @@ export default function CreativesPage() {
   const [chg, setChg] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const f = () => setWide(window.innerWidth >= 1280);
+    f(); window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
+  const PAGE = wide ? 8 : 20;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
 
   const load = useCallback(async () => {
     const [r, t] = await Promise.all([
       supabase.from("requests")
-        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
+        .select("id, city_id, venue_id, venues(name), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
         .in("status", ["Awaiting Web Update", "Web updated", "Cancelled", "Postponed"])
         .order("start_date", { ascending: true }),
       supabase.rpc("creative_team"),
@@ -130,6 +136,13 @@ export default function CreativesPage() {
   }, [mine, filter, q]);
   useEffect(() => { setPage(0); }, [filter, q]);
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
+  // The wide layout is switched on the page root, as the Requests page does.
+  useEffect(() => {
+    const el = document.querySelector(".sch");
+    const on = wide && view === "list" && list.length > 0;
+    el?.classList.toggle("mdp", on);
+    return () => el?.classList.remove("mdp");
+  }, [wide, view, list.length]);
   const shown = list.slice(page * PAGE, page * PAGE + PAGE);
 
   const act = async (id: string, action: string, extra: { text?: string; url?: string; idx?: number } = {}) => {
@@ -139,6 +152,10 @@ export default function CreativesPage() {
     else { setNote(""); setChg(null); setLn({ name: "", url: "" }); await load(); }
     setBusy(false);
   };
+  const selRow = list.find((x) => x.id === open) ?? null;
+  const detail = (r: Row) => (
+    <RequestPanel r={r as unknown as RequestRow} creative onChanged={load} extra={<div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{body(r)}</div>} />
+  );
   const goList = (f: "all" | Key) => { setFilter(f); setView("list"); };
 
   useEffect(() => { if (coord) setView("dash"); }, [coord]);
@@ -269,10 +286,11 @@ export default function CreativesPage() {
         ))}
       </div>
       <div className="card rql">
-        <div className="sch-f" style={{ marginBottom: 10 }}>
+        <div className="cardh" style={{ display: "block" }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or program" aria-label="Search" style={{ width: "100%" }} />
+          <div className="sub" style={{ marginTop: 6 }}>{list.length} {list.length === 1 ? "program" : "programs"}</div>
+          {err && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
         </div>
-        {err && <div className="why" style={{ marginBottom: 8 }}><div>{err}</div></div>}
         <div className="rqlist">
           {shown.map((r) => {
             const k = keyOf(r);
@@ -284,8 +302,8 @@ export default function CreativesPage() {
             return (
               <div key={r.id} className={`rq ${PK[prog] ?? "IE"}${gone(r) ? " cx" : ""} cmp${isOpen ? " sel" : ""}`}>
                 <div className="top tg" role="button" tabIndex={0} title={isOpen ? "Tap to close" : "Tap for details"}
-                  onClick={() => { setOpen(isOpen ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setErr(null); setChg(null); }}
-                  onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
+                  onClick={() => { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setErr(null); setChg(null); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
                   <Tile r={r} />
                   <div className="mid">
                     <div className="cen">{r.cities?.name}</div>
@@ -302,19 +320,24 @@ export default function CreativesPage() {
                     {!gone(r) && <span className={`stc ${sc}`}><Ic n="image" />{LABEL[k]}</span>}
                   </div>
                 </div>
-                {isOpen && body(r)}
+                {!wide && isOpen && detail(r)}
               </div>
             );
           })}
           {!shown.length && <div className="card"><div className="sub">{loading ? "Loading…" : "Nothing here."}</div></div>}
         </div>
-        {list.length > PAGE && (
-          <div className="acts" style={{ justifyContent: "center", marginTop: 10 }}>
-            <button className="o" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-            <span className="sub">Page {page + 1} of {pages}</span>
-            <button className="o" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</button>
+        {wide && shown.length > 0 && (
+          <div id="dtl" className={selRow ? "" : "empty"}>
+            {selRow ? detail(selRow) : <div className="ph">Select a program to see its details here.</div>}
           </div>
         )}
+        <div className="rqpg">
+          <span className="sub">{list.length ? `Showing ${page * PAGE + 1} to ${Math.min(list.length, page * PAGE + PAGE)} of ${list.length}` : "Showing 0 of 0"}</span>
+          <div className="acts pg">
+            <button className="o" disabled={page <= 0} onClick={() => setPage(page - 1)}>Previous</button>
+            <button className="o" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</button>
+          </div>
+        </div>
       </div>
     </>
   );
