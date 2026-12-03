@@ -8,6 +8,8 @@ import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { CallBtns, persons } from "./Contact";
 import { suggestForNewVenue } from "@/lib/venueMl";
+import VenueMl, { type VenueMlRow } from "./VenueMl";
+import BoardingMl from "./BoardingMl";
 import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null };
@@ -168,6 +170,14 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
   const direct = !toWeb && canPub;
   const needVenue = direct && !venueOk;
+  // The creative team needs the venue in Malayalam: a scheduler must add it (or accept the suggestion) before Confirm.
+  const mlStage = staff && !travel && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update");
+  const addingVenue = mlStage && !r.venue_id && !!typedVenue;
+  const needMl = mlStage && ((!!r.venue_id && !!r.venues && !r.venues.name_ml) || addingVenue);
+  // A trip or visit has a boarding point instead of a venue; it needs Malayalam too.
+  const boardEn = String((r.details as Record<string, unknown> | null)?.boarding ?? "").trim();
+  const boardStage = staff && travel && !!boardEn && (r.status === "Submitted" || r.status === "Awaiting Web Update");
+  const needBoardMl = boardStage && !String((r.details as Record<string, unknown> | null)?.boardingMl ?? "").trim();
   // A venue typed by the centre is added to the venue list and selected, so staff only confirm it.
   // Done for every request type except trips, which use a boarding point instead of a venue.
   useEffect(() => {
@@ -396,8 +406,16 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             <div className="sub">{(optional ? "Pick a person if someone is going, or press Confirm below to go ahead without one. " : `Pick the ${who}, then press Confirm below. `) + (toWeb ? "Confirming sends the program to web update." : direct ? "Confirming publishes it on the website straight away." : "Confirming completes it. No web update is needed.")}</div>
             {hallReq && <div className="why"><div>First mark the hall as booked in Edit request.</div></div>}
             {needVenue && <div className="why"><div>Add the venue in Edit request first. The website listing needs it.</div></div>}
+            {addingVenue && <div className="sub">Adding the venue to the venue list…</div>}
           </div>
         </div>
+      )}
+
+      {boardStage && (
+        <div className="rb"><BoardingMl r={r as unknown as { id: string; details: Record<string, unknown> | null }} canEdit required={needBoardMl} onSaved={() => { void done(); }} /></div>
+      )}
+      {mlStage && r.venue_id && r.venues && (
+        <div className="rb"><VenueMl r={r as unknown as VenueMlRow} canEdit required={needMl} onSaved={() => { void done(); }} /></div>
       )}
 
       {staff && (status === "Awaiting Web Update" || status === "Web updated") && (!r.start_date || r.start_date >= today) && (
@@ -446,7 +464,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         </div>
       ) : (
         <div className="acts" style={{ marginTop: 12 }}>
-          {staff && status === "Submitted" && <button disabled={busy || hallReq || needVenue || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>}
+          {staff && status === "Submitted" && <button disabled={busy || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>}
           {staff && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none" }}>Edit request</Link>}
           {staff && status === "Awaiting Web Update" && (askAshram
             ? <div className="rb" style={{ width: "100%" }}>

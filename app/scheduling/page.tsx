@@ -127,7 +127,7 @@ function Home() {
   const load = useCallback(async () => {
     const { data, error } = await supabase
       .from("requests")
-      .select("id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, cities(name), venues(name), teachers(name)")
+      .select("id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, cities(name), venues(name, address, name_ml, address_ml, ml_source), teachers(name)")
       .order("start_date", { ascending: true, nullsFirst: false })
       .limit(1000);
     if (error) setError(error.message); else setRows((data ?? []) as unknown as Row[]);

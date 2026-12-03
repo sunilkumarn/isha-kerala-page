@@ -42,6 +42,7 @@ export default function VenuesPage() {
 
   const save = async () => {
     if (!form || !form.city_id || !form.name.trim()) return setMsg("Choose a centre and give the venue a name.");
+    if (!form.id && (!form.nml.trim() || !form.aml.trim())) return setMsg("Add the venue name and the address in Malayalam as well. The creative team puts them on posters.");
     const body = { city_id: form.city_id, name: form.name.trim(), pincode: form.pin || null, google_maps_url: form.map || null, name_ml: form.nml.trim() || null, address_ml: form.aml.trim() || null, ml_source: form.nml.trim() || form.aml.trim() ? "manual" : null };
     if (form.id) {
       const res = await supabase.from("venues").update(body).eq("id", form.id);

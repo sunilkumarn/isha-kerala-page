@@ -18,6 +18,8 @@ type Venue = {
   name: string;
   city_id: string | number | null;
   address: string | null;
+  name_ml?: string | null;
+  address_ml?: string | null;
   google_maps_url: string | null;
   cities?: { name: string } | null;
 };
@@ -181,6 +183,8 @@ function VenuesPageInner() {
     name: string;
     cityId: string | number | null;
     address: string;
+    nameMl: string;
+    addressMl: string;
     googleMapsUrl: string;
   }) => {
     if (!payload.name || !payload.cityId) {
@@ -205,6 +209,9 @@ function VenuesPageInner() {
       city_id: payload.cityId,
       address: payload.address || null,
       google_maps_url: payload.googleMapsUrl || null,
+      name_ml: payload.nameMl || null,
+      address_ml: payload.addressMl || null,
+      ml_source: payload.nameMl || payload.addressMl ? "manual" : null,
     };
 
     const { error } = editingVenue

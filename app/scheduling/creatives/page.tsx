@@ -8,12 +8,13 @@ import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import RequestPanel, { baseName } from "../RequestPanel";
 import { CallBtns } from "../Contact";
-import { googleTranslateUrl } from "@/lib/venueMl";
+import VenueMl from "../VenueMl";
+import BoardingMl from "../BoardingMl";
 
 type Link = { name: string; url: string; by?: string; added?: string };
 type Change = { by: string; note: string; at: string; done: boolean };
 type Row = {
-  id: string; city_id: string; venue_id: string | null; venues: { name: string; address: string | null; name_ml: string | null; address_ml: string | null } | null; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
+  id: string; city_id: string; venue_id: string | null; venues: { name: string; address: string | null; name_ml: string | null; address_ml: string | null; ml_source: string | null } | null; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string;
   creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null; creative_assignee: string | null; creative_assignee_email: string | null; creative_links: Link[] | null;
   creative_changes: Change[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; cities: { name: string } | null;
@@ -60,53 +61,6 @@ function Tile({ r }: { r: Row }) {
   return <div className="tile"><b>{mm}</b><div className="d">{same ? a[2] : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
 }
 
-function VenueMl({ r, canEdit, onSaved }: { r: Row; canEdit: boolean; onSaved: () => void }) {
-  const v = r.venues;
-  const [edit, setEdit] = useState(false);
-  const [n, setN] = useState(v?.name_ml ?? "");
-  const [a, setA] = useState(v?.address_ml ?? "");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [copied, setCopied] = useState("");
-  useEffect(() => { setN(v?.name_ml ?? ""); setA(v?.address_ml ?? ""); setEdit(false); setErr(null); }, [r.id, v?.name_ml, v?.address_ml]);
-  if (!r.venue_id || !v) return <div className="sub">Venue in Malayalam: the venue is not in the venue list yet. It appears here once the request is confirmed.</div>;
-  const copy = (t: string, k: string) => { try { navigator.clipboard.writeText(t).then(() => { setCopied(k); setTimeout(() => setCopied(""), 1500); }, () => {}); } catch { /* ignore */ } };
-  const save = async () => {
-    setBusy(true); setErr(null);
-    const { error } = await supabase.rpc("set_venue_ml", { p_venue: r.venue_id, p_name: n, p_address: a });
-    setBusy(false);
-    if (error) setErr(error.message); else { setEdit(false); onSaved(); }
-  };
-  const line = (label: string, en: string | null, ml: string | null, k: string) => (
-    <div style={{ display: "grid", gap: 2 }}>
-      <span className="xk">{label}</span>
-      {en ? <span>{en}</span> : null}
-      {ml ? <span lang="ml" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><b>{ml}</b><button className="o s" onClick={() => copy(ml, k)}>{copied === k ? "Copied" : "Copy"}</button></span> : <span className="sub">Malayalam not added yet</span>}
-    </div>
-  );
-  return (
-    <div className="pn" style={{ display: "grid", gap: 8 }}>
-      <div className="xh">Venue in Malayalam</div>
-      {line("Venue name", v.name, v.name_ml, "n")}
-      {line("Address", v.address, v.address_ml, "a")}
-      {canEdit && !edit && <div className="acts"><button className="o" onClick={() => setEdit(true)}>{v.name_ml || v.address_ml ? "Edit Malayalam" : "Add Malayalam"}</button></div>}
-      {edit && (
-        <>
-          <div className="f">
-            <div><label className="lb" htmlFor={`vn_${r.id}`}>Venue name in Malayalam</label><input id={`vn_${r.id}`} lang="ml" value={n} maxLength={200} onChange={(e) => setN(e.target.value)} />
-              <a className="lk2" href={googleTranslateUrl(v.name)} target="_blank" rel="noopener noreferrer">Open the name in Google Translate</a></div>
-            <div><label className="lb" htmlFor={`va_${r.id}`}>Address in Malayalam</label><textarea id={`va_${r.id}`} lang="ml" rows={2} value={a} maxLength={400} onChange={(e) => setA(e.target.value)} />
-              {v.address ? <a className="lk2" href={googleTranslateUrl(v.address)} target="_blank" rel="noopener noreferrer">Open the address in Google Translate</a> : null}</div>
-          </div>
-          <div className="acts"><button disabled={busy} onClick={save}>Save Malayalam</button><button className="o" onClick={() => setEdit(false)}>Cancel</button></div>
-          <div className="sub">Google Translate opens in a new tab: copy the Malayalam from there and paste it into the box. Saved on the venue, so every program held there uses it.</div>
-        </>
-      )}
-      {err && <div className="why"><div>{err}</div></div>}
-    </div>
-  );
-}
-
 export default function CreativesPage() {
   const me = useMe();
   const coord = !!me?.roles.some((r) => r === "creative_coordinator" || r === "admin");
@@ -141,7 +95,7 @@ export default function CreativesPage() {
   const load = useCallback(async () => {
     const [r, t] = await Promise.all([
       supabase.from("requests")
-        .select("id, city_id, venue_id, venues(name, address, name_ml, address_ml), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
+        .select("id, city_id, venue_id, venues(name, address, name_ml, address_ml, ml_source), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
         .in("status", ["Awaiting Web Update", "Web updated", "Cancelled", "Postponed"])
         .order("start_date", { ascending: true }),
       supabase.rpc("creative_team"),
@@ -261,7 +215,7 @@ export default function CreativesPage() {
         {notes.map((c, i) => (
           <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · {c.by}</b>{c.note}</div>
         ))}
-        {k !== "cx" && <VenueMl r={r} canEdit={coord} onSaved={load} />}
+        {k !== "cx" && (d.visitType || /visit$|Shivaratri at Isha/i.test(prog) ? <BoardingMl r={r} canEdit={coord} onSaved={load} /> : <VenueMl r={r} canEdit={coord} onSaved={load} />)}
         {coord && k !== "cx" && k !== "shared" && !expired && (
           <div className="pn">
             <label className="lb" htmlFor={`who_${r.id}`}>{r.creative_assignee ? "Assigned to" : "Which creative volunteer will make this?"}</label>
