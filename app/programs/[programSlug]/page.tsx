@@ -123,16 +123,25 @@ export default async function ProgramVenuesPage({
   if (programIds.length > 0) {
     const { data: sessionVenueRows, error: sessionsError } = await supabase
       .from("sessions")
-      .select("venue_id, start_date")
+      .select("venue_id, city_id, start_date")
       .in("program_id", programIds)
       .eq("is_published", true)
       .gte("start_date", today)
-      .not("venue_id", "is", null)
       .order("start_date", { ascending: true });
 
     if (sessionsError) {
       console.error("Failed to load sessions:", sessionsError);
       throw new Error(sessionsError.message);
+    }
+
+    // Sessions with no venue (trips) belong to a centre directly.
+    const cityOnlyStartDates = new Map<string, string>();
+    for (const row of sessionVenueRows ?? []) {
+      if (!row.venue_id && row.city_id && row.start_date) {
+        const ck = String(row.city_id);
+        const ex = cityOnlyStartDates.get(ck);
+        if (!ex || row.start_date < ex) cityOnlyStartDates.set(ck, row.start_date);
+      }
     }
 
     for (const row of sessionVenueRows ?? []) {
@@ -159,6 +168,31 @@ export default async function ProgramVenuesPage({
       }
 
       venues = (venueRows ?? []) as Venue[];
+    }
+
+    if (cityOnlyStartDates.size > 0) {
+      const { data: cityRows, error: citiesError } = await supabase
+        .from("cities")
+        .select("id, name, slug, image_url, updated_at")
+        .in("id", Array.from(cityOnlyStartDates.keys()));
+
+      if (citiesError) {
+        console.error("Failed to load centres:", citiesError);
+        throw new Error(citiesError.message);
+      }
+
+      for (const c of cityRows ?? []) {
+        const pseudoId = `city:${String(c.id)}`;
+        venueStartDateMap.set(pseudoId, cityOnlyStartDates.get(String(c.id)) ?? "");
+        venues.push({
+          id: pseudoId,
+          name: "",
+          address: null,
+          google_maps_url: null,
+          city_id: c.id,
+          cities: { name: c.name, slug: c.slug, image_url: c.image_url, updated_at: c.updated_at },
+        });
+      }
     }
   }
 

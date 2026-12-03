@@ -40,6 +40,7 @@ type Session = {
   open_without_registration: boolean | null;
   programs: ProgramJoin | ProgramJoin[] | null;
   venues: VenueJoin | VenueJoin[] | null;
+  cities: { name: string | null; slug: string | null } | { name: string | null; slug: string | null }[] | null;
   contacts: ContactJoin | ContactJoin[] | null;
 };
 
@@ -129,11 +130,12 @@ function getContactFromSession(session: Session) {
 }
 
 function getCityFromSession(session: Session) {
+  // The session's own centre comes first (trips have no venue). Older sessions fall back to the venue's centre.
+  const own = pickOne(session.cities);
   const venue = getVenueFromSession(session);
-  if (!venue) return null;
+  if (!own && !venue) return null;
 
-  const cities = venue.cities ?? null;
-  const city = pickOne(cities);
+  const city = own ?? pickOne(venue?.cities ?? null);
   if (!city) {
     return { name: "Other", dbSlug: null, derivedSlug: slugify("Other") };
   }
@@ -167,6 +169,7 @@ export default async function CentersCitySessionsPage({
         open_without_registration,
         programs(name, image_url, updated_at, colour, sub_text),
         venues(name, google_maps_url, cities(name, slug)),
+        cities(name, slug),
         contacts(phone, whatsapp)
       `
     )

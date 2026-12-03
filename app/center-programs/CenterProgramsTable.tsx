@@ -270,7 +270,7 @@ export default function CenterProgramsTable({ citiesData }: Props) {
                             {program.name}
                           </td>
                           <td className="px-4 sm:px-6 py-4 font-normal text-slate-700 text-sm">
-                            {session.venueName}
+                            {session.venueName || "—"}
                           </td>
                           <td className="px-4 sm:px-6 py-4 whitespace-nowrap font-medium text-slate-800 text-sm">
                             {new Date(session.start_date).toLocaleDateString("en-IN", {
