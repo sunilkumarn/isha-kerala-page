@@ -872,3 +872,8 @@
 .sch .shm .cbs{flex:none}
 .sch .shf{flex-wrap:wrap;justify-content:flex-start}
 @media (max-width:640px){.sch .shm{flex-wrap:wrap}.sch .shm .cbs{margin-left:34px}}
+.sch .shr button:not(.shc){display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-height:34px;height:auto;padding:6px 14px;line-height:1.2;font-size:13px;border-radius:8px}
+.sch .shr button svg{width:15px;height:15px;flex:none;margin:0}
+.sch .shr .shm .cbs{align-self:center;gap:8px}
+.sch .shr .shm button.sm{min-width:64px}
+.sch .shr .shf{gap:8px}
