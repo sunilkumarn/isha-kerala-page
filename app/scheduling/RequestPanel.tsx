@@ -55,6 +55,8 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   const [plans, setPlans] = useState<Plan[]>([]);
   const [coord, setCoord] = useState<{ name: string | null; phone: string | null }[]>([]);
   const [publishable, setPublishable] = useState(false);
+  const [by, setBy] = useState<string>("Ashram");
+  const [sendWeb, setSendWeb] = useState(true);
   const [optional, setOptional] = useState(true);
   const [hasPriv, setHasPriv] = useState(false);
   const [fctx, setFctx] = useState<FeeCtx | null>(null);
@@ -76,7 +78,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
     const [h, v, ps, cp, pv] = await Promise.all([
       supabase.from("request_history").select("id, at, by_email, action").eq("request_id", id).order("at", { ascending: false }),
       supabase.from("venues").select("id, name").eq("city_id", r.city_id).order("name"),
-      supabase.from("program_setup").select("internal_portal, program_id, assignment").eq("name", r.program_name).maybeSingle(),
+      supabase.from("program_setup").select("internal_portal, program_id, assignment, conducted_by").eq("name", r.program_name).maybeSingle(),
       supabase.from("centre_people").select("name, phone").eq("city_id", r.city_id).eq("kind", "coordinator"),
       supabase.from("program_setup").select("name").eq("name", `${baseName(r.program_name)} (Private institution)`).maybeSingle(),
     ]);
@@ -84,6 +86,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
     setHist((h.data ?? []) as Hist[]);
     setVenues((v.data ?? []) as Venue[]);
     setPublishable(!!ps.data?.internal_portal && !!ps.data?.program_id);
+    setBy(ps.data?.conducted_by ?? "Ashram");
     setOptional((ps.data?.assignment ?? "Optional") !== "Required");
     setCoord((cp.data ?? []) as { name: string | null; phone: string | null }[]);
     if (canTemplates(me)) {
@@ -148,9 +151,24 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
     if (await clear(pick, release)) await change({ teacher_id: pick || null }, "Teacher changed");
     setBusy(false);
   };
+  // Ashram-portal programs wait for the web update person (who updates the Ashram portal, which then publishes on our site).
+  // Every other program needs no web update step: Confirm publishes it on our own website straight away, or just completes it.
+  const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
+  const direct = !toWeb && publishable;
+  const needVenue = direct && !r.venue_id;
   const confirm = async (release = false) => {
     setBusy(true); setError(null);
-    if (await clear(pick, release)) await change({ teacher_id: pick || null, status: "Awaiting Web Update" }, "Confirmed");
+    if (needVenue) { setError("Choose a venue from the venue list first. The website listing needs it."); setBusy(false); return; }
+    if (!(await clear(pick, release))) { setBusy(false); return; }
+    const patch = { teacher_id: pick || null, status: toWeb || direct ? "Awaiting Web Update" : "Web updated", updated_at: new Date().toISOString() };
+    const { error } = await supabase.from("requests").update(patch).eq("id", id);
+    if (error) { setError(error.message); setBusy(false); return; }
+    await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: toWeb ? "Confirmed" : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)", changes: patch });
+    if (direct) {
+      const pub = await supabase.rpc("publish_request", { p_request: id });
+      if (pub.error) setError(`Confirmed, but it is not on the website yet: ${pub.error.message}`);
+    }
+    await done();
     setBusy(false);
   };
   const publish = async () => {
@@ -335,10 +353,16 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
                 <option value="">Select Ishanga</option>
                 {teachers.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : ""}</option>; })}
               </select>
-              <button disabled={busy || hallReq || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>
+              <button disabled={busy || hallReq || needVenue || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>
             </div>
-            <div className="sub">{optional ? "Pick a person if someone is going, or press Confirm to go ahead without one." : "Pick the Ishanga, then press Confirm. Confirming assigns them and sends the program to web update."}</div>
+            {by === "Per request" && (
+              <div className="wut"><span>Send to web update</span>
+                <button type="button" className={`wb${sendWeb ? " on" : ""}`} onClick={() => setSendWeb(true)}>Yes</button>
+                <button type="button" className={`wb${sendWeb ? "" : " on"}`} onClick={() => setSendWeb(false)}>No</button></div>
+            )}
+            <div className="sub">{(optional ? "Pick a person if someone is going, or press Confirm to go ahead without one. " : "Pick the Ishanga, then press Confirm. ") + (toWeb ? "Confirming sends the program to web update." : direct ? "Confirming publishes it on the website straight away." : "Confirming completes it. No web update is needed.")}</div>
             {hallReq && <div className="why"><div>First mark the hall as booked in Edit request.</div></div>}
+            {needVenue && <div className="why"><div>Choose the venue from the list below first. The website listing needs it.</div></div>}
           </div>
         </div>
       )}
@@ -372,7 +396,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         </div>
       )}
 
-      {staff && status === "Awaiting Web Update" && publishable && !r.venue_id && (
+      {staff && publishable && !r.venue_id && (status === "Awaiting Web Update" || (status === "Submitted" && direct)) && (
         <div className="venuebox rb">
           <label className="lb" style={{ fontSize: 12, fontWeight: 600, color: "var(--mut)" }}>Pick the venue to publish (edit the address under Edit request)</label>
           <select disabled={busy} value={r.venue_id ?? ""} onChange={(e) => change({ venue_id: e.target.value || null }, "Venue changed")}>
@@ -398,7 +422,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         <div className="acts" style={{ marginTop: 12 }}>
           {staff && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none" }}>Edit request</Link>}
           {staff && status === "Awaiting Web Update" && (publishable
-            ? <button disabled={busy} onClick={publish}>Publish to website</button>
+            ? <button disabled={busy || !r.venue_id} onClick={publish} title={r.venue_id ? "" : "Choose a venue from the list first"}>Web update</button>
             : <button disabled={busy} onClick={() => change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated")}>Mark web updated</button>)}
           {staff && status === "Web updated" && <button className="o" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
           {staff && (status === "Cancelled" || status === "Postponed") && nextOk.some((n) => n.to === "Submitted") && (
