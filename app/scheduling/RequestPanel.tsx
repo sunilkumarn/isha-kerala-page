@@ -55,6 +55,8 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   const [plans, setPlans] = useState<Plan[]>([]);
   const [coord, setCoord] = useState<{ name: string | null; phone: string | null }[]>([]);
   const [publishable, setPublishable] = useState(false);
+  const [unlinked, setUnlinked] = useState(false);
+  const [askAshram, setAskAshram] = useState(false);
   const [by, setBy] = useState<string>("Ashram");
   const [sendWeb, setSendWeb] = useState(true);
   const [optional, setOptional] = useState(true);
@@ -87,6 +89,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
     setHist((h.data ?? []) as Hist[]);
     setVenues((v.data ?? []) as Venue[]);
     setPublishable(!!ps.data?.internal_portal && !!ps.data?.program_id);
+    setUnlinked(!!ps.data?.internal_portal && !ps.data?.program_id);
     setBy(ps.data?.conducted_by ?? "Ashram");
     setNeed(((ps.data as { capabilities?: string[] } | null)?.capabilities ?? []).map((x) => x.toLowerCase()));
     setOptional((ps.data?.assignment ?? "Optional") !== "Required");
@@ -155,14 +158,15 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   };
   // Ashram-portal programs wait for the web update person (who updates the Ashram portal, which then publishes on our site).
   // Every other program needs no web update step: Confirm publishes it on our own website straight away, or just completes it.
-  // A trip to the Ashram (or Shivaratri at Isha) has no venue in the centre's city, so it is never listed on the website and needs no venue.
+  // A trip is listed on the website like any program; its venue is the boarding point (a place from the centre's venue list).
   const travel = !!(r.details as Record<string, unknown> | null)?.visitType || /Visit$|Shivaratri at Isha/.test(baseName(r.program_name));
-  const canPub = publishable && !travel;
+  const canPub = publishable;
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
   const direct = !toWeb && canPub;
   const needVenue = direct && !r.venue_id;
   const confirm = async (release = false) => {
     setBusy(true); setError(null);
+    if (unlinked && !toWeb) { setError(`${baseName(r.program_name)} is set to publish on the website but is not linked to a website program yet. Link it first, then confirm.`); setBusy(false); return; }
     if (needVenue) { setError("Choose a venue from the venue list first. The website listing needs it."); setBusy(false); return; }
     if (!(await clear(pick, release))) { setBusy(false); return; }
     const patch = { teacher_id: pick || null, status: toWeb || direct ? "Awaiting Web Update" : "Web updated", updated_at: new Date().toISOString() };
@@ -405,7 +409,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
 
       {staff && canPub && !r.venue_id && (status === "Awaiting Web Update" || (status === "Submitted" && direct)) && (
         <div className="venuebox rb">
-          <label className="lb" style={{ fontSize: 12, fontWeight: 600, color: "var(--mut)" }}>Pick the venue to publish (edit the address under Edit request)</label>
+          <label className="lb" style={{ fontSize: 12, fontWeight: 600, color: "var(--mut)" }}>{travel ? "Pick the boarding point to publish (edit it under Edit request)" : "Pick the venue to publish (edit the address under Edit request)"}</label>
           <select disabled={busy} value={r.venue_id ?? ""} onChange={(e) => change({ venue_id: e.target.value || null }, "Venue changed")}>
             <option value="">{d.venueText ? `Not set (centre typed: ${String(d.venueText)})` : "Not decided yet"}</option>
             {venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
@@ -428,9 +432,15 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
       ) : (
         <div className="acts" style={{ marginTop: 12 }}>
           {staff && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none" }}>Edit request</Link>}
-          {staff && status === "Awaiting Web Update" && (canPub
-            ? <button disabled={busy || !r.venue_id} onClick={publish} title={r.venue_id ? "" : "Choose a venue from the list first"}>Web update</button>
-            : <button disabled={busy} onClick={() => change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated")}>Mark web updated</button>)}
+          {staff && status === "Awaiting Web Update" && (askAshram
+            ? <div className="rb" style={{ width: "100%" }}>
+                <div style={{ fontWeight: 600, marginBottom: 8 }}>Has this been updated in the Ashram portal?</div>
+                <div className="acts" style={{ marginTop: 0 }}>
+                  <button disabled={busy} onClick={async () => { setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
+                  <button className="o" onClick={() => setAskAshram(false)}>Not yet</button>
+                </div>
+              </div>
+            : <button disabled={busy || (canPub && !r.venue_id)} onClick={() => { if (unlinked) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else setAskAshram(true); }} title={canPub && !r.venue_id ? "Choose a venue from the list first" : ""}>{canPub ? "Web update" : "Mark web updated"}</button>)}
           {staff && status === "Web updated" && <button className="o" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
           {staff && (status === "Cancelled" || status === "Postponed") && nextOk.some((n) => n.to === "Submitted") && (
             <button className="o" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>
