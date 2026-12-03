@@ -29,9 +29,9 @@ export function waNum(p: string) {
 export function CallBtns({ n }: { n: string }) {
   const t = n.trim().startsWith("+") ? n.replace(/[^\d+]/g, "") : `+91${n.replace(/\D/g, "")}`;
   return (
-    <>
+    <span className="cbs">
       <a className="cb" aria-label={`Call ${n}`} href={`tel:${t}`}><Ic n="phone" /><span className="tx">Call</span></a>
       <a className="cb wa" aria-label={`WhatsApp ${n}`} href={`https://wa.me/${waNum(n)}`} target="_blank" rel="noopener noreferrer"><Ic n="chat" /><span className="tx">WhatsApp</span></a>
-    </>
+    </span>
   );
 }
