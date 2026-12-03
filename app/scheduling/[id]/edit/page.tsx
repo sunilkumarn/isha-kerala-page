@@ -11,7 +11,7 @@ import { hathaCheck, hathaNote, ieCheck, ieNote, loadFeeCtx, num, rupees, stdFee
 
 type Venue = { id: string; name: string };
 type Edit = { at: string; by: string; note: string; ch: [string, string, string][] };
-type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; start: string; end: string; batches: string[] };
+type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; board: string; start: string; end: string; batches: string[] };
 const BATCHES = ["6:00 am", "10:00 am", "6:00 pm"];
 const s = (v: unknown) => (v == null ? "" : String(v));
 const dmy = (x: string) => { if (!x) return ""; const [y, m, d] = x.split("-"); return `${d}/${m}/${y}`; };
@@ -42,7 +42,7 @@ export default function EditRequestPage() {
       const strs = (o: unknown) => Object.fromEntries(Object.entries((o && typeof o === "object" ? o : {}) as Record<string, unknown>).map(([k, x]) => [k, s(x)]));
       setV({
         oe: s(d.oe), regs: strs(d.regs), fees: strs(d.fees),
-        hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: row.venue_id ?? (d.venueText ? "other" : ""), venueText: s(d.venueText), pin: s(d.pincode), map: s(d.map),
+        hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: row.venue_id ?? (d.venueText ? "other" : ""), venueText: s(d.venueText), pin: s(d.pincode), map: s(d.map), board: s(d.boarding),
         start: row.start_date ?? "", end: row.end_date ?? row.start_date ?? "", batches: Array.isArray(d.batches) ? (d.batches as string[]) : [],
       });
       const vn = await supabase.from("venues").select("id, name").eq("city_id", row.city_id).order("name");
@@ -56,6 +56,7 @@ export default function EditRequestPage() {
   const ro = !r || r.status !== "Submitted";
   const days = r?.start_date && r?.end_date ? Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1 : 1;
   const showBatches = (d.batches !== undefined || (baseName(r?.program_name ?? "") === "Inner Engineering" && days >= 7));
+  const visit = !!d.visitType || /visit$|Shivaratri at Isha/i.test(baseName(r?.program_name ?? ""));
   const practiceNames = baseName(r?.program_name ?? "") === "Hatha Yoga" && d.practices && typeof d.practices === "object" ? Object.keys(d.practices as object) : [];
   const hatha = practiceNames.length > 0;
   const stdOf = (n: string) => (r && ctx ? stdFee(ctx, r.city_id, `Hatha|${n}`) : null);
@@ -69,7 +70,7 @@ export default function EditRequestPage() {
     if (!r) return null;
     return {
       hall: sent.hall ?? (d.hallBooked === "Yes" ? "Yes" : "No"), rent: sent.rent ?? s(d.hallRent), reg: sent.reg ?? s(d.regExpected),
-      venue: sent.venue ?? venueNow0, pin: sent.pin ?? s(d.pincode), map: sent.map ?? s(d.map),
+      venue: sent.venue ?? venueNow0, pin: sent.pin ?? s(d.pincode), map: sent.map ?? s(d.map), board: sent.board ?? s(d.boarding),
       start: sent.start ?? s(r.start_date), end: sent.end ?? s(r.end_date ?? r.start_date), batches: sent.batches ?? (Array.isArray(d.batches) ? (d.batches as string[]).join(" / ") : ""),
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -96,6 +97,7 @@ export default function EditRequestPage() {
       num(v.reg, "expected registrations");
       if (v.reg.trim() !== s(d.regExpected).trim()) ch.push(["Expected registrations", s(d.regExpected) || "not set", v.reg.trim() || "not set"]);
     }
+    if (visit && v.board.trim() !== s(d.boarding).trim()) ch.push(["Boarding point", s(d.boarding) || "not set", v.board.trim() || "not set"]);
     const vNow = v.venueId === "other" ? v.venueText.trim() : venueName(v.venueId);
     if (v.venueId === "other" && !v.venueText.trim()) bad.push("venue address");
     else if ((v.venueId === "other" ? "" : v.venueId) !== (r.venue_id ?? "") || (v.venueId === "other" && v.venueText.trim() !== s(d.venueText).trim())) ch.push(["Venue", venueNow0 || "not set", vNow || "not set"]);
@@ -136,7 +138,7 @@ export default function EditRequestPage() {
       nextSent.oe = so.oe ?? s(d.oe);
     }
     const details: Record<string, unknown> = {
-      ...d, venueText: v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: v.pin.trim(), map: v.map.trim(),
+      ...d, venueText: v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: v.pin.trim(), map: v.map.trim(), ...(visit ? { boarding: v.board.trim() } : {}),
       ...(showBatches ? { batches: v.batches } : {}),
       ...(hatha ? { regs: Object.fromEntries(practiceNames.map((n) => [n, (v.regs[n] ?? savedReg(n)).trim()])), fees: Object.fromEntries(practiceNames.map((n) => [n, (v.fees[n] ?? savedFee(n)).trim()])), oe: v.oe.trim() } : {}),
       sent: nextSent,
@@ -198,6 +200,8 @@ export default function EditRequestPage() {
           {v.venueId === "other" && <input className="tx" style={{ marginTop: 6 }} value={v.venueText} onChange={(e) => set({ venueText: e.target.value })} aria-label="Venue address" placeholder="Venue name and address" />}
         </>
       ) },
+    ...(visit ? [{ g: "Boarding", label: "Boarding point", sent: was.board || "not set", now: v.board || "not set",
+      cell: <input className="tx" value={v.board} onChange={(e) => set({ board: e.target.value })} aria-label="Boarding point" /> }] : []),
     { g: "Venue", label: "Pincode", sent: was.pin || "not set", now: v.pin || "not set",
       cell: <input className="tx" inputMode="numeric" value={v.pin} onChange={(e) => set({ pin: e.target.value })} aria-label="Pincode" /> },
     { g: "Venue", label: "Google Map link", sent: was.map || "not set", now: v.map || "not set",
@@ -235,7 +239,7 @@ export default function EditRequestPage() {
 
       <div className="edtab">
         <div className="edh"><span>Field</span><span>As sent by the centre</span><span>{ro ? "Now" : "Update to"}</span></div>
-        {rows.map((row) => {
+        {rows.filter((row) => !(visit && row.g === "Venue")).map((row) => {
           const gh = row.g !== last ? <div className="edg">{row.g}</div> : null;
           last = row.g;
           return (

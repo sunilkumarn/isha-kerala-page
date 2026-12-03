@@ -158,12 +158,13 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   };
   // Ashram-portal programs wait for the web update person (who updates the Ashram portal, which then publishes on our site).
   // Every other program needs no web update step: Confirm publishes it on our own website straight away, or just completes it.
-  // A trip is listed on the website like any program; its venue is the boarding point (a place from the centre's venue list).
-  const travel = !!(r.details as Record<string, unknown> | null)?.visitType || /Visit$|Shivaratri at Isha/.test(baseName(r.program_name));
+  // A trip is listed on the website like any program but has no venue; the boarding point is a separate field on the request.
+  const travel = !!(r.details as Record<string, unknown> | null)?.visitType || /visit$|Shivaratri at Isha/i.test(baseName(r.program_name));
   const canPub = publishable;
+  const venueOk = travel || !!r.venue_id;
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
   const direct = !toWeb && canPub;
-  const needVenue = direct && !r.venue_id;
+  const needVenue = direct && !venueOk;
   const confirm = async (release = false) => {
     setBusy(true); setError(null);
     if (unlinked && !toWeb) { setError(`${baseName(r.program_name)} is set to publish on the website but is not linked to a website program yet. Link it first, then confirm.`); setBusy(false); return; }
@@ -212,7 +213,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   const canStop = staff && (status === "Submitted" || status === "Awaiting Web Update" || status === "Web updated");
   const dates = r.start_date ? (r.end_date && r.end_date !== r.start_date ? `${dayWord(r.start_date)} to ${dayWord(r.end_date, true)}` : dayWord(r.start_date, true)) : "Date to be decided";
   const prog = baseName(r.program_name);
-  const visit = !!d.visitType || /Visit$|Shivaratri at Isha/.test(prog);
+  const visit = !!d.visitType || /visit$|Shivaratri at Isha/i.test(prog);
   const temple = (d.temple && typeof d.temple === "object" ? d.temple : null) as Record<string, unknown> | null;
   const inst = (d.institution && typeof d.institution === "object" ? d.institution : null) as Record<string, string> | null;
   const hatha = prog === "Hatha Yoga";
@@ -407,9 +408,9 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         </div>
       )}
 
-      {staff && canPub && !r.venue_id && (status === "Awaiting Web Update" || (status === "Submitted" && direct)) && (
+      {staff && canPub && !venueOk && (status === "Awaiting Web Update" || (status === "Submitted" && direct)) && (
         <div className="venuebox rb">
-          <label className="lb" style={{ fontSize: 12, fontWeight: 600, color: "var(--mut)" }}>{travel ? "Pick the boarding point to publish (edit it under Edit request)" : "Pick the venue to publish (edit the address under Edit request)"}</label>
+          <label className="lb" style={{ fontSize: 12, fontWeight: 600, color: "var(--mut)" }}>Pick the venue to publish (edit the address under Edit request)</label>
           <select disabled={busy} value={r.venue_id ?? ""} onChange={(e) => change({ venue_id: e.target.value || null }, "Venue changed")}>
             <option value="">{d.venueText ? `Not set (centre typed: ${String(d.venueText)})` : "Not decided yet"}</option>
             {venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
@@ -440,7 +441,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
                   <button className="o" onClick={() => setAskAshram(false)}>Not yet</button>
                 </div>
               </div>
-            : <button disabled={busy || (canPub && !r.venue_id)} onClick={() => { if (unlinked) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else setAskAshram(true); }} title={canPub && !r.venue_id ? "Choose a venue from the list first" : ""}>{canPub ? "Web update" : "Mark web updated"}</button>)}
+            : <button disabled={busy || (canPub && !venueOk)} onClick={() => { if (unlinked) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else setAskAshram(true); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{canPub ? "Web update" : "Mark web updated"}</button>)}
           {staff && status === "Web updated" && <button className="o" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
           {staff && (status === "Cancelled" || status === "Postponed") && nextOk.some((n) => n.to === "Submitted") && (
             <button className="o" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>

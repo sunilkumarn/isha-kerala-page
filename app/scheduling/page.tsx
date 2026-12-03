@@ -79,7 +79,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, children }: { r: Row; sel: b
         <div className="mid">
           <div className="cen">{r.cities?.name}</div>
           <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
-          {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />Ishanga <b>{r.teachers.name}</b></div>}
+          {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
         </div>
         <div className="rt2"><Chip s={r.status} />{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
       </div>
