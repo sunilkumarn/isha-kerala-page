@@ -269,7 +269,7 @@ export default function CreativesPage() {
 
         {k !== "cx" && viaComm && (to.phone
           ? <div className="ln"><Ic n="image" /><div style={{ display: "grid", gap: 6, minWidth: 0 }}>
-            <span className="xk">Delivered by the communication coordinator to the centre contact</span>
+            <span className="xk">Delivered by the communication coordinator to the centre coordinator</span>
             <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}><b>{to.phone}</b><span style={{ display: "inline-flex", gap: 6, flexWrap: "nowrap" }}><CallBtns n={to.phone} /></span></span>
           </div></div>
           : <div className="sub">No contact was given for delivery.</div>)}
