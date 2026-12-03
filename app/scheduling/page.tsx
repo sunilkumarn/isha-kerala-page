@@ -61,7 +61,7 @@ function Tile({ r }: { r: Row }) {
 }
 function Chip({ s }: { s: string }) {
   const c = SCH[s] ?? ["wa", "", s];
-  return <span className={`sch ${c[0]}`}>{c[1] ? <Ic n={c[1]} /> : <i />}{c[2]}</span>;
+  return <span className={`stc ${c[0]}`}>{c[1] ? <Ic n={c[1]} /> : <i />}{c[2]}</span>;
 }
 
 function RowCard({ r, sel, open, onPick, staff, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; children?: React.ReactNode }) {
