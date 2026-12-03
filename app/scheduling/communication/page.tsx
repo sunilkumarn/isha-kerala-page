@@ -83,7 +83,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
         : <div className="fl">{links.map((l, i) => <div key={i} className="fi"><span className="fv"><a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a><span className="sub">Opens in a new tab</span></span></div>)}</div>}
       <label className="lb" htmlFor={`sm_${r.id}`}>Message (you can edit it before sending)</label>
       <textarea id={`sm_${r.id}`} rows={9} value={text} onChange={(e) => setText(e.target.value)} />
-      {!central && !tpl?.body.trim() && <div className="sub">There is no template for {baseName(r.program_name)} in {r.language ?? "English"} yet. Add one in <Link className="lk2" href="/scheduling/settings/templates">Settings, Templates</Link> and the message fills in automatically.</div>}
+      {!central && !tpl?.body.trim() && <div className="sub">There is no approved message for {baseName(r.program_name)} in {r.language ?? "English"} yet. Add or approve one in <Link className="lk2" href="/scheduling/settings/templates">Settings, Templates</Link> and the message fills in automatically.</div>}
       <div className="acts" style={{ flexWrap: "wrap" }}>
         {direct && <button onClick={() => open(waNum(direct))}><Ic n="chat" />{central ? `WhatsApp ${s(d.creativeName) || direct}` : "WhatsApp the centre contact"}</button>}
         {!central && groupBtns(c?.med_name ?? null, c?.med_phone ?? null, "Meditators")}
@@ -118,18 +118,24 @@ export default function CommunicationPage() {
 
   const load = useCallback(async () => {
     await supabase.rpc("spawn_central_creatives");
-    const [r, t, sr, c] = await Promise.all([
+    const [r, t, sr, c, mt] = await Promise.all([
       supabase.from("requests")
         .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, creative_assignee, cities(name, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml)")
         .in("status", ["Awaiting Web Update", "Web updated", "Central"]).order("start_date", { ascending: true }).limit(1500),
       supabase.from("communication_templates").select("program, language, body").order("program").order("language"),
       supabase.from("central_series").select("id, title, program, note, send_to, send_phone, last_month").eq("active", true).order("title"),
       supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name").limit(500),
+      supabase.from("message_templates").select("program_name, language, body, status, approved_at").in("program_name", COMM).order("approved_at", { ascending: false, nullsFirst: false }),
     ]);
-    const e = r.error ?? t.error ?? sr.error ?? c.error;
+    const e = r.error ?? t.error ?? sr.error ?? c.error ?? mt.error;
     if (e) setErr(e.message);
     setRows(((r.data ?? []) as unknown as Row[]).filter((x) => isCentral(x) || COMM.includes(baseName(x.program_name))));
-    setTpls((t.data ?? []) as Tpl[]);
+    // One list of messages: the creative sharing messages first, then any approved volunteer message for the same program and language (newest first).
+    const main = (t.data ?? []) as Tpl[];
+    const extra = ((mt.data ?? []) as { program_name: string | null; language: string | null; body: string; status: string }[])
+      .filter((x) => x.status === "Approved" && x.program_name && (x.body ?? "").trim())
+      .map((x) => ({ program: x.program_name as string, language: x.language || "English", body: x.body }));
+    setTpls([...main.filter((x) => x.body.trim()), ...extra]);
     setSeries((sr.data ?? []) as Series[]);
     setCities((c.data ?? []) as CityRow[]);
     setLoading(false);
