@@ -10,7 +10,7 @@ import { CallBtns, persons } from "./Contact";
 import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null };
-type Teacher = { id: string; name: string };
+type Teacher = { id: string; name: string; capabilities: string[]; tags: string[] };
 type Venue = { id: string; name: string };
 type Busy = { teacher_id: string | null; program_name: string; start_date: string | null; end_date: string | null };
 type Plan = { teacher_id: string; start_date: string; end_date: string | null };
@@ -58,6 +58,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   const [by, setBy] = useState<string>("Ashram");
   const [sendWeb, setSendWeb] = useState(true);
   const [optional, setOptional] = useState(true);
+  const [need, setNeed] = useState<string[]>([]);
   const [hasPriv, setHasPriv] = useState(false);
   const [fctx, setFctx] = useState<FeeCtx | null>(null);
   useEffect(() => { loadFeeCtx().then(setFctx).catch(() => setFctx(null)); }, []);
@@ -78,7 +79,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
     const [h, v, ps, cp, pv] = await Promise.all([
       supabase.from("request_history").select("id, at, by_email, action").eq("request_id", id).order("at", { ascending: false }),
       supabase.from("venues").select("id, name").eq("city_id", r.city_id).order("name"),
-      supabase.from("program_setup").select("internal_portal, program_id, assignment, conducted_by").eq("name", r.program_name).maybeSingle(),
+      supabase.from("program_setup").select("internal_portal, program_id, assignment, conducted_by, capabilities").eq("name", r.program_name).maybeSingle(),
       supabase.from("centre_people").select("name, phone").eq("city_id", r.city_id).eq("kind", "coordinator"),
       supabase.from("program_setup").select("name").eq("name", `${baseName(r.program_name)} (Private institution)`).maybeSingle(),
     ]);
@@ -87,6 +88,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
     setVenues((v.data ?? []) as Venue[]);
     setPublishable(!!ps.data?.internal_portal && !!ps.data?.program_id);
     setBy(ps.data?.conducted_by ?? "Ashram");
+    setNeed(((ps.data as { capabilities?: string[] } | null)?.capabilities ?? []).map((x) => x.toLowerCase()));
     setOptional((ps.data?.assignment ?? "Optional") !== "Required");
     setCoord((cp.data ?? []) as { name: string | null; phone: string | null }[]);
     if (canTemplates(me)) {
@@ -98,7 +100,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
       setTplId((cur) => (list.some((x) => x.id === cur) ? cur : list[0]?.id ?? ""));
     }
     if (staff) {
-      const t = await supabase.from("teachers").select("id, name").eq("active", true).order("name");
+      const t = await supabase.from("teachers").select("id, name, capabilities, tags").eq("active", true).order("name");
       setTeachers((t.data ?? []) as Teacher[]);
       if (r.start_date && end) {
         const [rq, pl] = await Promise.all([
@@ -153,8 +155,11 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   };
   // Ashram-portal programs wait for the web update person (who updates the Ashram portal, which then publishes on our site).
   // Every other program needs no web update step: Confirm publishes it on our own website straight away, or just completes it.
+  // A trip to the Ashram (or Shivaratri at Isha) has no venue in the centre's city, so it is never listed on the website and needs no venue.
+  const travel = !!(r.details as Record<string, unknown> | null)?.visitType || /Visit$|Shivaratri at Isha/.test(baseName(r.program_name));
+  const canPub = publishable && !travel;
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
-  const direct = !toWeb && publishable;
+  const direct = !toWeb && canPub;
   const needVenue = direct && !r.venue_id;
   const confirm = async (release = false) => {
     setBusy(true); setError(null);
@@ -182,8 +187,9 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
     setCx(null); setCxOpen(false); setWhy("");
   };
 
+  const eligible = useMemo(() => (need.length && baseName(r.program_name) !== "Free Yoga" ? teachers.filter((t) => need.some((n) => [...(t.capabilities ?? []), ...(t.tags ?? [])].some((c) => c.toLowerCase() === n))) : teachers), [teachers, need, r.program_name]);
   const busyOf = (tid: string) => busyReq.find((x) => x.teacher_id === tid);
-  const free = useMemo(() => teachers.filter((t) => !busyReq.some((x) => x.teacher_id === t.id) && !plans.some((x) => x.teacher_id === t.id)), [teachers, busyReq, plans]);
+  const free = useMemo(() => eligible.filter((t) => !busyReq.some((x) => x.teacher_id === t.id) && !plans.some((x) => x.teacher_id === t.id)), [eligible, busyReq, plans]);
   const filled = useMemo(() => {
     const tpl = tpls.find((x) => x.id === tplId);
     if (!tpl) return "";
@@ -206,6 +212,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   const temple = (d.temple && typeof d.temple === "object" ? d.temple : null) as Record<string, unknown> | null;
   const inst = (d.institution && typeof d.institution === "object" ? d.institution : null) as Record<string, string> | null;
   const hatha = prog === "Hatha Yoga";
+  const who = hatha ? "Hatha teacher" : "Ishanga";
   const practices = (d.practices && typeof d.practices === "object" ? d.practices : null) as Record<string, { start?: string; end?: string; from?: string; to?: string }> | null;
   const nDays = r.start_date && r.end_date ? daysBetween(r.start_date, r.end_date) + 1 : 1;
   const expected = visit || temple ? S(d.regExpected) || S(temple?.tpe) : S(d.regExpected);
@@ -341,17 +348,17 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
           <div className="info" style={{ background: "var(--chip)", borderRadius: 10, padding: "10px 12px", fontSize: 13 }}>
             <div className="ln"><Ic n="person" /><div>
               {mine && pick ? <><b>{lookup(pick)}</b> is booked for this on the Ishanga calendar, {shortRange(mine.start_date, mine.end_date)}. </> : null}
-              {optional && !pick ? "No Ishanga is needed unless you choose one. " : ""}
+              {optional && !pick ? `No ${who.toLowerCase()} is needed unless you choose one. ` : ""}
               {!(mine && pick) && free.length ? <>Free{r.start_date ? ` on ${r.start_date === end ? dayWord(r.start_date).slice(4) : `${dayWord(r.start_date).slice(4)} to ${dayWord(end!).slice(4)}`}` : ""}: {free.slice(0, 5).map((t) => t.name).join(", ")}{free.length > 5 ? ` and ${free.length - 5} more` : ""}. </> : null}
               <Link href="/scheduling/ishangas" className="lk">View in Ishanga scheduling</Link>
             </div></div>
           </div>
           <div className="asg" style={{ marginTop: 10 }}>
-            <div className="asl">Ishanga{optional ? " (optional)" : ""}</div>
+            <div className="asl">{who}{optional ? " (optional)" : ""}</div>
             <div className="asr">
-              <select aria-label="Ishanga" value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
-                <option value="">Select Ishanga</option>
-                {teachers.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : ""}</option>; })}
+              <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
+                <option value="">Select {who}</option>
+                {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : ""}</option>; })}
               </select>
               <button disabled={busy || hallReq || needVenue || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>
             </div>
@@ -360,7 +367,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
                 <button type="button" className={`wb${sendWeb ? " on" : ""}`} onClick={() => setSendWeb(true)}>Yes</button>
                 <button type="button" className={`wb${sendWeb ? "" : " on"}`} onClick={() => setSendWeb(false)}>No</button></div>
             )}
-            <div className="sub">{(optional ? "Pick a person if someone is going, or press Confirm to go ahead without one. " : "Pick the Ishanga, then press Confirm. ") + (toWeb ? "Confirming sends the program to web update." : direct ? "Confirming publishes it on the website straight away." : "Confirming completes it. No web update is needed.")}</div>
+            <div className="sub">{(optional ? "Pick a person if someone is going, or press Confirm to go ahead without one. " : `Pick the ${who}, then press Confirm. `) + (toWeb ? "Confirming sends the program to web update." : direct ? "Confirming publishes it on the website straight away." : "Confirming completes it. No web update is needed.")}</div>
             {hallReq && <div className="why"><div>First mark the hall as booked in Edit request.</div></div>}
             {needVenue && <div className="why"><div>Choose the venue from the list below first. The website listing needs it.</div></div>}
           </div>
@@ -370,11 +377,11 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
       {staff && (status === "Awaiting Web Update" || status === "Web updated") && (!r.start_date || r.start_date >= today) && (
         <div className="rb">
           <div className="asg">
-            <div className="asl">Ishanga</div>
+            <div className="asl">{who}</div>
             <div className="asr">
-              <select aria-label="Ishanga" value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
+              <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
                 <option value="">Not assigned</option>
-                {teachers.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : ""}</option>; })}
+                {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : ""}</option>; })}
               </select>
               <button disabled={busy || pick === (r.teacher_id ?? "")} onClick={() => assignOnly()}>Reassign</button>
             </div>
@@ -383,7 +390,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         </div>
       )}
       {(!staff || status === "Cancelled" || status === "Postponed" || status === "Archived" || (r.start_date && r.start_date < today && status !== "Submitted")) && r.teachers?.name && (
-        <div className="ln" style={{ marginTop: 12 }}><Ic n="person" /><div>Ishanga <b>{r.teachers.name}</b></div></div>
+        <div className="ln" style={{ marginTop: 12 }}><Ic n="person" /><div>{who} <b>{r.teachers.name}</b></div></div>
       )}
 
       {pending && (
@@ -396,7 +403,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         </div>
       )}
 
-      {staff && publishable && !r.venue_id && (status === "Awaiting Web Update" || (status === "Submitted" && direct)) && (
+      {staff && canPub && !r.venue_id && (status === "Awaiting Web Update" || (status === "Submitted" && direct)) && (
         <div className="venuebox rb">
           <label className="lb" style={{ fontSize: 12, fontWeight: 600, color: "var(--mut)" }}>Pick the venue to publish (edit the address under Edit request)</label>
           <select disabled={busy} value={r.venue_id ?? ""} onChange={(e) => change({ venue_id: e.target.value || null }, "Venue changed")}>
@@ -421,7 +428,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
       ) : (
         <div className="acts" style={{ marginTop: 12 }}>
           {staff && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none" }}>Edit request</Link>}
-          {staff && status === "Awaiting Web Update" && (publishable
+          {staff && status === "Awaiting Web Update" && (canPub
             ? <button disabled={busy || !r.venue_id} onClick={publish} title={r.venue_id ? "" : "Choose a venue from the list first"}>Web update</button>
             : <button disabled={busy} onClick={() => change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated")}>Mark web updated</button>)}
           {staff && status === "Web updated" && <button className="o" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
