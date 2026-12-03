@@ -77,7 +77,7 @@ export type RequestRow = {
   created_by: string | null;
   created_at: string;
   cities?: { name: string } | null;
-  venues?: { name: string } | null;
+  venues?: { name: string; address?: string | null; name_ml?: string | null; address_ml?: string | null; ml_source?: string | null } | null;
   teachers?: { name: string } | null;
 };
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { googleTranslateUrl } from "@/lib/venueMl";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
@@ -42,14 +43,14 @@ type S = {
   practices: Record<string, Practice>;
   visit: Record<string, string>; inst: Record<string, string>;
   temple: Record<string, string>; tof: string[]; tfa: string[];
-  hall: string; rent: string; reg: string; venueId: string; venueText: string; pin: string; map: string;
+  hall: string; rent: string; reg: string; venueId: string; venueText: string; venueMl: string; pin: string; map: string;
   c1: string; c2: string; games: string; mats: string; cn: string; cp: string; csame: boolean; note: string;
 };
 const EMPTY: S = {
   cityId: "", sender: "", sphone: "", pg: "", sp: "", vt: "One day Ashram Visit", aud: "Public", language: "", days: "7",
   start: "", end: "", batches: [], closingMorning: false, youth: "No", practices: {},
   visit: {}, inst: {}, temple: {}, tof: [], tfa: [],
-  hall: "", rent: "", reg: "", venueId: "", venueText: "", pin: "", map: "",
+  hall: "", rent: "", reg: "", venueId: "", venueText: "", venueMl: "", pin: "", map: "",
   c1: "", c2: "", games: "", mats: "", cn: "", cp: "", csame: false, note: "",
 };
 
@@ -183,6 +184,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       const v = s.visit;
       if (!v.vb || !v.vdd || !v.vdt || !v.vad || !v.vat || !v.vc || !v.ve || !v.vf || !v.vm) return "Fill in all the Ashram Visit details (boarding, dates and times, contact, participants, fee, map link).";
       if (v.vad < v.vdd) return "The arrival date is before the departure date.";
+      if (!(v.vbm ?? "").trim()) return "Add the boarding point in Malayalam.";
     } else {
       if (!s.start) return "Choose the start date.";
       if (s.end && s.end < s.start) return "The end date is before the start date.";
@@ -193,6 +195,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       if (!t.toc || !s.tof.length || !t.tn || !t.ta || !t.tp || !t.tc || !t.tph) return "Fill in the temple offering details (occasion, offerings, temple name, address, pincode and contact).";
     }
     if (usesHall && (!s.hall || !s.reg || !s.c1)) return "Fill in hall booked, registrations expected and the first inquiry contact.";
+    if (usesHall && s.venueId === OTHER && (!s.venueText.trim() || !s.venueMl.trim())) return "For a new venue, give the venue name and address in English and in Malayalam.";
     return null;
   };
 
@@ -213,12 +216,12 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       origin: open ? "Public form" : staff ? "Scheduler" : "Centre",
       sender: s.sender.trim(), senderPhone: s.sphone.trim(),
       hallBooked: usesHall ? s.hall : "", hallRent: s.rent, regExpected: isVisit ? s.visit.ve : s.reg,
-      venueText: s.venueId === OTHER ? s.venueText.trim() : "", pincode: s.pin, map: s.map,
+      venueText: s.venueId === OTHER ? s.venueText.trim() : "", venueMl: s.venueId === OTHER ? s.venueMl.trim() : "", pincode: s.pin, map: s.map,
       contact1: isVisit ? s.visit.vc : s.c1, contact2: s.c2, gamesGround: s.games, classMaterials: s.mats,
       batches: s.batches, closingMorning: s.closingMorning, youth: s.youth,
       creativeName: s.cn, creativePhone: s.cp, note: s.note.trim(),
       ...(isHatha ? { practices } : {}),
-      ...(isVisit ? { visitType: s.vt, boarding: s.visit.vb, departDate: s.visit.vdd, departTime: s.visit.vdt, arriveDate: s.visit.vad, arriveTime: s.visit.vat, regLink: s.visit.vr, fee: s.visit.vf } : {}),
+      ...(isVisit ? { visitType: s.vt, boarding: s.visit.vb, boardingMl: (s.visit.vbm ?? "").trim(), departDate: s.visit.vdd, departTime: s.visit.vdt, arriveDate: s.visit.vad, arriveTime: s.visit.vat, regLink: s.visit.vr, fee: s.visit.vf } : {}),
       ...(isPrivate ? { institution: s.inst } : {}),
       ...(isTemple ? { occasion: s.temple.toc === "Other occasion" ? s.temple.ton || "Other occasion" : s.temple.toc, offerings: s.tof, temple: { ...s.temple, facilities: s.tfa } } : {}),
       form: s,   // the whole form, so Edit request can reopen it exactly as it was filled in
@@ -372,6 +375,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
           <h2>{s.vt}</h2>
           <div className="stack">
             <Field label="Boarding point" req><input maxLength={200} value={s.visit.vb ?? ""} onChange={(e) => setIn("visit", "vb", e.target.value)} placeholder="Where the group boards, e.g. Mavungal, Kanhangad" /></Field>
+            <Field label="Boarding point in Malayalam" req hint="This goes on the poster.">
+              <input lang="ml" maxLength={300} value={s.visit.vbm ?? ""} onChange={(e) => setIn("visit", "vbm", e.target.value)} />
+              {(s.visit.vb ?? "").trim() ? <a className="lk" href={googleTranslateUrl(s.visit.vb.trim())} target="_blank" rel="noopener noreferrer">Open the English text in Google Translate</a> : null}
+            </Field>
             <div className="f two">
               <Field label="Departure date" req><input type="date" min={today} value={s.visit.vdd ?? ""} onChange={(e) => setIn("visit", "vdd", e.target.value)} /></Field>
               <Field label="Departure time" req><input type="time" value={s.visit.vdt ?? ""} onChange={(e) => setIn("visit", "vdt", e.target.value)} /></Field>
@@ -452,7 +459,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
                 {cityVenues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                 {s.cityId && <option value={OTHER}>Other / new venue…</option>}
               </select>
-              {s.venueId === OTHER && <input style={{ marginTop: 8 }} maxLength={200} placeholder="Venue name and address" value={s.venueText} onChange={(e) => set("venueText", e.target.value)} />}
+              {s.venueId === OTHER && (
+                <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+                  <input maxLength={200} placeholder="Venue name and address, in English" value={s.venueText} onChange={(e) => set("venueText", e.target.value)} />
+                  <input lang="ml" maxLength={400} placeholder="Venue name and address, in Malayalam" value={s.venueMl} onChange={(e) => set("venueMl", e.target.value)} />
+                  {s.venueText.trim() ? <a className="lk" href={googleTranslateUrl(s.venueText.trim())} target="_blank" rel="noopener noreferrer">Open the English text in Google Translate, then copy the Malayalam here</a> : null}
+                </div>
+              )}
             </Field>
             <div className="f two">
               <Field label="Pincode"><input inputMode="numeric" maxLength={6} value={s.pin} onChange={(e) => set("pin", e.target.value)} /></Field>
