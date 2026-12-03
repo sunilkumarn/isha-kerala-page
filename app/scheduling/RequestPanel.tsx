@@ -167,8 +167,9 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   const direct = !toWeb && canPub;
   const needVenue = direct && !venueOk;
   // A venue typed by the centre is added to the venue list and selected, so staff only confirm it.
+  // Done for every request type except trips, which use a boarding point instead of a venue.
   useEffect(() => {
-    if (!staff || !canPub || travel || r.venue_id || !typedVenue) return;
+    if (!staff || travel || r.venue_id || !typedVenue) return;
     if (r.status !== "Submitted" && r.status !== "Awaiting Web Update") return;
     let live = true;
     (async () => {
@@ -177,7 +178,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [staff, canPub, travel, r.venue_id, typedVenue, r.status, id]);
+  }, [staff, travel, r.venue_id, typedVenue, r.status, id]);
   const confirm = async (release = false) => {
     setBusy(true); setError(null);
     if (unlinked && !toWeb) { setError(`${baseName(r.program_name)} is set to publish on the website but is not linked to a website program yet. Link it first, then confirm.`); setBusy(false); return; }
