@@ -25,24 +25,32 @@ export default function BoardingMl({ r, canEdit, onSaved, required = false }: { 
   };
   const copy = () => { try { navigator.clipboard.writeText(ml).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {}); } catch { /* ignore */ } };
   return (
-    <div className="pn" style={{ display: "grid", gap: 8 }}>
-      <div className="xh">Boarding point in Malayalam</div>
-      {required && !ml && <div className="why"><div>Add the boarding point in Malayalam before confirming. The creative team puts it on the poster.</div></div>}
-      <div style={{ display: "grid", gap: 2 }}>
-        <span className="xk">Boarding point</span>
-        <span>{en}</span>
-        {ml ? <span lang="ml" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><b>{ml}</b><button className="o s" onClick={copy}>{copied ? "Copied" : "Copy"}</button></span> : <span className="sub">Malayalam not added yet</span>}
+    <div className="pn vml">
+      <div className="vmh">
+        <b>Boarding point in Malayalam</b>
+        <span className={`stc ${ml ? "ok" : "wa"}`}>{ml ? "Confirmed" : "Needed before confirming"}</span>
+        {canEdit && !edit && <button className="o s" onClick={() => setEdit(true)}>{ml ? "Edit" : "Add"}</button>}
       </div>
-      {canEdit && !edit && <div className="acts"><button className="o" onClick={() => setEdit(true)}>{ml ? "Edit Malayalam" : "Add Malayalam"}</button></div>}
+      {required && !ml && <div className="why"><div>The creative team puts the boarding point on the poster, so add it in Malayalam before confirming.</div></div>}
+      <div className="vmr">
+        <span className="k">Boarding point</span>
+        <div className="vmv">
+          {ml ? <span className="vml1" lang="ml">{ml}<button className="o s" onClick={copy}>{copied ? "Copied" : "Copy"}</button></span> : <span className="vmn">Malayalam not added yet</span>}
+          <span className="vme">{en}</span>
+        </div>
+      </div>
       {edit && (
         <>
-          <div className="f">
-            <div><label className="lb" htmlFor={`bm_${r.id}`}>Boarding point in Malayalam</label>
+          <div className="vmf">
+            <div><label htmlFor={`bm_${r.id}`}>Boarding point in Malayalam</label>
               <input id={`bm_${r.id}`} lang="ml" value={t} maxLength={300} onChange={(e) => setT(e.target.value)} />
-              <a className="lk2" href={googleTranslateUrl(en)} target="_blank" rel="noopener noreferrer">Open the boarding point in Google Translate</a></div>
+              <a className="lk2" href={googleTranslateUrl(en)} target="_blank" rel="noopener noreferrer">Open in Google Translate</a></div>
           </div>
-          <div className="acts"><button disabled={busy || !t.trim()} onClick={save}>Save Malayalam</button>{ml && <button className="o" onClick={() => setEdit(false)}>Cancel</button>}</div>
-          <div className="sub">Google Translate opens in a new tab: copy the Malayalam from there and paste it into the box.</div>
+          <div className="vma">
+            <button disabled={busy || !t.trim()} onClick={save}>Save</button>
+            {ml && <button className="o" onClick={() => setEdit(false)}>Cancel</button>}
+          </div>
+          <div className="vmt">Google Translate opens in a new tab: copy the Malayalam from there and paste it in.</div>
         </>
       )}
       {err && <div className="why"><div>{err}</div></div>}
