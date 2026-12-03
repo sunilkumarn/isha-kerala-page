@@ -50,6 +50,7 @@ type Session = {
   open_without_registration?: boolean | null;
   programs?: { name: string; colour?: string | null } | null;
   venues?: Venue | null;
+  cities?: { name: string } | null;
   contacts?: { name: string } | null;
 };
 
@@ -147,8 +148,8 @@ function SessionsPageInner() {
       }
 
       if (sortKey === "city") {
-        const aCity = a.venues?.cities?.name ?? "";
-        const bCity = b.venues?.cities?.name ?? "";
+        const aCity = a.venues?.cities?.name ?? a.cities?.name ?? "";
+        const bCity = b.venues?.cities?.name ?? b.cities?.name ?? "";
         return aCity.localeCompare(bCity);
       }
 
@@ -171,6 +172,7 @@ function SessionsPageInner() {
         *,
         programs(name, colour),
         venues(name, google_maps_url, cities(name)),
+        cities(name),
         contacts(name)
       `
         ,
@@ -529,7 +531,7 @@ function SessionsPageInner() {
                       ) : null}
                     </div>
                     <div className="text-[#8C7A5B]">
-                      {session.venues?.cities?.name ?? "—"}
+                      {session.venues?.cities?.name ?? session.cities?.name ?? "—"}
                     </div>
                     <div className="text-[#8C7A5B]">
                       {formatSessionDates(session)}
