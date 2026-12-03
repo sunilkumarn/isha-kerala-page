@@ -30,6 +30,15 @@ function dayWord(s: string, withYear = false) {
   const dt = new Date(Date.UTC(y, m - 1, d));
   return `${DAY[dt.getUTCDay()]} ${d} ${MON[m - 1]}${withYear ? ` ${y}` : ""}`;
 }
+const tm = (x: string) => { const [h, m] = x.split(":").map(Number); if (Number.isNaN(h)) return x; return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`; };
+function shortRange(a?: string | null, b?: string | null) {
+  if (!a) return "";
+  const [, m1, d1] = a.split("-").map(Number);
+  if (!b || b === a) return `${d1} ${MON[m1 - 1]}`;
+  const [, m2, d2] = b.split("-").map(Number);
+  return m1 === m2 ? `${d1}–${d2} ${MON[m1 - 1]}` : `${d1} ${MON[m1 - 1]}–${d2} ${MON[m2 - 1]}`;
+}
+const S = (x: unknown) => flat(x);
 const inr = (v: unknown) => { const n = Number(String(v).replace(/,/g, "")); return Number.isNaN(n) ? String(v) : `₹${n.toLocaleString("en-IN")}`; };
 
 /** The full request, laid out as the sheets app's side panel: what, when, where, who to call, then what to do next. */
@@ -46,12 +55,14 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   const [coord, setCoord] = useState<{ name: string | null; phone: string | null }[]>([]);
   const [publishable, setPublishable] = useState(false);
   const [optional, setOptional] = useState(true);
+  const [hasPriv, setHasPriv] = useState(false);
+  const [cxOpen, setCxOpen] = useState(false);
   const [tpls, setTpls] = useState<Tpl[]>([]);
   const [tplId, setTplId] = useState("");
   const [copied, setCopied] = useState(false);
   const [pick, setPick] = useState(r.teacher_id ?? "");
   const [pending, setPending] = useState<{ teacherId: string; plans: { id: string; label: string }[] } | null>(null);
-  const [cx, setCx] = useState<null | "Cancelled" | "Postponed">(null);
+  const [, setCx] = useState<null | "Cancelled" | "Postponed">(null);
   const [why, setWhy] = useState("");
   const [showHist, setShowHist] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,12 +70,14 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
 
   const end = r.end_date ?? r.start_date;
   const load = useCallback(async () => {
-    const [h, v, ps, cp] = await Promise.all([
+    const [h, v, ps, cp, pv] = await Promise.all([
       supabase.from("request_history").select("id, at, by_email, action").eq("request_id", id).order("at", { ascending: false }),
       supabase.from("venues").select("id, name").eq("city_id", r.city_id).order("name"),
       supabase.from("program_setup").select("internal_portal, program_id, assignment").eq("name", r.program_name).maybeSingle(),
       supabase.from("centre_people").select("name, phone").eq("city_id", r.city_id).eq("kind", "coordinator"),
+      supabase.from("program_setup").select("name").eq("name", `${baseName(r.program_name)} (Private institution)`).maybeSingle(),
     ]);
+    setHasPriv(!!pv.data);
     setHist((h.data ?? []) as Hist[]);
     setVenues((v.data ?? []) as Venue[]);
     setPublishable(!!ps.data?.internal_portal && !!ps.data?.program_id);
@@ -92,7 +105,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
     }
   }, [id, r.city_id, r.program_name, r.language, r.start_date, end, staff, me]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { setPick(r.teacher_id ?? ""); setPending(null); setCx(null); setError(null); }, [r.id, r.teacher_id]);
+  useEffect(() => { setPick(r.teacher_id ?? ""); setPending(null); setCx(null); setCxOpen(false); setError(null); }, [r.id, r.teacher_id]);
 
   const done = async () => { await load(); onChanged(); };
   const change = async (patch: Record<string, unknown>, action: string) => {
@@ -143,10 +156,9 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
     if (error) setError(error.message); else await done();
     setBusy(false);
   };
-  const stop = async () => {
-    if (!cx) return;
-    await change({ status: cx, details: { ...d, cxReason: why.trim() } }, `Status: ${r.status} → ${cx}${why.trim() ? ` (${why.trim()})` : ""}`);
-    setCx(null); setWhy("");
+  const stop = async (to: "Cancelled" | "Postponed") => {
+    await change({ status: to, details: { ...d, cxReason: why.trim() } }, `Status: ${r.status} → ${to} (${why.trim()})`);
+    setCx(null); setCxOpen(false); setWhy("");
   };
 
   const busyOf = (tid: string) => busyReq.find((x) => x.teacher_id === tid);
@@ -168,64 +180,113 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   const nextOk = NEXT_STATUS[status] ?? [];
   const canStop = staff && (status === "Submitted" || status === "Awaiting Web Update" || status === "Web updated");
   const dates = r.start_date ? (r.end_date && r.end_date !== r.start_date ? `${dayWord(r.start_date)} to ${dayWord(r.end_date, true)}` : dayWord(r.start_date, true)) : "Date to be decided";
-  const meta = [r.end_date && r.start_date && r.end_date !== r.start_date ? `${daysBetween(r.start_date, r.end_date) + 1} days` : "", r.language,
-    flat(d.institution) ? "Private institution" : "", d.regExpected ? `${flat(d.regExpected)} expected` : ""].filter(Boolean).join(" · ");
+  const prog = baseName(r.program_name);
+  const visit = !!d.visitType || /Visit$|Shivaratri at Isha/.test(prog);
+  const temple = (d.temple && typeof d.temple === "object" ? d.temple : null) as Record<string, unknown> | null;
+  const inst = (d.institution && typeof d.institution === "object" ? d.institution : null) as Record<string, string> | null;
+  const hatha = prog === "Hatha Yoga";
+  const practices = (d.practices && typeof d.practices === "object" ? d.practices : null) as Record<string, { start?: string; end?: string; from?: string; to?: string }> | null;
+  const nDays = r.start_date && r.end_date ? daysBetween(r.start_date, r.end_date) + 1 : 1;
+  const expected = visit || temple ? S(d.regExpected) || S(temple?.tpe) : S(d.regExpected);
+  const meta = (visit
+    ? [S(d.visitType) || prog, expected ? `${expected} expected` : ""]
+    : temple ? [expected ? `${expected} expected` : ""]
+    : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, inst ? "Private institution" : hasPriv ? "Public" : "", expected ? `${expected} expected` : ""]
+  ).filter(Boolean).join(" · ");
   const venue = r.venues?.name ?? flat(d.venueText);
   const hall = d.hallBooked === "Yes" ? "y" : d.hallBooked === "No" ? "n" : "";
+  const hallReq = status === "Submitted" && d.hallBooked === "No" && !visit && !temple;
   const cc = coord.flatMap((p) => persons(p.name, p.phone));
+  const ccNames = cc.map((p) => p.name).filter(Boolean).join(" & ");
   const sender = flat(d.sender);
-  const person = persons(sender, flat(d.senderPhone));
+  const phone1 = S(visit ? d.contact1 : d.contact1);
   const reason = flat(d.cxReason);
+  const mine = plans.find((x) => x.teacher_id === pick);
   const lookup = (tid: string) => teachers.find((t) => t.id === tid)?.name;
 
   return (
     <div className="rq pdp">
       <div className="pdh">
-        <div className="pdt"><b>{baseName(r.program_name)} · {r.cities?.name}</b><span>{staff && sender ? `Sent by ${sender}` : ""}</span></div>
+        <div className="pdt"><b>{prog} · {r.cities?.name}</b><span>{staff && sender ? `Sent by ${sender}` : ""}</span></div>
         {meta && <div className="pdm">{meta}</div>}
       </div>
 
       <div className="info">
-        <div className="ln"><Ic n="clock" /><div><b>{dates}</b></div></div>
-        {!!(venue || d.pincode || d.map) && (
-          <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
+        {hatha && practices ? (
+          <div className="ln"><Ic n="clock" /><div>{Object.entries(practices).map(([n, i]) => (
+            <div key={n}><b>{[n, i.start ? shortRange(i.start, i.end) : "", i.from && i.to ? `${tm(i.from)} to ${tm(i.to)}` : ""].filter(Boolean).join(" · ")}</b></div>
+          ))}</div></div>
+        ) : visit ? (
+          <div className="ln"><Ic n="clock" /><div><b>{shortRange(r.start_date)}{d.departTime ? ` · departs ${tm(S(d.departTime))}` : ""}{d.arriveDate && d.arriveDate !== d.departDate ? `, arrives back ${shortRange(S(d.arriveDate))}${d.arriveTime ? ` ${tm(S(d.arriveTime))}` : ""}` : d.arriveTime ? `, arrives back ${tm(S(d.arriveTime))}` : ""}</b></div></div>
+        ) : (
+          <div className="ln"><Ic n="clock" /><div>
+            <b>{shortRange(r.start_date, r.end_date) || "Date to be decided"}{temple ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b>
+            {Array.isArray(d.batches) && d.batches.length > 0 && <div className="wsub">Batches {(d.batches as string[]).join(" / ")}</div>}
+          </div></div>
         )}
-        {cc.map((p, i) => (
-          <div className="ln" key={i}><Ic n="phone" /><div>Contact: {p.name} {p.phones.map((n) => <span key={n}>{n} <CallBtns n={n} /></span>)}</div></div>
-        ))}
-        {person.some((p) => p.phones.length) && person.map((p, i) => p.phones.length ? (
-          <div className="ln" key={`s${i}`}><Ic n="user" /><div>Sent by {p.name} {p.phones.map((n) => <span key={n}>{n} <CallBtns n={n} /></span>)}</div></div>
-        ) : null)}
-        {[d.contact1, d.contact2].map((n, i) => n ? (
-          <div className="ln" key={`c${i}`}><Ic n="phone" /><div>Inquiry{i ? " 2" : ""} <b>{flat(n)}</b> <CallBtns n={flat(n)} /></div></div>
-        ) : null)}
+        {visit && d.boarding ? (
+          <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{d.map ? <> · <a className="lk" href={S(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
+        ) : inst ? (
+          <div className="ln"><Ic n="pin" /><div>{[inst.in, inst.ia, inst.ip].filter(Boolean).join(" · ")}{inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
+        ) : temple ? (
+          <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
+        ) : (venue || d.pincode || d.map) ? (
+          <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
+        ) : null}
+        {(phone1 || ccNames) && (
+          <div className="ln"><Ic n="phone" /><div>Contact: {ccNames}{ccNames && phone1 ? " · " : ""}{phone1 && <>{phone1} <CallBtns n={phone1} /></>}</div></div>
+        )}
+        {d.contact2 ? <div className="ln"><Ic n="phone" /><div>Inquiry 2 <b>{S(d.contact2)}</b> <CallBtns n={S(d.contact2)} /></div></div> : null}
+        {inst?.ic && <div className="ln"><Ic n="user" /><div>Institution contact: {inst.ic}{inst.iph ? ` · ${inst.iph}` : ""}</div></div>}
+        {d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
+        {!r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <div className="ln"><Ic n="person" /><div><span className="sub">No Ishanga assigned</span></div></div> : null}
       </div>
 
-      <div className="flags" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-        {hall && <span className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>}
-        {d.hallRent !== undefined && d.hallRent !== "" && <span className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>}
-        {d.fee !== undefined && d.fee !== "" && <span className="fg v"><Ic n="rupee" />Fee {inr(d.fee)}</span>}
-        {d.gamesGround === "Yes" && <span className="fg y"><Ic n="check" />Games ground</span>}
-        {d.classMaterials === "Yes" && <span className="fg y"><Ic n="check" />Class materials</span>}
-        {d.youth === "Yes" && <span className="fg v"><Ic n="user" />Youth program</span>}
-      </div>
-
-      {!!(d.creativeName || d.creativePhone || d.note || d.regLink) && (
-        <div className="xgs">
-          {!!(d.creativeName || d.creativePhone) && (
-            <div className="xg"><div className="xh">Creative delivery contact</div>
-              {persons(flat(d.creativeName), flat(d.creativePhone)).map((p, i) => (
-                <div className="ln" key={i}><Ic n="phone" /><div>{p.name} {p.phones.map((n) => <span key={n}><b>{n}</b> <CallBtns n={n} /></span>)}</div></div>
-              ))}
-            </div>
-          )}
-          {!!(d.note || d.regLink) && (
-            <div className="xg"><div className="xh">Notes</div>
-              {d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
-              {d.regLink ? <div className="ln"><Ic n="ext" /><div><a className="lk" href={String(d.regLink)} target="_blank" rel="noreferrer">Registration link</a></div></div> : null}
-            </div>
-          )}
+      {(hall || (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple)) && (
+        <div className="flags" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {hall && <span className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>}
+          {d.hallRent !== undefined && d.hallRent !== "" && !visit && <span className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>}
         </div>
+      )}
+
+      {(() => {
+        const progRows: React.ReactNode[] = [];
+        if (hatha) progRows.push(<div className="ln" key="rh"><Ic n="users" /><div><span className="xk">Registration handled by:</span> <b>Centre</b></div></div>);
+        if (d.closingMorning === true || d.closingMorning === "Yes") progRows.push(<div className="ln" key="cm"><Ic n="clock" /><div><span className="xk">Closing day:</span> <b>Morning session only</b></div></div>);
+        if (temple) {
+          const occ = temple.toc === "Other occasion" ? S(temple.ton) || "Other occasion" : S(temple.toc) || S(d.occasion);
+          if (occ) progRows.push(<div className="ln" key="oc"><Ic n="info" /><div><span className="xk">Occasion:</span> <b>{occ}</b></div></div>);
+          const off = Array.isArray(d.offerings) ? (d.offerings as string[]).join(", ") : "";
+          if (off) progRows.push(<div className="ln" key="of"><Ic n="info" /><div><span className="xk">Offerings:</span> <b>{off}</b></div></div>);
+          if (temple.tpe) progRows.push(<div className="ln" key="rd"><Ic n="users" /><div><span className="xk">Rudraksha Diksha:</span> <b>{S(temple.tpe)} expected</b></div></div>);
+          if (temple.tfo) progRows.push(<div className="ln" key="ls"><Ic n="users" /><div><span className="xk">Live streaming:</span> <b>{S(temple.tfo)} footfall</b></div></div>);
+          const fac = Array.isArray(temple.facilities) ? (temple.facilities as string[]).join(", ") : "";
+          if (fac) progRows.push(<div className="ln" key="fa"><Ic n="check" /><div><span className="xk">Facilities needed:</span> <b>{fac}</b></div></div>);
+          if (temple.tc) progRows.push(<div className="ln" key="tc"><Ic n="user" /><div><span className="xk">Temple contact:</span> <b>{S(temple.tc)}{temple.tph ? ` · ${S(temple.tph)}` : ""}</b></div></div>);
+        }
+        const visitRows: React.ReactNode[] = [];
+        if (visit && d.fee) visitRows.push(<div className="ln" key="vf"><Ic n="rupee" /><div><span className="xk">Fee, set by the centre:</span> <b>{inr(d.fee)} per person</b></div></div>);
+        if (visit && d.regLink) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={S(d.regLink)} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
+        const ieq: React.ReactNode[] = [];
+        if (d.gamesGround) ieq.push(<span key="gg" className={`fg ${d.gamesGround === "Yes" ? "y" : "n"}`}><Ic n={d.gamesGround === "Yes" ? "check" : "x"} />{d.gamesGround === "Yes" ? "Games ground available" : "No games ground"}</span>);
+        if (d.classMaterials) ieq.push(<span key="cm" className={`fg ${d.classMaterials === "Yes" ? "y" : "n"}`}><Ic n={d.classMaterials === "Yes" ? "check" : "x"} />{d.classMaterials === "Yes" ? "Class materials arranged" : "Class materials not arranged"}</span>);
+        const cre = persons(S(d.creativeName), S(d.creativePhone)).filter((x) => x.name || x.phones.length);
+        const instRows: React.ReactNode[] = [];
+        if (inst?.iv) instRows.push(<div className="ln" key="iv"><Ic n="phone" /><div><span className="xk">Volunteer point of contact:</span> <b>{inst.iv}{inst.ivp ? ` · ${inst.ivp}` : ""}</b></div></div>);
+        const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
+        const secs = [
+          sec("Program", progRows), sec("Visit", visitRows), sec("Inner Engineering questions", ieq),
+          sec("Creative delivery contact", cre.map((p, i) => <div className="ln" key={i}><Ic n="phone" /><div>{p.name} {p.phones.map((n) => <span key={n}><b>{n}</b> <CallBtns n={n} /></span>)}</div></div>)),
+          sec("Institution", instRows),
+        ].filter(Boolean);
+        return secs.length ? <div className="xgs">{secs}</div> : null;
+      })()}
+
+      {r.teachers?.name && status !== "Submitted" && status !== "Cancelled" && status !== "Postponed" && (
+        <div className="info"><div className="ln"><Ic n="person" /><div><span className="xk">{hatha ? "Hatha teacher:" : "Ishanga:"}</span> <b>{r.teachers.name}</b></div></div></div>
+      )}
+      {r.teachers?.name && status === "Submitted" && (
+        <div className="info"><div className="ln"><Ic n="person" /><div><span className="xk">{hatha ? "Hatha teacher:" : "Ishanga:"}</span> <b>{r.teachers.name}</b></div></div></div>
       )}
 
       {reason && (status === "Cancelled" || status === "Postponed") && (
@@ -238,8 +299,9 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         <div className="rb">
           <div className="info" style={{ background: "var(--chip)", borderRadius: 10, padding: "10px 12px", fontSize: 13 }}>
             <div className="ln"><Ic n="person" /><div>
-              {optional ? "No Ishanga is needed unless you choose one. " : ""}
-              {free.length ? <>Free{r.start_date ? ` on ${r.start_date === end ? dayWord(r.start_date).slice(4) : `${dayWord(r.start_date).slice(4)} to ${dayWord(end!).slice(4)}`}` : ""}: {free.slice(0, 5).map((t) => t.name).join(", ")}{free.length > 5 ? ` and ${free.length - 5} more` : ""}. </> : null}
+              {mine && pick ? <><b>{lookup(pick)}</b> is booked for this on the Ishanga calendar, {shortRange(mine.start_date, mine.end_date)}. </> : null}
+              {optional && !pick ? "No Ishanga is needed unless you choose one. " : ""}
+              {!(mine && pick) && free.length ? <>Free{r.start_date ? ` on ${r.start_date === end ? dayWord(r.start_date).slice(4) : `${dayWord(r.start_date).slice(4)} to ${dayWord(end!).slice(4)}`}` : ""}: {free.slice(0, 5).map((t) => t.name).join(", ")}{free.length > 5 ? ` and ${free.length - 5} more` : ""}. </> : null}
               <Link href="/scheduling/ishangas" className="lk">View in Ishanga scheduling</Link>
             </div></div>
           </div>
@@ -250,9 +312,10 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
                 <option value="">Select Ishanga</option>
                 {teachers.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : ""}</option>; })}
               </select>
-              <button disabled={busy || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>
+              <button disabled={busy || hallReq || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>
             </div>
-            <div className="sub">{optional ? "Pick a person if someone is going, or press Confirm to go ahead without one." : "Pick the person, then press Confirm."}</div>
+            <div className="sub">{optional ? "Pick a person if someone is going, or press Confirm to go ahead without one." : "Pick the Ishanga, then press Confirm. Confirming assigns them and sends the program to web update."}</div>
+            {hallReq && <div className="why"><div>First mark the hall as booked in Edit request.</div></div>}
           </div>
         </div>
       )}
@@ -297,13 +360,15 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         </div>
       )}
 
-      {cx ? (
+      {cxOpen ? (
         <div className="rb">
-          <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>{cx === "Cancelled" ? "Cancel" : "Postpone"} this program</div>
+          <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>Cancel or postpone this program</div>
           <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason (kept with the request)" aria-label="Reason" />
+          <div className="sub" style={{ marginTop: 6 }}>A postponed program waits in Cancelled / Postponed until Scheduling moves it back to Requests.</div>
           <div className="acts" style={{ marginTop: 8 }}>
-            <button disabled={busy} onClick={stop}>{cx === "Cancelled" ? "Cancel program" : "Postpone program"}</button>
-            <button className="o" onClick={() => setCx(null)}>Keep it</button>
+            <button className="o" disabled={busy || !why.trim()} onClick={() => stop("Postponed")}>Postpone</button>
+            <button className="o dg" disabled={busy || !why.trim()} onClick={() => stop("Cancelled")} style={{ marginLeft: 0 }}>Cancel program</button>
+            <button className="o" onClick={() => { setCx(null); setCxOpen(false); }}>Keep it</button>
           </div>
         </div>
       ) : (
@@ -316,12 +381,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
           {staff && (status === "Cancelled" || status === "Postponed") && nextOk.some((n) => n.to === "Submitted") && (
             <button className="o" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>
           )}
-          {canStop && (
-            <>
-              <button className="o" onClick={() => setCx("Postponed")}>Postpone</button>
-              <button className="o dg" onClick={() => setCx("Cancelled")}>Cancel program</button>
-            </>
-          )}
+          {canStop && <button className="o dg" onClick={() => setCxOpen(true)}>Cancel or postpone</button>}
           {!staff && <span className="sub">The scheduling team will confirm this request.</span>}
         </div>
       )}

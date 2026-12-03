@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, isAdmin, isoAddDays, isStaff } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
@@ -217,9 +217,9 @@ export default function IshangaScheduling() {
         <div><span className="lb">Program</span>
           <div className="pg">
             {([["c", "Centre programs (a centre asks for these)"], ["r", "Regional or central programs"], ["o", "Ishanga’s own time"]] as const).map(([k, t]) => (
-              <div key={k}><h4>{t}</h4>
+              <Fragment key={k}><h4>{t}</h4>
                 {labels.filter((l) => l.kind === k).map((l) => <button key={l.id} className="pc" disabled={ro || linked} style={{ ["--c" as string]: l.colour }} aria-pressed={comp.label === l.name} onClick={() => pick(l.name)}>{l.name}</button>)}
-              </div>
+              </Fragment>
             ))}
           </div>
         </div>
