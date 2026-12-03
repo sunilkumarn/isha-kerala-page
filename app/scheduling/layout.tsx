@@ -115,7 +115,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
             ))}
           </div>
         </header>
-        <div className="tbar">
+        <div id="sch-tbar" className={`tbar${pathname === "/scheduling" ? " home" : ""}`}>
           {inSettings && (
             <div className="inr" role="tablist">
               {sets.map(([icon, label, href]) => (
