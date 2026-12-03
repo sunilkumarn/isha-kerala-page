@@ -9,6 +9,7 @@ import { useMe } from "../MeContext";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null; changes: Record<string, unknown> | null };
 type Teacher = { id: string; name: string };
+type Venue = { id: string; name: string };
 
 const LABELS: Record<string, string> = {
   venueText: "Venue (new)", hallBooked: "Hall booked", regExpected: "Expected registrations",
@@ -24,6 +25,8 @@ export default function RequestDetail() {
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [publishable, setPublishable] = useState(false);
+  const [venues, setVenues] = useState<Venue[]>([]);
 
   const load = useCallback(async () => {
     const [a, h] = await Promise.all([
@@ -32,7 +35,15 @@ export default function RequestDetail() {
     ]);
     if (a.error) setError(a.error.message);
     setR((a.data ?? null) as RequestRow | null);
+    if (a.data) {
+      const ps = await supabase.from("program_setup").select("events_publication, program_id").eq("name", (a.data as RequestRow).program_name).maybeSingle();
+      setPublishable(!!ps.data?.events_publication && !!ps.data?.program_id);
+    }
     setHist((h.data ?? []) as Hist[]);
+    if (a.data) {
+      const v = await supabase.from("venues").select("id, name").eq("city_id", (a.data as RequestRow).city_id).order("name");
+      setVenues((v.data ?? []) as Venue[]);
+    }
     if (staff) {
       const t = await supabase.from("teachers").select("id, name").eq("active", true).order("name");
       setTeachers((t.data ?? []) as Teacher[]);
@@ -48,6 +59,14 @@ export default function RequestDetail() {
       await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action, changes: patch });
       await load();
     }
+    setBusy(false);
+  };
+
+  const publish = async () => {
+    setBusy(true); setError(null);
+    const { error } = await supabase.rpc("publish_request", { p_request: id });
+    if (error) setError(error.message);
+    else await load();
     setBusy(false);
   };
 
@@ -68,7 +87,16 @@ export default function RequestDetail() {
 
         <dl className="mt-4 grid grid-cols-[10rem_1fr] gap-y-2 text-sm">
           {r.language && (<><dt className="text-gray-500">Language</dt><dd>{r.language}</dd></>)}
-          <dt className="text-gray-500">Venue</dt><dd>{r.venues?.name ?? d.venueText ?? "Not decided yet"}</dd>
+          <dt className="text-gray-500">Venue</dt>
+          <dd>
+            {staff ? (
+              <select disabled={busy} value={r.venue_id ?? ""} className="max-w-full rounded-lg border border-gray-300 bg-white px-2 py-1"
+                onChange={(e) => change({ venue_id: e.target.value || null }, "Venue changed")}>
+                <option value="">{d.venueText ? `Not set (centre typed: ${d.venueText})` : "Not decided yet"}</option>
+                {venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </select>
+            ) : (r.venues?.name ?? d.venueText ?? "Not decided yet")}
+          </dd>
           {Object.entries(LABELS).map(([k, l]) => d[k] ? (<><dt key={`${k}t`} className="text-gray-500">{l}</dt><dd key={`${k}d`}>{d[k]}</dd></>) : null)}
           <dt className="text-gray-500">Created by</dt><dd>{r.created_by}</dd>
           {staff && (<>
@@ -86,13 +114,23 @@ export default function RequestDetail() {
         {error && <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
         {staff && (NEXT_STATUS[r.status] ?? []).length > 0 && (
           <div className="mt-5 flex flex-wrap gap-2 border-t border-[#EFEBE2] pt-4">
-            {(NEXT_STATUS[r.status] ?? []).map((n) => (
+            {r.status === "Awaiting Web Update" && publishable && (
+              <button disabled={busy} onClick={publish} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60">
+                Publish to website
+              </button>
+            )}
+            {(NEXT_STATUS[r.status] ?? [])
+              .filter((n) => !(n.to === "Web updated" && publishable))
+              .map((n) => (
               <button key={n.to} disabled={busy} onClick={() => change({ status: n.to }, `Status: ${r.status} → ${n.to}`)}
                 className={`rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-60 ${n.to === "Cancelled" ? "border border-rose-300 text-rose-700" : "bg-[#1F2A63] text-white"}`}>
                 {n.label}
               </button>
             ))}
           </div>
+        )}
+        {staff && r.status === "Awaiting Web Update" && publishable && !r.venue_id && (
+          <p className="mt-3 text-xs text-amber-700">Publishing needs a venue from the venue list. A new venue typed by the centre must be added to the venue list first.</p>
         )}
         {!staff && <p className="mt-4 text-xs text-gray-500">The scheduling team will confirm this request.</p>}
       </div>

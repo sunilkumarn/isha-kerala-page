@@ -70,6 +70,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
             <span className="mr-3 text-sm font-semibold text-[#1F2A63]">Program scheduling</span>
             {tab("/scheduling", isStaff(me) ? "All requests" : "My requests")}
             {tab("/scheduling/new", "New request")}
+            {isStaff(me) && tab("/scheduling/share", "Shared list")}
             <span className="ml-auto text-xs text-gray-500">{me.full_name ?? me.email}</span>
             <button
               className="text-xs text-[#1F2A63] underline"
