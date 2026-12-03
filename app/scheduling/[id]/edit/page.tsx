@@ -222,14 +222,15 @@ export default function EditRequestPage() {
 
   let last = "";
   return (
-    <div className="edp" style={{ margin: "0 auto", boxShadow: "none", border: "1px solid var(--line)" }}>
-      <div className="edph">
+    <div className="spg">
+      <div className="pghd" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
         <div>
-          <div className="edpt">{ro ? "Request changes" : "Edit request"}</div>
+          <h1>{ro ? "Request changes" : "Edit request"}</h1>
           <div className="sub">{r.cities?.name} · {baseName(r.program_name)} · {dmy(r.start_date ?? "")}</div>
         </div>
-        <button className="edx" onClick={back} aria-label="Close"><Ic n="x" /></button>
+        <button className="o" onClick={back}><Ic n="back" /> Back to request</button>
       </div>
+      <div className="card">
       {ro && <div className="sub">This request is already {r.status === "Awaiting Web Update" ? "confirmed" : r.status.toLowerCase()}, so its details are read only.</div>}
 
       <div className="edtab">
@@ -279,6 +280,7 @@ export default function EditRequestPage() {
             <button onClick={save} disabled={!canSave}>Save changes</button>
           </>
         )}
+      </div>
       </div>
     </div>
   );
