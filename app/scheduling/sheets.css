@@ -850,3 +850,6 @@
 .sch .vml .vma{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .sch .vml .vmt{font-size:12.5px;color:var(--mut)}
 @media(max-width:520px){.sch .vml .vmr{grid-template-columns:1fr}}
+
+/* Call and WhatsApp stay together on one line */
+.sch .cbs{display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap;white-space:nowrap;vertical-align:middle}
