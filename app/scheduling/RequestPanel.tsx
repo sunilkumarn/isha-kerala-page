@@ -166,6 +166,18 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
   const direct = !toWeb && canPub;
   const needVenue = direct && !venueOk;
+  // A venue typed by the centre is added to the venue list and selected, so staff only confirm it.
+  useEffect(() => {
+    if (!staff || !canPub || travel || r.venue_id || !typedVenue) return;
+    if (r.status !== "Submitted" && r.status !== "Awaiting Web Update") return;
+    let live = true;
+    (async () => {
+      const { error } = await supabase.rpc("adopt_typed_venue", { p_request: id });
+      if (live && !error) await done();
+    })();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staff, canPub, travel, r.venue_id, typedVenue, r.status, id]);
   const confirm = async (release = false) => {
     setBusy(true); setError(null);
     if (unlinked && !toWeb) { setError(`${baseName(r.program_name)} is set to publish on the website but is not linked to a website program yet. Link it first, then confirm.`); setBusy(false); return; }
@@ -371,16 +383,15 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
                 <option value="">Select {who}</option>
                 {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : ""}</option>; })}
               </select>
-              <button disabled={busy || hallReq || needVenue || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>
             </div>
             {by === "Per request" && (
               <div className="wut"><span>Send to web update</span>
                 <button type="button" className={`wb${sendWeb ? " on" : ""}`} onClick={() => setSendWeb(true)}>Yes</button>
                 <button type="button" className={`wb${sendWeb ? "" : " on"}`} onClick={() => setSendWeb(false)}>No</button></div>
             )}
-            <div className="sub">{(optional ? "Pick a person if someone is going, or press Confirm to go ahead without one. " : `Pick the ${who}, then press Confirm. `) + (toWeb ? "Confirming sends the program to web update." : direct ? "Confirming publishes it on the website straight away." : "Confirming completes it. No web update is needed.")}</div>
+            <div className="sub">{(optional ? "Pick a person if someone is going, or press Confirm below to go ahead without one. " : `Pick the ${who}, then press Confirm below. `) + (toWeb ? "Confirming sends the program to web update." : direct ? "Confirming publishes it on the website straight away." : "Confirming completes it. No web update is needed.")}</div>
             {hallReq && <div className="why"><div>First mark the hall as booked in Edit request.</div></div>}
-            {needVenue && <div className="why"><div>Choose the venue from the list below first. The website listing needs it.</div></div>}
+            {needVenue && <div className="why"><div>Add the venue in Edit request first. The website listing needs it.</div></div>}
           </div>
         </div>
       )}
@@ -414,15 +425,8 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         </div>
       )}
 
-      {staff && canPub && !travel && !r.venue_id && (status === "Awaiting Web Update" || (status === "Submitted" && direct)) && (
-        <div className="venuebox rb">
-          <label className="lb" style={{ fontSize: 12, fontWeight: 600, color: "var(--mut)" }}>{typedVenue ? "Venue" : "Pick the venue to publish"}</label>
-          <select disabled={busy} value={r.venue_id ?? ""} onChange={(e) => change({ venue_id: e.target.value || null }, "Venue changed")}>
-            <option value="">{typedVenue ? `New venue from the centre: ${typedVenue}` : "Not decided yet"}</option>
-            {venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </select>
-          <div className="why"><div>{typedVenue ? "The centre typed this venue. It is added to the venue list, with its address and map link, when this is published. Or pick an existing venue." : "Publishing needs a venue from the list."}</div></div>
-        </div>
+      {staff && status === "Awaiting Web Update" && canPub && !venueOk && (
+        <div className="rb"><div className="why"><div>Add the venue in Edit request first. The website listing needs it.</div></div></div>
       )}
 
       {cxOpen ? (
@@ -438,6 +442,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         </div>
       ) : (
         <div className="acts" style={{ marginTop: 12 }}>
+          {staff && status === "Submitted" && <button disabled={busy || hallReq || needVenue || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>}
           {staff && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none" }}>Edit request</Link>}
           {staff && status === "Awaiting Web Update" && (askAshram
             ? <div className="rb" style={{ width: "100%" }}>
