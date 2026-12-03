@@ -130,7 +130,7 @@ export default function SharePage() {
       </div>
       {token && (
         <div className="card" style={{ marginTop: 12, padding: 0, overflow: "hidden" }}>
-          <iframe title="Upcoming programs" src={url} style={{ width: "100%", height: "calc(100vh - 260px)", minHeight: 520, border: 0, display: "block" }} />
+          <iframe title="Upcoming programs" src={`${url}?embed=1`} style={{ width: "100%", height: "calc(100vh - 260px)", minHeight: 520, border: 0, display: "block" }} />
         </div>
       )}
     </div>

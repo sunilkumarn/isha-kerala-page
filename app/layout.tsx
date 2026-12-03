@@ -49,7 +49,7 @@ gtag('config', 'G-XYC802D80H');
         <Suspense fallback={null}>
           <GoogleAnalytics />
         </Suspense>
-        <PublicHeader />
+        <Suspense fallback={null}><PublicHeader /></Suspense>
         {children}
       </body>
     </html>
