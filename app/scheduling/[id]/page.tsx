@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { NEXT_STATUS, STATUS_STYLE, formatDateRange, isStaff, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, STATUS_STYLE, canTemplates, formatDateRange, isStaff, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null; changes: Record<string, unknown> | null };
@@ -39,6 +39,9 @@ function detailRows(d: Record<string, unknown>): [string, string][] {
   return out;
 }
 
+type Tpl = { id: string; language: string | null; variant: string | null; body: string; approved_at: string | null };
+const baseName = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
+
 export default function RequestDetail() {
   const { id } = useParams<{ id: string }>();
   const me = useMe();
@@ -50,6 +53,10 @@ export default function RequestDetail() {
   const [busy, setBusy] = useState(false);
   const [publishable, setPublishable] = useState(false);
   const [venues, setVenues] = useState<Venue[]>([]);
+  const [pending, setPending] = useState<{ teacherId: string; plans: { id: string; label: string }[] } | null>(null);
+  const [tpls, setTpls] = useState<Tpl[]>([]);
+  const [tplId, setTplId] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     const [a, h] = await Promise.all([
@@ -67,11 +74,19 @@ export default function RequestDetail() {
       const v = await supabase.from("venues").select("id, name").eq("city_id", (a.data as RequestRow).city_id).order("name");
       setVenues((v.data ?? []) as Venue[]);
     }
+    if (a.data && canTemplates(me)) {
+      const m = await supabase.from("message_templates").select("id, language, variant, body, approved_at").eq("status", "Approved")
+        .eq("program_name", baseName((a.data as RequestRow).program_name)).order("approved_at", { ascending: false });
+      const lang = (a.data as RequestRow).language ?? "English";
+      const list = ((m.data ?? []) as Tpl[]).filter((x) => !x.language || x.language === lang);
+      setTpls(list);
+      setTplId((cur) => (list.some((x) => x.id === cur) ? cur : list[0]?.id ?? ""));
+    }
     if (staff) {
       const t = await supabase.from("teachers").select("id, name").eq("active", true).order("name");
       setTeachers((t.data ?? []) as Teacher[]);
     }
-  }, [id, staff]);
+  }, [id, staff, me]);
   useEffect(() => { load(); }, [load]);
 
   const change = async (patch: Record<string, unknown>, action: string) => {
@@ -84,6 +99,47 @@ export default function RequestDetail() {
     }
     setBusy(false);
   };
+
+  // Assigning an Ishanga: blocked if already confirmed elsewhere on those dates; asks first if only planned elsewhere.
+  const assign = async (teacherId: string, release = false) => {
+    if (!r || !teacherId || !r.start_date) return change({ teacher_id: teacherId || null }, "Teacher changed");
+    setError(null);
+    const end = r.end_date ?? r.start_date;
+    const [rq, pl, lb] = await Promise.all([
+      supabase.from("requests").select("id, program_name, start_date, end_date").eq("teacher_id", teacherId).in("status", ACTIVE_STATUSES).neq("id", id).lte("start_date", end),
+      supabase.from("teacher_plans").select("id, label_id, start_date, end_date").eq("teacher_id", teacherId).lte("start_date", end),
+      supabase.from("plan_labels").select("id, label, program_name"),
+    ]);
+    const clash = (rq.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
+    if (clash.length) {
+      setError(`Already confirmed on ${clash[0].program_name} (${clash[0].start_date}). Change the person on that request first.`);
+      return;
+    }
+    const labs = new Map((lb.data ?? []).map((l) => [l.id as string, l as { label: string; program_name: string | null }]));
+    const overlapping = (pl.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
+    const mine = overlapping.filter((x) => labs.get(x.label_id as string)?.program_name === baseName(r.program_name)); // the plan this request fulfils
+    const others = overlapping.filter((x) => !mine.includes(x));
+    if (others.length && !release) {
+      setPending({ teacherId, plans: others.map((x) => ({ id: x.id as string, label: labs.get(x.label_id as string)?.label ?? "another plan" })) });
+      return;
+    }
+    const drop = [...mine, ...others].map((x) => x.id as string);
+    if (drop.length) await supabase.from("teacher_plans").delete().in("id", drop);
+    setPending(null);
+    await change({ teacher_id: teacherId }, "Teacher changed");
+  };
+
+  const filled = (() => {
+    const tpl = tpls.find((x) => x.id === tplId);
+    if (!tpl || !r) return "";
+    const dd = (r.details ?? {}) as Record<string, unknown>;
+    const val: Record<string, string> = {
+      centre: r.cities?.name ?? "", program: r.program_name, dates: formatDateRange(r.start_date, r.end_date),
+      time: flat(dd.time ?? dd.startTime ?? ""), venue: r.venues?.name ?? flat(dd.venueText), pincode: flat(dd.pincode), map: flat(dd.map),
+      link: flat(dd.regLink), contact: flat(dd.contact1), fee: flat(dd.fee),
+    };
+    return tpl.body.replace(/\{(\w+)\}/g, (m, k) => (val[k] ? val[k] : m));
+  })();
 
   const publish = async () => {
     setBusy(true); setError(null);
@@ -129,10 +185,19 @@ export default function RequestDetail() {
             <dt className="text-gray-500">Teacher</dt>
             <dd>
               <select disabled={busy} value={r.teacher_id ?? ""} className="rounded-lg border border-gray-300 bg-[var(--card)] px-2 py-1"
-                onChange={(e) => change({ teacher_id: e.target.value || null }, "Teacher changed")}>
+                onChange={(e) => assign(e.target.value)}>
                 <option value="">Not assigned</option>
                 {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
+              {pending && (
+                <div className="info" style={{ marginTop: 8 }}>
+                  {teachers.find((x) => x.id === pending.teacherId)?.name} is planned on {pending.plans.map((x) => x.label).join(", ")} on these dates. Releasing removes that plan completely.
+                  <div className="row" style={{ marginTop: 8 }}>
+                    <button className="btn" disabled={busy} onClick={() => assign(pending.teacherId, true)}>Release and assign</button>
+                    <button className="btn o" onClick={() => setPending(null)}>Cancel</button>
+                  </div>
+                </div>
+              )}
             </dd>
           </>)}
         </dl>
@@ -160,6 +225,30 @@ export default function RequestDetail() {
         )}
         {!staff && <p className="mt-4 text-xs text-gray-500">The scheduling team will confirm this request.</p>}
       </div>
+
+      {canTemplates(me) && (
+        <div className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6">
+          <h2 className="mb-3 text-sm font-semibold text-[var(--ac)]">WhatsApp message</h2>
+          {tpls.length === 0 ? (
+            <p className="text-sm text-gray-500">No approved template for this program and language yet. Add one under Settings → Templates.</p>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {tpls.length > 1 && (
+                <select value={tplId} onChange={(e) => setTplId(e.target.value)} style={{ maxWidth: 280 }}>
+                  {tpls.map((x) => <option key={x.id} value={x.id}>{x.variant ?? "Standard"}{x.language ? ` · ${x.language}` : ""}</option>)}
+                </select>
+              )}
+              <textarea readOnly value={filled} style={{ width: "100%", minHeight: 160 }} />
+              <div className="row">
+                <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(filled); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* select manually */ } }}>
+                  {copied ? "Copied" : "Copy message"}
+                </button>
+                {/\{\w+\}/.test(filled) && <span className="sub">Some fill-ins are still empty on this request.</span>}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6">
         <h2 className="mb-3 text-sm font-semibold text-[var(--ac)]">History</h2>

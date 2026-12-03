@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Hanken_Grotesk } from "next/font/google";
 import { supabase } from "@/lib/supabase";
-import { isStaff, type Me } from "@/lib/scheduling";
+import { canSettings, isAdmin, isStaff, type Me } from "@/lib/scheduling";
 import { MeContext } from "./MeContext";
 
 const hanken = Hanken_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-hanken", display: "swap" });
@@ -83,9 +83,12 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
           <div>
             <span className="sch-brand"><Logo />Kerala Program Scheduling</span>
             <nav className="sch-nav">
-              {tab("/scheduling", isStaff(me) ? "All requests" : "My requests")}
+              {tab("/scheduling", isStaff(me) ? "Home" : "My requests")}
               {tab("/scheduling/new", "New request")}
-              {isStaff(me) && tab("/scheduling/share", "Shared list")}
+              {isStaff(me) && tab("/scheduling/ishangas", "Ishanga scheduling")}
+              {isStaff(me) && tab("/scheduling/share", "Upcoming list")}
+              {isAdmin(me) && tab("/scheduling/people", "People")}
+              {canSettings(me) && <Link href="/scheduling/settings" className={pathname.startsWith("/scheduling/settings") ? "on" : ""}>Settings</Link>}
             </nav>
             <span style={{ marginLeft: "auto", fontSize: 13, opacity: 0.85 }}>{me.full_name ?? me.email}</span>
             <button
