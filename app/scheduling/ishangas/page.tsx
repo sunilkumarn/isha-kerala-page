@@ -122,6 +122,7 @@ export default function IshangaScheduling() {
     jumped.current = true;
     const cell = jump.t ? row.querySelector(`td[data-t="${jump.t}"]`) : null;
     (cell ?? row).scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+    window.setTimeout(() => setJump(null), 4000);
   });
   const shown = teachers.filter((p) => type === "All" || tags(p).includes(type));
   const usedLabels = useMemo(() => { const u = new Map<string, Label>(); cells.forEach((e) => { const l = labels.find((x) => x.name === e.label); if (l) u.set(l.name, l); }); return Array.from(u.values()); }, [cells, labels]);

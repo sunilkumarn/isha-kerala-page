@@ -348,7 +348,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
         const secs = [
           sec("Program", progRows), sec("Visit", visitRows), sec("Inner Engineering questions", ieq),
-          sec("Creative delivery contact", cre.map((p, i) => <div className="ln" key={i}><Ic n="phone" /><div>{p.name} {p.phones.map((n) => <span key={n}><b>{n}</b> <CallBtns n={n} /></span>)}</div></div>)),
+          sec("Creative delivery contact", cre.map((p, i) => <div className="ln" key={i}><Ic n="phone" /><div>{p.name} {p.phones.map((n) => <span key={n}><b>{n}</b></span>)}</div></div>)),
           sec("Institution", instRows),
         ].filter(Boolean);
         return secs.length ? <div className="xgs">{secs}</div> : null;

@@ -132,6 +132,8 @@
 .sch .kpi{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:12px;padding:12px 14px}
 .sch .kpi.cl{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:0}
 .sch .kpi.cl:hover{border-color:var(--ac)}
+.sch .kpi.cl.on{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
+.sch .kpi.cl.zero b{color:var(--mut)}
 .sch .kpi small{display:block;font-size:12px;color:var(--mut);margin-top:2px}
 .sch .ptb .gx2{display:flex;align-items:baseline;gap:8px;font-weight:600}
 .sch .ptb tr.gpr td{background:color-mix(in srgb,var(--ac) 5%,var(--card))}
@@ -604,6 +606,7 @@
 .sch .igt td.free:hover::after{content:'+';color:var(--ac);font-weight:700;font-size:18px}
 .sch .igt td.dim{opacity:.22}
 .sch .igt td.sel{box-shadow:inset 0 0 0 3px var(--ac)}
+.sch .igt td.c{transition:box-shadow .8s ease,background-color .8s ease}
 .sch .igt td.jmp{box-shadow:inset 0 0 0 3px var(--ac);background:var(--chip)}
 .sch .igt td.flash{animation:igfl 1.6s ease-out 1}
 @keyframes igfl{0%,40%{box-shadow:inset 0 0 0 4px #F07F1E}100%{box-shadow:inset 0 0 0 0 transparent}}
