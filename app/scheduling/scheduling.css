@@ -1,0 +1,50 @@
+/* Program scheduling: same look as the sheets scheduling app (navy bar, gold edge, rounded cards, pill and tile choices). */
+.sch{--bg:#F2F5FA;--card:#fff;--ink:#0E1A2E;--mut:#56647A;--line:#D8E0EC;--ac:#1A4D9E;--on:#fff;--gold:#F07F1E;--chip:#E3EAF5;--warn:#B8400C;--bar:#0B2447;--bar-ink:#fff;--sel:#F6F8FC;
+  background:var(--bg);color:var(--ink);font-family:var(--font-hanken),"Noto Sans Malayalam",system-ui,sans-serif;font-size:15px;line-height:1.45;min-height:calc(100vh - 4rem)}
+@media(prefers-color-scheme:dark){.sch{--bg:#08111F;--card:#0F1C31;--ink:#E6EDF8;--mut:#9AABC4;--line:#223552;--ac:#6EA8FF;--on:#06142B;--gold:#FF9A3D;--chip:#1A2B47;--warn:#FF9466;--bar:#050D1A;--bar-ink:#E6EDF8;--sel:#14233B}}
+.sch *{box-sizing:border-box}
+.sch-bar{background:var(--bar);color:var(--bar-ink);border-bottom:3px solid var(--gold)}
+.sch-bar>div{max-width:1000px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sch-brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;margin-right:12px}
+.sch-nav a{display:inline-block;padding:7px 12px;border-radius:8px;color:var(--bar-ink);font-weight:600;font-size:14px;opacity:.88;text-decoration:none}
+.sch-nav a:hover{background:rgba(255,255,255,.14);opacity:1}
+.sch-nav a.on{background:rgba(255,255,255,.18);opacity:1}
+.sch-main{max-width:1000px;margin:0 auto;padding:16px}
+.sch-form{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.sch h1{margin:0;font-size:22px;line-height:1.2;font-weight:700}
+.sch h2{margin:0;font-size:16px;font-weight:700;color:var(--ac)}
+.sch .sub{font-size:13px;color:var(--mut)}
+.sch .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.sch .stack{display:flex;flex-direction:column;gap:14px}
+.sch label.lb{font-size:13px;font-weight:600;display:block;margin-bottom:4px}
+.sch .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.sch .f.two{grid-template-columns:1fr 1fr}
+@media(max-width:560px){.sch .f.two{grid-template-columns:1fr}}
+.sch input:not([type=checkbox]):not([type=radio]),.sch select,.sch textarea{width:100%;min-height:44px;padding:9px 12px;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.sch input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac);flex:none}
+.sch input:focus-visible,.sch select:focus-visible,.sch button:focus-visible,.sch a:focus-visible,.sch textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.sch .hint{font-size:13px;color:var(--mut);margin-top:4px}
+.sch .req{color:var(--warn)}
+.sch .sg{display:flex;flex-wrap:wrap;gap:8px}
+.sch .sg label{margin:0;position:relative;font-weight:600}
+.sch .sg input{position:absolute;opacity:0;width:1px;height:1px}
+.sch .sg span{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 18px;border:1.5px solid var(--line);border-radius:999px;background:var(--card);font-weight:600;font-size:15px;cursor:pointer}
+.sch .sg input:checked+span{background:var(--ac);border-color:var(--ac);color:var(--on)}
+.sch .sg input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
+.sch .sg.tiles span{min-height:48px;border-radius:12px;padding:0 16px;width:100%}
+.sch .sg.tiles label{flex:1 1 calc(50% - 8px)}
+.sch .hrow{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px;margin:0}
+.sch .hsub{margin:8px 0 0 30px}
+@media(max-width:560px){.sch .hsub{margin-left:0}}
+.sch .hpick{display:flex;flex-direction:column;gap:10px}
+.sch .btn{min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--ac);background:var(--ac);color:var(--on);font:600 15px inherit;font-family:inherit;cursor:pointer}
+.sch .btn.o{background:transparent;color:var(--ac)}
+.sch .btn.danger{background:transparent;border-color:var(--warn);color:var(--warn)}
+.sch .btn.ok{background:#14703A;border-color:#14703A;color:#fff}
+.sch .btn:disabled{opacity:.5;cursor:default}
+.sch .go{min-height:50px;font-size:16px;width:100%}
+.sch .err{color:var(--warn);font-weight:600;font-size:14px;padding:10px 12px;border:1.5px solid var(--warn);border-radius:10px;background:var(--card)}
+.sch .chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--chip)}
+.sch .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.sch .hide{display:none!important}
+.sch .info{background:var(--card);border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;font-size:14px}

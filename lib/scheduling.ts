@@ -57,6 +57,7 @@ export type ProgramSetup = {
   fee: string | null;
   assignment: string | null;
   centre_requestable: boolean;
+  internal_portal?: boolean;
   centre_specific: boolean;
   default_city_id: string | null;
   note: string | null;
