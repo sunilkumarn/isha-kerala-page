@@ -24,6 +24,7 @@ export async function getProgramsCityWise(supabase: SupabaseClient) {
           language,
           registrations_allowed,
           registration_link,
+          boarding,
           open_without_registration,
           is_published,
           programs (
@@ -52,7 +53,7 @@ export async function getProgramsCityWise(supabase: SupabaseClient) {
     .from("sessions")
     .select(`
       id, start_date, end_date, start_time, end_time, language, registrations_allowed,
-      registration_link, open_without_registration, is_published,
+      registration_link, boarding, open_without_registration, is_published,
       cities ( id, name, slug, image_url ),
       programs ( id, name, slug, sub_text, details_external, external_link )
     `)

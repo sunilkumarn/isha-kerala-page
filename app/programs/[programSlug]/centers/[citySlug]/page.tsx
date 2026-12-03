@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { isTripProgram } from "@/lib/trip";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -49,6 +50,7 @@ type Session = {
   language: string | null;
   registrations_allowed: boolean | null;
   registration_link: string | null;
+  boarding: string | null;
   open_without_registration: boolean | null;
   programs: ProgramJoin | ProgramJoin[] | null;
   venues: VenueJoin | VenueJoin[] | null;
@@ -336,6 +338,7 @@ export default async function ProgramCitySessionsPage({
               language,
               registrations_allowed,
               registration_link,
+              boarding,
               open_without_registration,
               programs(name, slug, image_url, updated_at, colour, sub_text),
               venues(name, slug, google_maps_url, cities(name, slug)),
@@ -436,7 +439,9 @@ export default async function ProgramCitySessionsPage({
                   const venueInfo = getVenueFromSession(session);
                   const contactInfo = getContactFromSession(session);
 
-                  const mapsHref = toSafeHttpUrl(venueInfo?.google_maps_url);
+                  const trip = isTripProgram(programInfo?.name);
+                  const placeText = trip ? (session.boarding?.trim() || venueInfo?.name || "—") : (venueInfo?.name ?? "—");
+                  const mapsHref = trip && session.boarding?.trim() ? null : toSafeHttpUrl(venueInfo?.google_maps_url);
                   const registrationsAllowed = Boolean(session.registrations_allowed);
                   const openWithoutRegistration = Boolean(
                     session.open_without_registration
@@ -536,11 +541,11 @@ export default async function ProgramCitySessionsPage({
                               <path d="M12 21s7-4.5 7-10a7 7 0 1 0-14 0c0 5.5 7 10 7 10Z" />
                               <path d="M12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />
                             </svg>
-                            <span>Venue</span>
+                            <span>{trip ? "Boarding" : "Venue"}</span>
                           </dt>
                           <dd className="min-w-0 pl-2 font-medium text-slate-700 break-words whitespace-normal">
                             <div className="space-y-1">
-                              <div>{venueInfo?.name ?? "—"}</div>
+                              <div>{placeText}</div>
                               {mapsHref ? (
                                 <a
                                   href={mapsHref}
