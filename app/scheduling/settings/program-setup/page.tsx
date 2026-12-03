@@ -18,7 +18,7 @@ const GT: Record<string, number> = {
 };
 const NOTE =
   "Admin sets how each program is handled. Assignment says whether a person is needed. Assignment None means nobody is assigned and the Ishanga picker is not shown. Can be assigned to: a person qualifies if they have any one of the ticked capabilities. None ticked means anyone. Paid or free is fixed for each program. Change Registration portal to move a program between sections.";
-const CAPL = ["IE", "Satsang", "Guru Pooja", "Hatha teacher"];
+const CAPL = ["IE", "90 day", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const base = (n: string) => n.replace(/ \(Private institution\)$/, "");
 const grp = (n: string) => GT[base(n)] ?? 5;
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
