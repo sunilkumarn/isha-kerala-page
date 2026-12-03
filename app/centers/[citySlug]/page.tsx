@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { isTripProgram } from "@/lib/trip";
 import Link from "next/link";
 
 import { createSupabaseServerClient } from "@/lib/supabase-server";
@@ -37,6 +38,7 @@ type Session = {
   language: string | null;
   registrations_allowed: boolean | null;
   registration_link: string | null;
+  boarding: string | null;
   open_without_registration: boolean | null;
   programs: ProgramJoin | ProgramJoin[] | null;
   venues: VenueJoin | VenueJoin[] | null;
@@ -166,6 +168,7 @@ export default async function CentersCitySessionsPage({
         language,
         registrations_allowed,
         registration_link,
+        boarding,
         open_without_registration,
         programs(name, image_url, updated_at, colour, sub_text),
         venues(name, google_maps_url, cities(name, slug)),
@@ -236,7 +239,9 @@ export default async function CentersCitySessionsPage({
                 const venueInfo = getVenueFromSession(session);
                 const contactInfo = getContactFromSession(session);
 
-                const mapsHref = toSafeHttpUrl(venueInfo?.google_maps_url);
+                const trip = isTripProgram(programInfo?.name);
+                const placeText = trip ? (session.boarding?.trim() || venueInfo?.name || "—") : (venueInfo?.name ?? "—");
+                const mapsHref = trip && session.boarding?.trim() ? null : toSafeHttpUrl(venueInfo?.google_maps_url);
                 const registrationsAllowed = Boolean(session.registrations_allowed);
                 const openWithoutRegistration = Boolean(session.open_without_registration);
                 const registrationHref = toSafeHttpUrl(session.registration_link);
@@ -295,10 +300,10 @@ export default async function CentersCitySessionsPage({
 
                       <dl className="mt-4 space-y-2 text-sm text-slate-600">
                         <div className="flex gap-2">
-                          <dt className="w-20 shrink-0 text-slate-500">Venue</dt>
+                          <dt className="w-20 shrink-0 text-slate-500">{trip ? "Boarding" : "Venue"}</dt>
                           <dd className="font-medium text-slate-700">
                             <span className="flex flex-wrap items-center gap-2">
-                              <span>{venueInfo?.name ?? "—"}</span>
+                              <span>{placeText}</span>
                               {mapsHref ? (
                                 <a
                                   href={mapsHref}
