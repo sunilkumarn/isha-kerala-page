@@ -9,6 +9,7 @@ import { isAdmin, isStaff, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
+import { hathaCheck, ieCheck, loadFeeCtx, type FeeCtx } from "@/lib/feecheck";
 
 type Row = RequestRow & { updated_at: string | null };
 type Act = { id: number; at: string; by_email: string | null; action: string | null };
@@ -64,7 +65,7 @@ function Chip({ s }: { s: string }) {
   return <span className={`stc ${c[0]}`}>{c[1] ? <Ic n={c[1]} /> : <i />}{c[2]}</span>;
 }
 
-function RowCard({ r, sel, open, onPick, staff, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; children?: React.ReactNode }) {
+function RowCard({ r, sel, open, onPick, staff, fs, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const d = (r.details ?? {}) as Record<string, unknown>;
   const private_ = /Private institution/i.test(r.program_name);
@@ -82,6 +83,7 @@ function RowCard({ r, sel, open, onPick, staff, children }: { r: Row; sel: boole
         </div>
         <div className="rt2"><Chip s={r.status} />{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
       </div>
+      {fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}
       {children}
     </div>
   );
@@ -111,6 +113,16 @@ function Home() {
   const [sel, setSel] = useState("");
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [wide, setWide] = useState(false);
+  const [ctx, setCtx] = useState<FeeCtx | null>(null);
+  useEffect(() => { loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, []);
+  const fsOf = (r: Row) => {
+    if (!ctx || r.status !== "Submitted") return null;
+    const h = hathaCheck(ctx, r);
+    if (h) return { ok: h.ok, text: h.ok ? "Covers expenses" : "Does not cover expenses" };
+    const i = ieCheck(ctx, r);
+    if (i) return { ok: i.ok, text: i.ok ? "Covers expenses" : "Hall rent above the limit" };
+    return null;
+  };
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
@@ -366,7 +378,7 @@ function Home() {
           </div>
           <div className="rqlist">
             {shown.map((r) => (
-              <RowCard key={r.id} r={r} staff={staff} sel={sel === r.id} open={sel === r.id} onPick={() => setSel(sel === r.id && !wide ? "" : r.id)}>
+              <RowCard key={r.id} r={r} staff={staff} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => setSel(sel === r.id && !wide ? "" : r.id)}>
                 {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
               </RowCard>
             ))}

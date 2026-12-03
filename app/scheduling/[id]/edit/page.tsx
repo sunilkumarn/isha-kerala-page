@@ -7,10 +7,11 @@ import { isStaff, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
 import { Ic } from "../../Icons";
 import { baseName } from "../../RequestPanel";
+import { hathaCheck, hathaNote, ieCheck, ieNote, loadFeeCtx, num, rupees, stdFee, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Venue = { id: string; name: string };
 type Edit = { at: string; by: string; note: string; ch: [string, string, string][] };
-type Vals = { venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; start: string; end: string; batches: string[] };
+type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; start: string; end: string; batches: string[] };
 const BATCHES = ["6:00 am", "10:00 am", "6:00 pm"];
 const s = (v: unknown) => (v == null ? "" : String(v));
 const dmy = (x: string) => { if (!x) return ""; const [y, m, d] = x.split("-"); return `${d}/${m}/${y}`; };
@@ -27,6 +28,8 @@ export default function EditRequestPage() {
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ctx, setCtx] = useState<FeeCtx | null>(null);
+  useEffect(() => { loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, []);
 
   useEffect(() => {
     (async () => {
@@ -36,7 +39,9 @@ export default function EditRequestPage() {
       const row = data as unknown as RequestRow & { venues?: { name: string } | null };
       const d = (row.details ?? {}) as Record<string, unknown>;
       setR(row);
+      const strs = (o: unknown) => Object.fromEntries(Object.entries((o && typeof o === "object" ? o : {}) as Record<string, unknown>).map(([k, x]) => [k, s(x)]));
       setV({
+        oe: s(d.oe), regs: strs(d.regs), fees: strs(d.fees),
         hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: row.venue_id ?? (d.venueText ? "other" : ""), venueText: s(d.venueText), pin: s(d.pincode), map: s(d.map),
         start: row.start_date ?? "", end: row.end_date ?? row.start_date ?? "", batches: Array.isArray(d.batches) ? (d.batches as string[]) : [],
       });
@@ -51,6 +56,11 @@ export default function EditRequestPage() {
   const ro = !r || r.status !== "Submitted";
   const days = r?.start_date && r?.end_date ? Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1 : 1;
   const showBatches = (d.batches !== undefined || (baseName(r?.program_name ?? "") === "Inner Engineering" && days >= 7));
+  const practiceNames = baseName(r?.program_name ?? "") === "Hatha Yoga" && d.practices && typeof d.practices === "object" ? Object.keys(d.practices as object) : [];
+  const hatha = practiceNames.length > 0;
+  const stdOf = (n: string) => (r && ctx ? stdFee(ctx, r.city_id, `Hatha|${n}`) : null);
+  const savedReg = (n: string) => s(((d.regs ?? {}) as Record<string, unknown>)[n] ?? d.regExpected);
+  const savedFee = (n: string) => s(((d.fees ?? {}) as Record<string, unknown>)[n] ?? stdOf(n) ?? "");
   const venueName = (vid: string) => venues.find((x) => x.id === vid)?.name ?? "";
   const venueNow0 = r?.venues?.name ?? s(d.venueText);
 
@@ -72,8 +82,20 @@ export default function EditRequestPage() {
     if (v.hall !== (d.hallBooked === "Yes")) ch.push(["Hall booked", d.hallBooked === "Yes" ? "Yes" : "No", v.hall ? "Yes" : "No"]);
     num(v.rent, "hall rent");
     if (v.rent.trim() !== s(d.hallRent).trim()) ch.push(["Hall rent", inr(s(d.hallRent)) || "not set", inr(v.rent.trim()) || "not set"]);
-    num(v.reg, "expected registrations");
-    if (v.reg.trim() !== s(d.regExpected).trim()) ch.push(["Expected registrations", s(d.regExpected) || "not set", v.reg.trim() || "not set"]);
+    if (hatha) {
+      practiceNames.forEach((n) => {
+        const rg = (v.regs[n] ?? savedReg(n)).trim(), fe = (v.fees[n] ?? savedFee(n)).trim();
+        if (!/^[0-9]{1,7}$/.test(rg) || Number(rg) < 1) bad.push(`registrations for ${n}`);
+        else if (rg !== savedReg(n).trim()) ch.push([`Expected registrations, ${n}`, savedReg(n) || "not set", rg]);
+        if (fe !== "" && !/^[0-9]{1,7}$/.test(fe)) bad.push(`fee for ${n}`);
+        else if (fe !== savedFee(n).trim()) ch.push([`Fee, ${n}`, savedFee(n) ? inr(savedFee(n)) : "not set", fe ? inr(fe) : "not set"]);
+      });
+      if (v.oe.trim() !== "" && !/^[0-9]{1,7}$/.test(v.oe.trim())) bad.push("other expenses");
+      else if (v.oe.trim() !== s(d.oe).trim()) ch.push(["Other expenses", inr(s(d.oe)) || "₹0", inr(v.oe.trim()) || "₹0"]);
+    } else {
+      num(v.reg, "expected registrations");
+      if (v.reg.trim() !== s(d.regExpected).trim()) ch.push(["Expected registrations", s(d.regExpected) || "not set", v.reg.trim() || "not set"]);
+    }
     const vNow = v.venueId === "other" ? v.venueText.trim() : venueName(v.venueId);
     if (v.venueId === "other" && !v.venueText.trim()) bad.push("venue address");
     else if ((v.venueId === "other" ? "" : v.venueId) !== (r.venue_id ?? "") || (v.venueId === "other" && v.venueText.trim() !== s(d.venueText).trim())) ch.push(["Venue", venueNow0 || "not set", vNow || "not set"]);
@@ -94,7 +116,7 @@ export default function EditRequestPage() {
     }
     return { ch, bad };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v, r, venues]);
+  }, [v, r, venues, ctx]);
 
   if (!isStaff(me)) return <p className="sub">Only the scheduling team can edit a request.</p>;
   if (!r || !v || !was) return err ? <div className="err" role="alert">{err}</div> : <p className="sub">Loading…</p>;
@@ -106,10 +128,17 @@ export default function EditRequestPage() {
   const save = async () => {
     if (!canSave) return;
     setBusy(true); setErr(null);
-    const nextSent = { ...was, batches: was.batches };
+    const nextSent: Record<string, unknown> = { ...was, batches: was.batches };
+    if (hatha) {
+      const so = (d.sent ?? {}) as Record<string, unknown>;
+      nextSent.regs = so.regs ?? Object.fromEntries(practiceNames.map((n) => [n, savedReg(n)]));
+      nextSent.fees = so.fees ?? Object.fromEntries(practiceNames.map((n) => [n, savedFee(n)]));
+      nextSent.oe = so.oe ?? s(d.oe);
+    }
     const details: Record<string, unknown> = {
       ...d, venueText: v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: v.pin.trim(), map: v.map.trim(),
       ...(showBatches ? { batches: v.batches } : {}),
+      ...(hatha ? { regs: Object.fromEntries(practiceNames.map((n) => [n, (v.regs[n] ?? savedReg(n)).trim()])), fees: Object.fromEntries(practiceNames.map((n) => [n, (v.fees[n] ?? savedFee(n)).trim()])), oe: v.oe.trim() } : {}),
       sent: nextSent,
       edits: [...edits, { at: new Date().toISOString(), by: me?.email ?? "", note: note.trim(), ch: calc.ch }],
     };
@@ -121,14 +150,43 @@ export default function EditRequestPage() {
     back();
   };
 
-  type Row = { g: string; label: string; sent: string; cell: React.ReactNode; now: string };
+  type Row = { g: string; label: string; sent: React.ReactNode; cell: React.ReactNode; now: string };
+  const effRegs = Object.fromEntries(practiceNames.map((n) => [n, v.regs[n] ?? savedReg(n)]));
+  const effFees = Object.fromEntries(practiceNames.map((n) => [n, v.fees[n] ?? savedFee(n)]));
+  const hNow = ctx && hatha ? hathaCheck(ctx, r, { regs: effRegs, fees: effFees, rent: v.rent, oe: v.oe }) : null;
+  const hWas = ctx && hatha ? hathaCheck(ctx, r, { regs: Object.fromEntries(practiceNames.map((n) => [n, savedReg(n)])), fees: Object.fromEntries(practiceNames.map((n) => [n, savedFee(n)])), rent: s(d.hallRent), oe: s(d.oe) }) : null;
+  const iNow = ctx && !hatha ? ieCheck(ctx, r, { reg: v.reg, rent: v.rent }) : null;
+  const iWas = ctx && !hatha ? ieCheck(ctx, r, {}) : null;
+  const meet = (ok: boolean, note: string) => <><b className={`lbv ${ok ? "lyes" : "lno"}`}>{ok ? "Yes" : "No"}</b><div className="dvl sm">{note}</div></>;
+  const feeRows: Row[] = [];
+  if (hatha && ctx) {
+    practiceNames.forEach((n) => {
+      feeRows.push({ g: "Hall and fees", label: `Expected registrations, ${n}`, sent: savedReg(n) || "not set", now: effRegs[n] || "not set",
+        cell: <input inputMode="numeric" value={effRegs[n]} onChange={(e) => set({ regs: { ...v.regs, [n]: e.target.value } })} aria-label={`Expected registrations, ${n}`} /> });
+      const sd = stdOf(n), cur = num(effFees[n]), diff = sd == null ? 0 : cur - sd, pc = sd ? Math.round((diff * 100) / sd) : 0;
+      feeRows.push({ g: "Hall and fees", label: `Fee, ${n}`, sent: savedFee(n) ? inr(savedFee(n)) : "not set", now: effFees[n] ? inr(effFees[n]) : "not set",
+        cell: (
+          <>
+            <input inputMode="numeric" value={effFees[n]} onChange={(e) => set({ fees: { ...v.fees, [n]: e.target.value } })} aria-label={`Fee, ${n}`} />
+            {sd != null && <div className={`dvl ${diff === 0 ? "dsm" : diff > 0 ? "dhi" : "dlo"}`}>{diff === 0 ? `Same as the standard (${rupees(sd)})` : `${diff > 0 ? "+" : "−"}${rupees(Math.abs(diff))} (${diff > 0 ? "+" : "−"}${Math.abs(pc)}%) ${diff > 0 ? "above" : "below"} the standard (${rupees(sd)})`}</div>}
+          </>
+        ) });
+    });
+    feeRows.push({ g: "Hall and fees", label: "Other expenses", sent: inr(s(d.oe)) || "₹0", now: inr(v.oe) || "₹0",
+      cell: <input inputMode="numeric" value={v.oe} onChange={(e) => set({ oe: e.target.value })} aria-label="Other expenses" /> });
+    if (hNow && hWas) feeRows.push({ g: "Hall and fees", label: "Teacher expenses met", sent: meet(hWas.ok, hathaNote(hWas)), now: hNow.ok ? "Yes" : "No", cell: meet(hNow.ok, hathaNote(hNow)) });
+  } else if (!hatha) {
+    feeRows.push({ g: "Hall and fees", label: "Expected registrations", sent: was.reg || "not set", now: v.reg || "not set",
+      cell: <input inputMode="numeric" value={v.reg} onChange={(e) => set({ reg: e.target.value })} aria-label="Expected registrations" /> });
+    if (iNow && iWas) feeRows.push({ g: "Hall and fees", label: `Hall rent within ${IE_PCT}% of income`, sent: meet(iWas.ok, ieNote(iWas)), now: iNow.ok ? "Yes" : "No", cell: meet(iNow.ok, ieNote(iNow)) });
+  }
+
   const rows: Row[] = [
     { g: "Hall and fees", label: "Hall booked", sent: was.hall, now: v.hall ? "Yes" : "No",
       cell: <label className="edck"><input type="checkbox" checked={v.hall} onChange={(e) => set({ hall: e.target.checked })} /><span>Hall is booked</span></label> },
     { g: "Hall and fees", label: "Hall rent", sent: inr(was.rent) || "not set", now: inr(v.rent) || "not set",
       cell: <input inputMode="numeric" value={v.rent} onChange={(e) => set({ rent: e.target.value })} aria-label="Hall rent" /> },
-    { g: "Hall and fees", label: "Expected registrations", sent: was.reg || "not set", now: v.reg || "not set",
-      cell: <input inputMode="numeric" value={v.reg} onChange={(e) => set({ reg: e.target.value })} aria-label="Expected registrations" /> },
+    ...feeRows,
     { g: "Venue", label: "Venue address", sent: was.venue || "not set", now: (v.venueId === "other" ? v.venueText : venueName(v.venueId)) || venueNow0 || "not set",
       cell: (
         <>
