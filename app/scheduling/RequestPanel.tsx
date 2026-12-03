@@ -43,9 +43,10 @@ const S = (x: unknown) => flat(x);
 const inr = (v: unknown) => { const n = Number(String(v).replace(/,/g, "")); return Number.isNaN(n) ? String(v) : `₹${n.toLocaleString("en-IN")}`; };
 
 /** The full request, laid out as the sheets app's side panel: what, when, where, who to call, then what to do next. */
-export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChanged: () => void }) {
+/** creative: the creative team sees the same details, without the scheduling actions, history or message. */
+export default function RequestPanel({ r, onChanged, creative = false, extra }: { r: RequestRow; onChanged: () => void; creative?: boolean; extra?: React.ReactNode }) {
   const me = useMe();
-  const staff = isStaff(me);
+  const staff = !creative && isStaff(me);
   const id = r.id;
   const d = (r.details ?? {}) as Record<string, unknown>;
   const [hist, setHist] = useState<Hist[]>([]);
@@ -412,7 +413,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
           </div>
         </div>
       )}
-      {(!staff || status === "Cancelled" || status === "Postponed" || status === "Archived" || (r.start_date && r.start_date < today && status !== "Submitted")) && r.teachers?.name && (
+      {!creative && (!staff || status === "Cancelled" || status === "Postponed" || status === "Archived" || (r.start_date && r.start_date < today && status !== "Submitted")) && r.teachers?.name && (
         <div className="ln" style={{ marginTop: 12 }}><Ic n="person" /><div>{who} <b>{r.teachers.name}</b></div></div>
       )}
 
@@ -430,7 +431,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         <div className="rb"><div className="why"><div>Add the venue in Edit request first. The website listing needs it.</div></div></div>
       )}
 
-      {cxOpen ? (
+      {!creative && (cxOpen ? (
         <div className="rb">
           <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>Cancel or postpone this program</div>
           <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason (kept with the request)" aria-label="Reason" />
@@ -461,9 +462,11 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
           {canStop && <button className="o dg" onClick={() => setCxOpen(true)}>Cancel or postpone</button>}
           {!staff && <span className="sub">The scheduling team will confirm this request.</span>}
         </div>
-      )}
+      ))}
 
-      {canTemplates(me) && status !== "Cancelled" && status !== "Postponed" && (
+      {extra}
+
+      {!creative && canTemplates(me) && status !== "Cancelled" && status !== "Postponed" && (
         <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
           <div className="xh">WhatsApp message</div>
           {tpls.length === 0 ? (
@@ -485,6 +488,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
         </div>
       )}
 
+      {!creative && (
       <div className="rb xg">
         <button type="button" className="o" onClick={() => setShowHist(!showHist)}>{showHist ? "Hide history" : `History (${hist.length})`}</button>
         {showHist && (
@@ -496,6 +500,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
