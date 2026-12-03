@@ -7,6 +7,7 @@ import { ACTIVE_STATUSES, NEXT_STATUS, canTemplates, daysBetween, formatDateRang
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { CallBtns, persons } from "./Contact";
+import { suggestForNewVenue } from "@/lib/venueMl";
 import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null };
@@ -174,7 +175,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     if (r.status !== "Submitted" && r.status !== "Awaiting Web Update") return;
     let live = true;
     (async () => {
-      const { error } = await supabase.rpc("adopt_typed_venue", { p_request: id });
+      const { data: vid, error } = await supabase.rpc("adopt_typed_venue", { p_request: id });
+      if (!error) void suggestForNewVenue(vid as string | null);
       if (live && !error) await done();
     })();
     return () => { live = false; };
@@ -287,9 +289,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : null}
         {(phone1 || ccNames) && (
-          <div className="ln"><Ic n="phone" /><div>Contact: {ccNames}{ccNames && phone1 ? " · " : ""}{phone1 && <>{phone1} <CallBtns n={phone1} /></>}</div></div>
+          <div className="ln"><Ic n="phone" /><div>Contact: {ccNames}{ccNames && phone1 ? " · " : ""}{phone1 && <>{phone1}{creative ? null : <> <CallBtns n={phone1} /></>}</>}</div></div>
         )}
-        {d.contact2 ? <div className="ln"><Ic n="phone" /><div>Inquiry 2 <b>{S(d.contact2)}</b> <CallBtns n={S(d.contact2)} /></div></div> : null}
+        {d.contact2 ? <div className="ln"><Ic n="phone" /><div>Inquiry 2 <b>{S(d.contact2)}</b>{creative ? null : <> <CallBtns n={S(d.contact2)} /></>}</div></div> : null}
         {inst?.ic && <div className="ln"><Ic n="user" /><div>Institution contact: {inst.ic}{inst.iph ? ` · ${inst.iph}` : ""}</div></div>}
         {d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
         {!r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <div className="ln"><Ic n="person" /><div><span className="sub">No Ishanga assigned</span></div></div> : null}
@@ -349,7 +351,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
         const secs = [
           sec("Program", progRows), sec("Visit", visitRows), sec("Inner Engineering questions", ieq),
-          sec("Creative delivery contact", cre.map((p, i) => <div className="ln" key={i}><Ic n="phone" /><div>{p.name} {p.phones.map((n) => <span key={n}><b>{n}</b></span>)}</div></div>)),
+          sec("Creative delivery contact", cre.map((p, i) => <div className="ln" key={i}><Ic n="phone" /><div>{p.name} {p.phones.map((n) => <span key={n}><b>{n}</b>{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)),
           sec("Institution", instRows),
         ].filter(Boolean);
         return secs.length ? <div className="xgs">{secs}</div> : null;
