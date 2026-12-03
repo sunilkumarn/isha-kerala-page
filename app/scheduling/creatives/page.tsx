@@ -1,44 +1,62 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { supabase } from "@/lib/supabase";
 import { isoAddDays } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
+import { baseName } from "../RequestPanel";
 
 type Link = { name: string; url: string; by?: string; added?: string };
+type Change = { by: string; note: string; at: string; done: boolean };
 type Row = {
   id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string;
   creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null; creative_assignee: string | null; creative_links: Link[] | null;
-  creative_requested_at: string | null; creative_delivered_at: string | null; cities: { name: string } | null;
+  creative_changes: Change[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; cities: { name: string } | null;
 };
 type Key = "make" | "assigned" | "review" | "ready" | "shared" | "cx";
+type View = "dash" | "list";
 
 const KEYS: Key[] = ["make", "assigned", "review", "ready", "shared", "cx"];
-const LABEL: Record<Key, string> = { make: "To make", assigned: "Assigned", review: "Under review", ready: "Ready to deliver", shared: "Delivered", cx: "Cancelled or postponed" };
+const LABEL: Record<Key, string> = { make: "To make", assigned: "Assigned", review: "Under review", ready: "Ready to deliver", shared: "Delivered", cx: "Cancelled / Postponed" };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const PAGE = 10;
 const COMM = ["Inner Engineering", "Monthly Satsang"];
+const PK: Record<string, string> = {
+  "Inner Engineering": "IE", "Monthly Satsang": "SA", "Isha Sangamam": "SA", "Guru Pooja": "GP", "Hatha Yoga": "HY", "Free Yoga": "FY", "Ashram Visit": "AV",
+  "Samyama Satsang": "SA", "Bhairavi Sadhana": "SA", "Shivanga Sadhana": "SA", "Guru Purnima": "SA", "Enlightenment Day": "SA", "Sadhguru Satsang": "SA",
+  "Free Inner Engineering Intro": "FY", "Temple offerings": "AV", "Temple visit": "AV", "Maha Shivaratri at Isha": "AV", Other: "FY",
+};
 
-const base = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
 const s = (v: unknown) => (v == null ? "" : String(v).trim());
-const dm = (d: string | null) => { if (!d) return "Date to be decided"; const p = d.split("-"); return `${+p[2]} ${MON[+p[1] - 1]} ${p[0]}`; };
-const range = (a: string | null, b: string | null) => (!a ? "Date to be decided" : !b || b === a ? dm(a) : `${dm(a)} to ${dm(b)}`);
+const ymd = (d: string) => d.split("-").map(Number);
+const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]; };
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const gone = (r: Row) => r.status === "Cancelled" || r.status === "Postponed";
 
 function keyOf(r: Row): Key {
-  if (r.status === "Cancelled" || r.status === "Postponed") return "cx";
+  if (gone(r)) return "cx";
   return r.creative_state === "Shared" ? "shared" : r.creative_state === "Ready" ? "ready" : r.creative_state === "Review" ? "review" : r.creative_state === "Assigned" ? "assigned" : "make";
 }
-function since(r: Row) {
-  const from = r.creative_requested_at ?? r.created_at;
-  const t0 = new Date(from).getTime();
-  if (Number.isNaN(t0) || keyOf(r) === "cx") return "";
+function sinceText(r: Row) {
+  if (gone(r)) return "";
+  const t0 = new Date(r.creative_requested_at ?? r.created_at).getTime();
+  if (Number.isNaN(t0)) return "";
   const days = (ms: number) => { const n = Math.max(0, Math.floor(ms / 864e5)); return n < 1 ? "less than a day" : n === 1 ? "1 day" : `${n} days`; };
   if (r.creative_state === "Shared") return r.creative_delivered_at ? `Delivered in ${days(new Date(r.creative_delivered_at).getTime() - t0)}` : "";
   const n = Math.floor((Date.now() - t0) / 864e5);
   return `Requested ${n < 1 ? "today" : n === 1 ? "1 day ago" : `${n} days ago`}`;
+}
+const openChanges = (r: Row) => (r.creative_changes ?? []).filter((x) => !x.done);
+
+function Tile({ r }: { r: Row }) {
+  if (!r.start_date) return <div className="tile"><b>TBD</b><div className="d">–</div><div className="w">&nbsp;</div></div>;
+  const e = r.end_date ?? r.start_date, a = ymd(r.start_date), b = ymd(e), same = r.start_date === e;
+  const mm = MON[a[1] - 1].toUpperCase() + (a[1] === b[1] ? "" : `–${MON[b[1] - 1].toUpperCase()}`);
+  return <div className="tile"><b>{mm}</b><div className="d">{same ? a[2] : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
 }
 
 export default function CreativesPage() {
@@ -47,21 +65,25 @@ export default function CreativesPage() {
   const canDeliver = canMake || !!me?.roles.includes("communication");
   const [rows, setRows] = useState<Row[]>([]);
   const [team, setTeam] = useState<string[]>([]);
+  const [view, setView] = useState<View>("dash");
   const [filter, setFilter] = useState<"all" | Key>("all");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [who, setWho] = useState("");
   const [ln, setLn] = useState({ name: "", url: "" });
+  const [chg, setChg] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
 
   const load = useCallback(async () => {
     const [r, t] = await Promise.all([
       supabase.from("requests")
-        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_links, creative_requested_at, creative_delivered_at, cities(name)")
+        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
         .in("status", ["Awaiting Web Update", "Web updated", "Cancelled", "Postponed"])
         .order("start_date", { ascending: true }),
       supabase.rpc("creative_team"),
@@ -81,16 +103,22 @@ export default function CreativesPage() {
     if (k === "shared") return end >= isoAddDays(today, -30);
     return end >= today;
   }), [rows, today]);
-
   const counts = useMemo(() => {
     const c: Record<Key, number> = { make: 0, assigned: 0, review: 0, ready: 0, shared: 0, cx: 0 };
     mine.forEach((r) => { c[keyOf(r)]++; });
     return c;
   }, [mine]);
-  const byPerson = useMemo(() => {
-    const m = new Map<string, number>();
-    mine.forEach((r) => { const k = keyOf(r); if (r.creative_assignee && (k === "assigned" || k === "review")) m.set(r.creative_assignee, (m.get(r.creative_assignee) ?? 0) + 1); });
-    return Array.from(m.entries()).sort((a, b) => b[1] - a[1]);
+  const live = mine.length - counts.cx;
+  const people = useMemo(() => {
+    const m = new Map<string, { making: number; review: number; done: number }>();
+    mine.forEach((r) => {
+      const k = keyOf(r);
+      if (!r.creative_assignee || k === "cx") return;
+      const o = m.get(r.creative_assignee) ?? { making: 0, review: 0, done: 0 };
+      if (k === "review") o.review++; else if (k === "ready" || k === "shared") o.done++; else o.making++;
+      m.set(r.creative_assignee, o);
+    });
+    return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [mine]);
 
   const list = useMemo(() => {
@@ -105,131 +133,192 @@ export default function CreativesPage() {
     setBusy(true); setErr(null);
     const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: action, p_text: extra.text ?? null, p_url: extra.url ?? null, p_idx: extra.idx ?? null });
     if (error) setErr(error.message);
-    else { setNote(""); setLn({ name: "", url: "" }); await load(); }
+    else { setNote(""); setChg(null); setLn({ name: "", url: "" }); await load(); }
     setBusy(false);
   };
+  const goList = (f: "all" | Key) => { setFilter(f); setView("list"); };
+
+  const tabBar = (
+    <div className="inr" role="tablist">
+      <button className={`tb${view === "dash" ? " on" : ""}`} role="tab" aria-selected={view === "dash"} onClick={() => setView("dash")}><Ic n="chart" />Dashboard</button>
+      <button className={`tb${view === "list" ? " on" : ""}`} role="tab" aria-selected={view === "list"} onClick={() => setView("list")}><Ic n="image" />Creatives{counts.make ? <i>{counts.make}</i> : null}</button>
+    </div>
+  );
 
   if (!canDeliver) return <div className="card"><p className="sub">The Creatives page is for the creative and communication teams.</p></div>;
 
-  return (
-    <div className="spg">
-      <div className="pghd"><h1>Creatives</h1><div className="sub">Programs that are confirmed or web updated. Tap a program to assign it, add links, review it or mark it delivered.</div></div>
+  const tile = (v: number, t: string, sub: string, f: "all" | Key, icon: string) => (
+    <button key={t} className={`kpi cl${v ? "" : " zero"}`} onClick={() => goList(f)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
+  );
+  const withChanges = mine.filter((r) => keyOf(r) === "assigned" && openChanges(r).length).length;
 
-      <div className="kpis" style={{ marginBottom: 12 }}>
-        <button className={`kpi cl${filter === "all" ? " on" : ""}`} onClick={() => setFilter("all")}><b>{mine.length}</b><small>All</small></button>
-        {KEYS.map((k) => (
-          <button key={k} className={`kpi cl${counts[k] ? "" : " zero"}${filter === k ? " on" : ""}`} onClick={() => setFilter(filter === k ? "all" : k)}><b>{counts[k]}</b><small>{LABEL[k]}</small></button>
+  const dash = (
+    <>
+      <div className="pghd"><h1>Dashboard</h1><div className="sub">Creatives requested, and who is making them. Select any number to see that list.</div></div>
+      <div className="kpis">
+        {tile(live, "creatives requested", "confirmed or web updated", "all", "image")}
+        {tile(counts.make, "to make", "nobody assigned yet", "make", "inbox")}
+        {tile(counts.assigned, "assigned", withChanges ? `${withChanges} with changes requested` : "being made", "assigned", "person")}
+        {tile(counts.review, "under review", "waiting for approval", "review", "info")}
+        {tile(counts.ready, "ready to deliver", "waiting to be sent", "ready", "checkc")}
+        {tile(counts.shared, "delivered", "sent to the requester", "shared", "globe")}
+        {tile(counts.cx, "cancelled or postponed", "that you had started", "cx", "xc")}
+      </div>
+      <div className="card">
+        <div className="cardh"><h2>Assigned to</h2><span className="sub">Creatives by the person making them.</span></div>
+        {people.length === 0 ? <div className="sub">Nobody has been assigned yet.</div> : people.map(([n, c]) => (
+          <div key={n} className="row" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+            <b>{n}</b><span className="sub">{c.making} being made · {c.review} under review · {c.done} ready or delivered</span>
+          </div>
+        ))}
+        {counts.make > 0 && <div className="sub" style={{ marginTop: 8 }}>{counts.make} program{counts.make === 1 ? "" : "s"} not assigned yet.</div>}
+      </div>
+    </>
+  );
+
+  const body = (r: Row) => {
+    const k = keyOf(r);
+    const d = r.details ?? {};
+    const prog = baseName(r.program_name);
+    const links = r.creative_links ?? [];
+    const expired = isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today;
+    const editable = canMake && (k === "make" || k === "assigned");
+    const viaComm = COMM.includes(prog);
+    const to = viaComm ? { name: "", phone: s(d.contact1) } : { name: s(d.creativeName), phone: s(d.creativePhone) };
+    const notes = (r.creative_changes ?? []).slice().reverse();
+    return (
+      <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
+        {notes.map((c, i) => (
+          <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · {c.by}</b>{c.note}</div>
+        ))}
+        {canMake && k !== "cx" && k !== "shared" && !expired && (
+          <div className="pn">
+            <label className="lb" htmlFor={`who_${r.id}`}>{r.creative_assignee ? "Assigned to" : "Who will make this creative?"}</label>
+            <div className="acts">
+              <select id={`who_${r.id}`} value={who} onChange={(e) => setWho(e.target.value)} disabled={busy}>
+                <option value="">Select a person</option>
+                {team.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+              <button className={r.creative_assignee ? "o" : ""} disabled={busy || !who || who === r.creative_assignee} onClick={() => act(r.id, "assign", { text: who })}>{r.creative_assignee ? "Change person" : "Assign"}</button>
+            </div>
+          </div>
+        )}
+        {k !== "make" && k !== "cx" && r.creative_assignee && !editable && <div className="sub">Made by {r.creative_assignee}</div>}
+
+        <div className={editable ? "pn" : ""}>
+          {expired ? <div className="sub">The creative links have expired.</div> : links.length === 0 ? <div className="sub">No links yet.</div> : (
+            <div className="fl">
+              {links.map((l, i) => (
+                <div key={i} className="fi">
+                  <span className="fv"><a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a><span className="sub">Opens in a new tab</span></span>
+                  {editable && <button className="o s" disabled={busy} onClick={() => act(r.id, "remove_link", { idx: i })}>Remove</button>}
+                </div>
+              ))}
+            </div>
+          )}
+          {editable && !expired && links.length < 12 && (
+            <>
+              <div className="f">
+                <div><label className="lb" htmlFor={`lu_${r.id}`}>Paste a Google Drive link (share it as “anyone with the link”)</label>
+                  <input id={`lu_${r.id}`} value={ln.url} onChange={(e) => setLn({ ...ln, url: e.target.value })} placeholder="https://…" inputMode="url" /></div>
+                <div><label className="lb" htmlFor={`ln_${r.id}`}>Name for the link</label>
+                  <input id={`ln_${r.id}`} value={ln.name} onChange={(e) => setLn({ ...ln, name: e.target.value })} placeholder="e.g. Reel video" maxLength={100} /></div>
+              </div>
+              <div className="acts">
+                <button className="o" disabled={busy || !ln.url.trim()} onClick={() => act(r.id, "add_link", { text: ln.name, url: ln.url.trim() })}>Add link</button>
+                <button disabled={busy || links.length === 0} onClick={() => act(r.id, "review")}>Send for review</button>
+              </div>
+              <div className="sub">Links you paste are not removed automatically. They are hidden here the day after the program ends.</div>
+            </>
+          )}
+        </div>
+
+        {k !== "cx" && (to.phone
+          ? <div className="ln"><Ic n="image" /><div><span className="xk">{viaComm ? "Delivered by the communication coordinator to the centre contact:" : "Send the finished creative to:"}</span> {to.name ? <b>{to.name} </b> : null}<b>{to.phone}</b></div></div>
+          : <div className="sub">No contact was given for delivery.</div>)}
+
+        <div className="acts">
+          {canMake && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Approve, ready to deliver</button>}
+          {canMake && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => setChg(chg === r.id ? null : r.id)}>Request changes</button>}
+          {canDeliver && k === "ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>Mark delivered</button>}
+        </div>
+        {chg === r.id && (
+          <div className="cxp">
+            <label htmlFor={`cn_${r.id}`}>What needs to change? (the person making it will see this)</label>
+            <textarea id={`cn_${r.id}`} rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            <div className="acts">
+              <button disabled={busy || !note.trim()} onClick={() => act(r.id, "changes", { text: note.trim() })}>Request changes</button>
+              <button className="o" onClick={() => setChg(null)}>Close</button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const listView = (
+    <>
+      <div className="pghd"><h1>Creatives</h1><div className="sub">Confirmed and web updated programs. Tap a program to assign it, add links, review or deliver it.</div></div>
+      <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
+        {([["all", "All", mine.length], ...KEYS.map((k) => [k, LABEL[k], counts[k]])] as [string, string, number][]).map(([k, label, n]) => (
+          <button key={k} role="tab" className={filter === k ? "on" : ""} onClick={() => setFilter(k as "all" | Key)}>{label} {n}</button>
         ))}
       </div>
-
-      {byPerson.length > 0 && (
-        <div className="card" style={{ marginBottom: 12 }}>
-          <div className="sub" style={{ marginBottom: 6 }}>In progress, by person</div>
-          <div className="chs">{byPerson.map(([n, c]) => <span key={n} className="chip">{n}: {c}</span>)}</div>
+      <div className="card rql">
+        <div className="sch-f" style={{ marginBottom: 10 }}>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or program" aria-label="Search" style={{ width: "100%" }} />
         </div>
-      )}
-
-      <div className="card" style={{ marginBottom: 12 }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or program" aria-label="Search" style={{ width: "100%" }} />
-      </div>
-
-      {err && <div className="card"><div className="why"><div>{err}</div></div></div>}
-      {loading && <div className="card"><p className="sub">Loading…</p></div>}
-      {!loading && shown.length === 0 && <div className="card"><p className="sub">Nothing here right now.</p></div>}
-
-      {shown.map((r) => {
-        const k = keyOf(r);
-        const d = r.details ?? {};
-        const prog = base(r.program_name);
-        const links = r.creative_links ?? [];
-        const isOpen = open === r.id;
-        const end = r.end_date ?? r.start_date ?? today;
-        const expired = isoAddDays(end, 1) < today;
-        const editable = canMake && (k === "make" || k === "assigned");
-        const viaComm = COMM.includes(prog);
-        const to = viaComm ? { name: "", phone: s(d.contact1) } : { name: s(d.creativeName), phone: s(d.creativePhone) };
-        const sc = k === "shared" ? "ok" : k === "ready" ? "in" : k === "cx" ? "mu" : "wa";
-        return (
-          <div className="card" key={r.id} style={{ marginBottom: 10 }}>
-            <button className="o" style={{ all: "unset", cursor: "pointer", display: "block", width: "100%" }} onClick={() => { setOpen(isOpen ? null : r.id); setWho(r.creative_assignee ?? ""); setErr(null); }} aria-expanded={isOpen}>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-                <b>{r.cities?.name ?? ""}</b><span>·</span><span>{prog}{r.language ? ` · ${r.language}` : ""}</span>
-                <span className={`stc ${sc}`}><Ic n="image" />{LABEL[k]}</span>
-                {r.creative_assignee && k !== "shared" && k !== "cx" && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
-                {links.length > 0 && <span className="stc mu">{links.length} link{links.length === 1 ? "" : "s"}</span>}
-              </div>
-              <div className="sub" style={{ marginTop: 4 }}>{range(r.start_date, r.end_date)}{since(r) ? ` · ${since(r)}` : ""}</div>
-            </button>
-
-            {isOpen && (
-              <div style={{ marginTop: 12, display: "grid", gap: 12 }}>
-                <div className="ln"><Ic n="phone" /><div>
-                  {to.phone ? <><span className="xk">{viaComm ? "The communication coordinator delivers this to the centre contact:" : "Send the finished creative to:"}</span> {to.name ? <b>{to.name} </b> : null}<b>{to.phone}</b></> : <span className="sub">No contact was given for delivery.</span>}
-                </div></div>
-                {s(d.note) && <div className="sub">Centre note: {s(d.note)}</div>}
-
-                {canMake && !expired && k !== "cx" && k !== "shared" && (
-                  <div>
-                    <label className="lb" htmlFor={`who_${r.id}`}>{r.creative_assignee ? "Assigned to" : "Who will make this creative?"}</label>
-                    <div className="acts" style={{ marginTop: 4 }}>
-                      <select id={`who_${r.id}`} value={who} onChange={(e) => setWho(e.target.value)} disabled={busy}>
-                        <option value="">Select a person</option>
-                        {team.map((n) => <option key={n} value={n}>{n}</option>)}
-                      </select>
-                      <button disabled={busy || !who || who === r.creative_assignee} onClick={() => act(r.id, "assign", { text: who })}>{r.creative_assignee ? "Reassign" : "Assign"}</button>
+        {err && <div className="why" style={{ marginBottom: 8 }}><div>{err}</div></div>}
+        <div className="rqlist">
+          {shown.map((r) => {
+            const k = keyOf(r);
+            const prog = baseName(r.program_name);
+            const isOpen = open === r.id;
+            const pm = [r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : ""].filter(Boolean).join(" · ");
+            const sc = k === "shared" ? "ok" : k === "ready" || k === "review" ? "in" : "wa";
+            const since = sinceText(r);
+            return (
+              <div key={r.id} className={`rq ${PK[prog] ?? "IE"}${gone(r) ? " cx" : ""} cmp${isOpen ? " sel" : ""}`}>
+                <div className="top tg" role="button" tabIndex={0} title={isOpen ? "Tap to close" : "Tap for details"}
+                  onClick={() => { setOpen(isOpen ? "" : r.id); setWho(r.creative_assignee ?? ""); setErr(null); setChg(null); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen ? "" : r.id); setWho(r.creative_assignee ?? ""); setChg(null); } }}>
+                  <Tile r={r} />
+                  <div className="mid">
+                    <div className="cen">{r.cities?.name}</div>
+                    <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
+                    <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                      {since && <span className="stc mu"><Ic n="clock" />{since}</span>}
+                      {r.creative_assignee && k !== "shared" && k !== "cx" && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
+                      {(r.creative_links ?? []).length > 0 && <span className="stc mu">{(r.creative_links ?? []).length} link{(r.creative_links ?? []).length === 1 ? "" : "s"}</span>}
+                      {openChanges(r).length > 0 && k === "assigned" && <span className="stc wa"><Ic n="alert" />Changes requested</span>}
                     </div>
                   </div>
-                )}
-
-                <div>
-                  <div className="lb">Links</div>
-                  {expired ? <div className="sub">The creative links have expired.</div> : links.length === 0 ? <div className="sub">No links yet.</div> : (
-                    <div style={{ display: "grid", gap: 6, marginTop: 4 }}>
-                      {links.map((l, i) => (
-                        <div key={i} className="ln"><Ic n="ext" /><div>
-                          <a className="lk" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a>
-                          {editable && <button className="o sm" style={{ marginLeft: 8 }} disabled={busy} onClick={() => act(r.id, "remove_link", { idx: i })}>Remove</button>}
-                        </div></div>
-                      ))}
-                    </div>
-                  )}
-                  {editable && !expired && links.length < 12 && (
-                    <div className="acts" style={{ marginTop: 8 }}>
-                      <input value={ln.name} onChange={(e) => setLn({ ...ln, name: e.target.value })} placeholder="Name (optional)" aria-label="Link name" maxLength={100} />
-                      <input value={ln.url} onChange={(e) => setLn({ ...ln, url: e.target.value })} placeholder="Paste the Google Drive link" aria-label="Link" />
-                      <button disabled={busy || !ln.url.trim()} onClick={() => act(r.id, "add_link", { text: ln.name, url: ln.url.trim() })}>Add link</button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="acts">
-                  {editable && <button disabled={busy || links.length === 0} onClick={() => act(r.id, "review")}>Send for review</button>}
-                  {canMake && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Approve, ready to deliver</button>}
-                  {canMake && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => act(r.id, "reopen")}>Reopen</button>}
-                  {canDeliver && k === "ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>Mark delivered</button>}
-                </div>
-                {canMake && k === "review" && (
-                  <div>
-                    <label className="lb" htmlFor={`n_${r.id}`}>Ask for changes</label>
-                    <div className="acts" style={{ marginTop: 4 }}>
-                      <input id={`n_${r.id}`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What needs to change?" maxLength={300} />
-                      <button className="o" disabled={busy || !note.trim()} onClick={() => act(r.id, "changes", { text: note.trim() })}>Send back</button>
-                    </div>
+                  <div className="rt2">
+                    <span className={`stc ${gone(r) ? "mu" : r.status === "Web updated" ? "ok" : "wa"}`}>{gone(r) ? <Ic n="archive" /> : r.status === "Web updated" ? <Ic n="check" /> : <Ic n="clock" />}{r.status === "Awaiting Web Update" ? "Confirmed" : r.status}</span>
+                    {!gone(r) && <span className={`stc ${sc}`}><Ic n="image" />{LABEL[k]}</span>}
                   </div>
-                )}
+                </div>
+                {isOpen && body(r)}
               </div>
-            )}
+            );
+          })}
+          {!shown.length && <div className="card"><div className="sub">{loading ? "Loading…" : "Nothing here."}</div></div>}
+        </div>
+        {list.length > PAGE && (
+          <div className="acts" style={{ justifyContent: "center", marginTop: 10 }}>
+            <button className="o" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+            <span className="sub">Page {page + 1} of {pages}</span>
+            <button className="o" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</button>
           </div>
-        );
-      })}
+        )}
+      </div>
+    </>
+  );
 
-      {list.length > PAGE && (
-        <div className="acts" style={{ justifyContent: "center", marginTop: 8 }}>
-          <button className="o" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-          <span className="sub">Page {page + 1} of {pages}</span>
-          <button className="o" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</button>
-        </div>
-      )}
-    </div>
+  return (
+    <>
+      {slot && createPortal(tabBar, slot)}
+      {loading && !rows.length ? <p className="sub">Loading…</p> : view === "dash" ? dash : listView}
+    </>
   );
 }
