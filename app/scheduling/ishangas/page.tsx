@@ -54,6 +54,7 @@ export default function IshangaScheduling() {
   const [comp, setComp] = useState<Comp | null>(null);
   const [sel, setSel] = useState<{ p: string; a: string; b: string } | null>(null);
   const [toast, setToast] = useState("");
+  const [jump, setJump] = useState<{ a: string; b: string; t: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const drag = useRef<{ p: string; a: string; b: string; moved: boolean } | null>(null);
   const sup = useRef(false);
@@ -61,6 +62,14 @@ export default function IshangaScheduling() {
   const today = iso(new Date());
   const day = useCallback((i: number) => isoAddDays(today, i), [today]);
   const last = day(IGN - 1);
+
+  // Opened from a request: ?date=2027-01-10&to=2027-01-12&teacher=<id> scrolls the calendar to that date and teacher.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const a = q.get("date");
+    if (!a) return;
+    setJump({ a, b: q.get("to") || a, t: q.get("teacher") ?? "" });
+  }, []);
 
   const load = useCallback(async () => {
     const [t, l, p, r, c, g] = await Promise.all([
@@ -105,6 +114,15 @@ export default function IshangaScheduling() {
   }, [plans, reqs, labels, labelById, today, last]);
 
   const types = useMemo(() => ["All", ...["Full time", "90 day", "IE"].filter((k) => teachers.some((p) => tags(p).includes(k)))], [teachers]);
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (!jump || jumped.current) return;
+    const row = document.querySelector(`tr[data-d="${jump.a}"]`);
+    if (!row) return;
+    jumped.current = true;
+    const cell = jump.t ? row.querySelector(`td[data-t="${jump.t}"]`) : null;
+    (cell ?? row).scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+  });
   const shown = teachers.filter((p) => type === "All" || tags(p).includes(type));
   const usedLabels = useMemo(() => { const u = new Map<string, Label>(); cells.forEach((e) => { const l = labels.find((x) => x.name === e.label); if (l) u.set(l.name, l); }); return Array.from(u.values()); }, [cells, labels]);
 
@@ -305,13 +323,13 @@ export default function IshangaScheduling() {
                   const free = shown.filter((p) => !planAt(p.id, d)).length;
                   return (
                     <FragmentRow key={d} header={i === 0 || dt.getUTCDate() === 1 ? `${MONF[dt.getUTCMonth()]} ${dt.getUTCFullYear()}` : null} cols={shown.length + 1}>
-                      <tr className={`${we ? "we " : ""}${i === 0 ? "today" : ""}`}>
+                      <tr data-d={d} className={`${we ? "we " : ""}${i === 0 ? "today" : ""}`}>
                         <th className="dc" scope="row"><b>{dt.getUTCDate()} {MON[dt.getUTCMonth()]}</b><span>{WD[w]}{i === 0 && <i className="igtb">Today</i>}</span><em className={free ? "" : "z"}>{free} free</em></th>
                         {shown.map((p) => {
                           const x = planAt(p.id, d);
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
                           return (
-                            <td key={p.id} className={`c ${x ? "has" : "free"}${inSel ? " sel" : ""}${x && prog && x.label !== prog ? " dim" : ""}`} tabIndex={0} role="button"
+                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${x && prog && x.label !== prog ? " dim" : ""}`} tabIndex={0} role="button"
                               style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
                               aria-label={x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}
                               onMouseDown={(e) => { if (e.button !== 0 || !canPlan || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}

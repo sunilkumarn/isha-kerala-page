@@ -374,7 +374,7 @@ export default function RequestPanel({ r, onChanged }: { r: RequestRow; onChange
               {mine && pick ? <><b>{lookup(pick)}</b> is booked for this on the Ishanga calendar, {shortRange(mine.start_date, mine.end_date)}. </> : null}
               {optional && !pick ? `No ${who.toLowerCase()} is needed unless you choose one. ` : ""}
               {!(mine && pick) && free.length ? <>Free{r.start_date ? ` on ${r.start_date === end ? dayWord(r.start_date).slice(4) : `${dayWord(r.start_date).slice(4)} to ${dayWord(end!).slice(4)}`}` : ""}: {free.slice(0, 5).map((t) => t.name).join(", ")}{free.length > 5 ? ` and ${free.length - 5} more` : ""}. </> : null}
-              <Link href="/scheduling/ishangas" className="lk">View in Ishanga scheduling</Link>
+              <Link href={`/scheduling/ishangas?${new URLSearchParams({ ...(r.start_date ? { date: r.start_date } : {}), ...(r.end_date ? { to: r.end_date } : {}), ...(pick ? { teacher: pick } : {}) }).toString()}`} className="lk">View in Ishanga scheduling</Link>
             </div></div>
           </div>
           <div className="asg" style={{ marginTop: 10 }}>

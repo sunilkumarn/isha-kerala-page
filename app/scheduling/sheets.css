@@ -604,6 +604,7 @@
 .sch .igt td.free:hover::after{content:'+';color:var(--ac);font-weight:700;font-size:18px}
 .sch .igt td.dim{opacity:.22}
 .sch .igt td.sel{box-shadow:inset 0 0 0 3px var(--ac)}
+.sch .igt td.jmp{box-shadow:inset 0 0 0 3px var(--ac);background:var(--chip)}
 .sch .igt td.flash{animation:igfl 1.6s ease-out 1}
 @keyframes igfl{0%,40%{box-shadow:inset 0 0 0 4px #F07F1E}100%{box-shadow:inset 0 0 0 0 transparent}}
 .sch .igt .ch{min-height:42px;border-radius:9px;background:var(--c);color:#14233B;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:3px 18px 3px 8px;position:relative;text-align:center}
