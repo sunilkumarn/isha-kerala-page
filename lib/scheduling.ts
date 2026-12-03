@@ -1,4 +1,4 @@
-export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "communication" | "creative" | "requester";
+export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "communication" | "creative_coordinator" | "creative_volunteer" | "requester";
 
 export type Me = {
   email: string;
@@ -92,9 +92,13 @@ export function formatDateRange(start: string | null, end: string | null) {
   return end && end !== start ? `${fmt(start)} – ${fmt(end)}` : fmt(start);
 }
 
-/** The creative team (and admin) make and review creatives. */
+/** Anyone on the creative team: the coordinator assigns and reviews, a volunteer works on what is assigned to them. */
 export function isCreative(me: Me | null) {
-  return !!me && (me.roles.includes("admin") || me.roles.includes("creative"));
+  return !!me && (me.roles.includes("admin") || me.roles.includes("creative_coordinator") || me.roles.includes("creative_volunteer"));
+}
+
+export function isCreativeCoordinator(me: Me | null) {
+  return !!me && (me.roles.includes("admin") || me.roles.includes("creative_coordinator"));
 }
 
 export function isAdmin(me: Me | null) {
