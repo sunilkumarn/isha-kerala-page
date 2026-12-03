@@ -62,7 +62,10 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
 
   // Someone who is only on the creative or communication team starts on the Creatives page.
   useEffect(() => {
-    if (state === "ok" && me && !isStaff(me) && isCreative(me) && pathname === "/scheduling") router.replace("/scheduling/creatives");
+    if (state === "ok" && me && !isStaff(me) && !me.roles.includes("requester") && pathname === "/scheduling") {
+      if (me.roles.includes("communication")) router.replace("/scheduling/communication");
+      else if (isCreative(me)) router.replace("/scheduling/creatives");
+    }
   }, [state, me, pathname, router]);
 
   if (state === "loading") return <div className={`sch ${hanken.variable}`}><div className="w"><p className="sub">Loading…</p></div></div>;
@@ -79,13 +82,14 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     );
 
   // A volunteer who is only on the creative team sees just the Creatives page.
-  const creativeOnly = !isStaff(me) && isCreative(me) && !me.roles.includes("requester") && !me.roles.includes("communication");
+  const creativeOnly = !isStaff(me) && (isCreative(me) || me.roles.includes("communication")) && !me.roles.includes("requester");
   const items: [string, string, string, boolean][] = creativeOnly ? [] : [
     ["home", isStaff(me) ? "Home" : "My requests", "/scheduling", pathname === "/scheduling"],
     ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"],
   ];
   if (isStaff(me)) items.push(["calendar", "Ishanga scheduling", "/scheduling/ishangas", pathname.startsWith("/scheduling/ishangas")]);
   if (isStaff(me)) items.push(["calendar", "Upcoming list", "/scheduling/share", pathname.startsWith("/scheduling/share")]);
+  if (me.roles.includes("communication") || isAdmin(me)) items.push(["chat", "Communication", "/scheduling/communication", pathname.startsWith("/scheduling/communication")]);
   if (isCreative(me) || me.roles.includes("communication")) items.push(["image", "Creatives", "/scheduling/creatives", pathname.startsWith("/scheduling/creatives")]);
   if (isAdmin(me)) items.push(["users", "People", "/scheduling/people", pathname.startsWith("/scheduling/people")]);
   const sets: [string, string, string][] = [];

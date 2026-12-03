@@ -1,0 +1,401 @@
+"use client";
+
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { supabase } from "@/lib/supabase";
+import { isoAddDays } from "@/lib/scheduling";
+import { useMe } from "../MeContext";
+import { Ic } from "../Icons";
+import { baseName } from "../RequestPanel";
+import { persons, nums, waNum } from "../Contact";
+
+type Link2 = { name: string; url: string };
+type City = { name: string; med_name: string | null; med_phone: string | null; pot_name: string | null; pot_phone: string | null };
+type Row = {
+  id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
+  details: Record<string, unknown> | null; created_at: string; creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null;
+  creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; creative_assignee: string | null;
+  cities: City | null; venues: { name: string; name_ml: string | null; address: string | null; address_ml: string | null } | null;
+};
+type Tpl = { program: string; language: string; body: string };
+type Series = { id: string; title: string; program: string | null; note: string | null; send_to: string | null; send_phone: string | null; last_month: string | null };
+type CityRow = { id: string; name: string; med_name: string | null; med_phone: string | null; pot_name: string | null; pot_phone: string | null };
+type Tab = "share" | "wait" | "shared" | "central" | "templates" | "contacts";
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const COMM = ["Inner Engineering", "Monthly Satsang"];
+const PH = "{centre} {program} {language} {date} {days} {time} {venue} {map} {pincode} {contact} {fee}";
+const s = (v: unknown) => (v == null ? "" : String(v).trim());
+const ymd = (d: string) => d.split("-").map(Number);
+const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]; };
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const fmtLong = (d: string) => { const [y, m, dd] = ymd(d); return `${wd(d)}, ${dd} ${MON[m - 1]} ${y}`; };
+const monthLbl = (ym: string) => `${MONTH[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+const isCentral = (r: Row) => r.status === "Central";
+const liveLinks = (r: Row) => (isoAddDays(r.end_date ?? r.start_date ?? todayIso(), 1) >= todayIso() ? r.creative_links ?? [] : []);
+
+function Tile({ r }: { r: Row }) {
+  if (!r.start_date) return <div className="tile"><b>TBD</b><div className="d">–</div><div className="w">&nbsp;</div></div>;
+  const e = r.end_date ?? r.start_date, a = ymd(r.start_date), b = ymd(e);
+  if (isCentral(r)) return <div className="tile"><b>{MON[a[1] - 1].toUpperCase()}</b><div className="d"><Ic n="image" /></div><div className="w">{a[0]}</div></div>;
+  const same = r.start_date === e;
+  const mm = MON[a[1] - 1].toUpperCase() + (a[1] === b[1] ? "" : `–${MON[b[1] - 1].toUpperCase()}`);
+  return <div className="tile"><b>{mm}</b><div className="d">{same ? a[2] : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
+}
+
+function fill(r: Row, body: string): string {
+  const d = r.details ?? {};
+  const ml = r.language === "Malayalam";
+  const prog = baseName(r.program_name);
+  const time = prog === "Monthly Satsang" ? "7:30 am to 9:30 am" : Array.isArray(d.batches) ? (d.batches as unknown[]).map(String).join(", ") : s(d.time);
+  const n = r.start_date && r.end_date ? Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1 : 1;
+  const v: Record<string, string> = {
+    centre: r.cities?.name ?? "", program: prog, language: r.language ?? "", days: String(n),
+    date: r.start_date ? (r.start_date === (r.end_date ?? r.start_date) ? fmtLong(r.start_date) : `${fmtLong(r.start_date)} to ${fmtLong(r.end_date as string)}`) : "",
+    venue: (ml ? r.venues?.name_ml || s(d.venueMl) : "") || r.venues?.name || s(d.venueText), map: s(d.map), pincode: s(d.pincode), contact: s(d.contact1),
+    fee: prog === "Monthly Satsang" ? (ml ? "സൗജന്യം" : "Free") : s(d.fee), time, programs: "", schedule: "",
+  };
+  return body.replace(/\{(\w+)\}/g, (m, k) => (v[k] !== undefined ? v[k] : m));
+}
+
+function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; busy: boolean; onShared: (id: string) => void }) {
+  const links = liveLinks(r);
+  const central = isCentral(r);
+  const base = central ? `${s(r.details?.title)} (${monthLbl(s(r.details?.month) || (r.start_date ?? "").slice(0, 7))}):` : tpl?.body.trim() ? fill(r, tpl.body) : `Creative for ${baseName(r.program_name)} at ${r.cities?.name ?? ""}:`;
+  const initial = base + (links.length ? `\n\n${links.map((x) => `${x.name}: ${x.url}`).join("\n")}` : "");
+  const [text, setText] = useState(initial);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { setText(initial); }, [initial]);
+  const d = r.details ?? {};
+  const direct = central ? s(d.creativePhone) : s(d.contact1);
+  const open = (num: string) => window.open(`https://wa.me/${num}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  const c = r.cities;
+  const groupBtns = (nm: string | null, ph: string | null, label: string) =>
+    persons(nm, ph).filter((p) => p.phones.length).map((p, i) => (
+      <button key={label + i} className="o" onClick={() => open(waNum(p.phones[0]))}><Ic n="chat" />{label}{p.name ? `: ${p.name}` : ""}</button>
+    ));
+  const copy = () => { try { navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {}); } catch { /* ignore */ } };
+  return (
+    <div className="pn" style={{ marginTop: 10 }}>
+      {links.length === 0
+        ? <div className="why"><div>The creative links have expired, so none are added to the message.</div></div>
+        : <div className="fl">{links.map((l, i) => <div key={i} className="fi"><span className="fv"><a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a><span className="sub">Opens in a new tab</span></span></div>)}</div>}
+      <label className="lb" htmlFor={`sm_${r.id}`}>Message (you can edit it before sending)</label>
+      <textarea id={`sm_${r.id}`} rows={9} value={text} onChange={(e) => setText(e.target.value)} />
+      {!central && !tpl?.body.trim() && <div className="sub">There is no template for {baseName(r.program_name)} in {r.language ?? "English"} yet. Add one in Templates and the message fills in automatically.</div>}
+      <div className="acts" style={{ flexWrap: "wrap" }}>
+        {direct && <button onClick={() => open(waNum(direct))}><Ic n="chat" />{central ? `WhatsApp ${s(d.creativeName) || direct}` : "WhatsApp the centre contact"}</button>}
+        {!central && groupBtns(c?.med_name ?? null, c?.med_phone ?? null, "Meditators")}
+        {!central && groupBtns(c?.pot_name ?? null, c?.pot_phone ?? null, "Potential meditators")}
+        <button className="o" onClick={() => open("")}><Ic n="ext" />Share to…</button>
+        <button className="o" onClick={copy}><Ic n="copy" />{copied ? "Copied" : "Copy"}</button>
+        <button className="o" disabled={busy} onClick={() => onShared(r.id)}><Ic n="check" />Mark shared</button>
+      </div>
+      {!central && !(c?.med_phone || c?.pot_phone) && <div className="sub">No meditator contacts are set for {c?.name ?? "this centre"}. Add them under Centre contacts.</div>}
+    </div>
+  );
+}
+
+export default function CommunicationPage() {
+  const me = useMe();
+  const can = !!me?.roles.some((r) => r === "communication" || r === "admin");
+  const [tab, setTab] = useState<Tab>("share");
+  const [rows, setRows] = useState<Row[]>([]);
+  const [tpls, setTpls] = useState<Tpl[]>([]);
+  const [series, setSeries] = useState<Series[]>([]);
+  const [cities, setCities] = useState<CityRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState("");
+  const [page, setPage] = useState(0);
+  const [q, setQ] = useState("");
+  const [tplEdit, setTplEdit] = useState<string | null>(null);
+  const [tplText, setTplText] = useState("");
+  const [cEdit, setCEdit] = useState<string | null>(null);
+  const [cf, setCf] = useState({ mn: "", mp: "", pn: "", pp: "" });
+  const [nf, setNf] = useState<{ title: string; program: string; note: string; to: string; phone: string; month: string; repeat: boolean } | null>(null);
+  const PAGE = 10;
+
+  const load = useCallback(async () => {
+    await supabase.rpc("spawn_central_creatives");
+    const [r, t, sr, c] = await Promise.all([
+      supabase.from("requests")
+        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, creative_assignee, cities(name, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml)")
+        .in("status", ["Awaiting Web Update", "Web updated", "Central"]).order("start_date", { ascending: true }).limit(1500),
+      supabase.from("communication_templates").select("program, language, body").order("program").order("language"),
+      supabase.from("central_series").select("id, title, program, note, send_to, send_phone, last_month").eq("active", true).order("title"),
+      supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name").limit(500),
+    ]);
+    const e = r.error ?? t.error ?? sr.error ?? c.error;
+    if (e) setErr(e.message);
+    setRows(((r.data ?? []) as unknown as Row[]).filter((x) => isCentral(x) || COMM.includes(baseName(x.program_name))));
+    setTpls((t.data ?? []) as Tpl[]);
+    setSeries((sr.data ?? []) as Series[]);
+    setCities((c.data ?? []) as CityRow[]);
+    setLoading(false);
+  }, []);
+  useEffect(() => { if (can) load(); else setLoading(false); }, [can, load]);
+
+  const today = todayIso();
+  const cur = today.slice(0, 7);
+  const tplOf = useCallback((r: Row) => tpls.find((t) => t.program === baseName(r.program_name) && t.language === (r.language || "English") && t.body.trim()), [tpls]);
+  const lists = useMemo(() => {
+    const upcoming = (r: Row) => (r.end_date ?? r.start_date ?? today) >= today;
+    const regular = rows.filter((r) => !isCentral(r));
+    const share = regular.filter((r) => upcoming(r) && r.creative_state === "Ready" && r.status === "Web updated");
+    const wait = regular.filter((r) => upcoming(r) && r.creative_state !== "Shared" && !(r.creative_state === "Ready" && r.status === "Web updated"));
+    const shared = rows.filter((r) => r.creative_state === "Shared").sort((a, b) => (b.creative_delivered_at ?? "").localeCompare(a.creative_delivered_at ?? ""));
+    const central = rows.filter(isCentral);
+    return { share, wait, shared, central };
+  }, [rows, today]);
+
+  const shareList = lists.share;
+  const needle = q.trim().toLowerCase();
+  const cur_list = (tab === "share" ? shareList : tab === "wait" ? lists.wait : tab === "shared" ? lists.shared : []).filter((r) => !needle || `${r.cities?.name ?? ""} ${r.program_name}`.toLowerCase().includes(needle));
+  useEffect(() => { setPage(0); setOpen(""); }, [tab, q]);
+  const pages = Math.max(1, Math.ceil(cur_list.length / PAGE));
+  const shown = cur_list.slice(page * PAGE, page * PAGE + PAGE);
+
+  const markShared = async (id: string) => {
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: "shared", p_text: null, p_url: null, p_idx: null });
+    if (error) setErr(error.message); else await load();
+    setBusy(false);
+  };
+  const saveTpl = async (t: Tpl) => {
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc("save_communication_template", { p_program: t.program, p_language: t.language, p_body: tplText });
+    if (error) setErr(error.message); else { setTplEdit(null); await load(); }
+    setBusy(false);
+  };
+  const saveContacts = async (id: string) => {
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc("save_centre_contacts", { p_city: id, p_med_name: cf.mn, p_med_phone: cf.mp, p_pot_name: cf.pn, p_pot_phone: cf.pp });
+    if (error) setErr(error.message); else { setCEdit(null); await load(); }
+    setBusy(false);
+  };
+  const months = useMemo(() => {
+    const out: { v: string; l: string }[] = []; const [y, m] = [Number(cur.slice(0, 4)), Number(cur.slice(5, 7))];
+    for (let i = 0; i < 7; i++) { const t = new Date(Date.UTC(y, m - 1 + i, 1)); const v = `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}`; out.push({ v, l: monthLbl(v) }); }
+    return out;
+  }, [cur]);
+  const createCentral = async () => {
+    if (!nf) return;
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc("new_central_creative", { p_title: nf.title, p_program: nf.program, p_note: nf.note, p_send_to: nf.to, p_phone: nf.phone, p_month: nf.month, p_repeat: nf.repeat });
+    if (error) setErr(error.message); else { setNf(null); await load(); }
+    setBusy(false);
+  };
+  const stopSeries = async (id: string) => {
+    if (!confirm("Stop repeating this every month? Requests already made stay.")) return;
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc("stop_central_series", { p_id: id });
+    if (error) setErr(error.message); else await load();
+    setBusy(false);
+  };
+
+  if (!can) return <div className="card"><p className="sub">The Communication page is for the communication coordinator.</p></div>;
+
+  const kpi = (v: number, t: string, sub: string, to: Tab, icon: string) => (
+    <button key={t} className={`kpi cl${v ? "" : " zero"}${tab === to ? " on" : ""}`} onClick={() => setTab(to)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
+  );
+  const tabs: [Tab, string, number | null][] = [["share", "Messages to share", shareList.length], ["wait", "Waiting for creatives", lists.wait.length], ["shared", "Shared", lists.shared.length],
+    ["central", "Central creatives", lists.central.filter((r) => r.creative_state !== "Shared").length], ["templates", "Templates", null], ["contacts", "Centre contacts", null]];
+  const chips = (r: Row) => {
+    const k = r.creative_state;
+    return (
+      <div className="rt2">
+        <span className={`stc ${r.status === "Web updated" ? "ok" : "wa"}`}><Ic n={r.status === "Web updated" ? "check" : "clock"} />{r.status === "Awaiting Web Update" ? "Confirmed" : r.status === "Central" ? "Central" : r.status}</span>
+        <span className={`stc ${k === "Shared" ? "ok" : k === "Ready" ? "in" : "wa"}`}><Ic n="image" />{k === "Shared" ? "Delivered" : k === "Ready" ? "Ready to deliver" : k === "Review" ? "Under review" : k === "Assigned" ? "Being made" : "To make"}</span>
+      </div>
+    );
+  };
+  const card = (r: Row, mode: Tab) => {
+    const prog = baseName(r.program_name);
+    const isOpen = open === r.id;
+    const pm = [r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : ""].filter(Boolean).join(" · ");
+    const dt = r.creative_delivered_at ? new Date(r.creative_delivered_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
+    return (
+      <div key={r.id} className={`rq ${prog === "Monthly Satsang" ? "SA" : "IE"}`}>
+        <div className="top tg" role={mode === "share" ? "button" : undefined} tabIndex={mode === "share" ? 0 : undefined} onClick={() => mode === "share" && setOpen(isOpen ? "" : r.id)}>
+          <Tile r={r} />
+          <div className="mid">
+            <div className="cen">{r.cities?.name}</div>
+            <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
+            <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+              {r.creative_assignee && mode !== "shared" && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
+              {mode === "shared" && dt && <span className="stc mu"><Ic n="check" />Delivered {dt}</span>}
+              {mode === "wait" && r.creative_state === "Ready" && <span className="stc mu"><Ic n="clock" />Delivery after the web update</span>}
+            </div>
+          </div>
+          {chips(r)}
+        </div>
+        {mode === "share" && isOpen && <ShareCard r={r} tpl={tplOf(r)} busy={busy} onShared={markShared} />}
+      </div>
+    );
+  };
+  const pager = (
+    <div className="rqpg">
+      <span className="sub">{cur_list.length ? `Showing ${page * PAGE + 1} to ${Math.min(cur_list.length, page * PAGE + PAGE)} of ${cur_list.length}` : "Showing 0 of 0"}</span>
+      <div className="acts pg"><button className="o" disabled={page <= 0} onClick={() => setPage(page - 1)}>Previous</button><button className="o" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</button></div>
+    </div>
+  );
+  const listCard = (empty: string) => (
+    <div className="card rql">
+      <div className="cardh" style={{ display: "block" }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or program" aria-label="Search" style={{ width: "100%" }} />
+        <div className="sub" style={{ marginTop: 6 }}>{cur_list.length} {cur_list.length === 1 ? "program" : "programs"}</div>
+      </div>
+      <div className="rqlist">{shown.map((r) => card(r, tab))}{!shown.length && <div className="sub" style={{ padding: 12 }}>{loading ? "Loading…" : empty}</div>}</div>
+      {pager}
+    </div>
+  );
+
+  const centralView = (
+    <>
+      <div className="card">
+        <div className="cardh"><h2>Central creatives</h2><span className="sub">Creatives the team makes that no centre asked for, such as the upcoming Inner Engineering programs of the month.</span>
+          {!nf && <button onClick={() => setNf({ title: "", program: "", note: "", to: "", phone: "", month: cur, repeat: false })}><Ic n="plus" />New central creative</button>}</div>
+        {nf && (
+          <div className="pn">
+            <div className="f">
+              <div><label className="lb" htmlFor="nc_t">Title</label><input id="nc_t" maxLength={80} value={nf.title} onChange={(e) => setNf({ ...nf, title: e.target.value })} placeholder="e.g. Upcoming Inner Engineering programs" /></div>
+              <div><label className="lb" htmlFor="nc_m">Month</label><select id="nc_m" value={nf.month} onChange={(e) => setNf({ ...nf, month: e.target.value })}>{months.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}</select></div>
+              <div><label className="lb" htmlFor="nc_p">Program (optional)</label><select id="nc_p" value={nf.program} onChange={(e) => setNf({ ...nf, program: e.target.value })}><option value="">None</option>{["Inner Engineering", "Monthly Satsang", "Hatha Yoga", "Guru Pooja", "Ashram Visit"].map((p) => <option key={p}>{p}</option>)}</select></div>
+              <div><label className="lb" htmlFor="nc_to">Send to (name)</label><input id="nc_to" maxLength={60} value={nf.to} onChange={(e) => setNf({ ...nf, to: e.target.value })} /></div>
+              <div><label className="lb" htmlFor="nc_ph">Send to (10-digit phone)</label><input id="nc_ph" inputMode="numeric" maxLength={10} value={nf.phone} onChange={(e) => setNf({ ...nf, phone: e.target.value })} /></div>
+            </div>
+            <label className="lb" htmlFor="nc_n">Note for the creative team (optional)</label>
+            <textarea id="nc_n" rows={3} maxLength={500} value={nf.note} onChange={(e) => setNf({ ...nf, note: e.target.value })} />
+            <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}><input type="checkbox" style={{ width: 18, height: 18, minHeight: 0 }} checked={nf.repeat} onChange={(e) => setNf({ ...nf, repeat: e.target.checked })} />Repeat every month</label>
+            <div className="acts"><button disabled={busy || !nf.title.trim()} onClick={createCentral}>Create</button><button className="o" onClick={() => setNf(null)}>Cancel</button></div>
+          </div>
+        )}
+      </div>
+      <div className="card">
+        <div className="cardh"><h2>Repeating every month</h2></div>
+        {series.length === 0 ? <div className="sub">Nothing repeats yet. Tick “Repeat every month” when creating one.</div> : series.map((t) => (
+          <div key={t.id} className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ minWidth: 0, flex: "1 1 220px" }}><b>{t.title}</b><div className="sub">{[t.program, t.send_to, t.last_month ? `last made ${monthLbl(t.last_month)}` : ""].filter(Boolean).join(" · ")}</div></div>
+            {can && <button className="o s" disabled={busy} onClick={() => stopSeries(t.id)}>Stop repeating</button>}
+          </div>
+        ))}
+      </div>
+      <div className="card">
+        <div className="cardh"><h2>This and coming months</h2><span className="sub">The creative team works on these from the Creatives page. When one is ready, share it from here.</span></div>
+        <div className="rqlist">
+          {lists.central.filter((r) => r.creative_state !== "Shared").map((r) => {
+            const isOpen = open === r.id;
+            return (
+              <div key={r.id} className="rq IE">
+                <div className="top tg" role="button" tabIndex={0} onClick={() => setOpen(isOpen ? "" : r.id)}>
+                  <Tile r={r} />
+                  <div className="mid">
+                    <div className="cen">{s(r.details?.title) || "Central creative"}</div>
+                    <div className="prog">{s(r.details?.program) && <span className="pb"><i />{s(r.details?.program)}</span>}<span className="pm">{monthLbl((r.start_date ?? "").slice(0, 7))}</span></div>
+                    {s(r.details?.note) && <div className="sub">{s(r.details?.note)}</div>}
+                  </div>
+                  {chips(r)}
+                </div>
+                {isOpen && (r.creative_state === "Ready" ? <ShareCard r={r} tpl={undefined} busy={busy} onShared={markShared} /> : <div className="pn"><div className="sub">The creative is {r.creative_state ? (r.creative_state === "Review" ? "under review" : "being made") : "not started"}. It can be shared once it is approved. <Link className="lk2" href="/scheduling/creatives">Open the Creatives page</Link></div></div>)}
+              </div>
+            );
+          })}
+          {!lists.central.some((r) => r.creative_state !== "Shared") && <div className="sub">No central creatives are waiting.</div>}
+        </div>
+      </div>
+    </>
+  );
+
+  const templatesView = (
+    <div className="card tw">
+      <div className="cardh"><h2>Message templates</h2><span className="sub">The message that goes with each creative link. Placeholders: {PH}. For Malayalam, {"{venue}"} uses the venue name in Malayalam.</span></div>
+      <table className="stt"><thead><tr><th>Program</th><th>Message</th><th /></tr></thead>
+        <tbody>
+          {tpls.map((t) => {
+            const k = `${t.program}|${t.language}`;
+            return (
+              <Fragment key={k}>
+                <tr>
+                  <td data-l="Program"><b>{t.program}</b><div className="sub">{t.language}</div></td>
+                  <td data-l="Message" lang={t.language === "Malayalam" ? "ml" : undefined}>{t.body.split("\n")[0] || <span className="sub">Empty. Nothing is filled in for this one.</span>}</td>
+                  <td style={{ textAlign: "right" }}><button className="o sm" onClick={() => { setTplEdit(tplEdit === k ? null : k); setTplText(t.body); }}>{tplEdit === k ? "Close" : "Edit"}</button></td>
+                </tr>
+                {tplEdit === k && (
+                  <tr className="xrow"><td colSpan={3}>
+                    <label className="lb" htmlFor={`tp_${k}`}>{t.program} · {t.language}</label>
+                    <textarea id={`tp_${k}`} rows={9} maxLength={3000} lang={t.language === "Malayalam" ? "ml" : undefined} value={tplText} onChange={(e) => setTplText(e.target.value)} />
+                    <div className="acts"><button disabled={busy} onClick={() => saveTpl(t)}>Save template</button><button className="o" onClick={() => setTplEdit(null)}>Cancel</button></div>
+                  </td></tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  const cl = cities.filter((c) => !needle || `${c.name} ${c.med_name ?? ""} ${c.pot_name ?? ""}`.toLowerCase().includes(needle));
+  const cpages = Math.max(1, Math.ceil(cl.length / 12));
+  const contactsView = (
+    <div className="card tw">
+      <div className="cardh" style={{ display: "block" }}><h2>Centre contacts</h2>
+        <div className="sub">The two WhatsApp contacts for each centre. The share screen shows one button for each person.</div>
+        <input style={{ width: "100%", marginTop: 8 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or name" aria-label="Search" /></div>
+      <table className="stt"><thead><tr><th>Centre</th><th>Meditators</th><th>Potential meditators</th><th /></tr></thead>
+        <tbody>
+          {cl.slice(page * 12, page * 12 + 12).map((c) => (
+            <Fragment key={c.id}>
+              <tr>
+                <td data-l="Centre"><b>{c.name}</b></td>
+                <td data-l="Meditators">{c.med_name || c.med_phone ? <>{c.med_name}<div className="sub">{c.med_phone}</div></> : <span className="sub">not set</span>}</td>
+                <td data-l="Potential meditators">{c.pot_name || c.pot_phone ? <>{c.pot_name}<div className="sub">{c.pot_phone}</div></> : <span className="sub">not set</span>}</td>
+                <td style={{ textAlign: "right" }}><button className="o sm" onClick={() => { if (cEdit === c.id) setCEdit(null); else { setCEdit(c.id); setCf({ mn: c.med_name ?? "", mp: c.med_phone ?? "", pn: c.pot_name ?? "", pp: c.pot_phone ?? "" }); } }}>{cEdit === c.id ? "Close" : "Edit"}</button></td>
+              </tr>
+              {cEdit === c.id && (
+                <tr className="xrow"><td colSpan={4}>
+                  <div className="f">
+                    <div><label className="lb" htmlFor="cf_mn">Meditators coordinator</label><input id="cf_mn" maxLength={60} value={cf.mn} onChange={(e) => setCf({ ...cf, mn: e.target.value })} /></div>
+                    <div><label className="lb" htmlFor="cf_mp">Phone(s)</label><input id="cf_mp" inputMode="tel" maxLength={40} value={cf.mp} onChange={(e) => setCf({ ...cf, mp: e.target.value })} /></div>
+                    <div><label className="lb" htmlFor="cf_pn">Potential meditators coordinator</label><input id="cf_pn" maxLength={60} value={cf.pn} onChange={(e) => setCf({ ...cf, pn: e.target.value })} /></div>
+                    <div><label className="lb" htmlFor="cf_pp">Phone(s)</label><input id="cf_pp" inputMode="tel" maxLength={40} value={cf.pp} onChange={(e) => setCf({ ...cf, pp: e.target.value })} /></div>
+                  </div>
+                  <div className="sub">Two people can share a field: “Aparna / Manu” with “9526789699 / 9207918703”.</div>
+                  <div className="acts"><button disabled={busy} onClick={() => saveContacts(c.id)}>Save contacts</button><button className="o" onClick={() => setCEdit(null)}>Cancel</button></div>
+                </td></tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+      <div className="rqpg"><span className="sub">{cl.length ? `Showing ${page * 12 + 1} to ${Math.min(cl.length, page * 12 + 12)} of ${cl.length}` : "No centres"}</span>
+        <div className="acts pg"><button className="o" disabled={page <= 0} onClick={() => setPage(page - 1)}>Previous</button><button className="o" disabled={page >= cpages - 1} onClick={() => setPage(page + 1)}>Next</button></div></div>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="pghd"><h1>Communication</h1><div className="sub">Share the finished creatives for Inner Engineering and Monthly Satsang with the centres and the meditator groups.</div></div>
+      <div className="kpis" style={{ marginBottom: 12 }}>
+        {kpi(shareList.length, "messages to share", "creative ready, web updated", "share", "chat")}
+        {kpi(lists.wait.length, "waiting for creatives", "not ready to send yet", "wait", "clock")}
+        {kpi(lists.shared.length, "shared", "delivered so far", "shared", "checkc")}
+        {kpi(lists.central.filter((r) => r.creative_state !== "Shared").length, "central creatives", "made by the team", "central", "image")}
+      </div>
+      <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
+        {tabs.map(([k, label, n]) => <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}{n != null ? ` ${n}` : ""}</button>)}
+      </div>
+      {err && <div className="why" style={{ marginBottom: 8 }}><div>{err}</div></div>}
+      {tab === "share" && listCard("No messages are waiting. A program shows here once its creative is approved and the web update is done.")}
+      {tab === "wait" && listCard("Nothing is waiting for a creative.")}
+      {tab === "shared" && listCard("Nothing has been shared yet.")}
+      {tab === "central" && centralView}
+      {tab === "templates" && templatesView}
+      {tab === "contacts" && contactsView}
+    </>
+  );
+}
