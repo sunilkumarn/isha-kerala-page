@@ -832,3 +832,21 @@
 .sch .asr>.rea{flex:1 1 auto;min-width:0;flex-wrap:nowrap}
 .sch .asr select, .sch .acts>.rea select{flex:1 1 auto;min-width:0;width:auto}
 .sch .asr button, .sch .acts>.rea button{flex:none;white-space:nowrap}
+
+/* Malayalam venue / boarding point card */
+.sch .vml{gap:8px;padding:12px 14px}
+.sch .vml .vmh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sch .vml .vmh b{font-size:13px;font-weight:700;color:var(--ink);margin-right:auto}
+.sch .vml .vmr{display:grid;grid-template-columns:92px minmax(0,1fr);gap:2px 12px;align-items:start;padding-top:8px;border-top:1px solid var(--line)}
+.sch .vml .vmr>span.k{font-size:12px;font-weight:600;color:var(--mut);padding-top:3px}
+.sch .vml .vmv{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sch .vml .vml1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:700;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.sch .vml .vml1 button{min-height:28px;padding:0 10px;font-size:12px}
+.sch .vml .vme{font-size:12.5px;color:var(--mut);overflow-wrap:anywhere}
+.sch .vml .vmn{font-size:13px;color:var(--mut);font-style:italic}
+.sch .vml .vmf{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding-top:8px;border-top:1px solid var(--line)}
+.sch .vml .vmf label{font-size:12px;font-weight:600;color:var(--mut);display:block;margin-bottom:4px}
+.sch .vml .vmf a{display:inline-block;margin-top:4px;font-size:12.5px}
+.sch .vml .vma{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sch .vml .vmt{font-size:12.5px;color:var(--mut)}
+@media(max-width:520px){.sch .vml .vmr{grid-template-columns:1fr}}
