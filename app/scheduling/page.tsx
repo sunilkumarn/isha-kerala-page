@@ -197,9 +197,9 @@ function Home() {
       return [r.id, r.cities?.name, r.program_name, r.teachers?.name, r.language, d.sender, r.start_date ? fmt(r.start_date) : "", r.end_date ? fmt(r.end_date) : ""].join(" ").toLowerCase().includes(needle);
     });
     rs = rs.slice();
-    if (stage === "req") rs.sort((a, b) => a.created_at.localeCompare(b.created_at));
-    else if (stage === "cx") rs.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
-    else rs.sort((a, b) => (a.start_date ?? "9").localeCompare(b.start_date ?? "9"));
+    // Newest first: new requests by when they were raised, every other lane by the latest change.
+    if (stage === "req") rs.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    else rs.sort((a, b) => String(b.updated_at ?? b.created_at).localeCompare(String(a.updated_at ?? a.created_at)));
     return rs;
   }, [base, stage, q, fp, centre, month, older]);
 
@@ -373,16 +373,15 @@ function Home() {
         </div>
         {error && <div className="card"><div className="why"><div>{error}</div></div></div>}
         <div className="card rql">
-          <div className="cardh">
-            <span className="sub">{filtered.length} {filtered.length === 1 ? "request" : "requests"}{anyF ? " match your filters" : ""}</span>
+          {anyF && <div className="cardh">
             <span className="appl">
               {month && <button className="fch on" onClick={() => setMonth("")}>{monthLbl(month)} &times;</button>}
               {fp.map((n) => <button key={n} className="fch on" onClick={() => togFp(n)}>{n} &times;</button>)}
             </span>
-            {anyF && <a className="lk" href="#" onClick={(e) => { e.preventDefault(); go(s); }}>Clear filters</a>}
-          </div>
+            <a className="lk" href="#" onClick={(e) => { e.preventDefault(); go(s); }}>Clear filters</a>
+          </div>}
           <div className="rqpg">
-            <span className="sub">{filtered.length ? `Showing ${pg * per + 1} to ${Math.min(filtered.length, pg * per + per)} of ${filtered.length}` : "Showing 0 of 0"}</span>
+            <span className="sub">{filtered.length ? `Showing ${pg * per + 1} to ${Math.min(filtered.length, pg * per + per)} of ${filtered.length} ${filtered.length === 1 ? "request" : "requests"}${anyF ? " matching your filters" : ""}` : "No requests" + (anyF ? " match your filters" : "")}</span>
             <div className="acts pg">
               <button className="o" disabled={pg <= 0} onClick={() => setPage(pg - 1)}>Previous</button>
               <button className="o" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next</button>
