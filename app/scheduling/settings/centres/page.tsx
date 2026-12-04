@@ -1,5 +1,6 @@
 "use client";
 
+import { DORDER } from "../../CityOptions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { isAdmin } from "@/lib/scheduling";
@@ -13,7 +14,6 @@ type Person = { id: string; city_id: string; kind: string; name: string | null; 
 type Over = { scope: string; name: string };
 type Form = { id: string | null; name: string; district: string; email: string; coord: string; phone: string; med: string; medPh: string; pot: string; potPh: string; tier: string };
 
-const DORDER = ["Thiruvananthapuram", "Kollam", "Pathanamthitta", "Alappuzha", "Kottayam", "Idukki", "Ernakulam", "Thrissur", "Palakkad", "Malappuram", "Kozhikode", "Wayanad", "Kannur", "Kasaragod"];
 const KINDS: [string, string, string][] = [["coordinator", "coord", "phone"], ["meditators", "med", "medPh"], ["potential_meditators", "pot", "potPh"]];
 const slugOf = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 

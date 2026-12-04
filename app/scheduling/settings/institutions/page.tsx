@@ -1,5 +1,6 @@
 "use client";
 
+import { CityOptions, useDistricts } from "../../CityOptions";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useMe } from "../../MeContext";
@@ -15,6 +16,7 @@ export default function InstitutionsPage() {
   const canEd = !!me?.roles.some((r) => r === "admin" || r === "scheduling" || r === "hatha_scheduling");
   const [rows, setRows] = useState<Inst[]>([]);
   const [cities, setCities] = useState<City[]>([]);
+  const districts = useDistricts();
   const [city, setCity] = useState("");
   const [q, setQ] = useState("");
   const [archived, setArchived] = useState(false);
@@ -70,7 +72,7 @@ export default function InstitutionsPage() {
         <div className="acts" style={{ justifyContent: "flex-start", flexWrap: "wrap" }}>
           <select aria-label="Centre" value={city} onChange={(e) => { setCity(e.target.value); setPage(0); }}>
             <option value="">All centres</option>
-            {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <CityOptions cities={cities} districts={districts} />
           </select>
           <input aria-label="Search" placeholder="Search by name or address" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
           <button className={archived ? "" : "o"} aria-pressed={archived} onClick={() => { setArchived(!archived); setPage(0); }}>{archived ? "Showing archived" : "Show archived"}</button>

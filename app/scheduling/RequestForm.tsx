@@ -1,5 +1,6 @@
 "use client";
 
+import { CityOptions, useDistricts } from "./CityOptions";
 import { googleTranslateUrl } from "@/lib/venueMl";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -158,6 +159,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const isPrivate = program === privName;
   const instSame = isPrivate && s.inst.same !== "No";   // the program is held at the institution itself
   const usesHall = !isVisit && !isTemple;
+  const districts = useDistricts();
   const myCities = useMemo(() => (staff || open ? cities : cities.filter((c) => me?.centre_ids.includes(c.id))), [cities, staff, open, me]);
   const cityVenues = venues.filter((v) => v.city_id === s.cityId);
 
@@ -302,7 +304,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
           <Field label="Centre" req>
             <select value={s.cityId} onChange={(e) => set("cityId", e.target.value)}>
               <option value="">Select the centre</option>
-              {(chosen?.default_city_id && !staff ? cities : myCities).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <CityOptions cities={chosen?.default_city_id && !staff ? cities : myCities} districts={districts} />
             </select>
           </Field>
           <Field label="Name" req><input maxLength={60} value={s.sender} onChange={(e) => set("sender", e.target.value)} autoComplete="off" /></Field>

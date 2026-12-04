@@ -63,7 +63,6 @@ export default function CreativesPage() {
   const me = useMe();
   const coord = !!me?.roles.some((r) => r === "creative_coordinator" || r === "admin");
   const vol = !coord && !!me?.roles.includes("creative_volunteer");
-  const isComm = !!me?.roles.includes("communication");
   const canDeliver = coord || !!me?.roles.includes("communication");
   const myEmail = (me?.email ?? "").toLowerCase();
   const canWork = (r: Row) => coord || (vol && (r.creative_assignee_email ?? "").toLowerCase() === myEmail);
@@ -297,8 +296,8 @@ export default function CreativesPage() {
         <div className="acts">
           {coord && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Confirm</button>}
           {coord && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => setChg(chg === r.id ? null : r.id)}>Request changes</button>}
-          {canDeliver && r.creative_state === "Ready" && ((!viaComm && r.status !== "Central") || isComm) && <button disabled={busy} onClick={() => act(r.id, "shared")}>Mark sent</button>}
-          {k === "ready" && (viaComm || r.status === "Central") && !isComm && <span className="sub">Confirmed. Communication takes it from here.</span>}
+          {canWork(r) && r.creative_state === "Ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>{viaComm || r.status === "Central" ? "Mark delivered to communication team" : "Mark delivered to creative contact"}</button>}
+          {r.creative_state === "Shared" && <span className="sub">{viaComm || r.status === "Central" ? "Delivered to the communication team." : "Delivered to the creative contact."}</span>}
         </div>
         {chg === r.id && (
           <div className="cxp">
@@ -354,7 +353,7 @@ export default function CreativesPage() {
                   </div>
                   <div className="rt2">
                     <span className={`stc ${gone(r) ? "mu" : r.status === "Web updated" ? "ok" : "wa"}`}>{gone(r) ? <Ic n="archive" /> : r.status === "Web updated" ? <Ic n="check" /> : <Ic n="clock" />}{r.status === "Awaiting Web Update" ? "Confirmed" : r.status}</span>
-                    {!gone(r) && <span className={`stc ${sc}`}><Ic n="image" />{r.creative_state === "Shared" ? "Creative delivered" : LABEL[k]}</span>}
+                    {!gone(r) && <span className={`stc ${sc}`}><Ic n="image" />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
                   </div>
                 </div>
                 {!wide && isOpen && detail(r)}
