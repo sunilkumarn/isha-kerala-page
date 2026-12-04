@@ -100,12 +100,13 @@ const addDays = (d: string, n: number) => {
   return x.toISOString().slice(0, 10);
 };
 
-/** `open`: the public form at /request. Anyone can fill it in without signing in. */
 export default function RequestForm({ initial, open = false }: { initial?: RequestRow; open?: boolean }) {
+  // open = the public link: no login, the person types their own name and number, the data comes through open_form_data.
   const me = useMe();
-  const [done, setDone] = useState(false);
   const router = useRouter();
   const staff = isStaff(me);
+  const who = staff || open;   // name and contact are typed, not taken from a profile
+  const [done, setDone] = useState<string | null>(null);
   const [cities, setCities] = useState<City[]>([]);
   const [programs, setPrograms] = useState<ProgramSetup[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
@@ -117,6 +118,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     return EMPTY;
   });
   const [error, setError] = useState<string | null>(null);
+  const [trap, setTrap] = useState("");   // hidden trap field
   const [saving, setSaving] = useState(false);
   const set = <K extends keyof S>(k: K, v: S[K]) => setS((p) => ({ ...p, [k]: v }));
   const setIn = (g: "visit" | "inst" | "temple", k: string, v: string) => setS((p) => ({ ...p, [g]: { ...p[g], [k]: v } }));
@@ -124,6 +126,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
   useEffect(() => {
     (async () => {
+      if (open) {
+        const { data, error } = await supabase.rpc("open_form_data");
+        if (error || !data) return setError("The form could not load. Please try again in a little while.");
+        const o = data as { cities: City[]; programs: ProgramSetup[]; venues: Venue[] };
+        setCities(o.cities ?? []); setPrograms(o.programs ?? []); setVenues(o.venues ?? []);
+        return;
+      }
       const [c, p, v, ins] = await Promise.all([
         supabase.from("cities").select("id, name").order("name"),
         supabase.from("program_setup").select("name, active, conducted_by, fee, assignment, centre_requestable, centre_specific, default_city_id, note, internal_portal").eq("active", true),
@@ -172,11 +181,11 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   useEffect(() => { if (!s.cityId && myCities.length === 1) set("cityId", myCities[0].id); }, [myCities, s.cityId]);
   // A centre coordinator never types their own name and number: both come from the profile, and they are also the creative contact.
   useEffect(() => {
-    if (staff || open || !me) return;   // the public form has no profile: visitors type their name and number
+    if (who || !me) return;
     const name = (me.full_name ?? "").trim(), ph = (me.phone ?? "").replace(/\D/g, "").slice(-10);
     setS((p) => ({ ...p, sender: name, sphone: ph, csame: true, cn: name, cp: ph }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [staff, me?.full_name, me?.phone]);
+  }, [who, me?.full_name, me?.phone]);
   useEffect(() => { if (isIE && s.start) set("end", addDays(s.start, Number(s.days) - 1)); }, [isIE, s.start, s.days]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cityInsts = insts.filter((x) => x.city_id === s.cityId);
@@ -199,7 +208,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     if (!s.cityId) return "Choose the centre.";
     if (!program) return "Choose the program.";
     if (inGroup && !s.sp) return "Choose which program inside the group.";
-    if (!staff && !open && (!s.sender.trim() || s.sphone.replace(/\D/g, "").length < 10)) return `Your ${!s.sender.trim() ? "name" : "mobile number"} is missing from your profile. Ask the admin to add it under People, then reload this page.`;
+    if (!who && (!s.sender.trim() || s.sphone.replace(/\D/g, "").length < 10)) return `Your ${!s.sender.trim() ? "name" : "mobile number"} is missing from your profile. Ask the admin to add it under People, then reload this page.`;
     if (!s.sender.trim()) return "Enter the name of the person who asked for this program.";
     if (s.sphone.replace(/\D/g, "").length < 10) return "Enter their 10 digit contact number.";
     if (LANG_REQ.includes(base) && !s.language) return "Choose the language.";
@@ -249,7 +258,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     if (isVisit) { start = s.visit.vdd; end = s.visit.vad; }
 
     const details: Record<string, unknown> = {
-      origin: open ? "Public form" : staff ? "Scheduler" : "Centre",
+      origin: staff ? "Scheduler" : open ? "Public form" : "Centre",
       sender: s.sender.trim(), senderPhone: s.sphone.trim(),
       hallBooked: usesHall ? s.hall : "", hallRent: s.rent, regExpected: isVisit ? s.visit.ve : s.reg,
       venueText: !instSame && s.venueId === OTHER ? s.venueText.trim() : "", venueMl: !instSame && s.venueId === OTHER ? s.venueMl.trim() : "", pincode: s.pin, map: s.map,
@@ -263,7 +272,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       ...(isTemple ? { occasion: s.temple.toc === "Other occasion" ? s.temple.ton || "Other occasion" : s.temple.toc, offerings: s.tof, temple: { ...s.temple, facilities: s.tfa } } : {}),
       form: s,   // the whole form, so Edit request can reopen it exactly as it was filled in
     };
-    if (isPrivate && !open) {   // visitors on the public form cannot save institutions; the details still go on the request
+    if (isPrivate && !open) {
       // Keep the institution for next time: any private program at this centre can pick it again.
       const sv = await supabase.rpc("save_institution", { p_city: s.cityId, p_name: s.inst.in ?? "", p_address: s.inst.ia ?? "", p_pincode: s.inst.ip ?? "", p_map: s.inst.im ?? "", p_name_ml: instSame ? s.inst.inml ?? "" : "", p_address_ml: instSame ? s.inst.iaml ?? "" : "", p_contact: s.inst.ic ?? "", p_phone: s.inst.iph ?? "" });
       if (sv.error) { setSaving(false); return setError(sv.error.message); }
@@ -286,14 +295,12 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       return router.push(`/scheduling/${initial.id}`);
     }
     if (open) {
-      // Visitors can add a request but not read requests back, so no .select() and no history row here.
-      const { error } = await supabase.from("requests").insert({ ...row, status: "Submitted", created_by: null });
+      const r = await supabase.rpc("submit_open_request", { p: { row, details, website: trap } });
       setSaving(false);
-      if (error) return setError("The request could not be sent. Please check the details and try again, or contact the scheduling team.");
-      setS(EMPTY);
-      setDone(true);
-      window.scrollTo(0, 0);
-      return;
+      const res = r.data as { ok: boolean; ref?: string; error?: string } | null;
+      if (r.error || !res) return setError("Could not send the request. Please try again.");
+      if (!res.ok) return setError(res.error ?? "Could not send the request.");
+      return setDone(res.ref ?? "");
     }
     const { data, error } = await supabase.from("requests").insert({ ...row, status: "Submitted", created_by: me?.email }).select("id").single();
     if (error) {
@@ -304,16 +311,14 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     router.push(`/scheduling/${data.id}`);
   };
 
-  if (done)
-    return (
-      <div className="sch-form">
-        <section className="card">
-          <h2>Request sent</h2>
-          <p className="sub">Thank you. The scheduling team will look at it and contact the person who asked for this program.</p>
-          <button type="button" className="btn" onClick={() => setDone(false)}>Raise another request</button>
-        </section>
-      </div>
-    );
+  if (done !== null) return (
+    <div className="sch-form" style={{ textAlign: "center", padding: "32px 0" }}>
+      <h1>Request received</h1>
+      <p className="sub" style={{ fontSize: 15 }}>Thank you, {s.sender.trim()}. The scheduling team will check it and call {s.sphone.trim()} if they need anything more. Nothing is announced until they confirm it.</p>
+      {done && <p className="sub">Your reference: <b>{done}</b></p>}
+      <div><button type="button" className="o" onClick={() => { setDone(null); setS(EMPTY); setTrap(""); }}>Send another request</button></div>
+    </div>
+  );
 
   return (
     <form onSubmit={submit} className="sch-form">
@@ -331,7 +336,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <CityOptions cities={chosen?.default_city_id && !staff ? cities : myCities} districts={districts} />
             </select>
           </Field>
-          {staff || open ? (
+          {who ? (
             <>
               <Field label="Name" req><input maxLength={60} value={s.sender} onChange={(e) => set("sender", e.target.value)} autoComplete="off" /></Field>
               <Field label="Contact number" req hint="The person at the centre who asked for this program.">
@@ -568,11 +573,11 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
           <h2>Creative delivery</h2>
           <div className="stack">
             <div className="hint">The creative team sends the poster and videos for this program to this person.</div>
-            {!staff && !open ? <div className="hint">The creative team will send it to <b>{s.sender || "you"}</b>{s.sphone ? ` · ${s.sphone}` : ""}, from your profile.</div> : <label className="hrow">
+            {!who ? <div className="hint">The creative team will send it to <b>{s.sender || "you"}</b>{s.sphone ? ` · ${s.sphone}` : ""}, from your profile.</div> : <label className="hrow">
               <input type="checkbox" checked={s.csame} onChange={(e) => setS((p) => ({ ...p, csame: e.target.checked, cn: e.target.checked ? p.sender : "", cp: e.target.checked ? p.sphone : "" }))} />
               <span>Creative contact is the person who asked (use their name and number)</span>
             </label>}
-            {(staff || open) && <div className="f two">
+            {who && <div className="f two">
               <Field label="Contact name"><input maxLength={60} readOnly={s.csame} value={s.cn} onChange={(e) => set("cn", e.target.value)} /></Field>
               <Field label="Contact phone"><input inputMode="numeric" maxLength={10} readOnly={s.csame} value={s.cp} onChange={(e) => set("cp", e.target.value)} /></Field>
             </div>}
@@ -581,6 +586,11 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         </section>
       )}
 
+      {open && (
+        <div aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }}>
+          <label>Website<input tabIndex={-1} autoComplete="off" name="website" value={trap} onChange={(e) => setTrap(e.target.value)} /></label>
+        </div>
+      )}
       {error && <div className="err" role="alert">{error}</div>}
       <button className="btn go" disabled={saving}>{saving ? "Saving…" : initial ? "Save changes" : "Submit request"}</button>
     </form>
