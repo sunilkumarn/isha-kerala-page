@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, NEXT_STATUS, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { CallBtns, persons } from "./Contact";
@@ -128,6 +128,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   useEffect(() => { setPick(r.teacher_id ?? ""); setPending(null); setCx(null); setCxOpen(false); setError(null); }, [r.id, r.teacher_id]);
 
   const done = async () => { await load(); onChanged(); };
+  const webSub = by !== "Centre" && webSubmitted(r);
+  const submitForWeb = () => change({ details: { ...d, webSubmittedAt: new Date().toISOString(), webSubmittedBy: me?.email } }, "Submitted for web update");
+  const undoSubmitted = () => change({ details: { ...d, webSubmittedAt: null, webSubmittedBy: null } }, "Submitted for web update undone");
   const slKind = shortLinkKind(r);
   const slSaved = String((r.details as Record<string, unknown> | null)?.shortLink ?? "").trim();
   // When the web update question opens, look up the saved short links for this centre and program type and pre-fill the best match.
@@ -407,6 +410,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         return secs.length ? <div className="xgs">{secs}</div> : null;
       })()}
 
+      {webSub && (
+        <div className="info"><div className="ln"><Ic n="clock" /><div><b>Submitted for web update</b>{d.webSubmittedAt ? ` on ${String(d.webSubmittedAt).slice(0, 10).split("-").reverse().join("/")}` : ""}. It can take a few days to go live in the Ashram portal. The request moves to Web updated once it is marked updated.</div></div></div>
+      )}
       {slSaved && (staff || status === "Web updated") && (
         <div className="info"><div className="ln"><Ic n="ext" /><div><span className="xk">Registration link:</span> <a className="lk" href={slSaved} target="_blank" rel="noreferrer">{slSaved.replace(/^https?:\/\//, "")}</a><Cp text={slSaved} on /></div></div></div>
       )}
@@ -524,7 +530,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none" }}>Edit request</Link>}
           {staff && status === "Awaiting Web Update" && (askAshram
             ? <div className="rb" style={{ width: "100%" }}>
-                <div style={{ fontWeight: 600, marginBottom: 8 }}>Has this been updated in the Ashram portal?</div>
+                <div style={{ fontWeight: 600, marginBottom: 8 }}>Is this live in the Ashram portal?</div>
                 {slKind && (
                   <div className="f" style={{ gridTemplateColumns: "1fr", marginBottom: 10 }}>
                     <div>
@@ -539,7 +545,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                   <button className="o" onClick={() => setAskAshram(false)}>Not yet</button>
                 </div>
               </div>
-            : <button disabled={busy || (canPub && !venueOk)} onClick={() => { if (unlinked) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else setAskAshram(true); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{canPub ? "Web update" : "Mark web updated"}</button>)}
+            : <button disabled={busy || (canPub && !venueOk)} onClick={() => { if (unlinked) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else if (webSub) setAskAshram(true); else void submitForWeb(); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{by === "Centre" ? (canPub ? "Web update" : "Mark web updated") : webSub ? "Mark web updated" : "Submitted for web update"}</button>)}
+          {staff && status === "Awaiting Web Update" && webSub && !askAshram && <button className="o" disabled={busy} onClick={() => undoSubmitted()}>Not submitted yet</button>}
           {staff && status === "Web updated" && <button className="o" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
           {staff && status === "Postponed" && nextOk.some((n) => n.to === "Submitted") && (
             <button className="o" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>

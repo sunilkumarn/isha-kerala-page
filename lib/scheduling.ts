@@ -145,6 +145,9 @@ export function daysBetween(a: string, b: string) {
 }
 
 
+/** Ashram programs go to the web update lane in two steps: first submitted for web update, then marked web updated once it is live. */
+export const webSubmitted = (r: { status: string; details?: Record<string, unknown> | null }) => r.status === "Awaiting Web Update" && !!r.details?.webSubmittedAt;
+
 /** Registration short links: the column of the Short Link map a request belongs to, or null when the program has no short link. */
 export const SHORT_KINDS = ["Malayalam", "English", "Youth Program", "Institution", "Free Yoga", "Guru Pooja", "Guru Poornima"] as const;
 export function shortLinkKind(r: { program_name: string; language?: string | null; details?: Record<string, unknown> | null }): string | null {
