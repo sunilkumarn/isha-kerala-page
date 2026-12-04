@@ -236,6 +236,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const venueOk = travel || isInst || !!r.venue_id || !!typedVenue;
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
   const direct = !toWeb && canPub;
+  const rlEditor = staff && !toWeb && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update" || r.status === "Web updated");   // staff get the editable registration link row, so the plain link line is hidden for them
   const needVenue = direct && !venueOk;
   // The creative team needs the venue in Malayalam: a scheduler must add it (or accept the suggestion) before Confirm.
   const mlStage = (sched || (staff && r.status !== "Submitted")) && !travel && !isInst && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update");
@@ -416,7 +417,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         }
         const visitRows: React.ReactNode[] = [];
         if (visit && d.fee) visitRows.push(<div className="ln" key="vf"><Ic n="rupee" /><div><span className="xk">Fee, set by the centre:</span> <b>{inr(d.fee)} per person</b></div></div>);
-        if (d.regLink) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={S(d.regLink)} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
+        if (d.regLink && !rlEditor) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={S(d.regLink)} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
         const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
         const secs = [
           sec("Program", progRows), sec("Visit", visitRows),
@@ -430,7 +431,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       {slSaved && (staff || status === "Web updated") && (
         <div className="info"><div className="ln"><Ic n="ext" /><div><span className="xk">Registration link:</span> <a className="lk" href={slSaved} target="_blank" rel="noreferrer">{slSaved.replace(/^https?:\/\//, "")}</a><Cp text={slSaved} on /></div></div></div>
       )}
-      {staff && !toWeb && canPub && (status === "Submitted" || status === "Awaiting Web Update" || status === "Web updated") && (
+      {rlEditor && (
         <div className="info"><div className="ln"><Ic n="ext" /><div>
           <span className="xk">Registration link:</span>{" "}
           {rlOpen ? (
