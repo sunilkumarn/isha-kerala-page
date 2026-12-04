@@ -1050,3 +1050,11 @@ html:has(.sch){scrollbar-gutter:stable}
 
 .sch .igtop{margin-bottom:16px}
 .sch .igtop .sub{max-width:640px}
+
+/* Requests filters: search, centre and sort on one row; program types on their own row below, so no chip drops alone onto a second line */
+.sch .ftool{gap:10px 0}
+.sch .ftool .fbar{flex:1 1 100%}
+.sch .ftool .fx{flex:1 1 100%}
+.sch .ftool .fx .fxr:first-child{min-height:0;gap:8px}
+.sch .ftool .fx .fxl{min-width:0;margin-right:6px}
+.sch .ftool .fx .fxs{margin-left:0}
