@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Hanken_Grotesk } from "next/font/google";
 import { supabase } from "@/lib/supabase";
-import { canTemplates, isAdmin, isCreative, isStaff, type Me } from "@/lib/scheduling";
+import { canTemplates, isAdmin, isCreative, isCreativeCoordinator, isStaff, type Me } from "@/lib/scheduling";
 import { MeContext } from "./MeContext";
 import { Ic } from "./Icons";
 
@@ -96,6 +96,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   if (isStaff(me)) sets.push(["sliders", "Program setup", "/scheduling/settings/program-setup"]);
   if (isAdmin(me)) sets.push(["tag", "Plan labels", "/scheduling/settings/plan-labels"]);
   if (canTemplates(me)) sets.push(["file", "Templates", "/scheduling/settings/templates"]);
+  if (isCreativeCoordinator(me)) sets.push(["file", "Source files", "/scheduling/settings/source-files"]);
   if (isAdmin(me)) sets.push(["building", "Venues", "/scheduling/settings/venues"]);
   if (isAdmin(me)) sets.push(["pin", "Centres", "/scheduling/settings/centres"], ["rupee", "Fees", "/scheduling/settings/fees"]);
   if (sets.length) items.push(["sliders", "Settings", sets[0][2], pathname.startsWith("/scheduling/settings")]);
