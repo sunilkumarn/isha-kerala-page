@@ -11,6 +11,7 @@ import RequestPanel, { baseName } from "../RequestPanel";
 import { CallBtns } from "../Contact";
 import VenueMl from "../VenueMl";
 import BoardingMl from "../BoardingMl";
+import InstMl from "../InstMl";
 
 type Link = { name: string; url: string; by?: string; added?: string };
 type Change = { by: string; note: string; at: string; done: boolean };
@@ -247,7 +248,7 @@ export default function CreativesPage() {
         {notes.map((c, i) => (
           <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · {c.by}</b>{c.note}</div>
         ))}
-        {k !== "cx" && r.status !== "Central" && (d.visitType || /visit$|Shivaratri at Isha/i.test(prog) ? <BoardingMl r={r} canEdit={coord} onSaved={load} /> : <VenueMl r={r} canEdit={coord} onSaved={load} />)}
+        {k !== "cx" && r.status !== "Central" && (d.institution && typeof d.institution === "object" && ((d.institution as Record<string, string>).same === "Yes" || ((d.institution as Record<string, string>).same === undefined && !r.venue_id)) ? <InstMl inst={d.institution as Record<string, string>} /> : d.visitType || /visit$|Shivaratri at Isha/i.test(prog) ? <BoardingMl r={r} canEdit={coord} onSaved={load} /> : <VenueMl r={r} canEdit={coord} onSaved={load} />)}
         {coord && k !== "cx" && k !== "shared" && !expired && (
           <div className="pn">
             <label className="lb" htmlFor={`who_${r.id}`}>{r.creative_assignee ? "Assigned to" : "Which creative volunteer will make this?"}</label>

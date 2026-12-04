@@ -152,6 +152,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const isHatha = base === "Hatha Yoga";
   const isIE = base === "Inner Engineering";
   const isPrivate = program === privName;
+  const instSame = isPrivate && s.inst.same !== "No";   // the program is held at the institution itself
   const usesHall = !isVisit && !isTemple;
   const myCities = useMemo(() => (staff || open ? cities : cities.filter((c) => me?.centre_ids.includes(c.id))), [cities, staff, open, me]);
   const cityVenues = venues.filter((v) => v.city_id === s.cityId);
@@ -189,13 +190,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       if (!s.start) return "Choose the start date.";
       if (s.end && s.end < s.start) return "The end date is before the start date.";
     }
-    if (isPrivate) for (const k of ["in", "ia", "ip", "ic", "iph", "iv", "ivp"]) if (!s.inst[k]) return "Fill in all the private institution details.";
+    if (isPrivate) for (const k of ["in", "ia", ...(instSame ? ["inml", "iaml"] : []), "ip", "ic", "iph", "iv", "ivp"]) if (!s.inst[k]) return "Fill in all the private institution details.";
     if (isTemple) {
       const t = s.temple;
       if (!t.toc || !s.tof.length || !t.tn || !t.ta || !t.tp || !t.tc || !t.tph) return "Fill in the temple offering details (occasion, offerings, temple name, address, pincode and contact).";
     }
     if (usesHall && (!s.hall || !s.reg || !s.c1)) return "Fill in hall booked, registrations expected and the first inquiry contact.";
-    if (usesHall && s.venueId === OTHER && (!s.venueText.trim() || !s.venueMl.trim())) return "For a new venue, give the venue name and address in English and in Malayalam.";
+    if (usesHall && !instSame && s.venueId === OTHER && (!s.venueText.trim() || !s.venueMl.trim())) return "For a new venue, give the venue name and address in English and in Malayalam.";
     return null;
   };
 
@@ -216,20 +217,20 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       origin: open ? "Public form" : staff ? "Scheduler" : "Centre",
       sender: s.sender.trim(), senderPhone: s.sphone.trim(),
       hallBooked: usesHall ? s.hall : "", hallRent: s.rent, regExpected: isVisit ? s.visit.ve : s.reg,
-      venueText: s.venueId === OTHER ? s.venueText.trim() : "", venueMl: s.venueId === OTHER ? s.venueMl.trim() : "", pincode: s.pin, map: s.map,
+      venueText: !instSame && s.venueId === OTHER ? s.venueText.trim() : "", venueMl: !instSame && s.venueId === OTHER ? s.venueMl.trim() : "", pincode: s.pin, map: s.map,
       contact1: isVisit ? s.visit.vc : s.c1, contact2: s.c2, gamesGround: s.games, classMaterials: s.mats,
       batches: s.batches, closingMorning: s.closingMorning, youth: s.youth,
       creativeName: s.cn, creativePhone: s.cp, note: s.note.trim(),
       ...(isHatha ? { practices } : {}),
       ...(isVisit ? { visitType: s.vt, boarding: s.visit.vb, boardingMl: (s.visit.vbm ?? "").trim(), departDate: s.visit.vdd, departTime: s.visit.vdt, arriveDate: s.visit.vad, arriveTime: s.visit.vat, regLink: s.visit.vr, fee: s.visit.vf } : {}),
-      ...(isPrivate ? { institution: s.inst } : {}),
+      ...(isPrivate ? { institution: { ...s.inst, same: instSame ? "Yes" : "No", ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}),
       ...(isTemple ? { occasion: s.temple.toc === "Other occasion" ? s.temple.ton || "Other occasion" : s.temple.toc, offerings: s.tof, temple: { ...s.temple, facilities: s.tfa } } : {}),
       form: s,   // the whole form, so Edit request can reopen it exactly as it was filled in
     };
     const row = {
       city_id: s.cityId, program_name: program, start_date: start, end_date: end,
       language: NOLANG.includes(base) ? null : s.language || null,
-      venue_id: s.venueId && s.venueId !== OTHER ? s.venueId : null, details,
+      venue_id: !instSame && s.venueId && s.venueId !== OTHER ? s.venueId : null, details,
     };
 
     if (initial) {
@@ -402,6 +403,16 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
           <div className="stack">
             <Field label="Institution name" req><input maxLength={120} value={s.inst.in ?? ""} onChange={(e) => setIn("inst", "in", e.target.value)} /></Field>
             <Field label="Institution address" req><input maxLength={250} value={s.inst.ia ?? ""} onChange={(e) => setIn("inst", "ia", e.target.value)} /></Field>
+            <label style={{ display: "flex", flexDirection: "row", alignItems: "flex-start", gap: 10, fontWeight: 500 }}>
+              <input type="checkbox" style={{ width: 18, height: 18, minHeight: 0, marginTop: 2, flex: "none" }} checked={instSame} onChange={(e) => setIn("inst", "same", e.target.checked ? "Yes" : "No")} />
+              <span>The program is held at this institution<span className="sub" style={{ display: "block", fontWeight: 400 }}>Untick it if the program is at a different place. You will then choose that venue below.</span></span>
+            </label>
+            {instSame && <>
+            <Field label="Institution name in Malayalam" req hint="The creative team puts this on the poster."><input lang="ml" maxLength={200} value={s.inst.inml ?? ""} onChange={(e) => setIn("inst", "inml", e.target.value)} />
+              {s.inst.in?.trim() ? <a className="lk" href={googleTranslateUrl(s.inst.in.trim())} target="_blank" rel="noopener noreferrer">Open the English name in Google Translate, then copy the Malayalam here</a> : null}</Field>
+            <Field label="Institution address in Malayalam" req><input lang="ml" maxLength={400} value={s.inst.iaml ?? ""} onChange={(e) => setIn("inst", "iaml", e.target.value)} />
+              {s.inst.ia?.trim() ? <a className="lk" href={googleTranslateUrl(s.inst.ia.trim())} target="_blank" rel="noopener noreferrer">Open the English address in Google Translate, then copy the Malayalam here</a> : null}</Field>
+            </>}
             <div className="f two">
               <Field label="Pincode" req><input inputMode="numeric" maxLength={6} value={s.inst.ip ?? ""} onChange={(e) => setIn("inst", "ip", e.target.value)} /></Field>
               <Field label="Map link"><input inputMode="url" placeholder="https://…" value={s.inst.im ?? ""} onChange={(e) => setIn("inst", "im", e.target.value)} /></Field>
@@ -453,7 +464,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="Total hall rent (₹)" hint="Enter 0 if none."><input inputMode="numeric" value={s.rent} onChange={(e) => set("rent", e.target.value)} /></Field>
               <Field label="Registrations expected" req><input inputMode="numeric" value={s.reg} onChange={(e) => set("reg", e.target.value)} /></Field>
             </div>
-            <Field label="Venue" hint="Pincode and map link are filled in from the venue list.">
+            <Field label="Venue" hint="Pincode and map link are filled in from the venue list." hide={instSame}>
               <select value={s.venueId} disabled={!s.cityId} onChange={(e) => pickVenue(e.target.value)}>
                 <option value="">{s.cityId ? "Not decided yet" : "Choose a centre first"}</option>
                 {cityVenues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
