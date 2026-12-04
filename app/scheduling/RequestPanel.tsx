@@ -327,9 +327,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={String(d.map)} /></> : null}{mlLink}</div></div>
         ) : null}
         {(phone1 || ccNames) && (
-          <div className="ln"><Ic n="phone" /><div>Contact: {ccNames}{ccNames && phone1 ? " · " : ""}{phone1 && <>{phone1}<Cp on={cp} text={phone1} />{creative ? null : <> <CallBtns n={phone1} /></>}</>}</div></div>
+          <div className="ln"><Ic n="phone" /><div>Contact: {ccNames}{ccNames && phone1 ? " · " : ""}{phone1 && <>{phone1}<Cp on={cp} text={phone1} /></>}</div></div>
         )}
-        {d.contact2 ? <div className="ln"><Ic n="phone" /><div>Inquiry 2 <b>{S(d.contact2)}</b><Cp on={cp} text={S(d.contact2)} />{creative ? null : <> <CallBtns n={S(d.contact2)} /></>}</div></div> : null}
+        {d.contact2 ? <div className="ln"><Ic n="phone" /><div>Inquiry 2: {S(d.contact2)}<Cp on={cp} text={S(d.contact2)} /></div></div> : null}
         {sched && inst?.ic && <div className="ln"><Ic n="user" /><div>Institution contact: {inst.ic}{inst.iph ? ` · ${inst.iph}` : ""}</div></div>}
         {!creative && d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
         {!r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <div className="ln"><Ic n="person" /><div><span className="sub">No Ishanga assigned</span></div></div> : null}
