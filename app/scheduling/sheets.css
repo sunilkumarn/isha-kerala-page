@@ -882,3 +882,5 @@
 .sch .cpi:hover{background:var(--chip);color:var(--ac)}
 .sch .cpi svg{width:14px;height:14px}
 .sch .mll{background:none;border:0;padding:0;min-height:0;color:var(--ac);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.sch .mll{display:inline;height:auto;line-height:inherit;vertical-align:baseline;margin:0;box-shadow:none}
+.sch .pdp .info .ln .cpi{vertical-align:text-bottom}
