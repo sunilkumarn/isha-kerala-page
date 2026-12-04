@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "@/lib/supabase";
@@ -81,6 +82,7 @@ export default function CreativesPage() {
   const [err, setErr] = useState<string | null>(null);
   const [who, setWho] = useState("");
   const [ln, setLn] = useState({ name: "", url: "" });
+  const [dtab, setDtab] = useState<"creative" | "source">("creative");
   const [chg, setChg] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
@@ -169,8 +171,26 @@ export default function CreativesPage() {
       <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{body(r)}</div>
     </div>
   ) : (
-    <RequestPanel r={r as unknown as RequestRow} creative onChanged={load} extra={<div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{body(r)}</div>} />
+    <RequestPanel r={r as unknown as RequestRow} creative onChanged={load} extra={workTabs(r)} />
   );
+  // The right-hand details stay short: the creative work and the source files sit in two tabs.
+  const workTabs = (r: Row) => {
+    const prog = baseName(r.program_name);
+    const f = srcs.filter((x) => x.program === "*" || x.program === prog || x.program === r.program_name);
+    return (
+      <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+        <div className="seg" role="tablist" style={{ marginBottom: 10 }}>
+          <button role="tab" aria-selected={dtab === "creative"} className={dtab === "creative" ? "on" : ""} onClick={() => setDtab("creative")}>Creative</button>
+          <button role="tab" aria-selected={dtab === "source"} className={dtab === "source" ? "on" : ""} onClick={() => setDtab("source")}>Source files{f.length ? ` (${f.length})` : ""}</button>
+        </div>
+        {dtab === "creative" ? body(r) : (
+          f.length === 0
+            ? <div className="sub">No source files have been added for {prog} yet.{coord ? <> Add them in <Link className="lk2" href="/scheduling/settings/source-files">Settings, Source files</Link>.</> : " Ask the creative coordinator."}</div>
+            : <div className="fl">{f.map((x) => <div key={x.id} className="fi"><span className="fv"><a className="lk2" href={x.url} target="_blank" rel="noreferrer">{x.title}</a><span className="sub">{x.note || "Opens in a new tab"}</span></span></div>)}</div>
+        )}
+      </div>
+    );
+  };
   const goList = (f: "all" | Key) => { setFilter(f); setView("list"); };
 
   useEffect(() => { if (coord) setView("dash"); }, [coord]);
@@ -241,16 +261,6 @@ export default function CreativesPage() {
           </div>
         )}
         {k !== "make" && k !== "cx" && r.creative_assignee && !editable && <div className="sub">Made by {r.creative_assignee}</div>}
-
-        {k !== "cx" && !expired && (coord || canWork(r)) && (() => {
-          const f = srcs.filter((x) => x.program === "*" || x.program === prog || x.program === r.program_name);
-          return f.length > 0 ? (
-            <div className="pn">
-              <div className="lb">Source files to start from</div>
-              <div className="fl">{f.map((x) => <div key={x.id} className="fi"><span className="fv"><a className="lk2" href={x.url} target="_blank" rel="noreferrer">{x.title}</a><span className="sub">{x.note || "Opens in a new tab"}</span></span></div>)}</div>
-            </div>
-          ) : null;
-        })()}
 
         <div className={editable ? "pn" : ""}>
           {expired ? <div className="sub">The creative links have expired.</div> : links.length === 0 ? <div className="sub">No links yet.</div> : (
