@@ -925,3 +925,10 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .cpk{margin-top:10px;display:grid;gap:10px}
 .sch .cpd{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
 .sch .cph{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+
+/* Pager: count on its own line, controls always in one row, never wrapping into two */
+.sch .rqpg{flex-wrap:wrap}
+.sch .rqpg .pgr,.sch .rqpg .pg{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;margin-left:auto}
+.sch .rqpg .pg select{width:auto;min-width:0;min-height:36px;padding:4px 28px 4px 10px;font-size:14px;flex:0 0 auto}
+.sch .rqpg .pg button{min-height:36px;min-width:0;padding:0 14px;font-size:14px;white-space:nowrap;flex:0 0 auto}
+@media(max-width:560px){.sch .rqpg .pg{margin-left:0;width:100%}.sch .rqpg .pg select{flex:1 1 auto}}

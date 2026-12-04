@@ -45,7 +45,7 @@ export default function Pager({ total, page, size, onPage, onSize, label }: { to
   return (
     <div className="rqpg">
       <span className="sub">{total ? `Showing ${from} to ${to} of ${total} ${label}` : `No ${label}`}</span>
-      <div className="acts pg">
+      <div className="acts pg pgr">
         {onSize && (
           <select aria-label="Per page" value={size} onChange={(e) => { onSize(Number(e.target.value)); onPage(0); }} style={{ width: "auto", minHeight: 34 }}>
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} per page</option>)}
