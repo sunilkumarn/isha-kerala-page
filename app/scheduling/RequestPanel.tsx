@@ -71,7 +71,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [venues, setVenues] = useState<Venue[]>([]);
   const [busyReq, setBusyReq] = useState<Busy[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
-  const [coord, setCoord] = useState<{ name: string | null; phone: string | null }[]>([]);
   const [publishable, setPublishable] = useState(false);
   const [unlinked, setUnlinked] = useState(false);
   const [askAshram, setAskAshram] = useState(false);
@@ -96,11 +95,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
   const end = r.end_date ?? r.start_date;
   const load = useCallback(async () => {
-    const [h, v, ps, cp, pv] = await Promise.all([
+    const [h, v, ps, pv] = await Promise.all([
       supabase.from("request_history").select("id, at, by_email, action").eq("request_id", id).order("at", { ascending: false }),
       supabase.from("venues").select("id, name").eq("city_id", r.city_id).order("name"),
       supabase.from("program_setup").select("internal_portal, program_id, assignment, conducted_by, capabilities").eq("name", r.program_name).maybeSingle(),
-      supabase.from("centre_people").select("name, phone").eq("city_id", r.city_id).eq("kind", "coordinator"),
       supabase.from("program_setup").select("name").eq("name", `${baseName(r.program_name)} (Private institution)`).maybeSingle(),
     ]);
     setHasPriv(!!pv.data);
@@ -111,7 +109,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     setBy(ps.data?.conducted_by ?? "Ashram");
     setNeed(((ps.data as { capabilities?: string[] } | null)?.capabilities ?? []).map((x) => x.toLowerCase()));
     setOptional((ps.data?.assignment ?? "Optional") !== "Required");
-    setCoord((cp.data ?? []) as { name: string | null; phone: string | null }[]);
     if (canTemplates(me)) {
       const m = await supabase.from("message_templates").select("id, language, variant, body, approved_at").eq("status", "Approved")
         .eq("program_name", baseName(r.program_name)).order("approved_at", { ascending: false });
@@ -283,9 +280,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const venue = r.venues?.name ?? flat(d.venueText);
   const hall = d.hallBooked === "Yes" ? "y" : d.hallBooked === "No" ? "n" : "";
   const hallReq = status === "Submitted" && d.hallBooked === "No" && !visit && !temple;
-  const cc = coord.flatMap((p) => persons(p.name, p.phone));
   const cre = persons(S(d.creativeName), S(d.creativePhone)).filter((x) => x.name || x.phones.length);
-  const ccNames = cc.map((p) => p.name).filter(Boolean).join(" & ");
   const sender = flat(d.sender);
   const phone1 = S(visit ? d.contact1 : d.contact1);
   const reason = flat(d.cxReason);
@@ -327,8 +322,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         ) : (venue || d.pincode || d.map) ? (
           <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={String(d.map)} /></> : null}{mlLink}</div></div>
         ) : null}
-        {!!(phone1 || ccNames || d.contact2) && (
-          <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {ccNames}{ccNames && (phone1 || d.contact2) ? " · " : ""}{phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div></div>
+        {!!(phone1 || d.contact2) && (
+          <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div></div>
         )}
         {cre.map((p, i) => <div className="ln" key={`cd${i}`}><Ic n="phone" /><div><span className="xk">Creative delivery:</span> {p.name} {p.phones.map((n) => <span key={n}>{n}{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)}
         {sched && (inst?.ic || inst?.iv) && <div className="ln"><Ic n="user" /><div>{inst?.ic ? `Institution contact: ${inst.ic}${inst.iph ? ` · ${inst.iph}` : ""}` : ""}{inst?.ic && inst?.iv ? ", " : ""}{inst?.iv ? `volunteer: ${inst.iv}${inst.ivp ? ` · ${inst.ivp}` : ""}` : ""}</div></div>}
