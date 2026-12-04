@@ -894,3 +894,10 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .cpi{width:20px;height:20px}
 .sch .cpi .ic,.sch .cpi svg{width:13px;height:13px}
 .sch .vml1 .cpi{margin-left:8px}
+
+/* centre cards must stay inside their container */
+.sch .cg{grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));min-width:0;max-width:100%}
+.sch .cg>.cn,.sch .cn .ch,.sch .cn .nm{min-width:0;max-width:100%}
+.sch .cn .ch{box-sizing:border-box;width:100%}
+.sch .cn .sb,.sch .cn .em{overflow-wrap:anywhere}
+.sch div:has(>.cg){min-width:0;max-width:100%}

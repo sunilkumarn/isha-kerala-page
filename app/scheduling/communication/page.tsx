@@ -15,7 +15,7 @@ type City = { name: string; med_name: string | null; med_phone: string | null; p
 type Row = {
   id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string; creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null;
-  creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; creative_assignee: string | null;
+  creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; message_delivered_at: string | null; creative_assignee: string | null;
   cities: City | null; venues: { name: string; name_ml: string | null; address: string | null; address_ml: string | null } | null;
 };
 type Tpl = { program: string; language: string; body: string };
@@ -168,7 +168,7 @@ export default function CommunicationPage() {
     await supabase.rpc("spawn_central_creatives");
     const [r, t, sr, c, mt] = await Promise.all([
       supabase.from("requests")
-        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, creative_assignee, cities(name, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml)")
+        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, cities(name, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml)")
         .in("status", ["Awaiting Web Update", "Web updated", "Central"]).order("start_date", { ascending: true }).limit(1500),
       supabase.from("communication_templates").select("program, language, body").order("program").order("language"),
       supabase.from("central_series").select("id, title, program, note, send_to, send_phone, last_month").eq("active", true).order("title"),
@@ -196,9 +196,10 @@ export default function CommunicationPage() {
   const lists = useMemo(() => {
     const upcoming = (r: Row) => (r.end_date ?? r.start_date ?? today) >= today;
     const regular = rows.filter((r) => !isCentral(r));
-    const share = regular.filter((r) => upcoming(r) && r.creative_state === "Ready" && r.status === "Web updated");
-    const wait = regular.filter((r) => upcoming(r) && r.creative_state !== "Shared" && !(r.creative_state === "Ready" && r.status === "Web updated"));
-    const shared = rows.filter((r) => r.creative_state === "Shared").sort((a, b) => (b.creative_delivered_at ?? "").localeCompare(a.creative_delivered_at ?? ""));
+    const confirmed = (r: Row) => r.creative_state === "Ready" || r.creative_state === "Shared";
+    const share = regular.filter((r) => upcoming(r) && confirmed(r) && r.status === "Web updated" && !r.message_delivered_at);
+    const wait = regular.filter((r) => upcoming(r) && !r.message_delivered_at && !(confirmed(r) && r.status === "Web updated"));
+    const shared = rows.filter((r) => !!r.message_delivered_at).sort((a, b) => (b.message_delivered_at ?? "").localeCompare(a.message_delivered_at ?? ""));
     const central = rows.filter(isCentral);
     return { share, wait, shared, central };
   }, [rows, today]);
@@ -212,13 +213,13 @@ export default function CommunicationPage() {
 
   const unshare = async (id: string) => {
     setBusy(true); setErr(null);
-    const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: "unshare", p_text: null, p_url: null, p_idx: null });
+    const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: "msg_undo", p_text: null, p_url: null, p_idx: null });
     if (error) setErr(error.message); else await load();
     setBusy(false);
   };
   const markShared = async (id: string) => {
     setBusy(true); setErr(null);
-    const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: "shared", p_text: null, p_url: null, p_idx: null });
+    const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: "msg_delivered", p_text: null, p_url: null, p_idx: null });
     if (error) setErr(error.message); else await load();
     setBusy(false);
   };
@@ -254,7 +255,7 @@ export default function CommunicationPage() {
     <button key={t} className={`kpi cl${v ? "" : " zero"}${tab === to ? " on" : ""}`} onClick={() => setTab(to)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
   );
   const tabs: [Tab, string, number | null][] = [["share", "Messages to deliver", shareList.length], ["wait", "Waiting for creatives", lists.wait.length], ["shared", "Messages delivered", lists.shared.length],
-    ["central", "Central creatives", lists.central.filter((r) => r.creative_state !== "Shared").length], ["contacts", "Communication coordinators", null]];
+    ["central", "Central creatives", lists.central.filter((r) => !r.message_delivered_at).length], ["contacts", "Communication coordinators", null]];
   const msgTabs = tabs.filter(([k]) => k === "share" || k === "wait" || k === "shared");
   const inMsgs = tab === "share" || tab === "wait" || tab === "shared" || tab === "dash";
   const chips = (r: Row) => {
@@ -270,7 +271,7 @@ export default function CommunicationPage() {
     const prog = baseName(r.program_name);
     const isOpen = open === r.id;
     const pm = [r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : ""].filter(Boolean).join(" · ");
-    const dt = r.creative_delivered_at ? new Date(r.creative_delivered_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
+    const dt = r.message_delivered_at ? new Date(r.message_delivered_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
     return (
       <div key={r.id} className={`rq ${prog === "Monthly Satsang" ? "SA" : "IE"}`}>
         <div className="top tg" role={mode === "share" ? "button" : undefined} tabIndex={mode === "share" ? 0 : undefined} onClick={() => mode === "share" && setOpen(isOpen ? "" : r.id)}>
@@ -341,7 +342,7 @@ export default function CommunicationPage() {
       <div className="card">
         <div className="cardh"><h2>This and coming months</h2><span className="sub">The creative team works on these from the Creatives page. When one is ready, share it from here.</span></div>
         <div className="rqlist">
-          {lists.central.filter((r) => r.creative_state !== "Shared").map((r) => {
+          {lists.central.filter((r) => !r.message_delivered_at).map((r) => {
             const isOpen = open === r.id;
             return (
               <div key={r.id} className="rq IE">
@@ -354,11 +355,11 @@ export default function CommunicationPage() {
                   </div>
                   {chips(r)}
                 </div>
-                {isOpen && (r.creative_state === "Ready" ? <ShareCard r={r} tpl={undefined} busy={busy} onShared={markShared} /> : <div className="pn"><div className="sub">The creative is {r.creative_state ? (r.creative_state === "Review" ? "under review" : "being made") : "not started"}. It can be shared once it is approved. <Link className="lk2" href="/scheduling/creatives">Open the Creatives page</Link></div></div>)}
+                {isOpen && (r.creative_state === "Ready" || r.creative_state === "Shared" ? <ShareCard r={r} tpl={undefined} busy={busy} onShared={markShared} /> : <div className="pn"><div className="sub">The creative is {r.creative_state ? (r.creative_state === "Review" ? "under review" : "being made") : "not started"}. It can be shared once it is approved. <Link className="lk2" href="/scheduling/creatives">Open the Creatives page</Link></div></div>)}
               </div>
             );
           })}
-          {!lists.central.some((r) => r.creative_state !== "Shared") && <div className="sub">No central creatives are waiting.</div>}
+          {!lists.central.some((r) => !r.message_delivered_at) && <div className="sub">No central creatives are waiting.</div>}
         </div>
       </div>
     </>
@@ -408,7 +409,7 @@ export default function CommunicationPage() {
       {slot && createPortal(
         <div className="inr" role="tablist">
           <button className={`tb${inMsgs ? " on" : ""}`} role="tab" aria-selected={inMsgs} onClick={() => setTab("share")}><Ic n="chart" />Dashboard</button>
-          <button className={`tb${tab === "central" ? " on" : ""}`} role="tab" aria-selected={tab === "central"} onClick={() => setTab("central")}><Ic n="image" />Central creatives{lists.central.filter((r) => r.creative_state !== "Shared").length ? <i>{lists.central.filter((r) => r.creative_state !== "Shared").length}</i> : null}</button>
+          <button className={`tb${tab === "central" ? " on" : ""}`} role="tab" aria-selected={tab === "central"} onClick={() => setTab("central")}><Ic n="image" />Central creatives{lists.central.filter((r) => !r.message_delivered_at).length ? <i>{lists.central.filter((r) => !r.message_delivered_at).length}</i> : null}</button>
           <button className={`tb${tab === "contacts" ? " on" : ""}`} role="tab" aria-selected={tab === "contacts"} onClick={() => setTab("contacts")}><Ic n="person" />Communication coordinators</button>
         </div>, slot)}
       {inMsgs && (
@@ -417,7 +418,7 @@ export default function CommunicationPage() {
             {kpi(shareList.length, "messages to deliver", "creative confirmed, web updated", "share", "chat")}
             {kpi(lists.wait.length, "waiting for creatives", "not ready to send yet", "wait", "clock")}
             {kpi(lists.shared.length, "messages delivered", "sent to centres and groups", "shared", "checkc")}
-            {kpi(lists.central.filter((r) => r.creative_state !== "Shared").length, "central creatives", "made by the team", "central", "image")}
+            {kpi(lists.central.filter((r) => !r.message_delivered_at).length, "central creatives", "made by the team", "central", "image")}
           </div>
           <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
             {msgTabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}{n != null ? ` ${n}` : ""}</button>)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { CityOptions, useDistricts } from "../../CityOptions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { isAdmin } from "@/lib/scheduling";
@@ -16,6 +17,7 @@ export default function VenuesPage() {
   const ed = isAdmin(useMe());
   const [rows, setRows] = useState<V[]>([]);
   const [cities, setCities] = useState<C[]>([]);
+  const districts = useDistricts();
   const [centre, setCentre] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
@@ -71,7 +73,7 @@ export default function VenuesPage() {
           <div className="f">
             <div><label htmlFor="v_c">Centre</label>
               <select id="v_c" value={form.city_id} onChange={(e) => setForm({ ...form, city_id: e.target.value })}>
-                <option value="">Choose centre</option>{cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                <option value="">Choose centre</option><CityOptions cities={cities} districts={districts} />
               </select></div>
             <div><label htmlFor="v_n">Venue name and address</label><input id="v_n" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
             <div><label htmlFor="v_nm">Venue name in Malayalam</label><input id="v_nm" lang="ml" maxLength={200} value={form.nml} onChange={(e) => setForm({ ...form, nml: e.target.value })} />
@@ -88,7 +90,7 @@ export default function VenuesPage() {
         <div className="filt" style={{ margin: "0 0 8px" }}>
           <div><label htmlFor="vf">Centre</label>
             <select id="vf" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
-              <option value="">All centres</option>{cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <option value="">All centres</option><CityOptions cities={cities} districts={districts} />
             </select></div>
           <div><label htmlFor="vq">Search</label><input id="vq" value={q} placeholder="Venue or pincode" onChange={(e) => { setQ(e.target.value); setPage(0); }} /></div>
         </div>
