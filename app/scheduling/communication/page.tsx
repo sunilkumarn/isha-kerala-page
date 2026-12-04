@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { isoAddDays } from "@/lib/scheduling";
@@ -20,7 +21,7 @@ type Row = {
 type Tpl = { program: string; language: string; body: string };
 type Series = { id: string; title: string; program: string | null; note: string | null; send_to: string | null; send_phone: string | null; last_month: string | null };
 type CityRow = { id: string; name: string; med_name: string | null; med_phone: string | null; pot_name: string | null; pot_phone: string | null };
-type Tab = "share" | "wait" | "shared" | "central" | "contacts";
+type Tab = "dash" | "share" | "wait" | "shared" | "central" | "contacts";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -110,7 +111,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
 
       <div className="shh"><b>Send to</b>
         {people.length === 0
-          ? <span className="sub">No WhatsApp number is set. {central ? "" : "Add the centre or meditators coordinator under Centre coordinators."}</span>
+          ? <span className="sub">No WhatsApp number is set. {central ? "" : "Add the centre or meditators coordinator under Communication coordinators."}</span>
           : <span className="shw">{people.map((p) => <button key={p.id} className={`shc${p.id === cur?.id ? " on" : ""}`} aria-pressed={p.id === cur?.id} onClick={() => open(p.id)}>{p.label}</button>)}</span>}
       </div>
 
@@ -134,9 +135,9 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
       <div className="acts shf">
         {cur && next && <button onClick={() => send(next.key, next.body)}><Ic n="chat" />Send next{next.key === "text" ? "" : `: ${next.label}`}</button>}
         {cur && !next && <span className="stc ok"><Ic n="check" />All sent to {cur.label}</span>}
-        <button className="o" disabled={busy} onClick={() => onShared(r.id)}><Ic n="check" />Mark shared</button>
+        <button className="o" disabled={busy} onClick={() => onShared(r.id)}><Ic n="check" />Mark delivered</button>
       </div>
-      {!central && !c?.med_phone && !direct && <div className="sub">No contacts are set for {c?.name ?? "this centre"}. Add them under Centre coordinators.</div>}
+      {!central && !c?.med_phone && !direct && <div className="sub">No contacts are set for {c?.name ?? "this centre"}. Add them under Communication coordinators.</div>}
       </>)}
     </div>
   );
@@ -146,6 +147,8 @@ export default function CommunicationPage() {
   const me = useMe();
   const can = !!me?.roles.some((r) => r === "communication" || r === "admin");
   const [tab, setTab] = useState<Tab>("share");
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
   const [rows, setRows] = useState<Row[]>([]);
   const [tpls, setTpls] = useState<Tpl[]>([]);
   const [series, setSeries] = useState<Series[]>([]);
@@ -250,14 +253,16 @@ export default function CommunicationPage() {
   const kpi = (v: number, t: string, sub: string, to: Tab, icon: string) => (
     <button key={t} className={`kpi cl${v ? "" : " zero"}${tab === to ? " on" : ""}`} onClick={() => setTab(to)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
   );
-  const tabs: [Tab, string, number | null][] = [["share", "Messages to share", shareList.length], ["wait", "Waiting for creatives", lists.wait.length], ["shared", "Shared", lists.shared.length],
-    ["central", "Central creatives", lists.central.filter((r) => r.creative_state !== "Shared").length], ["contacts", "Centre coordinators", null]];
+  const tabs: [Tab, string, number | null][] = [["share", "Messages to deliver", shareList.length], ["wait", "Waiting for creatives", lists.wait.length], ["shared", "Messages delivered", lists.shared.length],
+    ["central", "Central creatives", lists.central.filter((r) => r.creative_state !== "Shared").length], ["contacts", "Communication coordinators", null]];
+  const msgTabs = tabs.filter(([k]) => k === "share" || k === "wait" || k === "shared");
+  const inMsgs = tab === "share" || tab === "wait" || tab === "shared" || tab === "dash";
   const chips = (r: Row) => {
     const k = r.creative_state;
     return (
       <div className="rt2">
         <span className={`stc ${r.status === "Web updated" ? "ok" : "wa"}`}><Ic n={r.status === "Web updated" ? "check" : "clock"} />{r.status === "Awaiting Web Update" ? "Confirmed" : r.status === "Central" ? "Central" : r.status}</span>
-        <span className={`stc ${k === "Shared" ? "ok" : k === "Ready" ? "in" : "wa"}`}><Ic n="image" />{k === "Shared" ? "Delivered" : k === "Ready" ? "Ready to deliver" : k === "Review" ? "Under review" : k === "Assigned" ? "Being made" : "To make"}</span>
+        <span className={`stc ${k === "Shared" ? "ok" : k === "Ready" ? "in" : "wa"}`}><Ic n="image" />{k === "Shared" ? "Creative delivered" : k === "Ready" ? "Creative confirmed" : k === "Review" ? "Under review" : k === "Assigned" ? "Being made" : "To make"}</span>
       </div>
     );
   };
@@ -275,8 +280,8 @@ export default function CommunicationPage() {
             <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
             <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
               {r.creative_assignee && mode !== "shared" && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
-              {mode === "shared" && dt && <span className="stc mu"><Ic n="check" />Delivered {dt}</span>}
-              {mode === "shared" && <button className="o sm" disabled={busy} onClick={() => unshare(r.id)}>Not shared yet</button>}
+              {mode === "shared" && dt && <span className="stc mu"><Ic n="check" />Message delivered {dt}</span>}
+              {mode === "shared" && <button className="o sm" disabled={busy} onClick={() => unshare(r.id)}>Not delivered yet</button>}
               {mode === "wait" && r.creative_state === "Ready" && <span className="stc mu"><Ic n="clock" />Delivery after the web update</span>}
             </div>
           </div>
@@ -363,7 +368,7 @@ export default function CommunicationPage() {
   const cpages = Math.max(1, Math.ceil(cl.length / 12));
   const contactsView = (
     <div className="card tw">
-      <div className="cardh" style={{ display: "block" }}><h2>Centre coordinators</h2>
+      <div className="cardh" style={{ display: "block" }}><h2>Communication coordinators</h2>
         <div className="sub">The two WhatsApp contacts for each centre. The share screen shows one button for each person.</div>
         <input style={{ width: "100%", marginTop: 8 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or name" aria-label="Search" /></div>
       <table className="stt"><thead><tr><th>Centre</th><th>Meditators</th><th>Potential meditators</th><th /></tr></thead>
@@ -399,20 +404,30 @@ export default function CommunicationPage() {
 
   return (
     <>
-      <div className="pghd"><h1>Communication</h1><div className="sub">Share the finished creatives for Inner Engineering and Monthly Satsang with the centres and the meditator groups.</div></div>
-      <div className="kpis" style={{ marginBottom: 12 }}>
-        {kpi(shareList.length, "messages to share", "creative ready, web updated", "share", "chat")}
-        {kpi(lists.wait.length, "waiting for creatives", "not ready to send yet", "wait", "clock")}
-        {kpi(lists.shared.length, "shared", "delivered so far", "shared", "checkc")}
-        {kpi(lists.central.filter((r) => r.creative_state !== "Shared").length, "central creatives", "made by the team", "central", "image")}
-      </div>
-      <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
-        {tabs.map(([k, label, n]) => <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}{n != null ? ` ${n}` : ""}</button>)}
-      </div>
+      <div className="pghd"><h1>Communication</h1><div className="sub">Deliver the finished creatives and messages for Inner Engineering and Monthly Satsang to the centres and the meditator groups.</div></div>
+      {slot && createPortal(
+        <div className="inr" role="tablist">
+          <button className={`tb${inMsgs ? " on" : ""}`} role="tab" aria-selected={inMsgs} onClick={() => setTab("share")}><Ic n="chart" />Dashboard</button>
+          <button className={`tb${tab === "central" ? " on" : ""}`} role="tab" aria-selected={tab === "central"} onClick={() => setTab("central")}><Ic n="image" />Central creatives{lists.central.filter((r) => r.creative_state !== "Shared").length ? <i>{lists.central.filter((r) => r.creative_state !== "Shared").length}</i> : null}</button>
+          <button className={`tb${tab === "contacts" ? " on" : ""}`} role="tab" aria-selected={tab === "contacts"} onClick={() => setTab("contacts")}><Ic n="person" />Communication coordinators</button>
+        </div>, slot)}
+      {inMsgs && (
+        <>
+          <div className="kpis" style={{ marginBottom: 12 }}>
+            {kpi(shareList.length, "messages to deliver", "creative confirmed, web updated", "share", "chat")}
+            {kpi(lists.wait.length, "waiting for creatives", "not ready to send yet", "wait", "clock")}
+            {kpi(lists.shared.length, "messages delivered", "sent to centres and groups", "shared", "checkc")}
+            {kpi(lists.central.filter((r) => r.creative_state !== "Shared").length, "central creatives", "made by the team", "central", "image")}
+          </div>
+          <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
+            {msgTabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}{n != null ? ` ${n}` : ""}</button>)}
+          </div>
+        </>
+      )}
       {err && <div className="why" style={{ marginBottom: 8 }}><div>{err}</div></div>}
       {tab === "share" && listCard("No messages are waiting. A program shows here once its creative is approved and the web update is done.")}
       {tab === "wait" && listCard("Nothing is waiting for a creative.")}
-      {tab === "shared" && listCard("Nothing has been shared yet.")}
+      {tab === "shared" && listCard("No message has been delivered yet.")}
       {tab === "central" && centralView}
       {tab === "contacts" && contactsView}
     </>
