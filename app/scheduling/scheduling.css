@@ -60,3 +60,6 @@
   .sch.sch .opt label{min-height:36px;padding:6px 11px;font-size:13px;border-radius:8px;border-width:1px}
   .sch.sch .f label,.sch.sch label.lb{font-size:13px}
 }
+
+/* top-menu tabs keep a flat 3px underline (the compact button rule would round and thin it) */
+.sch.sch .tbar .tb,.sch.sch .tb{border-radius:0;border-width:0 0 3px;border-style:solid;padding:0 14px}

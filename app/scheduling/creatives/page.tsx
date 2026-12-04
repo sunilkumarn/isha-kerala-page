@@ -234,7 +234,7 @@ export default function CreativesPage() {
     const prog = baseName(r.program_name);
     const links = r.creative_links ?? [];
     const expired = isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today;
-    const editable = canWork(r) && (k === "make" || k === "assigned");
+    const editable = canWork(r) && k === "assigned";
     const viaComm = COMM.includes(prog);
     const to = viaComm ? { name: "", phone: s(d.contact1) } : { name: s(d.creativeName), phone: s(d.creativePhone) };
     const notes = (r.creative_changes ?? []).slice().reverse();
@@ -244,7 +244,7 @@ export default function CreativesPage() {
           <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · {c.by}</b>{c.note}</div>
         ))}
         <div className={editable ? "pn" : ""}>
-          {expired ? <div className="sub">The creative links have expired.</div> : links.length === 0 ? <div className="sub">No links yet.</div> : (
+          {expired ? <div className="sub">The creative links have expired.</div> : links.length === 0 ? <div className="sub">{k === "make" ? "Delivery links are added by the assigned creative volunteer once the creative is made." : "No delivery links yet."}</div> : (
             <div className="fl">
               {links.map((l, i) => (
                 <div key={i} className="fi">
@@ -257,13 +257,13 @@ export default function CreativesPage() {
           {editable && !expired && links.length < 12 && (
             <>
               <div className="f">
-                <div><label className="lb" htmlFor={`lu_${r.id}`}>Paste a Google Drive link (share it as “anyone with the link”)</label>
+                <div><label className="lb" htmlFor={`lu_${r.id}`}>Delivery link: paste the Google Drive link of the finished creative (share it as “anyone with the link”)</label>
                   <input id={`lu_${r.id}`} value={ln.url} onChange={(e) => setLn({ ...ln, url: e.target.value })} placeholder="https://…" inputMode="url" /></div>
-                <div><label className="lb" htmlFor={`ln_${r.id}`}>Name for the link</label>
-                  <input id={`ln_${r.id}`} value={ln.name} onChange={(e) => setLn({ ...ln, name: e.target.value })} placeholder="e.g. Reel video" maxLength={100} /></div>
+                <div><label className="lb" htmlFor={`ln_${r.id}`}>What is this link? (the requester sees this name)</label>
+                  <input id={`ln_${r.id}`} value={ln.name} onChange={(e) => setLn({ ...ln, name: e.target.value })} placeholder="e.g. Reel video, Poster" maxLength={100} /></div>
               </div>
               <div className="acts">
-                <button className="o" disabled={busy || !ln.url.trim()} onClick={() => act(r.id, "add_link", { text: ln.name, url: ln.url.trim() })}>Add link</button>
+                <button className="o" disabled={busy || !ln.url.trim()} onClick={() => act(r.id, "add_link", { text: ln.name, url: ln.url.trim() })}>Add delivery link</button>
                 <button disabled={busy || links.length === 0} onClick={() => act(r.id, "review")}>Send for review</button>
               </div>
               <div className="sub">Links you paste are not removed automatically. They are hidden here the day after the program ends.</div>
