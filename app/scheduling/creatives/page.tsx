@@ -44,6 +44,11 @@ function keyOf(r: Row): Key {
   if (gone(r)) return "cx";
   return r.creative_state === "Shared" || r.creative_state === "Ready" ? "ready" : r.creative_state === "Review" ? "review" : r.creative_state === "Assigned" ? "assigned" : "make";
 }
+function sentText(r: Row) {
+  if (!r.creative_delivered_at) return "Sent";
+  const d = new Date(r.creative_delivered_at);
+  return Number.isNaN(d.getTime()) ? "Sent" : `Sent ${d.getDate()} ${MON[d.getMonth()]}`;
+}
 function sinceText(r: Row) {
   if (gone(r)) return "";
   const t0 = new Date(r.creative_requested_at ?? r.created_at).getTime();
@@ -369,6 +374,7 @@ export default function CreativesPage() {
                   <div className="rt2">
                     <span className={`stc ${gone(r) ? "mu" : r.status === "Web updated" ? "ok" : "wa"}`}>{gone(r) ? <Ic n="archive" /> : r.status === "Web updated" ? <Ic n="check" /> : <Ic n="clock" />}{r.status === "Awaiting Web Update" ? "Confirmed" : r.status}</span>
                     {!gone(r) && <span className={`stc ${sc}`}><Ic n="image" />{LABEL[k]}</span>}
+                    {!gone(r) && r.creative_state === "Shared" && <span className="stc ok"><Ic n="check" />{sentText(r)}</span>}
                   </div>
                 </div>
                 {!wide && isOpen && detail(r)}
