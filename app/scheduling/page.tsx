@@ -5,7 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { creativeForCentre, isAdmin, isStaff, type RequestRow } from "@/lib/scheduling";
+import { creativeForCentre, isAdmin, isStaff, webSubmitted, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
@@ -60,8 +60,9 @@ function Tile({ r }: { r: Row }) {
     <div className="tile"><b>{mm}</b><div className="d">{same ? a[2] : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>
   );
 }
-function Chip({ s, staff = true }: { s: string; staff?: boolean }) {
+function Chip({ s, staff = true, sub = false }: { s: string; staff?: boolean; sub?: boolean }) {
   const c = SCH[s] ?? ["wa", "", s];
+  if (sub && s === "Awaiting Web Update") return <span className="stc in"><Ic n="clock" />Submitted for web update</span>;   // step one of two for Ashram programs
   if (!staff && s === "Awaiting Web Update") return <span className="stc wa"><Ic n="clock" />Awaiting web update</span>;   // everyone sees the same word now
   return <span className={`stc ${c[0]}`}>{c[1] ? <Ic n={c[1]} /> : <i />}{c[2]}</span>;
 }
@@ -82,7 +83,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, children }: { r: Row; sel: b
           <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
         </div>
-        <div className="rt2"><Chip s={r.status} staff={staff} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n="image" />{c.label}</span> : null; })()}{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
+        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n="image" />{c.label}</span> : null; })()}{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
       </div>
       {fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}
       {children}
@@ -220,7 +221,7 @@ function Home() {
   const centres = useMemo(() => Array.from(new Set(base.map((r) => r.cities?.name).filter(Boolean) as string[])).sort(), [base]);
   const hint: Record<string, string> = {
     req: `${base.filter((r) => !r.teacher_id).length} to assign and confirm, ${base.filter((r) => r.teacher_id).length} to confirm. Oldest request first. Choosing the person and pressing Confirm is one step.`,
-    conf: "Confirmed by the scheduler, waiting for the web update person. Soonest program first.",
+    conf: "Confirmed by the scheduler, waiting for the web update person. Ashram programs show Submitted for web update once entered in the portal, and stay here until marked web updated. Soonest program first.",
     live: "Live on the website. Soonest program first.",
     cx: "Cancelled programs, with the reason. They stay here; if a program happens later, the centre coordinator raises a new request.",
   };

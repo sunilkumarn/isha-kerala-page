@@ -262,7 +262,7 @@ export default function CommunicationPage() {
     const k = r.creative_state;
     return (
       <div className="rt2">
-        {r.status !== "Central" && <span className={`stc ${r.status === "Web updated" ? "ok" : "wa"}`}><Ic n={r.status === "Web updated" ? "check" : "clock"} />{r.status === "Awaiting Web Update" ? "Awaiting web update" : r.status}</span>}
+        {r.status !== "Central" && <span className={`stc ${r.status === "Web updated" ? "ok" : "wa"}`}><Ic n={r.status === "Web updated" ? "check" : "clock"} />{r.status === "Awaiting Web Update" ? (r.details?.webSubmittedAt ? "Submitted for web update" : "Awaiting web update") : r.status}</span>}
         <span className={`stc ${k === "Shared" ? "ok" : k === "Ready" ? "in" : "wa"}`}><Ic n="image" />{k === "Shared" ? "Creative delivered" : k === "Ready" ? "Creative confirmed" : k === "Review" ? "Under review" : k === "Assigned" ? "Being made" : "To make"}</span>
       </div>
     );
