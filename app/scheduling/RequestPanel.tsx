@@ -17,7 +17,7 @@ type Teacher = { id: string; name: string; capabilities: string[]; tags: string[
 type Venue = { id: string; name: string };
 type Busy = { teacher_id: string | null; program_name: string; start_date: string | null; end_date: string | null };
 type Plan = { teacher_id: string; start_date: string; end_date: string | null; place?: string | null; label_id?: string | null };
-type PlanLabel = { id: string; label: string; program_name: string | null };
+type PlanLabel = { id: string; label: string; program_name: string | null; days?: number | null; language?: string | null };
 
 export const baseName = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -117,7 +117,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           supabase.from("requests").select("teacher_id, program_name, start_date, end_date").in("status", ACTIVE_STATUSES).neq("id", id).not("teacher_id", "is", null).lte("start_date", end),
           supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").lte("start_date", end),
         ]);
-        const lb = await supabase.from("plan_labels").select("id, label, program_name");
+        const lb = await supabase.from("plan_labels").select("id, label, program_name, days, language");
         setPlanLabels((lb.data ?? []) as PlanLabel[]);
         setBusyReq(((rq.data ?? []) as Busy[]).filter((x) => (x.end_date ?? x.start_date ?? "") >= r.start_date!));
         setPlans(((pl.data ?? []) as Plan[]).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!));
@@ -166,15 +166,18 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const [rq, pl, lb] = await Promise.all([
       supabase.from("requests").select("id, program_name, start_date, end_date").eq("teacher_id", teacherId).in("status", ACTIVE_STATUSES).neq("id", id).lte("start_date", e),
       supabase.from("teacher_plans").select("id, label_id, start_date, end_date, place").eq("teacher_id", teacherId).lte("start_date", e),
-      supabase.from("plan_labels").select("id, label, program_name"),
+      supabase.from("plan_labels").select("id, label, program_name, days, language"),
     ]);
     const clash = (rq.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
     if (clash.length) { setError(`Already confirmed on ${clash[0].program_name} (${clash[0].start_date}). Change the person on that request first.`); return false; }
-    const labs = new Map((lb.data ?? []).map((l) => [l.id as string, l as { label: string; program_name: string | null }]));
+    const labs = new Map((lb.data ?? []).map((l) => [l.id as string, l as { label: string; program_name: string | null; days?: number | null; language?: string | null }]));
     const over = (pl.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
     const centreName = (r.cities?.name ?? "").trim().toLowerCase();
     // a plan for this program only counts as this request's own when it names no place, or names this centre's place
-    const mine = over.filter((x) => labs.get(x.label_id as string)?.program_name === baseName(r.program_name) && (!x.place || String(x.place).trim().toLowerCase() === centreName));
+    const reqDays = daysBetween(r.start_date!, e) + 1;
+    // a plan is this request's own only when it is the same program, language and length, and names no place or this centre's place
+    const sameKind = (l?: { program_name: string | null; days?: number | null; language?: string | null }) => !!l && l.program_name === baseName(r.program_name) && (!l.language || l.language === r.language) && (!l.days || l.days === reqDays);
+    const mine = over.filter((x) => sameKind(labs.get(x.label_id as string)) && (!x.place || String(x.place).trim().toLowerCase() === centreName));
     const others = over.filter((x) => !mine.includes(x));
     if (others.length && !release) {
       setPending({ teacherId, plans: others.map((x) => ({ id: x.id as string, label: `${labs.get(x.label_id as string)?.label ?? "another plan"}${x.place ? ` at ${x.place}` : ""}` })) });
@@ -278,7 +281,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const p = plans.find((x) => x.teacher_id === tid);
     if (!p) return "";
     const lab = planLabels.find((l) => l.id === p.label_id);
-    const own = lab?.program_name === baseName(r.program_name) && (!p.place || String(p.place).trim().toLowerCase() === (r.cities?.name ?? "").trim().toLowerCase());
+    const own = !!lab && lab.program_name === baseName(r.program_name) && (!lab.language || lab.language === r.language) && (!lab.days || lab.days === daysBetween(r.start_date!, end!) + 1) && (!p.place || String(p.place).trim().toLowerCase() === (r.cities?.name ?? "").trim().toLowerCase());
     const what = `${lab?.label ?? "a plan"}${p.place ? ` at ${p.place}` : ""}`;
     return own ? ` (planned for this program on the calendar)` : ` (planned on the calendar: ${what})`;
   };
