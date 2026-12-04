@@ -378,11 +378,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
           )}
           <Field label="Batches" req hide={!isIE} hint="Pick every batch you plan to run.">
             <Multi list={["6:00 am", "10:00 am", "6:00 pm"]} value={s.batches} onChange={(v) => set("batches", v)} />
-            <label className="hrow" style={{ marginTop: 8 }}>
+          </Field>
+          {isIE && (
+            <label className="hrow">
               <input type="checkbox" checked={s.closingMorning} onChange={(e) => set("closingMorning", e.target.checked)} />
               <span>Closing day: morning session only</span>
             </label>
-          </Field>
+          )}
           <Field label="Youth program" hide={!isIE} hint="Choose Yes for a free, CSR-supported Youth program. The fee is then zero.">
             <Seg name="youth" list={["No", "Yes"]} value={s.youth} onChange={(v) => set("youth", v)} />
           </Field>
