@@ -13,6 +13,16 @@ type City = { id: string; name: string };
 type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[]; active: boolean };
 
 const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["admin", "Admin"]];
+const PERM_HELP: Record<string, string> = {
+  scheduling: "Confirms Inner Engineering, Guru Pooja, Monthly Satsang and other Ashram programs, and assigns ishangas.",
+  hatha_scheduling: "Schedules private Hatha Yoga programs.",
+  web_update: "Updates confirmed programs on the website and can publish or unpublish them.",
+  communication: "Sends the program messages and marks them as delivered.",
+  creative_coordinator: "Assigns creatives to volunteers and approves them.",
+  creative_volunteer: "Makes the creatives assigned to them.",
+  requester: "Raises requests for the centres chosen below.",
+  admin: "Everything above, plus People, Settings and all centres.",
+};
 const CAPS = ["IE", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
 const initials = (n: string) => { const a = (n || "?").trim().split(/\s+/); return (a[0][0] + (a.length > 1 ? a[a.length - 1][0] : "")).toUpperCase(); };
@@ -105,8 +115,15 @@ export default function PeoplePage() {
             <div><label htmlFor="p_ph">Mobile number</label><input id="p_ph" inputMode="numeric" maxLength={10} value={uf.phone} onChange={(e) => setUf({ ...uf, phone: e.target.value })} /></div>
             <div><label htmlFor="p_a">Active</label><select id="p_a" value={uf.active ? "Yes" : "No"} onChange={(e) => setUf({ ...uf, active: e.target.value === "Yes" })}><option>Yes</option><option>No</option></select></div>
           </div>
-          <label className="lb">What they can do</label>
-          {chk(PERMS.map((p) => p[0]), uf.roles, (v, c) => setUf({ ...uf, roles: c ? [...uf.roles, v] : uf.roles.filter((x) => x !== v) }), (v) => PERMS.find((p) => p[0] === v)![1])}
+          <label className="lb">Permissions <span className="sub">{uf.roles.length} selected</span></label>
+          <div className="pml">
+            {PERMS.map(([v, name]) => (
+              <label key={v} className={`pmr${uf.roles.includes(v) ? " on" : ""}`}>
+                <input type="checkbox" checked={uf.roles.includes(v)} onChange={(e) => setUf({ ...uf, roles: e.target.checked ? [...uf.roles, v] : uf.roles.filter((x) => x !== v) })} />
+                <span><b>{name}</b><span className="sub">{PERM_HELP[v]}</span></span>
+              </label>
+            ))}
+          </div>
           {uf.roles.includes("requester") && (
             <div className="cpk">
               <label className="lb">Centres they raise requests for <span className="sub">{uf.centres.length} selected</span></label>
@@ -137,7 +154,7 @@ export default function PeoplePage() {
               <span className="av">{initials(x.full_name || x.email)}</span>
               <div className="pb"><b>{x.full_name || x.email}</b><div className="sub">{x.email}{x.phone ? ` · ${x.phone}` : ""}{x.active ? "" : " · inactive"}</div>
                 {(x.centre_ids ?? []).length > 0 && x.roles.includes("requester") && <div className="sub">Centres: {(x.centre_ids ?? []).map(cname).filter(Boolean).join(", ")}</div>}
-                <div className="chs">{x.roles.length ? x.roles.map((c) => <span key={c} className="chip">{PERMS.find((p) => p[0] === c)?.[1] ?? c}</span>) : <span className="sub">No access</span>}</div></div>
+                <div className="chs"><span className="sub">Permissions:</span>{x.roles.length ? x.roles.map((c) => <span key={c} className="chip">{PERMS.find((p) => p[0] === c)?.[1] ?? c}</span>) : <span className="sub">None, cannot sign in to anything</span>}</div></div>
               <button className="o sm" onClick={() => { setUf({ orig: x.email, email: x.email, name: x.full_name ?? "", phone: x.phone ?? "", active: x.active, roles: x.roles, centres: x.centre_ids ?? [], hadReq: x.roles.includes("requester") }); window.scrollTo(0, 0); }}>Edit</button>
             </div>
           ))}

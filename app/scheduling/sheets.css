@@ -932,3 +932,11 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .rqpg .pg select{width:auto;min-width:0;min-height:36px;padding:4px 28px 4px 10px;font-size:14px;flex:0 0 auto}
 .sch .rqpg .pg button{min-height:36px;min-width:0;padding:0 14px;font-size:14px;white-space:nowrap;flex:0 0 auto}
 @media(max-width:560px){.sch .rqpg .pg{margin-left:0;width:100%}.sch .rqpg .pg select{flex:1 1 auto}}
+
+/* People: permissions list with a line on what each does */
+.sch .pml{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px}
+.sch .pmr{display:flex;gap:10px;align-items:flex-start;margin:0;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;font-weight:400}
+.sch .pmr.on{border-color:var(--ac);background:var(--chip)}
+.sch .pmr input{width:auto;min-height:0;margin-top:3px;flex:0 0 auto}
+.sch .pmr b{display:block;font-size:14px}
+.sch .pmr .sub{display:block;font-size:12.5px;line-height:1.4}
