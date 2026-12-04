@@ -165,6 +165,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
   useEffect(() => { if (chosen?.default_city_id && !initial) set("cityId", chosen.default_city_id); }, [chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!s.cityId && myCities.length === 1) set("cityId", myCities[0].id); }, [myCities, s.cityId]);
+  // A centre coordinator never types their own name and number: both come from the profile, and they are also the creative contact.
+  useEffect(() => {
+    if (staff || open || !me) return;   // the public form has no profile: visitors type their name and number
+    const name = (me.full_name ?? "").trim(), ph = (me.phone ?? "").replace(/\D/g, "").slice(-10);
+    setS((p) => ({ ...p, sender: name, sphone: ph, csame: true, cn: name, cp: ph }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staff, me?.full_name, me?.phone]);
   useEffect(() => { if (isIE && s.start) set("end", addDays(s.start, Number(s.days) - 1)); }, [isIE, s.start, s.days]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cityInsts = insts.filter((x) => x.city_id === s.cityId);
@@ -185,6 +192,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     if (!s.cityId) return "Choose the centre.";
     if (!program) return "Choose the program.";
     if (inGroup && !s.sp) return "Choose which program inside the group.";
+    if (!staff && !open && (!s.sender.trim() || s.sphone.replace(/\D/g, "").length < 10)) return "Your name and mobile number are not in your profile yet. Ask the admin to add them under People.";
     if (!s.sender.trim()) return "Enter the name of the person who asked for this program.";
     if (s.sphone.replace(/\D/g, "").length < 10) return "Enter their 10 digit contact number.";
     if (LANG_REQ.includes(base) && !s.language) return "Choose the language.";
@@ -307,10 +315,18 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <CityOptions cities={chosen?.default_city_id && !staff ? cities : myCities} districts={districts} />
             </select>
           </Field>
-          <Field label="Name" req><input maxLength={60} value={s.sender} onChange={(e) => set("sender", e.target.value)} autoComplete="off" /></Field>
-          <Field label="Contact number" req hint="The person at the centre who asked for this program.">
-            <input inputMode="numeric" maxLength={10} value={s.sphone} onChange={(e) => set("sphone", e.target.value)} autoComplete="off" />
-          </Field>
+          {staff || open ? (
+            <>
+              <Field label="Name" req><input maxLength={60} value={s.sender} onChange={(e) => set("sender", e.target.value)} autoComplete="off" /></Field>
+              <Field label="Contact number" req hint="The person at the centre who asked for this program.">
+                <input inputMode="numeric" maxLength={10} value={s.sphone} onChange={(e) => set("sphone", e.target.value)} autoComplete="off" />
+              </Field>
+            </>
+          ) : (
+            <div className="hint" style={{ gridColumn: "1 / -1" }}>
+              {s.sender && s.sphone ? <>Raised by <b>{s.sender}</b> · {s.sphone}. This comes from your profile.</> : "Your name and mobile number are not in your profile yet. Ask the admin to add them under People."}
+            </div>
+          )}
         </div>
       </section>
 
@@ -523,14 +539,14 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
           <h2>Creative delivery</h2>
           <div className="stack">
             <div className="hint">The creative team sends the poster and videos for this program to this person.</div>
-            <label className="hrow">
+            {!staff && !open ? <div className="hint">The creative team will send it to <b>{s.sender || "you"}</b>{s.sphone ? ` · ${s.sphone}` : ""}, from your profile.</div> : <label className="hrow">
               <input type="checkbox" checked={s.csame} onChange={(e) => setS((p) => ({ ...p, csame: e.target.checked, cn: e.target.checked ? p.sender : "", cp: e.target.checked ? p.sphone : "" }))} />
               <span>Creative contact is the person who asked (use their name and number)</span>
-            </label>
-            <div className="f two">
+            </label>}
+            {(staff || open) && <div className="f two">
               <Field label="Contact name"><input maxLength={60} readOnly={s.csame} value={s.cn} onChange={(e) => set("cn", e.target.value)} /></Field>
               <Field label="Contact phone"><input inputMode="numeric" maxLength={10} readOnly={s.csame} value={s.cp} onChange={(e) => set("cp", e.target.value)} /></Field>
-            </div>
+            </div>}
             <Field label="Note for the scheduler (optional)"><textarea rows={3} value={s.note} onChange={(e) => set("note", e.target.value)} /></Field>
           </div>
         </section>

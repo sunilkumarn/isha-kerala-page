@@ -916,3 +916,8 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch.mdp .rqlist{grid-row:3}
   .sch.mdp .rql #dtl{grid-row:2 / span 2}
 }
+
+/* centre coordinator: centres grouped by district */
+.sch .cpk{margin-top:10px;display:grid;gap:10px}
+.sch .cpd{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+.sch .cph{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
