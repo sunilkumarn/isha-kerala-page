@@ -85,17 +85,17 @@ export type RequestRow = {
 
 /** What a centre coordinator sees about the creative. Internal steps (assigned, under review, confirmed) read "in progress".
  *  Inner Engineering and Monthly Satsang go on to the communication team, so once confirmed they read "pending communication" until its message is delivered. */
-export function creativeForCentre(r: { program_name: string; status: string; creative_state?: string | null; message_delivered_at?: string | null }): { label: string; tone: "wa" | "in" | "ok" } | null {
+export function creativeForCentre(r: { program_name: string; status: string; creative_state?: string | null; message_delivered_at?: string | null }): { label: string; tone: "wa" | "in" | "ok"; icon: string } | null {
   if (r.status !== "Awaiting Web Update" && r.status !== "Web updated") return null;
   // Creative work can start as soon as the programme is confirmed, so progress shows from then; "Creative pending" (nothing started) only once web updated.
   if (r.status === "Awaiting Web Update" && !r.creative_state) return null;
   const viaComm = /^(Inner Engineering|Monthly Satsang)/.test(r.program_name);
   const s = r.creative_state ?? null;
-  if (!s) return { label: "Creative pending", tone: "wa" };
+  if (!s) return { label: "Creative pending", tone: "wa", icon: "hourglass" };
   // Inner Engineering and Satsang go to the communication team as soon as the creative is confirmed, so the centre waits on communication.
-  if (viaComm && (s === "Ready" || s === "Shared") && !r.message_delivered_at) return { label: "Pending communication", tone: "in" };
-  if (s === "Shared" || (viaComm && r.message_delivered_at)) return { label: "Creative delivered", tone: "ok" };
-  return { label: "Creative in progress", tone: "in" };
+  if (viaComm && (s === "Ready" || s === "Shared") && !r.message_delivered_at) return { label: "Pending communication", tone: "wa", icon: "chat" };
+  if (s === "Shared" || (viaComm && r.message_delivered_at)) return { label: "Creative delivered", tone: "ok", icon: "checkc" };
+  return { label: "Creative in progress", tone: "in", icon: "edit" };
 }
 
 export function isStaff(me: Me | null) {
@@ -178,3 +178,26 @@ export const venueChangeOf = (r: { details?: Record<string, unknown> | null }): 
 };
 export const VC_TEAMS: Record<string, string> = { web: "Web update (Ashram portal)", creative: "Creative (poster)", comm: "Communication (message)" };
 export const VC_DONE: Record<string, string> = { web: "Portal updated", creative: "Poster updated", comm: "Message resent" };
+
+
+/** One look for every request status chip: colour says who has to act, the icon says what it is. */
+export function reqChip(status: string, webSub = false): { tone: "wa" | "in" | "ok" | "mu" | "rd"; icon: string; label: string } {
+  switch (status) {
+    case "Submitted": return { tone: "in", icon: "inbox", label: "Submitted" };
+    case "Awaiting Web Update": return webSub ? { tone: "in", icon: "send", label: "Submitted for web update" } : { tone: "wa", icon: "clock", label: "Awaiting web update" };
+    case "Web updated": return { tone: "ok", icon: "checkc", label: "Web updated" };
+    case "Cancelled": return { tone: "rd", icon: "xc", label: "Cancelled" };
+    case "Postponed": return { tone: "mu", icon: "clock", label: "Postponed" };
+    case "Archived": return { tone: "mu", icon: "archive", label: "Archived" };
+    default: return { tone: "wa", icon: "clock", label: status };
+  }
+}
+
+/** The creative team's own steps. */
+export function creativeChip(state: string | null | undefined, assignedLabel = "Assigned"): { tone: "wa" | "in" | "ok"; icon: string; label: string } {
+  if (state === "Shared") return { tone: "ok", icon: "checkc", label: "Creative delivered" };
+  if (state === "Ready") return { tone: "ok", icon: "checkc", label: "Approved" };
+  if (state === "Review") return { tone: "in", icon: "eye", label: "Under review" };
+  if (state === "Assigned") return { tone: "in", icon: "usercheck", label: assignedLabel };
+  return { tone: "wa", icon: "hourglass", label: "To make" };
+}

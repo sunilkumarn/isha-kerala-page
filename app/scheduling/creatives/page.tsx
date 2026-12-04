@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "@/lib/supabase";
-import { isoAddDays, venueChangeOf, type RequestRow } from "@/lib/scheduling";
+import { creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import RequestPanel, { baseName } from "../RequestPanel";
@@ -21,7 +21,7 @@ type Key = "make" | "assigned" | "review" | "ready" | "cx";
 type View = "dash" | "list";
 
 const KEYS: Key[] = ["make", "assigned", "review", "ready", "cx"];
-const LABEL: Record<Key, string> = { make: "To make", assigned: "Assigned", review: "Under review", ready: "Confirmed", cx: "Cancelled" };
+const LABEL: Record<Key, string> = { make: "To make", assigned: "Assigned", review: "Under review", ready: "Approved", cx: "Cancelled" };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const COMM = ["Inner Engineering", "Monthly Satsang"];
@@ -340,7 +340,8 @@ export default function CreativesPage() {
             const prog = baseName(r.program_name);
             const isOpen = open === r.id;
             const pm = [r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : ""].filter(Boolean).join(" · ");
-            const sc = k === "ready" ? "ok" : k === "review" ? "in" : "wa";
+            const cc = creativeChip(k === "ready" ? "Ready" : k === "review" ? "Review" : k === "assigned" ? "Assigned" : null);
+            const sc = cc.tone;
             const since = sinceText(r);
             return (
               <div key={r.id} className={`rq ${PK[prog] ?? "IE"}${gone(r) ? " cx" : ""} cmp${isOpen ? " sel" : ""}`}>
@@ -359,9 +360,9 @@ export default function CreativesPage() {
                     </div>
                   </div>
                   <div className="rt2">
-                    {!gone(r) && r.status !== "Central" && venueChangeOf(r) ? <span className="stc wa"><Ic n="pin" />Venue changed</span> : null}
-                    {r.status !== "Central" && <span className={`stc ${gone(r) ? "mu" : r.status === "Web updated" ? "ok" : "wa"}`}>{gone(r) ? <Ic n="archive" /> : r.status === "Web updated" ? <Ic n="check" /> : <Ic n="clock" />}{r.status === "Awaiting Web Update" ? (r.details?.webSubmittedAt ? "Submitted for web update" : "Awaiting web update") : r.status}</span>}
-                    {!gone(r) && <span className={`stc ${sc}`}><Ic n="image" />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
+                    {!gone(r) && r.status !== "Central" && venueChangeOf(r) ? <span className="stc wn"><Ic n="alert" />Venue changed</span> : null}
+                    {r.status !== "Central" && (() => { const c = reqChip(r.status, !!r.details?.webSubmittedAt); return <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span>; })()}
+                    {!gone(r) && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
                   </div>
                 </div>
                 {!wide && isOpen && detail(r)}
