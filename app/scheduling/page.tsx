@@ -376,6 +376,13 @@ function Home() {
             </span>
             {anyF && <a className="lk" href="#" onClick={(e) => { e.preventDefault(); go(s); }}>Clear filters</a>}
           </div>
+          <div className="rqpg">
+            <span className="sub">{filtered.length ? `Showing ${pg * per + 1} to ${Math.min(filtered.length, pg * per + per)} of ${filtered.length}` : "Showing 0 of 0"}</span>
+            <div className="acts pg">
+              <button className="o" disabled={pg <= 0} onClick={() => setPage(pg - 1)}>Previous</button>
+              <button className="o" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next</button>
+            </div>
+          </div>
           <div className="rqlist">
             {shown.map((r) => (
               <RowCard key={r.id} r={r} staff={staff} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => setSel(sel === r.id && !wide ? "" : r.id)}>
@@ -389,13 +396,7 @@ function Home() {
               {selRow ? <RequestPanel r={selRow} onChanged={load} /> : <div className="ph">Select a request to see its details here.</div>}
             </div>
           )}
-          <div className="rqpg">
-            <span className="sub">{filtered.length ? `Showing ${pg * per + 1} to ${Math.min(filtered.length, pg * per + per)} of ${filtered.length}` : "Showing 0 of 0"}</span>
-            <div className="acts pg">
-              <button className="o" disabled={pg <= 0} onClick={() => setPage(pg - 1)}>Previous</button>
-              <button className="o" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next</button>
-            </div>
-          </div>
+          
         </div>
         {s === "req" && staff && <div className="acts"><Link href="/scheduling/new" className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, textDecoration: "none" }}>New request</Link></div>}
       </>

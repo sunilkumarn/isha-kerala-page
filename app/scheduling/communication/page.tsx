@@ -304,8 +304,8 @@ export default function CommunicationPage() {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or program" aria-label="Search" style={{ width: "100%" }} />
         <div className="sub" style={{ marginTop: 6 }}>{cur_list.length} {cur_list.length === 1 ? "program" : "programs"}</div>
       </div>
-      <div className="rqlist">{shown.map((r) => card(r, tab))}{!shown.length && <div className="sub" style={{ padding: 12 }}>{loading ? "Loading…" : empty}</div>}</div>
       {pager}
+      <div className="rqlist">{shown.map((r) => card(r, tab))}{!shown.length && <div className="sub" style={{ padding: 12 }}>{loading ? "Loading…" : empty}</div>}</div>
     </div>
   );
 
@@ -372,6 +372,8 @@ export default function CommunicationPage() {
       <div className="cardh" style={{ display: "block" }}><h2>Communication coordinators</h2>
         <div className="sub">The two WhatsApp contacts for each centre. The share screen shows one button for each person.</div>
         <input style={{ width: "100%", marginTop: 8 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or name" aria-label="Search" /></div>
+      <div className="rqpg"><span className="sub">{cl.length ? `Showing ${page * 12 + 1} to ${Math.min(cl.length, page * 12 + 12)} of ${cl.length}` : "No centres"}</span>
+        <div className="acts pg"><button className="o" disabled={page <= 0} onClick={() => setPage(page - 1)}>Previous</button><button className="o" disabled={page >= cpages - 1} onClick={() => setPage(page + 1)}>Next</button></div></div>
       <table className="stt"><thead><tr><th>Centre</th><th>Meditators</th><th>Potential meditators</th><th /></tr></thead>
         <tbody>
           {cl.slice(page * 12, page * 12 + 12).map((c) => (
@@ -398,8 +400,6 @@ export default function CommunicationPage() {
           ))}
         </tbody>
       </table>
-      <div className="rqpg"><span className="sub">{cl.length ? `Showing ${page * 12 + 1} to ${Math.min(cl.length, page * 12 + 12)} of ${cl.length}` : "No centres"}</span>
-        <div className="acts pg"><button className="o" disabled={page <= 0} onClick={() => setPage(page - 1)}>Previous</button><button className="o" disabled={page >= cpages - 1} onClick={() => setPage(page + 1)}>Next</button></div></div>
     </div>
   );
 
