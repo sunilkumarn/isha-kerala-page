@@ -88,7 +88,9 @@ export type RequestRow = {
 /** What a centre coordinator sees about the creative. Internal steps (assigned, under review, confirmed) read "in progress".
  *  Inner Engineering and Monthly Satsang go on to the communication team, so once confirmed they read "pending communication" until its message is delivered. */
 export function creativeForCentre(r: { program_name: string; status: string; creative_state?: string | null; message_delivered_at?: string | null }): { label: string; tone: "wa" | "in" | "ok" } | null {
-  if (r.status !== "Web updated") return null;
+  if (r.status !== "Awaiting Web Update" && r.status !== "Web updated") return null;
+  // Creative work can start as soon as the programme is confirmed, so progress shows from then; "Creative pending" (nothing started) only once web updated.
+  if (r.status === "Awaiting Web Update" && !r.creative_state) return null;
   const viaComm = /^(Inner Engineering|Monthly Satsang)/.test(r.program_name);
   const s = r.creative_state ?? null;
   if (!s) return { label: "Creative pending", tone: "wa" };
