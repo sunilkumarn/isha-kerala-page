@@ -10,6 +10,21 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
+
+  const handleForgot = async () => {
+    setError(null);
+    setInfo(null);
+    if (!email) {
+      setError("Type your email above first, then choose Forgot password.");
+      return;
+    }
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    if (resetError) setError(resetError.message);
+    else setInfo("If that email has a login, a link to set a new password is on its way.");
+  };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -82,12 +97,16 @@ export default function LoginPage() {
           />
         </label>
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
+        {info ? <p className="text-sm text-green-700">{info}</p> : null}
         <button
           type="submit"
           disabled={loading}
           className="rounded-full bg-[#1F2A63] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#161e47] disabled:opacity-60"
         >
           {loading ? "Signing in..." : "Sign In"}
+        </button>
+        <button type="button" onClick={handleForgot} className="text-sm font-medium text-[#1F2A63] underline">
+          Forgot password?
         </button>
       </form>
     </main>
