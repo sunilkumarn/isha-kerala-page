@@ -3,6 +3,7 @@ export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | 
 export type Me = {
   email: string;
   full_name: string | null;
+  phone?: string | null;
   roles: Role[];
   centre_ids: string[];
 };
@@ -79,6 +80,8 @@ export type RequestRow = {
   cities?: { name: string } | null;
   venues?: { name: string; address?: string | null; name_ml?: string | null; address_ml?: string | null; ml_source?: string | null } | null;
   teachers?: { name: string } | null;
+  creative_state?: "Assigned" | "Review" | "Ready" | "Shared" | null;
+  creative_links?: { name: string; url: string }[] | null;
 };
 
 export function isStaff(me: Me | null) {

@@ -81,7 +81,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, children }: { r: Row; sel: b
           <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
         </div>
-        <div className="rt2"><Chip s={r.status} />{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
+        <div className="rt2"><Chip s={r.status} />{!staff && (r.creative_state === "Review" || r.creative_state === "Ready" || r.creative_state === "Shared") && !gone && <span className={`stc ${r.creative_state === "Review" ? "in" : "ok"}`}><Ic n="image" />{r.creative_state === "Review" ? "Creative under review" : "Creative confirmed"}</span>}{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
       </div>
       {fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}
       {children}
@@ -102,7 +102,7 @@ function Home() {
   const [acts, setActs] = useState<Act[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(staff ? "dash" : "req");
+  const [tab, setTab] = useState<Tab>("dash");
   const [q, setQ] = useState("");
   const [centre, setCentre] = useState("");
   const [month, setMonth] = useState("");
@@ -127,7 +127,7 @@ function Home() {
   const load = useCallback(async () => {
     const { data, error } = await supabase
       .from("requests")
-      .select("id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, cities(name), venues(name, address, name_ml, address_ml, ml_source), teachers(name)")
+      .select("id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, cities(name), venues(name, address, name_ml, address_ml, ml_source), teachers(name)")
       .order("start_date", { ascending: true, nullsFirst: false })
       .limit(1000);
     if (error) setError(error.message); else setRows((data ?? []) as unknown as Row[]);
@@ -165,12 +165,14 @@ function Home() {
     return () => { document.removeEventListener("click", h, true); document.removeEventListener("keydown", k); };
   }, [ft]);
 
-  const live = useMemo(() => rows.filter((r) => r.status !== "Archived"), [rows]);
+  const todayK = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  // A centre coordinator sees only upcoming programs.
+  const live = useMemo(() => rows.filter((r) => r.status !== "Archived" && (staff || (r.end_date ?? r.start_date ?? todayK) >= todayK)), [rows, staff, todayK]);
   const inStage = useCallback((s: Exclude<Tab, "dash">) => live.filter((r) => STG[s].includes(r.status)), [live]);
   const counts = { req: inStage("req").length, conf: inStage("conf").length, live: inStage("live").length, cx: inStage("cx").length };
 
   const stages: Exclude<Tab, "dash">[] = ["req", "conf", "live", "cx"];
-  const tabs: [Tab, string, number][] = [...(staff ? [["dash", admin ? "Overview" : "Dashboard", 0] as [Tab, string, number]] : []), ...stages.map((s) => [s, STL[s], counts[s]] as [Tab, string, number])];
+  const tabs: [Tab, string, number][] = [["dash", admin ? "Overview" : "Dashboard", 0] as [Tab, string, number], ...stages.map((s) => [s, STL[s], counts[s]] as [Tab, string, number])];
   const go = (t: Tab, f: Partial<{ q: string; centre: string; month: string; older: number; fp: string[] }> = {}) => {
     setTab(t); setQ(f.q ?? ""); setCentre(f.centre ?? ""); setMonth(f.month ?? ""); setOlder(f.older ?? 0); setFp(f.fp ?? []); setFt(""); setPage(0); setSel("");
     if (typeof window !== "undefined") window.scrollTo(0, 0);
@@ -403,10 +405,37 @@ function Home() {
     );
   };
 
+  const stageOf = (r: Row) => (Object.keys(STG) as (keyof typeof STG)[]).find((x) => STG[x].includes(r.status)) ?? "req";
+  const reqDash = () => {
+    const next = live.filter((r) => r.status !== "Cancelled" && r.status !== "Postponed").slice(0, 6);
+    const tl = (n: number, t: string, sub: string, to: Exclude<Tab, "dash">) => (
+      <button key={t} className={`kpi cl${n ? "" : " zero"}`} onClick={() => go(to)}><Ic n={TABI[to]} /><b>{n}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
+    );
+    return (
+      <>
+        <div className="pghd"><h1>Your programs</h1>
+          <div className="sub">The upcoming programs raised from your centre, and where each one stands. Scheduling assigns and confirms them. Select a number to see that list.</div></div>
+        <div className="kpis">
+          {tl(counts.req, "requests", "waiting for Scheduling", "req")}
+          {tl(counts.conf, "confirmed", "waiting for web update", "conf")}
+          {tl(counts.live, "web updated", "live on the website", "live")}
+          {tl(counts.cx, "cancelled or postponed", "reason kept with each", "cx")}
+        </div>
+        <div className="card rql" style={{ marginTop: 14 }}>
+          <div className="cardh"><h2>Coming up next</h2></div>
+          <div className="rqlist">
+            {next.map((r) => <RowCard key={r.id} r={r} staff={false} sel={false} open={false} onPick={() => { go(stageOf(r)); setSel(r.id); }} />)}
+            {!next.length && <div className="sub">{loading ? "Loading…" : "No upcoming programs yet. Use “New request” to raise one."}</div>}
+          </div>
+        </div>
+      </>
+    );
+  };
+
   return (
     <>
       {slot && createPortal(tabBar, slot)}
-      {loading && !rows.length ? <p className="sub">Loading…</p> : tab === "dash" && staff ? dash() : stageView(tab === "dash" ? "req" : tab)}
+      {loading && !rows.length ? <p className="sub">Loading…</p> : tab === "dash" ? (staff ? dash() : reqDash()) : stageView(tab)}
     </>
   );
 }

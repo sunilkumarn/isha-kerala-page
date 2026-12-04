@@ -44,7 +44,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
       }
       const { data: row } = await supabase
         .from("app_users")
-        .select("email, full_name, roles, centre_ids, active")
+        .select("email, full_name, phone, roles, centre_ids, active")
         .eq("email", email.toLowerCase())
         .maybeSingle();
       if (cancelled) return;

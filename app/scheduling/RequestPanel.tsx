@@ -364,11 +364,20 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         return secs.length ? <div className="xgs">{secs}</div> : null;
       })()}
 
-      {r.teachers?.name && status !== "Submitted" && status !== "Cancelled" && status !== "Postponed" && (
+      {r.teachers?.name && status !== "Submitted" && status !== "Cancelled" && status !== "Postponed" && (staff || status === "Awaiting Web Update" || status === "Web updated") && (
         <div className="info"><div className="ln"><Ic n="person" /><div><span className="xk">{hatha ? "Hatha teacher:" : "Ishanga:"}</span> <b>{r.teachers.name}</b></div></div></div>
       )}
-      {r.teachers?.name && status === "Submitted" && (
+      {staff && r.teachers?.name && status === "Submitted" && (
         <div className="info"><div className="ln"><Ic n="person" /><div><span className="xk">{hatha ? "Hatha teacher:" : "Ishanga:"}</span> <b>{r.teachers.name}</b></div></div></div>
+      )}
+      {!staff && !creative && (r.creative_state === "Review" || r.creative_state === "Ready" || r.creative_state === "Shared") && (
+        <div className="info">
+          <div className="ln"><Ic n="image" /><div><span className="xk">Creative:</span> <b>{r.creative_state === "Review" ? "Under review" : "Confirmed"}</b>
+            {r.creative_state === "Review" && <span className="sub"> · The links appear here once it is confirmed.</span>}</div></div>
+          {r.creative_state !== "Review" && (r.creative_links ?? []).map((l, i) => (
+            <div className="ln" key={i}><Ic n="image" /><div><a className="lk" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></div></div>
+          ))}
+        </div>
       )}
 
       {reason && (status === "Cancelled" || status === "Postponed") && (
@@ -431,7 +440,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           </div>
         </div>
       )}
-      {!creative && (!staff || status === "Cancelled" || status === "Postponed" || status === "Archived" || (r.start_date && r.start_date < today && status !== "Submitted")) && r.teachers?.name && (
+      {!creative && staff && (status === "Cancelled" || status === "Postponed" || status === "Archived" || (r.start_date && r.start_date < today && status !== "Submitted")) && r.teachers?.name && (
         <div className="ln" style={{ marginTop: 12 }}><Ic n="person" /><div>{who} <b>{r.teachers.name}</b></div></div>
       )}
 
