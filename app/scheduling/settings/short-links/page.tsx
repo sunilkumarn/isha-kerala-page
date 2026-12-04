@@ -84,11 +84,11 @@ export default function ShortLinksPage() {
     const url = fix(ed.url);
     if (!okUrl(url)) return setMsg("Enter a full link such as https://isha.co/thrissur.");
     setMsg(null);
-    const row = { url, place: ed.place.trim(), updated_by: me?.email, updated_at: new Date().toISOString() };
+    const row = { url, place: "", updated_by: me?.email, updated_at: new Date().toISOString() };
     const { error } = ed.id
       ? await supabase.from("short_links").update(row).eq("id", ed.id)
       : await supabase.from("short_links").insert({ ...row, city_id: ed.cid, kind: ed.kind });
-    if (error) return setMsg(error.code === "23505" ? "This centre already has a link for this program and place. Open that one to change it, or give this one a different place." : error.message);
+    if (error) return setMsg(error.code === "23505" ? "This centre already has a link for this program. Open it to change it." : error.message);
     setEd(null);
     await load();
   }
@@ -156,10 +156,9 @@ export default function ShortLinksPage() {
                   <div className="slx-links">
                     {(cell[`${c.id}|${k}`] ?? []).map((l) => (
                       <button key={l.id} className="slx-pill" onClick={() => open(c.id, k, l)} title={l.url}>
-                        {l.place && <em>{l.place}</em>}<span>{short(l.url)}</span>
+                        <span>{short(l.url)}</span>
                       </button>
                     ))}
-                    <button className="slx-add more" onClick={() => open(c.id, k)} aria-label={`Add another ${kindLabel(k)} link for ${c.name}`} title="Add another link for another place">+</button>
                   </div>
                 </div>
               ))}
@@ -183,8 +182,6 @@ export default function ShortLinksPage() {
             <div className="sub">{kindLabel(ed.kind)}{ed.id ? "" : " · new link"}</div>
             <label htmlFor="slx_u">Short link</label>
             <input id="slx_u" autoFocus inputMode="url" placeholder="https://isha.co/…" value={ed.url} onChange={(e) => setEd({ ...ed, url: e.target.value })} />
-            <label htmlFor="slx_p">Place <span className="sub">only if this centre has different links for different towns</span></label>
-            <input id="slx_p" placeholder="Main" value={ed.place} onChange={(e) => setEd({ ...ed, place: e.target.value })} />
             {msg && <div className="sub" role="alert" style={{ color: "#B3261E", fontWeight: 600 }}>{msg}</div>}
             <div className="acts">
               <button disabled={!ed.url.trim()} onClick={save}>Save</button>

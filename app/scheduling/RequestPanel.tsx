@@ -75,7 +75,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [askAshram, setAskAshram] = useState(false);
   const [slCands, setSlCands] = useState<{ place: string; url: string }[]>([]);
   const [slUrl, setSlUrl] = useState("");
-  const [slPlace, setSlPlace] = useState("");
   const [by, setBy] = useState<string>("Ashram");
   const [sendWeb, setSendWeb] = useState(true);
   const [optional, setOptional] = useState(true);
@@ -134,10 +133,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       const { data } = await supabase.from("short_links").select("place, url").eq("city_id", r.city_id).eq("kind", slKind).order("place");
       const c = (data ?? []) as { place: string; url: string }[];
       setSlCands(c);
-      const hay = `${r.venues?.name ?? ""} ${String((r.details as Record<string, unknown> | null)?.venueText ?? "")}`.toLowerCase();
-      const pick = c.find((x) => x.place && hay.includes(x.place.toLowerCase())) ?? c.find((x) => !x.place) ?? (c.length === 1 ? c[0] : undefined);
-      setSlUrl(slSaved || pick?.url || "");
-      setSlPlace(pick?.place ?? "");
+      setSlUrl(slSaved || c[0]?.url || "");
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askAshram]);
@@ -148,7 +144,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     if (!slKind || !url) return;
     await supabase.from("requests").update({ details: { ...d, shortLink: url } }).eq("id", id);
     if (!slCands.some((c) => c.url === url)) {
-      await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: slPlace.trim(), url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
+      await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: "", url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
     }
   };
   const change = async (patch: Record<string, unknown>, action: string) => {
@@ -517,15 +513,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                     <div>
                       <label htmlFor="sl_u">Registration short link ({kindLabel(slKind)})</label>
                       <input id="sl_u" inputMode="url" placeholder="https://isha.co/…" value={slUrl} onChange={(e) => setSlUrl(e.target.value)} />
-                      {slCands.length > 1 && (
-                        <div className="acts" style={{ marginTop: 6, flexWrap: "wrap" }}>
-                          {slCands.map((c) => <button key={c.url} type="button" className={slUrl === c.url ? "" : "o"} onClick={() => { setSlUrl(c.url); setSlPlace(c.place); }}>{c.place || "Main"}</button>)}
-                        </div>
-                      )}
                       <div className="sub" style={{ marginTop: 4 }}>{slCands.some((c) => c.url === slUrl.trim()) ? "From the short link map." : "Not in the short link map yet. It is saved there for next time."}</div>
-                      {!slCands.some((c) => c.url === slUrl.trim()) && slCands.length > 0 && (
-                        <input aria-label="Place" placeholder="Place, only if this centre has different links for different towns" value={slPlace} onChange={(e) => setSlPlace(e.target.value)} style={{ marginTop: 6 }} />
-                      )}
                     </div>
                   </div>
                 )}
