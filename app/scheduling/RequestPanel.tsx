@@ -468,7 +468,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               </select>
               <button disabled={busy || pick === (r.teacher_id ?? "")} onClick={() => assignOnly()}>Reassign</button>
             </div>
-            <div className="why opt">Reassign anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Confirmed"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
+            <div className="why opt">Reassign anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Awaiting web update"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
           </div>
         </div>
       )}
