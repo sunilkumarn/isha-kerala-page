@@ -72,7 +72,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
   const d = r.details ?? {};
   const c = r.cities;
   // Every message goes on its own: the text first, then each creative link.
-  const msgs = [{ key: "text", label: "Message", body: text }, ...links.map((l, i) => ({ key: `l${i}`, label: l.name || "Creative", body: `${l.name ? `${l.name}: ` : ""}${l.url}` }))];
+  const msgs = [...links.map((l, i) => ({ key: `l${i}`, label: l.name || "Creative", body: `${l.name ? `${l.name}: ` : ""}${l.url}`, url: l.url })), { key: "text", label: "Message", body: text, url: "" }];
   const direct = central ? s(d.creativePhone) : s(d.contact1);
   const people: { id: string; label: string; num: string }[] = [];
   if (direct) people.push({ id: "c", label: central ? s(d.creativeName) || direct : "Centre coordinator", num: waNum(direct) });
@@ -119,10 +119,10 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
           <div key={m.key} className={`shm${isSent(m.key) ? " done" : ""}`}>
             <span className="shn">{isSent(m.key) ? <Ic n="check" /> : i + 1}</span>
             <div className="shb">
-              <div className="shk">{i === 0 ? "Message" : m.label}</div>
+              <div className="shk">{m.label}</div>
               {m.key === "text"
                 ? <textarea id={`sm_${r.id}`} aria-label="Message" rows={7} value={text} onChange={(e) => setText(e.target.value)} lang={r.language === "Malayalam" ? "ml" : undefined} />
-                : <div className="shu">{(links[i - 1]?.url ?? "")}</div>}
+                : <div className="shu">{m.url}</div>}
             </div>
             <span className="cbs">
               <button className="o sm" onClick={() => copy(m.key, m.body)} aria-label={`Copy ${m.label}`}>{copied === m.key ? "Copied" : "Copy"}</button>
