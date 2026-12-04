@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Ic } from "./Icons";
 
 /** A private institution is the venue. The sender gives its name and address in Malayalam on the request, and the creative team copies them from here. */
 export default function InstMl({ inst }: { inst: Record<string, string> | null }) {
@@ -11,7 +12,7 @@ export default function InstMl({ inst }: { inst: Record<string, string> | null }
     <div className="vmr">
       <span className="k">{label}</span>
       <div className="vmv">
-        {ml ? <span className="vml1" lang="ml">{ml}<button className="o s" onClick={() => copy(ml, k)}>{copied === k ? "Copied" : "Copy"}</button></span> : <span className="vmn">Malayalam not added</span>}
+        {ml ? <span className="vml1" lang="ml">{ml}<button type="button" className="cpi" title="Copy" aria-label="Copy" onClick={() => copy(ml, k)}><Ic n={copied === k ? "check" : "copy"} /></button></span> : <span className="vmn">Malayalam not added</span>}
         {en ? <span className="vme">{en}</span> : null}
       </div>
     </div>

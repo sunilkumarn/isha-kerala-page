@@ -8,9 +8,6 @@ import { isoAddDays, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import RequestPanel, { baseName } from "../RequestPanel";
-import VenueMl from "../VenueMl";
-import BoardingMl from "../BoardingMl";
-import InstMl from "../InstMl";
 
 type Link = { name: string; url: string; by?: string; added?: string };
 type Change = { by: string; note: string; at: string; done: boolean };
@@ -82,7 +79,6 @@ export default function CreativesPage() {
   const [err, setErr] = useState<string | null>(null);
   const [who, setWho] = useState("");
   const [ln, setLn] = useState({ name: "", url: "" });
-  const [mlOpen, setMlOpen] = useState("");
   const [dtab, setDtab] = useState<"creative" | "source">("creative");
   const [chg, setChg] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -169,10 +165,10 @@ export default function CreativesPage() {
       <div><h2 style={{ margin: 0 }}>{s(r.details?.title) || "Central creative"}</h2>
         <div className="sub">{[s(r.details?.program), r.start_date ? `${MON[ymd(r.start_date)[1] - 1]} ${ymd(r.start_date)[0]}` : ""].filter(Boolean).join(" · ")}</div></div>
       {s(r.details?.note) && <div className="ln"><Ic n="info" /><div>{s(r.details?.note)}</div></div>}
-      <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{venueCard(r)}{body(r)}</div>
+      <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{body(r)}</div>
     </div>
   ) : (
-    <RequestPanel r={r as unknown as RequestRow} creative onChanged={load} extra={workTabs(r)} />
+    <RequestPanel r={r as unknown as RequestRow} creative canEditMl={coord} onChanged={load} extra={workTabs(r)} />
   );
   // The right-hand details stay short: the creative work and the source files sit in two tabs.
   const workTabs = (r: Row) => {
@@ -180,7 +176,6 @@ export default function CreativesPage() {
     const f = srcs.filter((x) => x.program === "*" || x.program === prog || x.program === r.program_name);
     return (
       <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
-        {venueCard(r)}
         <div className="seg" role="tablist" style={{ margin: "10px 0" }}>
           <button role="tab" aria-selected={dtab === "creative"} className={dtab === "creative" ? "on" : ""} onClick={() => setDtab("creative")}>Creative</button>
           <button role="tab" aria-selected={dtab === "source"} className={dtab === "source" ? "on" : ""} onClick={() => setDtab("source")}>Source files{f.length ? ` (${f.length})` : ""}</button>
@@ -232,25 +227,6 @@ export default function CreativesPage() {
       </div>
     </>
   );
-
-  const venueCard = (r: Row) => {
-    const d = r.details ?? {};
-    const k = keyOf(r);
-    const prog = baseName(r.program_name);
-    const card = (
-      <>
-        {k !== "cx" && r.status !== "Central" && (d.institution && typeof d.institution === "object" && ((d.institution as Record<string, string>).same === "Yes" || ((d.institution as Record<string, string>).same === undefined && !r.venue_id)) ? <InstMl inst={d.institution as Record<string, string>} /> : d.visitType || /visit$|Shivaratri at Isha/i.test(prog) ? <BoardingMl r={r} canEdit={coord} onSaved={load} /> : <VenueMl r={r} canEdit={coord} onSaved={load} />)}
-      </>
-    );
-    if (k === "cx" || r.status === "Central") return null;
-    const open = mlOpen === r.id;
-    return (
-      <div>
-        <button type="button" className="mll" aria-expanded={open} onClick={() => setMlOpen(open ? "" : r.id)}>{open ? "Hide venue in Malayalam" : "Venue in Malayalam"}</button>
-        {open && <div style={{ marginTop: 8 }}>{card}</div>}
-      </div>
-    );
-  };
 
   const body = (r: Row) => {
     const k = keyOf(r);
