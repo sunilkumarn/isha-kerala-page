@@ -16,7 +16,8 @@ type Hist = { id: number; at: string; by_email: string | null; action: string | 
 type Teacher = { id: string; name: string; capabilities: string[]; tags: string[] };
 type Venue = { id: string; name: string };
 type Busy = { teacher_id: string | null; program_name: string; start_date: string | null; end_date: string | null };
-type Plan = { teacher_id: string; start_date: string; end_date: string | null };
+type Plan = { teacher_id: string; start_date: string; end_date: string | null; place?: string | null; label_id?: string | null };
+type PlanLabel = { id: string; label: string; program_name: string | null };
 
 export const baseName = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -73,6 +74,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [publishable, setPublishable] = useState(false);
   const [unlinked, setUnlinked] = useState(false);
   const [askAshram, setAskAshram] = useState(false);
+  const [planLabels, setPlanLabels] = useState<PlanLabel[]>([]);
   const [slCands, setSlCands] = useState<{ place: string; url: string }[]>([]);
   const [slUrl, setSlUrl] = useState("");
   const [by, setBy] = useState<string>("Ashram");
@@ -113,8 +115,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       if (r.start_date && end) {
         const [rq, pl] = await Promise.all([
           supabase.from("requests").select("teacher_id, program_name, start_date, end_date").in("status", ACTIVE_STATUSES).neq("id", id).not("teacher_id", "is", null).lte("start_date", end),
-          supabase.from("teacher_plans").select("teacher_id, start_date, end_date").lte("start_date", end),
+          supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").lte("start_date", end),
         ]);
+        const lb = await supabase.from("plan_labels").select("id, label, program_name");
+        setPlanLabels((lb.data ?? []) as PlanLabel[]);
         setBusyReq(((rq.data ?? []) as Busy[]).filter((x) => (x.end_date ?? x.start_date ?? "") >= r.start_date!));
         setPlans(((pl.data ?? []) as Plan[]).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!));
       }
@@ -161,17 +165,19 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const e = end!;
     const [rq, pl, lb] = await Promise.all([
       supabase.from("requests").select("id, program_name, start_date, end_date").eq("teacher_id", teacherId).in("status", ACTIVE_STATUSES).neq("id", id).lte("start_date", e),
-      supabase.from("teacher_plans").select("id, label_id, start_date, end_date").eq("teacher_id", teacherId).lte("start_date", e),
+      supabase.from("teacher_plans").select("id, label_id, start_date, end_date, place").eq("teacher_id", teacherId).lte("start_date", e),
       supabase.from("plan_labels").select("id, label, program_name"),
     ]);
     const clash = (rq.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
     if (clash.length) { setError(`Already confirmed on ${clash[0].program_name} (${clash[0].start_date}). Change the person on that request first.`); return false; }
     const labs = new Map((lb.data ?? []).map((l) => [l.id as string, l as { label: string; program_name: string | null }]));
     const over = (pl.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
-    const mine = over.filter((x) => labs.get(x.label_id as string)?.program_name === baseName(r.program_name));
+    const centreName = (r.cities?.name ?? "").trim().toLowerCase();
+    // a plan for this program only counts as this request's own when it names no place, or names this centre's place
+    const mine = over.filter((x) => labs.get(x.label_id as string)?.program_name === baseName(r.program_name) && (!x.place || String(x.place).trim().toLowerCase() === centreName));
     const others = over.filter((x) => !mine.includes(x));
     if (others.length && !release) {
-      setPending({ teacherId, plans: others.map((x) => ({ id: x.id as string, label: labs.get(x.label_id as string)?.label ?? "another plan" })) });
+      setPending({ teacherId, plans: others.map((x) => ({ id: x.id as string, label: `${labs.get(x.label_id as string)?.label ?? "another plan"}${x.place ? ` at ${x.place}` : ""}` })) });
       return false;
     }
     const drop = [...mine, ...others].map((x) => x.id as string);
@@ -267,6 +273,15 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
   const eligible = useMemo(() => (need.length && baseName(r.program_name) !== "Free Yoga" ? teachers.filter((t) => need.some((n) => [...(t.capabilities ?? []), ...(t.tags ?? [])].some((c) => c.toLowerCase() === n))) : teachers), [teachers, need, r.program_name]);
   const busyOf = (tid: string) => busyReq.find((x) => x.teacher_id === tid);
+  // What the Ishanga calendar already says about this person on these dates, shown beside their name in the list.
+  const planHint = (tid: string) => {
+    const p = plans.find((x) => x.teacher_id === tid);
+    if (!p) return "";
+    const lab = planLabels.find((l) => l.id === p.label_id);
+    const own = lab?.program_name === baseName(r.program_name) && (!p.place || String(p.place).trim().toLowerCase() === (r.cities?.name ?? "").trim().toLowerCase());
+    const what = `${lab?.label ?? "a plan"}${p.place ? ` at ${p.place}` : ""}`;
+    return own ? ` (planned for this program on the calendar)` : ` (planned on the calendar: ${what})`;
+  };
   const free = useMemo(() => eligible.filter((t) => !busyReq.some((x) => x.teacher_id === t.id) && !plans.some((x) => x.teacher_id === t.id)), [eligible, busyReq, plans]);
   const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   const status = r.status;
@@ -433,7 +448,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             <div className="asr">
               <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
                 <option value="">Select {who}</option>
-                {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : ""}</option>; })}
+                {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
               </select>
             </div>
             {by === "Per request" && (
@@ -464,7 +479,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             <div className="asr">
               <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
                 <option value="">Not assigned</option>
-                {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : ""}</option>; })}
+                {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
               </select>
               <button disabled={busy || pick === (r.teacher_id ?? "")} onClick={() => assignOnly()}>Reassign</button>
             </div>
