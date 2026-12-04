@@ -284,6 +284,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const hall = d.hallBooked === "Yes" ? "y" : d.hallBooked === "No" ? "n" : "";
   const hallReq = status === "Submitted" && d.hallBooked === "No" && !visit && !temple;
   const cc = coord.flatMap((p) => persons(p.name, p.phone));
+  const cre = persons(S(d.creativeName), S(d.creativePhone)).filter((x) => x.name || x.phones.length);
   const ccNames = cc.map((p) => p.name).filter(Boolean).join(" & ");
   const sender = flat(d.sender);
   const phone1 = S(visit ? d.contact1 : d.contact1);
@@ -326,46 +327,42 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         ) : (venue || d.pincode || d.map) ? (
           <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={String(d.map)} /></> : null}{mlLink}</div></div>
         ) : null}
-        {(phone1 || ccNames) && (
-          <div className="ln"><Ic n="phone" /><div>Contact: {ccNames}{ccNames && phone1 ? " · " : ""}{phone1 && <>{phone1}<Cp on={cp} text={phone1} /></>}</div></div>
+        {!!(phone1 || ccNames || d.contact2) && (
+          <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {ccNames}{ccNames && (phone1 || d.contact2) ? " · " : ""}{phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div></div>
         )}
-        {d.contact2 ? <div className="ln"><Ic n="phone" /><div>Inquiry 2: {S(d.contact2)}<Cp on={cp} text={S(d.contact2)} /></div></div> : null}
-        {sched && inst?.ic && <div className="ln"><Ic n="user" /><div>Institution contact: {inst.ic}{inst.iph ? ` · ${inst.iph}` : ""}</div></div>}
+        {cre.map((p, i) => <div className="ln" key={`cd${i}`}><Ic n="phone" /><div><span className="xk">Creative delivery:</span> {p.name} {p.phones.map((n) => <span key={n}>{n}{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)}
+        {sched && (inst?.ic || inst?.iv) && <div className="ln"><Ic n="user" /><div>{inst?.ic ? `Institution contact: ${inst.ic}${inst.iph ? ` · ${inst.iph}` : ""}` : ""}{inst?.ic && inst?.iv ? ", " : ""}{inst?.iv ? `volunteer: ${inst.iv}${inst.ivp ? ` · ${inst.ivp}` : ""}` : ""}</div></div>}
         {!creative && d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
         {!r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <div className="ln"><Ic n="person" /><div><span className="sub">No Ishanga assigned</span></div></div> : null}
       </div>
 
-      {!creative && (hall || (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple)) && (
-        <div className="flags" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {hall && <span className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>}
-          {d.hallRent !== undefined && d.hallRent !== "" && !visit && <span className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>}
-        </div>
-      )}
-
-      {status === "Submitted" && fctx && (() => {
-        const h = hathaCheck(fctx, r), i = h ? null : ieCheck(fctx, r);
-        const lnk = staff ? <Link href={`/scheduling/${id}/edit`} className="fxl">Check fee or update</Link> : null;
-        if (h) return (
-          <div className="fsl"><div className={`ln ${h.ok ? "fy" : "fn"}`}><Ic n={h.ok ? "check" : "alert"} /><div>
-            <b>{h.ok ? "Covers teacher expenses" : "Does not cover teacher expenses"}</b>
-            <div className="wsub">Expected income {rupees(h.inc)} minus hall rent {rupees(h.rent)}{h.oe ? ` and other expenses ${rupees(h.oe)}` : ""} leaves {rupees(h.left)} (minimum {rupees(h.min)})</div>
-            {!h.ok && lnk}
-          </div></div></div>
-        );
-        if (i) return (
-          <div className="fsl"><div className={`ln ${i.ok ? "fy" : "fn"}`}><Ic n={i.ok ? "check" : "alert"} /><div>
-            <b>Hall rent {i.ok ? "within" : "above"} the {IE_PCT}% limit</b>
-            <div className="wsub">Hall rent {rupees(i.rent)} against the limit of {rupees(Math.round(i.lim))} ({IE_PCT}% of expected income {rupees(i.inc)})</div>
-            {!i.ok && lnk}
-          </div></div></div>
-        );
-        return null;
+      {!creative && (() => {
+        const chips: React.ReactNode[] = [];
+        if (hall) chips.push(<span key="h" className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>);
+        if (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple) chips.push(<span key="r" className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>);
+        let lnk: React.ReactNode = null;
+        if (status === "Submitted" && fctx) {
+          const h = hathaCheck(fctx, r), i = h ? null : ieCheck(fctx, r);
+          const edit = staff ? <Link key="fx" href={`/scheduling/${id}/edit`} className="fxl">Check fee or update</Link> : null;
+          if (h) {
+            const t = `Expected income ${rupees(h.inc)} minus hall rent ${rupees(h.rent)}${h.oe ? ` and other expenses ${rupees(h.oe)}` : ""} leaves ${rupees(h.left)} (minimum ${rupees(h.min)})`;
+            chips.push(<span key="lim" tabIndex={0} title={t} aria-label={t} className={`fg ${h.ok ? "y" : "n"} tip`}><Ic n={h.ok ? "check" : "alert"} />{h.ok ? "Covers teacher expenses" : "Short of teacher expenses"}</span>);
+            if (!h.ok) lnk = edit;
+          } else if (i) {
+            const t = `Hall rent ${rupees(i.rent)} against the limit of ${rupees(Math.round(i.lim))} (${IE_PCT}% of expected income ${rupees(i.inc)})`;
+            chips.push(<span key="lim" tabIndex={0} title={t} aria-label={t} className={`fg ${i.ok ? "y" : "n"} tip`}><Ic n={i.ok ? "check" : "alert"} />{i.ok ? `Within ${IE_PCT}% limit` : `Over ${IE_PCT}% limit`}</span>);
+            if (!i.ok) lnk = edit;
+          }
+        }
+        if (d.gamesGround) chips.push(<span key="gg" className={`fg ${d.gamesGround === "Yes" ? "y" : "n"}`} title={d.gamesGround === "Yes" ? "Games ground available" : "No games ground"}><Ic n="ball" />Games ground</span>);
+        if (d.classMaterials) chips.push(<span key="cm" className={`fg ${d.classMaterials === "Yes" ? "y" : "n"}`} title={d.classMaterials === "Yes" ? "Class materials arranged" : "Class materials not arranged"}><Ic n="folder" />Class materials</span>);
+        if (d.closingMorning === true || d.closingMorning === "Yes") chips.push(<span key="cl" className="fg v"><Ic n="clock" />Closing day: morning only</span>);
+        if (hatha) chips.push(<span key="rh" className="fg v"><Ic n="users" />Registration by centre</span>);
+        return chips.length ? <div className="flags" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>{chips}{lnk}</div> : null;
       })()}
 
       {(() => {
         const progRows: React.ReactNode[] = [];
-        if (hatha && !creative) progRows.push(<div className="ln" key="rh"><Ic n="users" /><div><span className="xk">Registration handled by:</span> <b>Centre</b></div></div>);
-        if (!creative && (d.closingMorning === true || d.closingMorning === "Yes")) progRows.push(<div className="ln" key="cm"><Ic n="clock" /><div><span className="xk">Closing day:</span> <b>Morning session only</b></div></div>);
         if (temple) {
           const occ = temple.toc === "Other occasion" ? S(temple.ton) || "Other occasion" : S(temple.toc) || S(d.occasion);
           if (occ) progRows.push(<div className="ln" key="oc"><Ic n="info" /><div><span className="xk">Occasion:</span> <b>{occ}</b></div></div>);
@@ -380,17 +377,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         const visitRows: React.ReactNode[] = [];
         if (visit && d.fee) visitRows.push(<div className="ln" key="vf"><Ic n="rupee" /><div><span className="xk">Fee, set by the centre:</span> <b>{inr(d.fee)} per person</b></div></div>);
         if (visit && d.regLink) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={S(d.regLink)} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
-        const ieq: React.ReactNode[] = [];
-        if (d.gamesGround) ieq.push(<span key="gg" className={`fg ${d.gamesGround === "Yes" ? "y" : "n"}`}><Ic n={d.gamesGround === "Yes" ? "check" : "x"} />{d.gamesGround === "Yes" ? "Games ground available" : "No games ground"}</span>);
-        if (d.classMaterials) ieq.push(<span key="cm" className={`fg ${d.classMaterials === "Yes" ? "y" : "n"}`}><Ic n={d.classMaterials === "Yes" ? "check" : "x"} />{d.classMaterials === "Yes" ? "Class materials arranged" : "Class materials not arranged"}</span>);
-        const cre = persons(S(d.creativeName), S(d.creativePhone)).filter((x) => x.name || x.phones.length);
-        const instRows: React.ReactNode[] = [];
-        if (inst?.iv) instRows.push(<div className="ln" key="iv"><Ic n="phone" /><div><span className="xk">Volunteer point of contact:</span> <b>{inst.iv}{inst.ivp ? ` · ${inst.ivp}` : ""}</b></div></div>);
         const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
         const secs = [
-          sec("Program", progRows), sec("Visit", visitRows), ...(creative ? [] : [sec("Inner Engineering questions", ieq)]),
-          sec("Creative delivery contact", cre.map((p, i) => <div className="ln" key={i}><Ic n="phone" /><div>{p.name} {p.phones.map((n) => <span key={n}><b>{n}</b>{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)),
-          ...(sched ? [sec("Institution", instRows)] : []),
+          sec("Program", progRows), sec("Visit", visitRows),
         ].filter(Boolean);
         return secs.length ? <div className="xgs">{secs}</div> : null;
       })()}
@@ -510,14 +499,19 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           {staff && (status === "Cancelled" || status === "Postponed") && nextOk.some((n) => n.to === "Submitted") && (
             <button className="o" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>
           )}
-          {canStop && <button className="o dg" onClick={() => setCxOpen(true)}>Cancel or postpone</button>}
+          {!creative && (
+            <span style={{ marginLeft: "auto", display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className="o" onClick={() => setShowHist(!showHist)}>{showHist ? "Hide history" : `History (${hist.length})`}</button>
+              {canStop && <button className="o dg" onClick={() => setCxOpen(true)}>Cancel or postpone</button>}
+            </span>
+          )}
           {!staff && <span className="sub">The scheduling team will confirm this request.</span>}
         </div>
       ))}
 
       {extra}
 
-      {!creative && canTemplates(me) && status !== "Cancelled" && status !== "Postponed" && (
+      {!creative && !!me?.roles.includes("communication") && tpls.length > 0 && status !== "Cancelled" && status !== "Postponed" && (
         <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
           <div className="xh">WhatsApp message</div>
           {tpls.length === 0 ? (
@@ -539,9 +533,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         </div>
       )}
 
-      {!creative && (
+      {!creative && showHist && (
       <div className="rb xg">
-        <button type="button" className="o" onClick={() => setShowHist(!showHist)}>{showHist ? "Hide history" : `History (${hist.length})`}</button>
         {showHist && (
           <div style={{ marginTop: 8 }}>
             {hist.map((h) => (
