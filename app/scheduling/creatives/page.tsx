@@ -327,6 +327,13 @@ export default function CreativesPage() {
           <div className="sub" style={{ marginTop: 6 }}>{list.length} {list.length === 1 ? "program" : "programs"}</div>
           {err && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
         </div>
+        <div className="rqpg">
+          <span className="sub">{list.length ? `Showing ${page * PAGE + 1} to ${Math.min(list.length, page * PAGE + PAGE)} of ${list.length}` : "Showing 0 of 0"}</span>
+          <div className="acts pg">
+            <button className="o" disabled={page <= 0} onClick={() => setPage(page - 1)}>Previous</button>
+            <button className="o" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</button>
+          </div>
+        </div>
         <div className="rqlist">
           {shown.map((r) => {
             const k = keyOf(r);
@@ -367,13 +374,7 @@ export default function CreativesPage() {
             {selRow ? detail(selRow) : <div className="ph">Select a program to see its details here.</div>}
           </div>
         )}
-        <div className="rqpg">
-          <span className="sub">{list.length ? `Showing ${page * PAGE + 1} to ${Math.min(list.length, page * PAGE + PAGE)} of ${list.length}` : "Showing 0 of 0"}</span>
-          <div className="acts pg">
-            <button className="o" disabled={page <= 0} onClick={() => setPage(page - 1)}>Previous</button>
-            <button className="o" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</button>
-          </div>
-        </div>
+        
       </div>
     </>
   );
