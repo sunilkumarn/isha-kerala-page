@@ -77,6 +77,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [planLabels, setPlanLabels] = useState<PlanLabel[]>([]);
   const [slCands, setSlCands] = useState<{ place: string; url: string }[]>([]);
   const [slUrl, setSlUrl] = useState("");
+  const [slLoaded, setSlLoaded] = useState(false);
   const [rlOpen, setRlOpen] = useState(false);
   const [rlVal, setRlVal] = useState("");
   const [by, setBy] = useState<string>("Ashram");
@@ -136,16 +137,26 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const slKind = shortLinkKind(r);
   const slSaved = String((r.details as Record<string, unknown> | null)?.shortLink ?? "").trim();
   // When the web update question opens, look up the saved short links for this centre and program type and pre-fill the best match.
+  // The web update person sees the link on the card itself, before opening the dialog: the one already in use, or a suggested new one.
+  const showSl = !!slKind && staff && by !== "Centre" && r.status === "Awaiting Web Update";
+  const slSuggest = (() => {
+    const c = (r.cities?.name ?? "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, "");
+    if (!c || !slKind) return "";
+    const pre: Record<string, string> = { Malayalam: "", English: "eng-", "Youth Program": "ie-youth-", Institution: "ie-institution-", "Free Yoga": "fy-", "Guru Pooja": "gp-", "Guru Poornima": "gurupoornima-" };
+    return `https://isha.co/${pre[slKind] ?? ""}${c}`;
+  })();
   useEffect(() => {
-    if (!askAshram || !slKind) return;
+    if ((!askAshram && !showSl) || !slKind) return;
+    setSlLoaded(false);
     (async () => {
       const { data } = await supabase.from("short_links").select("place, url").eq("city_id", r.city_id).eq("kind", slKind).order("place");
       const c = (data ?? []) as { place: string; url: string }[];
       setSlCands(c);
-      setSlUrl(slSaved || c[0]?.url || "");
+      setSlUrl(slSaved || c[0]?.url || slSuggest);
+      setSlLoaded(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [askAshram]);
+  }, [askAshram, showSl, r.id]);
   const slOk = !slKind || /^https?:\/\/\S+\.\S+/.test(slUrl.trim());
   // Save the link on the request, and remember it for the next request of the same centre and program type.
   const saveShortLink = async () => {
@@ -427,6 +438,22 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       {webSub && (
         <div className="info"><div className="ln"><Ic n="clock" /><div><b>Submitted for web update</b>{d.webSubmittedAt ? ` on ${String(d.webSubmittedAt).slice(0, 10).split("-").reverse().join("/")}` : ""}. It can take a few days to go live in the Ashram portal. The request moves to Web updated once it is marked updated.</div></div></div>
+      )}
+      {showSl && slLoaded && !slSaved && (
+        <div className="info"><div className="ln"><Ic n="ext" /><div>
+          <span className="xk">Short link for {r.cities?.name} {kindLabel(slKind!)}:</span>{" "}
+          {slCands.length ? (
+            <>
+              <b>Already in use.</b> Use this one in the Ashram portal.
+              {slCands.map((c) => <div key={c.url}><a className="lk" href={c.url} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "")}</a><Cp text={c.url} on />{c.place ? <span className="sub"> · {c.place}</span> : null}</div>)}
+            </>
+          ) : (
+            <>
+              <b>New. Not used before.</b> Create this link in the Ashram portal, or choose your own.
+              <div><span>{slSuggest.replace(/^https?:\/\//, "")}</span><Cp text={slSuggest} on /> <span className="sub">suggested</span></div>
+            </>
+          )}
+        </div></div></div>
       )}
       {slSaved && (staff || status === "Web updated") && (
         <div className="info"><div className="ln"><Ic n="ext" /><div><span className="xk">Registration link:</span> <a className="lk" href={slSaved} target="_blank" rel="noreferrer">{slSaved.replace(/^https?:\/\//, "")}</a><Cp text={slSaved} on /></div></div></div>
