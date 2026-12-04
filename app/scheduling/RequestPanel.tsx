@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, NEXT_STATUS, canTemplates, daysBetween, formatDateRange, isStaff, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, daysBetween, isStaff, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { CallBtns, persons } from "./Contact";
@@ -17,7 +17,6 @@ type Teacher = { id: string; name: string; capabilities: string[]; tags: string[
 type Venue = { id: string; name: string };
 type Busy = { teacher_id: string | null; program_name: string; start_date: string | null; end_date: string | null };
 type Plan = { teacher_id: string; start_date: string; end_date: string | null };
-type Tpl = { id: string; language: string | null; variant: string | null; body: string; approved_at: string | null };
 
 export const baseName = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -82,9 +81,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [fctx, setFctx] = useState<FeeCtx | null>(null);
   useEffect(() => { loadFeeCtx().then(setFctx).catch(() => setFctx(null)); }, []);
   const [cxOpen, setCxOpen] = useState(false);
-  const [tpls, setTpls] = useState<Tpl[]>([]);
-  const [tplId, setTplId] = useState("");
-  const [copied, setCopied] = useState(false);
   const [pick, setPick] = useState(r.teacher_id ?? "");
   const [pending, setPending] = useState<{ teacherId: string; plans: { id: string; label: string }[] } | null>(null);
   const [, setCx] = useState<null | "Cancelled" | "Postponed">(null);
@@ -109,14 +105,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     setBy(ps.data?.conducted_by ?? "Ashram");
     setNeed(((ps.data as { capabilities?: string[] } | null)?.capabilities ?? []).map((x) => x.toLowerCase()));
     setOptional((ps.data?.assignment ?? "Optional") !== "Required");
-    if (canTemplates(me)) {
-      const m = await supabase.from("message_templates").select("id, language, variant, body, approved_at").eq("status", "Approved")
-        .eq("program_name", baseName(r.program_name)).order("approved_at", { ascending: false });
-      const lang = r.language ?? "English";
-      const list = ((m.data ?? []) as Tpl[]).filter((x) => !x.language || x.language === lang);
-      setTpls(list);
-      setTplId((cur) => (list.some((x) => x.id === cur) ? cur : list[0]?.id ?? ""));
-    }
     if (staff) {
       const t = await supabase.from("teachers").select("id, name, capabilities, tags").eq("active", true).order("name");
       setTeachers((t.data ?? []) as Teacher[]);
@@ -255,18 +243,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const eligible = useMemo(() => (need.length && baseName(r.program_name) !== "Free Yoga" ? teachers.filter((t) => need.some((n) => [...(t.capabilities ?? []), ...(t.tags ?? [])].some((c) => c.toLowerCase() === n))) : teachers), [teachers, need, r.program_name]);
   const busyOf = (tid: string) => busyReq.find((x) => x.teacher_id === tid);
   const free = useMemo(() => eligible.filter((t) => !busyReq.some((x) => x.teacher_id === t.id) && !plans.some((x) => x.teacher_id === t.id)), [eligible, busyReq, plans]);
-  const filled = useMemo(() => {
-    const tpl = tpls.find((x) => x.id === tplId);
-    if (!tpl) return "";
-    const val: Record<string, string> = {
-      centre: r.cities?.name ?? "", program: r.program_name, dates: formatDateRange(r.start_date, r.end_date),
-      time: flat(d.time ?? d.startTime ?? ""), venue: r.venues?.name ?? flat(d.venueText), pincode: flat(d.pincode), map: flat(d.map),
-      link: flat(d.regLink), contact: flat(d.contact1), fee: flat(d.fee), language: r.language ?? "", date: formatDateRange(r.start_date, r.end_date),
-      days: r.start_date ? String(daysBetween(r.start_date, r.end_date ?? r.start_date) + 1) : "",
-    };
-    return tpl.body.replace(/\{(\w+)\}/g, (m, k) => (val[k] ? val[k] : m));
-  }, [tpls, tplId, r, d]);
-
   const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   const status = r.status;
   const nextOk = NEXT_STATUS[status] ?? [];
@@ -512,28 +488,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       ))}
 
       {extra}
-
-      {!creative && !!me?.roles.includes("communication") && tpls.length > 0 && status !== "Cancelled" && status !== "Postponed" && (
-        <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
-          <div className="xh">WhatsApp message</div>
-          {tpls.length === 0 ? (
-            <div className="sub">No approved template for this program and language yet. Add one under Settings → Templates.</div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {tpls.length > 1 && (
-                <select value={tplId} onChange={(e) => setTplId(e.target.value)} style={{ maxWidth: 280 }}>
-                  {tpls.map((x) => <option key={x.id} value={x.id}>{x.variant ?? "Standard"}{x.language ? ` · ${x.language}` : ""}</option>)}
-                </select>
-              )}
-              <textarea readOnly value={filled} style={{ width: "100%", minHeight: 140, font: "inherit", fontSize: 14, border: "1.5px solid var(--line)", borderRadius: 10, padding: 10, background: "var(--card)", color: "var(--ink)" }} />
-              <div className="acts">
-                <button onClick={async () => { try { await navigator.clipboard.writeText(filled); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* select manually */ } }}>{copied ? "Copied" : "Copy message"}</button>
-                {/\{\w+\}/.test(filled) && <span className="sub">Some fill-ins are still empty on this request.</span>}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
 
       {!creative && showHist && (
       <div className="rb xg">
