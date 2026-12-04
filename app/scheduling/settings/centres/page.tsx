@@ -177,7 +177,8 @@ export default function CentresPage() {
         </div>
       )}
       <div className="cq">
-        <input id="cq" type="search" aria-label="Search centres" placeholder="Search by centre, district, email or coordinator" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input id="cq" type="search" aria-label="Search centres" placeholder="Search centre, district, email or coordinator" value={q} onChange={(e) => setQ(e.target.value)} />
+        {q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear filters</a> : null}
         {ed && !form && <button onClick={() => setForm({ id: null, name: "", district: "", email: "", coord: "", phone: "", med: "", medPh: "", pot: "", potPh: "", tier: "3" })}>Add centre</button>}
       </div>
       <div className="lg"><span className="a"><i />Tier 2</span><span className="b"><i />Tier 3</span><span className="c"><i />Fee override</span></div>

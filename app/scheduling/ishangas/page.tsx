@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, isAdmin, isoAddDays, isStaff } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
@@ -362,15 +363,11 @@ export default function IshangaScheduling() {
         <div className="card"><div className="sub">Nothing has changed yet. Plans you add, confirm or remove will be listed here.</div></div>
       ) : (
         <>
+          <Pager total={log.length} page={logPage} size={20} onPage={setLogPage} label="changes" />
           <div className="iglog">
             {pageLog.map((l) => { const k = KIND_ICON[l.kind] ?? KIND_ICON.e; return (
               <div className="ev" key={l.id}><span className={`icn ${k[1]}`}><Ic n={k[0]} /></span><div className="bd"><time>{new Date(l.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</time><b>{l.by_email ?? ""}</b> {l.text}</div></div>
             ); })}
-          </div>
-          <div className="acts">
-            <button className="o sm" disabled={logPage === 0} onClick={() => setLogPage(logPage - 1)}>Previous</button>
-            <span className="sub">Page {logPage + 1} of {Math.max(1, Math.ceil(log.length / 20))}</span>
-            <button className="o sm" disabled={(logPage + 1) * 20 >= log.length} onClick={() => setLogPage(logPage + 1)}>Next</button>
           </div>
         </>
       )}

@@ -102,7 +102,7 @@ export default function SharePage() {
 
   return (
     <div className="spg">
-      <div className="pghd"><h1>Upcoming list</h1></div>
+      <div className="pghd"><h1>Share upcoming programs</h1></div>
       <div className="card">
         {error && <div className="err" role="alert">{error}</div>}
         {loading ? <div className="sub">Loading…</div> : token ? (

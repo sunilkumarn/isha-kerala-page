@@ -102,14 +102,25 @@ function Home() {
   const [acts, setActs] = useState<Act[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("dash");
-  const [q, setQ] = useState("");
-  const [centre, setCentre] = useState("");
-  const [month, setMonth] = useState("");
-  const [older, setOlder] = useState(0);
-  const [fp, setFp] = useState<string[]>([]);
+  // The tab, filters, sort and page are kept in the address, so Back from a card or the edit screen returns to the same place.
+  const [tab, setTab] = useState<Tab>(() => (["req", "conf", "live", "cx"].includes(sp.get("t") ?? "") ? (sp.get("t") as Tab) : "dash"));
+  const [q, setQ] = useState(() => sp.get("q") ?? "");
+  const [centre, setCentre] = useState(() => sp.get("c") ?? "");
+  const [month, setMonth] = useState(() => sp.get("m") ?? "");
+  const [older, setOlder] = useState(() => Number(sp.get("o")) || 0);
+  const [fp, setFp] = useState<string[]>(() => (sp.get("f") ?? "").split("|").filter(Boolean));
   const [ft, setFt] = useState("");
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(() => Number(sp.get("p")) || 0);
+  const [sortBy, setSortBy] = useState<"new" | "date">(() => (sp.get("s") === "date" ? "date" : "new"));
+  useEffect(() => {
+    try {
+      const u = new URLSearchParams(window.location.search);
+      const put = (k: string, v: string) => { if (v) u.set(k, v); else u.delete(k); };
+      put("t", tab === "dash" ? "" : tab); put("q", q); put("c", centre); put("m", month); put("o", older ? String(older) : ""); put("f", fp.join("|")); put("p", page ? String(page) : ""); put("s", sortBy === "date" ? "date" : "");
+      const qs = u.toString();
+      window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`);
+    } catch { /* the address is only a convenience */ }
+  }, [tab, q, centre, month, older, fp, page, sortBy]);
   const [sel, setSel] = useState("");
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [wide, setWide] = useState(false);
@@ -196,10 +207,11 @@ function Home() {
     });
     rs = rs.slice();
     // Newest first: new requests by when they were raised, every other lane by the latest change.
-    if (stage === "req") rs.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    if (sortBy === "date") rs.sort((a, b) => (a.start_date ?? "9").localeCompare(b.start_date ?? "9"));
+    else if (stage === "req") rs.sort((a, b) => b.created_at.localeCompare(a.created_at));
     else rs.sort((a, b) => String(b.updated_at ?? b.created_at).localeCompare(String(a.updated_at ?? a.created_at)));
     return rs;
-  }, [base, stage, q, fp, centre, month, older]);
+  }, [base, stage, q, fp, centre, month, older, sortBy]);
 
   const per = wide ? 8 : 20;
   const pages = Math.max(1, Math.ceil(filtered.length / per));
@@ -357,6 +369,10 @@ function Home() {
             <select aria-label="Centre" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
               <option value="">All centres</option>
               {centres.map((c) => <option key={c}>{c}</option>)}
+            </select>
+            <select aria-label="Sort" value={sortBy} onChange={(e) => { setSortBy(e.target.value === "date" ? "date" : "new"); setPage(0); }}>
+              <option value="new">Newest first</option>
+              <option value="date">By program date</option>
             </select>
           </div>
           <div className="fx">

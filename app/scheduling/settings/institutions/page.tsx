@@ -2,13 +2,13 @@
 
 import { CityOptions, useDistricts } from "../../CityOptions";
 import { Fragment, useCallback, useEffect, useState } from "react";
+import Pager, { usePageSize, useUrlState } from "../../Pager";
 import { supabase } from "@/lib/supabase";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
 
 type Inst = { id: string; city_id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null; active: boolean };
 type City = { id: string; name: string };
-const PAGE = 10;
 const blank = { name: "", address: "", pincode: "", map: "", nml: "", aml: "", contact: "", phone: "" };
 
 export default function InstitutionsPage() {
@@ -17,10 +17,13 @@ export default function InstitutionsPage() {
   const [rows, setRows] = useState<Inst[]>([]);
   const [cities, setCities] = useState<City[]>([]);
   const districts = useDistricts();
-  const [city, setCity] = useState("");
-  const [q, setQ] = useState("");
-  const [archived, setArchived] = useState(false);
-  const [page, setPage] = useState(0);
+  const [u, setU, clearU, filtered] = useUrlState({ c: "", q: "", a: "", p: "0" });
+  const [size, setSize] = usePageSize();
+  const city = u.c, q = u.q, archived = u.a === "1", page = Number(u.p) || 0;
+  const setCity = (v: string) => setU({ c: v, p: "0" });
+  const setQ = (v: string) => setU({ q: v, p: "0" });
+  const setArchived = (b: boolean) => setU({ a: b ? "1" : "", p: "0" });
+  const setPage = (n: number) => setU({ p: String(n) });
   const [edit, setEdit] = useState<string | null>(null);
   const [d, setD] = useState(blank);
   const [msg, setMsg] = useState<string | null>(null);
@@ -38,14 +41,13 @@ export default function InstitutionsPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  if (!canEd) return <SetPage title="Institutions" sub="The institutions each centre runs private programs for."><div className="card"><div className="sub">Institutions are managed by the scheduling team.</div></div></SetPage>;
+  if (!canEd) return <SetPage title="Private institutions" sub="The institutions each centre runs private programs for."><div className="card"><div className="sub">Institutions are managed by the scheduling team.</div></div></SetPage>;
 
   const cname = (id: string) => cities.find((c) => c.id === id)?.name ?? "";
   const needle = q.trim().toLowerCase();
   const shown = rows.filter((r) => r.active !== archived && (!city || r.city_id === city) && (!needle || `${r.name} ${r.address ?? ""}`.toLowerCase().includes(needle)));
   const nActive = rows.filter((r) => r.active).length;
-  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
-  const pg = Math.min(page, pages - 1);
+  const pg = Math.min(page, Math.max(0, Math.ceil(shown.length / size) - 1));
 
   const open = (r: Inst) => {
     setMsg(null);
@@ -68,21 +70,23 @@ export default function InstitutionsPage() {
   return (
     <SetPage title="Institutions" sub="Colleges and schools saved from private program requests. Senders pick them again for any private program at that centre.">
       <div className="card tw">
-        <CardH title="Institutions" sub={`${nActive} saved. New ones are added when a private program request is sent. Archive one to hide it from the request form.`} />
+        <CardH title="Private institutions" sub={`${nActive} saved. New ones are added when a private program request is sent. Archive one to hide it from the request form.`} />
         <div className="acts" style={{ justifyContent: "flex-start", flexWrap: "wrap" }}>
           <select aria-label="Centre" value={city} onChange={(e) => { setCity(e.target.value); setPage(0); }}>
             <option value="">All centres</option>
             <CityOptions cities={cities} districts={districts} />
           </select>
-          <input aria-label="Search" placeholder="Search by name or address" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
+          <input aria-label="Search" placeholder="Search name or address" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
           <button className={archived ? "" : "o"} aria-pressed={archived} onClick={() => { setArchived(!archived); setPage(0); }}>{archived ? "Showing archived" : "Show archived"}</button>
+          {filtered && <a className="lk" href="#" onClick={(e) => { e.preventDefault(); clearU(); }}>Clear filters</a>}
         </div>
         {msg && <div className="sub" role="status">{msg}</div>}
+        <Pager total={shown.length} page={pg} size={size} onPage={setPage} onSize={setSize} label="institutions" />
         <table className="stt">
           <thead><tr><th>Institution</th><th>Centre</th><th>Contact</th><th /></tr></thead>
           <tbody>
             {shown.length === 0 && <tr><td colSpan={4} className="sub">{archived ? "Nothing is archived." : "No institutions yet. They appear here once a private program request is sent."}</td></tr>}
-            {shown.slice(pg * PAGE, pg * PAGE + PAGE).map((r) => (
+            {shown.slice(pg * size, pg * size + size).map((r) => (
               <Fragment key={r.id}>
                 <tr style={r.active ? undefined : { opacity: 0.7 }}>
                   <td data-l="Institution"><b>{r.name}</b>{r.name_ml && <div lang="ml">{r.name_ml}</div>}<div className="sub">{[r.address, r.pincode].filter(Boolean).join(" · ")}</div>{!r.name_ml && <div className="sub">Malayalam name not added</div>}</td>
@@ -108,11 +112,6 @@ export default function InstitutionsPage() {
             ))}
           </tbody>
         </table>
-        <div className="acts">
-          <button className="o sm" disabled={pg === 0} onClick={() => setPage(pg - 1)}>Previous</button>
-          <span className="sub">Page {pg + 1} of {pages}</span>
-          <button className="o sm" disabled={pg + 1 >= pages} onClick={() => setPage(pg + 1)}>Next</button>
-        </div>
       </div>
     </SetPage>
   );

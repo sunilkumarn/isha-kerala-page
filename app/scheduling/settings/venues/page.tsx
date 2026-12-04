@@ -2,6 +2,7 @@
 
 import { CityOptions, useDistricts } from "../../CityOptions";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Pager, { usePageSize, useUrlState } from "../../Pager";
 import { supabase } from "@/lib/supabase";
 import { isAdmin } from "@/lib/scheduling";
 import { suggestForNewVenue, googleTranslateUrl } from "@/lib/venueMl";
@@ -12,7 +13,6 @@ import { CardH, SetPage } from "../../SetPage";
 const looksBoarding = (n: string) => /bus\s*(stand|stop|terminal)|ksrtc|railway|station|boarding/i.test(n);
 type V = { id: string; city_id: string; name: string; pincode: string | null; name_ml: string | null; address_ml: string | null; google_maps_url: string | null; cities: { name: string } | null };
 type C = { id: string; name: string };
-const PAGE = 15;
 const slugOf = (n: string) => `${n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50)}-${Date.now().toString(36)}`;
 
 export default function VenuesPage() {
@@ -20,10 +20,13 @@ export default function VenuesPage() {
   const [rows, setRows] = useState<V[]>([]);
   const [cities, setCities] = useState<C[]>([]);
   const districts = useDistricts();
-  const [centre, setCentre] = useState("");
-  const [q, setQ] = useState("");
-  const [ml, setMl] = useState(false); // show only venues with no Malayalam name
-  const [page, setPage] = useState(0);
+  const [u, setU, clearU, filtered] = useUrlState({ c: "", q: "", ml: "", p: "0" });
+  const [size, setSize] = usePageSize();
+  const centre = u.c, q = u.q, ml = u.ml === "1", page = Number(u.p) || 0;   // ml: show only venues with no Malayalam name
+  const setCentre = (v: string) => setU({ c: v, p: "0" });
+  const setQ = (v: string) => setU({ q: v, p: "0" });
+  const setMl = (b: boolean) => setU({ ml: b ? "1" : "", p: "0" });
+  const setPage = (n: number) => setU({ p: String(n) });
   const [form, setForm] = useState<{ id: string | null; city_id: string; name: string; pin: string; map: string; nml: string; aml: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -100,19 +103,16 @@ export default function VenuesPage() {
             <select id="vm" value={ml ? "missing" : ""} onChange={(e) => { setMl(e.target.value === "missing"); setPage(0); }}>
               <option value="">All venues</option><option value="missing">Missing Malayalam ({missingMl})</option>
             </select></div>
-          <div><label htmlFor="vq">Search</label><input id="vq" value={q} placeholder="Venue or pincode" onChange={(e) => { setQ(e.target.value); setPage(0); }} /></div>
+          <div><label htmlFor="vq">Search</label><input id="vq" value={q} placeholder="Search venue or pincode" onChange={(e) => { setQ(e.target.value); setPage(0); }} /></div>
+          {filtered && <div style={{ alignSelf: "end" }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); clearU(); }}>Clear filters</a></div>}
         </div>
         {msg && <div className="sub" role="status">{msg}</div>}
-        <div className="acts">
-          <button className="o sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-          <span className="sub">{list.length} venues · Page {page + 1} of {Math.max(1, Math.ceil(list.length / PAGE))}</span>
-          <button className="o sm" disabled={(page + 1) * PAGE >= list.length} onClick={() => setPage(page + 1)}>Next</button>
-        </div>
+        <Pager total={list.length} page={page} size={size} onPage={setPage} onSize={setSize} label="venues" />
         {list.length ? (
           <table className="stt">
             <thead><tr><th>Venue</th><th>Centre</th><th>Malayalam</th><th>Pincode</th><th>Map link</th><th /></tr></thead>
             <tbody>
-              {list.slice(page * PAGE, page * PAGE + PAGE).map((v) => (
+              {list.slice(page * size, page * size + size).map((v) => (
                 <tr key={v.id}>
                   <td data-l="Venue">{v.name}{looksBoarding(v.name) ? <div className="sub">Looks like a boarding point. Boarding points go on the trip request, not in this list.</div> : null}</td>
                   <td data-l="Centre">{v.cities?.name}</td>

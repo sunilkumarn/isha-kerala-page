@@ -1,13 +1,13 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
+import Pager, { usePageSize, useUrlState } from "../../Pager";
 import { supabase } from "@/lib/supabase";
 import { isCreativeCoordinator } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
 
 type Src = { id: string; program: string; title: string; url: string; note: string | null; active: boolean; created_by: string | null; created_at: string; archived_at: string | null };
-const PAGE = 10;
 const ALL = "*";
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
@@ -16,9 +16,12 @@ export default function SourceFilesPage() {
   const canEd = isCreativeCoordinator(me);
   const [rows, setRows] = useState<Src[]>([]);
   const [programs, setPrograms] = useState<string[]>([]);
-  const [prog, setProg] = useState("");
-  const [archived, setArchived] = useState(false);
-  const [page, setPage] = useState(0);
+  const [u, setU, clearU, filtered] = useUrlState({ g: "", a: "", p: "0" });
+  const [size, setSize] = usePageSize();
+  const prog = u.g, archived = u.a === "1", page = Number(u.p) || 0;
+  const setProg = (v: string) => setU({ g: v, p: "0" });
+  const setArchived = (b: boolean) => setU({ a: b ? "1" : "", p: "0" });
+  const setPage = (n: number) => setU({ p: String(n) });
   const [edit, setEdit] = useState<string | null>(null);
   const [d, setD] = useState({ program: "", title: "", url: "", note: "" });
   const [msg, setMsg] = useState<string | null>(null);
@@ -41,8 +44,7 @@ export default function SourceFilesPage() {
   const label = (p: string) => (p === ALL ? "All programs" : p);
   const shown = rows.filter((r) => r.active !== archived && (!prog || r.program === prog));
   const nActive = rows.filter((r) => r.active).length, nArch = rows.length - nActive;
-  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
-  const pg = Math.min(page, pages - 1);
+  const pg = Math.min(page, Math.max(0, Math.ceil(shown.length / size) - 1));
 
   const open = (r: Src | null) => {
     setMsg(null);
@@ -100,14 +102,16 @@ export default function SourceFilesPage() {
             {programs.map((p) => <option key={p}>{p}</option>)}
           </select>
           <button className={archived ? "" : "o"} aria-pressed={archived} onClick={() => { setArchived(!archived); setPage(0); }}>{archived ? "Showing archived" : "Show archived"}</button>
+          {filtered && <a className="lk" href="#" onClick={(e) => { e.preventDefault(); clearU(); }}>Clear filters</a>}
         </div>
         {msg && <div className="sub" role="status">{msg}</div>}
+        <Pager total={shown.length} page={pg} size={size} onPage={setPage} onSize={setSize} label="files" />
         <table className="stt">
           <thead><tr><th>File</th><th>Program</th><th>Added</th><th /></tr></thead>
           <tbody>
             {edit === "new" && editor}
             {shown.length === 0 && edit !== "new" && <tr><td colSpan={4} className="sub">{archived ? "Nothing is archived." : "No source files yet. Use “Add file” to add the first one."}</td></tr>}
-            {shown.slice(pg * PAGE, pg * PAGE + PAGE).map((r) => (
+            {shown.slice(pg * size, pg * size + size).map((r) => (
               <Fragment key={r.id}>
                 <tr style={r.active ? undefined : { opacity: 0.7 }}>
                   <td data-l="File"><a className="lk2" href={r.url} target="_blank" rel="noreferrer"><b>{r.title}</b></a>{r.note && <div className="sub">{r.note}</div>}</td>
@@ -125,11 +129,6 @@ export default function SourceFilesPage() {
             ))}
           </tbody>
         </table>
-        <div className="acts">
-          <button className="o sm" disabled={pg === 0} onClick={() => setPage(pg - 1)}>Previous</button>
-          <span className="sub">Page {pg + 1} of {pages}</span>
-          <button className="o sm" disabled={pg + 1 >= pages} onClick={() => setPage(pg + 1)}>Next</button>
-        </div>
       </div>
     </SetPage>
   );

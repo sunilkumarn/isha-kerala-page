@@ -1,13 +1,13 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
+import Pager, { usePageSize } from "../../Pager";
 import { supabase } from "@/lib/supabase";
 import { canTemplates } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
 
 type Tpl = { id: string; program_name: string | null; language: string | null; variant: string | null; body: string; status: "Draft" | "Approved"; approved_at: string | null };
-const PAGE = 10;
 const PARAMS = "{centre} {program} {language} {date} {days} {time} {venue} {map} {pincode} {contact} {fee} {programs} {schedule}";
 
 type Ct = { program: string; language: string; body: string };
@@ -71,6 +71,7 @@ export default function TemplatesPage() {
   const [edit, setEdit] = useState<string | null>(null);
   const [d, setD] = useState<Partial<Tpl>>({});
   const [page, setPage] = useState(0);
+  const [size, setSize] = usePageSize();
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -141,12 +142,13 @@ export default function TemplatesPage() {
       <div className="card tw">
         <CardH title="Volunteer messages" sub={`The message sent to volunteers with each creative link. It is filled in for each program and language. Placeholders: ${PARAMS}. A template is Draft until approved; the latest approved one is the one used.`} act={<button onClick={() => open(null)}>Add template</button>} />
         {msg && <div className="sub" role="status">{msg}</div>}
+        <Pager total={rows.length} page={page} size={size} onPage={setPage} onSize={setSize} label="templates" />
         <table className="stt">
           <thead><tr><th>Program</th><th>Message template</th><th>Status</th><th /></tr></thead>
           <tbody>
             {edit === "new" && editor}
             {rows.length === 0 && edit !== "new" && <tr><td colSpan={4} className="sub">No templates yet. Use “Add template” to write the first one.</td></tr>}
-            {rows.slice(page * PAGE, page * PAGE + PAGE).map((r) => {
+            {rows.slice(page * size, page * size + size).map((r) => {
               const first = (r.body || "").split("\n")[0];
               return (
                 <Fragment key={r.id}>
@@ -162,11 +164,6 @@ export default function TemplatesPage() {
             })}
           </tbody>
         </table>
-        <div className="acts">
-          <button className="o sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-          <span className="sub">Page {page + 1} of {Math.max(1, Math.ceil(rows.length / PAGE))}</span>
-          <button className="o sm" disabled={(page + 1) * PAGE >= rows.length} onClick={() => setPage(page + 1)}>Next</button>
-        </div>
       </div>
       <CreativeMessages canEd={canEd} />
     </SetPage>
