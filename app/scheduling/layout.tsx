@@ -44,11 +44,16 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
         router.replace("/login");
         return;
       }
-      const { data: row } = await supabase
+      // plans_for arrives with SQL 95. Until it exists, sign in without it rather than refusing everyone.
+      let { data: row, error: rowErr } = await supabase
         .from("app_users")
-        .select("email, full_name, phone, roles, centre_ids, active")
+        .select("email, full_name, phone, roles, centre_ids, active, plans_for")
         .eq("email", email.toLowerCase())
         .maybeSingle();
+      if (rowErr) {
+        const r2 = await supabase.from("app_users").select("email, full_name, phone, roles, centre_ids, active").eq("email", email.toLowerCase()).maybeSingle();
+        row = r2.data as typeof row;
+      }
       if (cancelled) return;
       if (!row || !row.active || !row.roles?.length) {
         setState("denied");
