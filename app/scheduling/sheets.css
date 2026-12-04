@@ -885,3 +885,5 @@
 .sch .mll{display:inline;height:auto;line-height:inherit;vertical-align:baseline;margin:0;box-shadow:none}
 .sch .pdp .info .ln .cpi{vertical-align:text-bottom}
 .sch .fg.tip{cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+.sch.sch .seg button{min-height:34px!important;padding:0 16px!important;border:0!important;border-radius:999px!important;font-size:14px!important}
+html:has(.sch){scrollbar-gutter:stable}
