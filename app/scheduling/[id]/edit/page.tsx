@@ -12,7 +12,7 @@ import { hathaCheck, hathaNote, ieCheck, ieNote, loadFeeCtx, num, rupees, stdFee
 type Venue = { id: string; name: string };
 type InstRow = { id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
 type Edit = { at: string; by: string; note: string; ch: [string, string, string][] };
-type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; board: string; start: string; end: string; batches: string[]; inst: Record<string, string> };
+type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; board: string; start: string; end: string; batches: string[]; inst: Record<string, string>; closing: boolean; games: string; mats: string };
 const BATCHES = ["6:00 am", "10:00 am", "6:00 pm"];
 const s = (v: unknown) => (v == null ? "" : String(v));
 const dmy = (x: string) => { if (!x) return ""; const [y, m, d] = x.split("-"); return `${d}/${m}/${y}`; };
@@ -46,6 +46,7 @@ export default function EditRequestPage() {
         oe: s(d.oe), regs: strs(d.regs), fees: strs(d.fees),
         hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: row.venue_id ?? (d.venueText ? "other" : ""), venueText: s(d.venueText), pin: s(d.pincode), map: s(d.map), board: s(d.boarding),
         start: row.start_date ?? "", end: row.end_date ?? row.start_date ?? "", batches: Array.isArray(d.batches) ? (d.batches as string[]) : [],
+        closing: d.closingMorning === true || d.closingMorning === "Yes", games: s(d.gamesGround), mats: s(d.classMaterials),
         inst: { ...strs(d.institution), same: (() => { const i = (d.institution ?? {}) as Record<string, string>; return i.same === "Yes" || (i.same === undefined && !row.venue_id) ? "Yes" : "No"; })() },
       });
       const vn = await supabase.from("venues").select("id, name").eq("city_id", row.city_id).order("name");
@@ -62,6 +63,7 @@ export default function EditRequestPage() {
   const days = r?.start_date && r?.end_date ? Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1 : 1;
   const showBatches = (d.batches !== undefined || (baseName(r?.program_name ?? "") === "Inner Engineering" && days >= 7));
   const visit = !!d.visitType || /visit$|Shivaratri at Isha/i.test(baseName(r?.program_name ?? ""));
+  const isIE = baseName(r?.program_name ?? "") === "Inner Engineering";
   const hasInst = !!d.institution && typeof d.institution === "object";
   const was0 = (d.institution ?? {}) as Record<string, string>;
   const wasSame = was0.same === "Yes" || (was0.same === undefined && !r?.venue_id);
@@ -105,6 +107,12 @@ export default function EditRequestPage() {
     } else {
       num(v.reg, "expected registrations");
       if (v.reg.trim() !== s(d.regExpected).trim()) ch.push(["Expected registrations", s(d.regExpected) || "not set", v.reg.trim() || "not set"]);
+    }
+    if (isIE) {
+      const cm = d.closingMorning === true || d.closingMorning === "Yes";
+      if (showBatches && v.closing !== cm) ch.push(["Closing day, morning session only", cm ? "Yes" : "No", v.closing ? "Yes" : "No"]);
+      if (v.games !== s(d.gamesGround)) ch.push(["Games ground available", s(d.gamesGround) || "not set", v.games || "not set"]);
+      if (v.mats !== s(d.classMaterials)) ch.push(["Class materials arranged", s(d.classMaterials) || "not set", v.mats || "not set"]);
     }
     if (hasInst) {
       const o = was0, n = v.inst;
@@ -161,7 +169,8 @@ export default function EditRequestPage() {
     }
     const details: Record<string, unknown> = {
       ...d, ...(hasInst ? { institution: { ...v.inst, ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}), venueText: !instSame && v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: v.pin.trim(), map: v.map.trim(), ...(visit ? { boarding: v.board.trim() } : {}),
-      ...(showBatches ? { batches: v.batches } : {}),
+      ...(showBatches ? { batches: v.batches, closingMorning: v.closing } : {}),
+      ...(isIE ? { gamesGround: v.games, classMaterials: v.mats } : {}),
       ...(hatha ? { regs: Object.fromEntries(practiceNames.map((n) => [n, (v.regs[n] ?? savedReg(n)).trim()])), fees: Object.fromEntries(practiceNames.map((n) => [n, (v.fees[n] ?? savedFee(n)).trim()])), oe: v.oe.trim() } : {}),
       sent: nextSent,
       edits: [...edits, { at: new Date().toISOString(), by: me?.email ?? "", note: note.trim(), ch: calc.ch }],
@@ -273,6 +282,14 @@ export default function EditRequestPage() {
           ))}
         </span>
       ) }] : []),
+    ...(showBatches ? [{ g: "Dates and sessions", label: "Closing day", sent: d.closingMorning === true || d.closingMorning === "Yes" ? "Morning session only" : "Full day", now: v.closing ? "Morning session only" : "Full day",
+      cell: <label className="edck"><input type="checkbox" checked={v.closing} onChange={(e) => set({ closing: e.target.checked })} /><span>Closing day: morning session only</span></label> }] : []),
+    ...(isIE ? [
+      { g: "Inner Engineering questions", label: "Games ground", sent: s(d.gamesGround) || "not set", now: v.games || "not set",
+        cell: <select value={v.games} onChange={(e) => set({ games: e.target.value })} aria-label="Games ground available"><option value="">Not set</option><option>Yes</option><option>No</option></select> },
+      { g: "Inner Engineering questions", label: "Class materials", sent: s(d.classMaterials) || "not set", now: v.mats || "not set",
+        cell: <select value={v.mats} onChange={(e) => set({ mats: e.target.value })} aria-label="Class materials arranged"><option value="">Not set</option><option>Yes</option><option>No</option></select> },
+    ] : []),
   ];
 
   let last = "";
