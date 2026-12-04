@@ -145,3 +145,20 @@ export function daysBetween(a: string, b: string) {
   const ms = (s: string) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
   return Math.round((ms(b) - ms(a)) / 86400000);
 }
+
+
+/** Registration short links: the column of the Short Link map a request belongs to, or null when the program has no short link. */
+export const SHORT_KINDS = ["Malayalam", "English", "Youth Program", "Institution", "Free Yoga", "Guru Pooja", "Guru Poornima"] as const;
+export function shortLinkKind(r: { program_name: string; language?: string | null; details?: Record<string, unknown> | null }): string | null {
+  const priv = /\(Private institution\)$/.test(r.program_name);
+  const base = r.program_name.replace(/ \(Private institution\)$/, "");
+  if (base === "Inner Engineering") {
+    if (priv) return "Institution";
+    if (r.details?.youth === "Yes") return "Youth Program";
+    return r.language === "Malayalam" || r.language === "English" ? r.language : null;
+  }
+  if (base === "Free Yoga" || base === "Free Inner Engineering Intro") return priv ? "Institution" : "Free Yoga";
+  if (base === "Guru Pooja") return "Guru Pooja";
+  if (base === "Guru Purnima") return "Guru Poornima";
+  return null;
+}

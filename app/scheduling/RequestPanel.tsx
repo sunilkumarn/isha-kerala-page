@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, NEXT_STATUS, creativeForCentre, daysBetween, isStaff, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, creativeForCentre, daysBetween, isStaff, shortLinkKind, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { CallBtns, persons } from "./Contact";
@@ -73,6 +73,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [publishable, setPublishable] = useState(false);
   const [unlinked, setUnlinked] = useState(false);
   const [askAshram, setAskAshram] = useState(false);
+  const [slCands, setSlCands] = useState<{ place: string; url: string }[]>([]);
+  const [slUrl, setSlUrl] = useState("");
+  const [slPlace, setSlPlace] = useState("");
   const [by, setBy] = useState<string>("Ashram");
   const [sendWeb, setSendWeb] = useState(true);
   const [optional, setOptional] = useState(true);
@@ -122,6 +125,32 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   useEffect(() => { setPick(r.teacher_id ?? ""); setPending(null); setCx(null); setCxOpen(false); setError(null); }, [r.id, r.teacher_id]);
 
   const done = async () => { await load(); onChanged(); };
+  const slKind = shortLinkKind(r);
+  const slSaved = String((r.details as Record<string, unknown> | null)?.shortLink ?? "").trim();
+  // When the web update question opens, look up the saved short links for this centre and program type and pre-fill the best match.
+  useEffect(() => {
+    if (!askAshram || !slKind) return;
+    (async () => {
+      const { data } = await supabase.from("short_links").select("place, url").eq("city_id", r.city_id).eq("kind", slKind).order("place");
+      const c = (data ?? []) as { place: string; url: string }[];
+      setSlCands(c);
+      const hay = `${r.venues?.name ?? ""} ${String((r.details as Record<string, unknown> | null)?.venueText ?? "")}`.toLowerCase();
+      const pick = c.find((x) => x.place && hay.includes(x.place.toLowerCase())) ?? c.find((x) => !x.place) ?? (c.length === 1 ? c[0] : undefined);
+      setSlUrl(slSaved || pick?.url || "");
+      setSlPlace(pick?.place ?? "");
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askAshram]);
+  const slOk = !slKind || /^https?:\/\/\S+\.\S+/.test(slUrl.trim());
+  // Save the link on the request, and remember it for the next request of the same centre and program type.
+  const saveShortLink = async () => {
+    const url = slUrl.trim();
+    if (!slKind || !url) return;
+    await supabase.from("requests").update({ details: { ...d, shortLink: url } }).eq("id", id);
+    if (!slCands.some((c) => c.url === url)) {
+      await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: slPlace.trim(), url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
+    }
+  };
   const change = async (patch: Record<string, unknown>, action: string) => {
     setBusy(true); setError(null);
     const { error } = await supabase.from("requests").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
@@ -364,6 +393,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         return secs.length ? <div className="xgs">{secs}</div> : null;
       })()}
 
+      {slSaved && (staff || status === "Web updated") && (
+        <div className="info"><div className="ln"><Ic n="ext" /><div><span className="xk">Registration link:</span> <a className="lk" href={slSaved} target="_blank" rel="noreferrer">{slSaved.replace(/^https?:\/\//, "")}</a><Cp text={slSaved} on /></div></div></div>
+      )}
       {r.teachers?.name && status !== "Submitted" && status !== "Cancelled" && status !== "Postponed" && (staff || status === "Awaiting Web Update" || status === "Web updated") && (
         <div className="info"><div className="ln"><Ic n="person" /><div><span className="xk">{hatha ? "Hatha teacher:" : "Ishanga:"}</span> <b>{r.teachers.name}</b></div></div></div>
       )}
@@ -480,8 +512,25 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           {staff && status === "Awaiting Web Update" && (askAshram
             ? <div className="rb" style={{ width: "100%" }}>
                 <div style={{ fontWeight: 600, marginBottom: 8 }}>Has this been updated in the Ashram portal?</div>
+                {slKind && (
+                  <div className="f" style={{ gridTemplateColumns: "1fr", marginBottom: 10 }}>
+                    <div>
+                      <label htmlFor="sl_u">Registration short link ({slKind})</label>
+                      <input id="sl_u" inputMode="url" placeholder="https://isha.co/…" value={slUrl} onChange={(e) => setSlUrl(e.target.value)} />
+                      {slCands.length > 1 && (
+                        <div className="acts" style={{ marginTop: 6, flexWrap: "wrap" }}>
+                          {slCands.map((c) => <button key={c.url} type="button" className={slUrl === c.url ? "" : "o"} onClick={() => { setSlUrl(c.url); setSlPlace(c.place); }}>{c.place || "Main"}</button>)}
+                        </div>
+                      )}
+                      <div className="sub" style={{ marginTop: 4 }}>{slCands.some((c) => c.url === slUrl.trim()) ? "From the short link map." : "Not in the short link map yet. It is saved there for next time."}</div>
+                      {!slCands.some((c) => c.url === slUrl.trim()) && slCands.length > 0 && (
+                        <input aria-label="Place" placeholder="Place, only if this centre has different links for different towns" value={slPlace} onChange={(e) => setSlPlace(e.target.value)} style={{ marginTop: 6 }} />
+                      )}
+                    </div>
+                  </div>
+                )}
                 <div className="acts" style={{ marginTop: 0 }}>
-                  <button disabled={busy} onClick={async () => { setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
+                  <button disabled={busy || !slOk || (!!slKind && !slUrl.trim())} onClick={async () => { await saveShortLink(); setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
                   <button className="o" onClick={() => setAskAshram(false)}>Not yet</button>
                 </div>
               </div>
