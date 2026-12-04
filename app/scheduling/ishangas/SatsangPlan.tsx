@@ -1,0 +1,301 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Pager from "../Pager";
+import { Ic } from "../Icons";
+import { supabase } from "@/lib/supabase";
+import { ACTIVE_STATUSES } from "@/lib/scheduling";
+import { DORDER, useDistricts } from "../CityOptions";
+
+type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
+type City = { id: string; name: string };
+type P = { id: string; teacher_id: string; label_id: string | null; start_date: string; end_date: string | null; place: string | null };
+type R = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; teacher_id: string | null; city_id: string };
+type L = { id: string; label: string; program_name: string | null };
+type Slot = { id: string; sunday: string; city_id: string };
+
+const MONF = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const PER = 15;
+const endOf = (s: string, e: string | null) => e ?? s;
+const key = (s: string) => s.trim().toLowerCase();
+const day = (s: string) => +s.split("-")[2];
+const short = (s: string) => `Sun ${day(s)} ${MON[+s.split("-")[1] - 1]}`;
+const longDate = (s: string) => `Sunday, ${day(s)} ${MONF[+s.split("-")[1] - 1]}`;
+const isSat = (t: { capabilities: string[] }) => t.capabilities.some((c) => c.toLowerCase() === "satsang");
+const pad = (n: number) => String(n).padStart(2, "0");
+const ini = (n: string) => n.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+
+/** Sundays of a month (YYYY-MM). */
+function sundays(ym: string): string[] {
+  const [y, m] = ym.split("-").map(Number);
+  const out: string[] = [];
+  const n = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  for (let d = 1; d <= n; d++) { const iso = `${y}-${pad(m)}-${pad(d)}`; if (new Date(`${iso}T00:00:00Z`).getUTCDay() === 0) out.push(iso); }
+  return out;
+}
+const addMonth = (ym: string, k: number) => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + k, 1)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`; };
+
+/**
+ * Satsang by Sunday. For each Sunday the scheduler marks the centres that hold Satsang, then chooses one ishanga for each.
+ * Only those centres are listed. A centre with a Monthly Satsang request that Sunday is listed on its own.
+ * An ishanga can be at one centre on a Sunday. When the centre's request arrives, the planned ishanga is pre-selected there.
+ */
+export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDate, initialCentre }: { okFor: (t: T) => boolean; canPlan: boolean; canSlots: boolean; email?: string; initialDate?: string; initialCentre?: string }) {
+  const districts = useDistricts();
+  const start = (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : new Date(Date.now() + 19800000).toISOString().slice(0, 7) + "-01").slice(0, 7);
+  const [ym, setYm] = useState(start);
+  const [cities, setCities] = useState<City[]>([]);
+  const [teachers, setTeachers] = useState<T[]>([]);
+  const [labels, setLabels] = useState<L[]>([]);
+  const [plans, setPlans] = useState<P[]>([]);
+  const [reqs, setReqs] = useState<R[]>([]);
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [slotsOk, setSlotsOk] = useState(true);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pick, setPick] = useState<{ d: string; ids: string[]; q: string } | null>(null);
+  const [pages, setPages] = useState<Record<string, number>>({});
+  const scrolled = useRef(false);
+
+  const from = `${ym}-01`;
+  const to = `${ym}-${pad(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate())}`;
+
+  const load = useCallback(async () => {
+    const [c, t, l, p, r, s] = await Promise.all([
+      supabase.from("cities").select("id, name").order("name"),
+      supabase.from("teachers").select("id, name, capabilities, full_time, tags").eq("active", true).order("name"),
+      supabase.from("plan_labels").select("id, label, program_name"),
+      supabase.from("teacher_plans").select("id, teacher_id, label_id, start_date, end_date, place").lte("start_date", to),
+      supabase.from("requests").select("id, program_name, status, start_date, end_date, teacher_id, city_id").in("status", ACTIVE_STATUSES).lte("start_date", to),
+      supabase.from("satsang_slots").select("id, sunday, city_id").gte("sunday", from).lte("sunday", to),
+    ]);
+    const e = c.error ?? t.error ?? l.error ?? p.error ?? r.error;
+    setMsg(e ? e.message : null);
+    setSlotsOk(!s.error);
+    setCities((c.data ?? []) as City[]);
+    setTeachers((t.data ?? []) as T[]);
+    setLabels((l.data ?? []) as L[]);
+    setPlans(((p.data ?? []) as P[]).filter((x) => endOf(x.start_date, x.end_date) >= from));
+    setReqs(((r.data ?? []) as R[]).filter((x) => x.start_date && endOf(x.start_date, x.end_date) >= from));
+    setSlots(s.error ? [] : ((s.data ?? []) as Slot[]));
+  }, [from, to]);
+  useEffect(() => { load(); }, [load]);
+
+  const satLabel = labels.find((l) => l.program_name === "Monthly Satsang") ?? null;
+  const labelName = useMemo(() => new Map(labels.map((l) => [l.id, l.label])), [labels]);
+  const cityName = useMemo(() => new Map(cities.map((c) => [c.id, c.name])), [cities]);
+  const cityByName = useMemo(() => new Map(cities.map((c) => [key(c.name), c])), [cities]);
+  const tById = useMemo(() => new Map(teachers.map((t) => [t.id, t])), [teachers]);
+  const satTeachers = useMemo(() => teachers.filter(isSat), [teachers]);
+  const isSatPlan = useCallback((p: P) => !!p.label_id && labels.find((l) => l.id === p.label_id)?.program_name === "Monthly Satsang", [labels]);
+  const isSatReq = (r: R) => r.program_name.replace(/\s*\(Private institution\)\s*$/i, "") === "Monthly Satsang";
+
+  const planAt = (c: City, d: string) => plans.find((p) => isSatPlan(p) && p.start_date === d && key(p.place ?? "") === key(c.name)) ?? null;
+  const reqAt = (c: City, d: string) => reqs.find((r) => isSatReq(r) && r.city_id === c.id && r.start_date! <= d && endOf(r.start_date!, r.end_date) >= d) ?? null;
+  const slotAt = (c: City, d: string) => slots.find((s) => s.sunday === d && s.city_id === c.id) ?? null;
+
+  /** What this ishanga is already doing on that date, apart from the cell being edited. */
+  const busyOn = (tid: string, d: string, exceptPlan?: string): string | null => {
+    const p = plans.find((x) => x.teacher_id === tid && x.id !== exceptPlan && x.start_date <= d && endOf(x.start_date, x.end_date) >= d);
+    if (p) return `${p.label_id ? labelName.get(p.label_id) ?? "a plan" : "a plan"}${p.place ? ` at ${p.place}` : ""}`;
+    const r = reqs.find((x) => x.teacher_id === tid && x.start_date! <= d && endOf(x.start_date!, x.end_date) >= d);
+    return r ? `${r.program_name} at ${cityName.get(r.city_id) ?? "a centre"}` : null;
+  };
+
+  const order = [...DORDER, "Other"];
+  const dOf = (c: City) => districts[c.id] || "Other";
+  const sun = useMemo(() => sundays(ym), [ym]);
+
+  /** Centres on a Sunday: the ones marked, plus any with a plan or a request that day. */
+  const rowsOn = (d: string): City[] => {
+    const ids = new Set<string>();
+    slots.filter((s) => s.sunday === d).forEach((s) => ids.add(s.city_id));
+    plans.filter((p) => isSatPlan(p) && p.start_date === d).forEach((p) => { const c = cityByName.get(key(p.place ?? "")); if (c) ids.add(c.id); });
+    reqs.filter((r) => isSatReq(r) && r.start_date! <= d && endOf(r.start_date!, r.end_date) >= d).forEach((r) => ids.add(r.city_id));
+    return cities.filter((c) => ids.has(c.id)).sort((a, b) => order.indexOf(dOf(a)) - order.indexOf(dOf(b)) || a.name.localeCompare(b.name));
+  };
+
+  // Opened from a request: scroll to that Sunday once the data is in.
+  useEffect(() => {
+    if (!initialDate || scrolled.current || !cities.length) return;
+    const el = document.getElementById(`sd-${initialDate}`);
+    if (!el) return;
+    scrolled.current = true;
+    el.scrollIntoView({ block: "start", behavior: "smooth" });
+  });
+
+  const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2600); };
+  const log = async (kind: string, text: string) => { await supabase.from("plan_log").insert({ by_email: email, kind, text }); };
+
+  const setIshanga = async (c: City, d: string, tid: string) => {
+    if (!satLabel) return setMsg("The Satsang label is missing under Plan labels. Ask the admin.");
+    setBusy(true); setMsg(null);
+    const cur = planAt(c, d);
+    let res;
+    if (!tid && cur) res = await supabase.from("teacher_plans").delete().eq("id", cur.id);
+    else if (tid && cur) res = await supabase.from("teacher_plans").update({ teacher_id: tid }).eq("id", cur.id);
+    else if (tid) res = await supabase.from("teacher_plans").insert({ teacher_id: tid, label_id: satLabel.id, start_date: d, end_date: d, place: c.name, status: "Planned", days: 1 });
+    if (res?.error) { setMsg(res.error.message); setBusy(false); return; }
+    const who = tById.get(tid)?.name ?? "";
+    if (!tid && cur) await log("r", `Removed Satsang at ${c.name}, ${short(d)}, for ${tById.get(cur.teacher_id)?.name ?? "an ishanga"}.`);
+    else if (cur) await log("e", `Satsang at ${c.name}, ${short(d)}: changed to ${who}.`);
+    else await log("p", `Planned Satsang at ${c.name} for ${who}, ${short(d)}.`);
+    await load();
+    setBusy(false);
+    say(tid ? "Saved." : "Removed.");
+  };
+
+  /** Take centres off a Sunday: removes their mark and any planned ishanga. Returns false if something failed. */
+  const takeOff = async (d: string, list: City[]): Promise<boolean> => {
+    for (const c of list) {
+      const p = planAt(c, d);
+      if (p) { const r = await supabase.from("teacher_plans").delete().eq("id", p.id); if (r.error) { setMsg(r.error.message); return false; } }
+      const s = slotAt(c, d);
+      if (s) { const r = await supabase.from("satsang_slots").delete().eq("id", s.id); if (r.error) { setMsg(r.error.message); return false; } }
+    }
+    return true;
+  };
+
+  const removeOne = async (c: City, d: string) => {
+    const p = planAt(c, d);
+    if (!confirm(`Remove ${c.name} from ${longDate(d)}?${p ? ` ${tById.get(p.teacher_id)?.name ?? "The planned ishanga"} will be free again.` : ""}`)) return;
+    setBusy(true); setMsg(null);
+    if (await takeOff(d, [c])) { await log("r", `Took ${c.name} off Satsang on ${short(d)}.`); await load(); say("Removed."); }
+    setBusy(false);
+  };
+
+  const openPick = (d: string) => setPick({ d, ids: rowsOn(d).map((c) => c.id), q: "" });
+  const savePick = async () => {
+    if (!pick) return;
+    const d = pick.d;
+    const now = new Set(rowsOn(d).map((c) => c.id));
+    const add = cities.filter((c) => pick.ids.includes(c.id) && !now.has(c.id));
+    const drop = cities.filter((c) => now.has(c.id) && !pick.ids.includes(c.id));
+    const withPlan = drop.filter((c) => planAt(c, d));
+    if (withPlan.length && !confirm(`${withPlan.map((c) => c.name).join(", ")} ${withPlan.length === 1 ? "has" : "have"} an ishanga planned. Removing ${withPlan.length === 1 ? "it" : "them"} also removes ${withPlan.length === 1 ? "that plan" : "those plans"}.`)) return;
+    setBusy(true); setMsg(null);
+    if (add.length) {
+      const r = await supabase.from("satsang_slots").insert(add.map((c) => ({ sunday: d, city_id: c.id, created_by: email })));
+      if (r.error) { setMsg(r.error.message); setBusy(false); return; }
+    }
+    if (drop.length && !(await takeOff(d, drop))) { setBusy(false); await load(); return; }
+    if (add.length || drop.length) await log("p", `Satsang on ${short(d)}: ${add.length ? `added ${add.map((c) => c.name).join(", ")}` : ""}${add.length && drop.length ? "; " : ""}${drop.length ? `removed ${drop.map((c) => c.name).join(", ")}` : ""}.`);
+    setPick(null);
+    await load();
+    setBusy(false);
+    say("Centres saved.");
+  };
+
+  const title = `${MONF[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
+  const thisMonth = new Date(Date.now() + 19800000).toISOString().slice(0, 7);
+
+  const rowFor = (c: City, d: string) => {
+    const p = planAt(c, d), r = reqAt(c, d);
+    const conf = r && r.teacher_id ? tById.get(r.teacher_id) : undefined;
+    const cur = p ? tById.get(p.teacher_id) : undefined;
+    const locked = !canPlan || (!!cur && !okFor(cur));
+    const opts = satTeachers.slice();
+    if (cur && !opts.some((t) => t.id === cur.id)) opts.push(cur);
+    const name = conf?.name ?? cur?.name;
+    return (
+      <div className={`sdr${key(c.name) === key(initialCentre ?? "") ? " hl" : ""}`} key={c.id}>
+        <span className={`sdav${name ? " ok" : ""}`}>{ini(c.name)}</span>
+        <div className="sdc"><b>{c.name}</b><span className="sub">{dOf(c)}</span></div>
+        {conf ? (
+          <b className="sdn">{conf.name}</b>
+        ) : (
+          <select className="sdn" aria-label={`Ishanga for ${c.name} on ${short(d)}`} value={p?.teacher_id ?? ""} disabled={busy || locked} onChange={(e) => setIshanga(c, d, e.target.value)}>
+            <option value="">{canPlan ? "Choose ishanga" : "No one planned"}</option>
+            {opts.map((t) => {
+              const b = busyOn(t.id, d, p?.id);
+              const no = !okFor(t) && t.id !== p?.teacher_id;
+              return <option key={t.id} value={t.id} disabled={!!b || no}>{t.name}{b ? ` (already at ${b.replace(/^Satsang at /, "")})` : no ? " (planned by someone else)" : ""}</option>;
+            })}
+          </select>
+        )}
+        <span className="sdst">
+          {conf ? <span className="stc ok"><Ic n="check" />Confirmed</span>
+            : p ? <span className="stc wa"><Ic n="hourglass" />Planned</span>
+            : r ? <Link href={`/scheduling/${r.id}`} className="stc in">Request raised</Link>
+            : <span className="stc mu">Not planned</span>}
+          {conf && r && <Link href={`/scheduling/${r.id}`} className="lk">Open request</Link>}
+        </span>
+        {canSlots && !r ? <button className="sdx" aria-label={`Remove ${c.name}`} disabled={busy} onClick={() => removeOne(c, d)}><Ic n="x" /></button> : <span className="sdx" />}
+      </div>
+    );
+  };
+
+  const card = (d: string) => {
+    const rows = rowsOn(d);
+    const have = rows.filter((c) => planAt(c, d) || reqAt(c, d)?.teacher_id).length;
+    const free = satTeachers.filter((t) => !busyOn(t.id, d));
+    const pg = Math.min(pages[d] ?? 0, Math.max(0, Math.ceil(rows.length / PER) - 1));
+    const shown = rows.slice(pg * PER, pg * PER + PER);
+    const open = pick?.d === d;
+    return (
+      <section className={`sdcard${rows.length ? "" : " empty"}`} id={`sd-${d}`} key={d}>
+        <div className="sdh">
+          <div className={`sddt${rows.length ? "" : " mu"}`}><b>{day(d)}</b><span>Sun</span></div>
+          <div className="sdt">
+            <b>{longDate(d)}</b>
+            <span className="sub">{rows.length ? `${rows.length} ${rows.length === 1 ? "centre" : "centres"}, ${have} ${have === 1 ? "has" : "have"} an ishanga` : "No centres marked yet"}</span>
+            {rows.length > 0 && <div className="sdbar"><i style={{ width: `${Math.round((have / rows.length) * 100)}%` }} /></div>}
+          </div>
+          {canSlots && <button className={open ? "o" : ""} onClick={() => (open ? setPick(null) : openPick(d))}><Ic n="map" />{open ? "Close" : rows.length ? "Edit centres" : "Choose centres"}</button>}
+        </div>
+        {open && pick && (
+          <div className="sdpk">
+            <input value={pick.q} onChange={(e) => setPick({ ...pick, q: e.target.value })} placeholder="Search centre" aria-label="Search centre" />
+            {order.filter((g) => cities.some((c) => dOf(c) === g && key(c.name).includes(key(pick.q)))).map((g) => {
+              const list = cities.filter((c) => dOf(c) === g && key(c.name).includes(key(pick.q))).sort((a, b) => a.name.localeCompare(b.name));
+              const free2 = list.filter((c) => !reqAt(c, d));
+              const all = free2.length > 0 && free2.every((c) => pick.ids.includes(c.id));
+              return (
+                <div className="sdg" key={g}>
+                  <div className="sdgh"><b>{g}</b>
+                    {free2.length > 0 && <button type="button" className="o s" onClick={() => setPick({ ...pick, ids: all ? pick.ids.filter((id) => !free2.some((c) => c.id === id)) : Array.from(new Set([...pick.ids, ...free2.map((c) => c.id)])) })}>{all ? "Clear" : "Select all"}</button>}
+                  </div>
+                  <div className="sdch">
+                    {list.map((c) => {
+                      const on = pick.ids.includes(c.id), fixed = !!reqAt(c, d);
+                      return <button type="button" key={c.id} className={`sdchip${on ? " on" : ""}`} disabled={fixed} title={fixed ? "This centre has a request for this Sunday" : undefined} onClick={() => setPick({ ...pick, ids: on ? pick.ids.filter((id) => id !== c.id) : [...pick.ids, c.id] })}>{on && <Ic n="check" />}{c.name}</button>;
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+            <div className="acts"><button disabled={busy} onClick={savePick}>Save centres</button><button className="o" onClick={() => setPick(null)}>Cancel</button><span className="sub">{pick.ids.length} selected</span></div>
+          </div>
+        )}
+        {rows.length > 0 && (
+          <>
+            {rows.length > PER && <Pager total={rows.length} page={pg} size={PER} onPage={(n) => setPages({ ...pages, [d]: n })} label="centres" />}
+            <div className="sdrows">{shown.map((c) => rowFor(c, d))}</div>
+            <div className="sdfree"><span>Free this Sunday</span>{free.length ? free.map((t) => <span className="sdfc" key={t.id}>{t.name}</span>) : <span>Every Satsang ishanga is placed.</span>}</div>
+          </>
+        )}
+      </section>
+    );
+  };
+
+  return (
+    <div className="sdp">
+      {msg && <div className="err" role="alert">{msg}</div>}
+      {!slotsOk && <div className="err" role="alert">Marking centres for a Sunday needs the latest database update. Ask the admin to run SQL 97.</div>}
+      <div className="sdbarr">
+        <div className="sdmn">
+          <button className="o" aria-label="Previous month" onClick={() => { setYm(addMonth(ym, -1)); setPick(null); }}><Ic n="chevleft" /></button>
+          <b>{title}</b>
+          <button className="o" aria-label="Next month" onClick={() => { setYm(addMonth(ym, 1)); setPick(null); }}><Ic n="chevright" /></button>
+          {ym !== thisMonth && <button className="o" onClick={() => { setYm(thisMonth); setPick(null); }}>This month</button>}
+        </div>
+        <span className="sub">{canSlots ? "Mark the centres that have Satsang each Sunday, then choose an ishanga for each." : "You can see the plans. Only people allowed to plan Satsang ishangas can change them."}</span>
+      </div>
+      {sun.map(card)}
+      <div className={`igtoast${toast ? " on" : ""}`} role="status">{toast}</div>
+    </div>
+  );
+}

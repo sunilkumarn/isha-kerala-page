@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, NEXT_STATUS, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
@@ -131,6 +131,16 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setPick(r.teacher_id ?? ""); setPending(null); setCx(null); setCxOpen(false); setError(null); }, [r.id, r.teacher_id]);
 
+  // A Monthly Satsang request for a centre and Sunday that already has a planned ishanga: pre-select that person once, for the scheduler to confirm.
+  const preset = useRef("");
+  useEffect(() => {
+    if (!staff || r.teacher_id || pick || preset.current === r.id || baseName(r.program_name) !== "Monthly Satsang" || !r.start_date) return;
+    const lab = planLabels.find((l) => l.program_name === "Monthly Satsang");
+    if (!lab) return;
+    const centre = (r.cities?.name ?? "").trim().toLowerCase();
+    const p = plans.find((x) => x.label_id === lab.id && x.start_date === r.start_date && String(x.place ?? "").trim().toLowerCase() === centre);
+    if (p && !busyReq.some((x) => x.teacher_id === p.teacher_id)) { preset.current = r.id; setPick(p.teacher_id); }
+  });
   const done = async () => { await load(); onChanged(); };
   const webSub = by !== "Centre" && webSubmitted(r);
   const submitForWeb = () => change({ details: { ...d, webSubmittedAt: new Date().toISOString(), webSubmittedBy: me?.email } }, "Submitted for web update");
@@ -509,7 +519,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               {mine && pick ? <><b>{lookup(pick)}</b> is booked for this on the Ishanga calendar, {shortRange(mine.start_date, mine.end_date)}. </> : null}
               {optional && !pick ? `No ${who.toLowerCase()} is needed unless you choose one. ` : ""}
               {!(mine && pick) && free.length ? <>Free{r.start_date ? ` on ${r.start_date === end ? dayWord(r.start_date).slice(4) : `${dayWord(r.start_date).slice(4)} to ${dayWord(end!).slice(4)}`}` : ""}: {free.slice(0, 5).map((t) => t.name).join(", ")}{free.length > 5 ? ` and ${free.length - 5} more` : ""}. </> : null}
-              <Link href={`/scheduling/ishangas?${new URLSearchParams({ ...(r.start_date ? { date: r.start_date } : {}), ...(r.end_date ? { to: r.end_date } : {}), ...(pick ? { teacher: pick } : {}) }).toString()}`} className="lk">View in Ishanga scheduling</Link>
+              {baseName(r.program_name) === "Monthly Satsang"
+                ? <Link href={`/scheduling/ishangas?${new URLSearchParams({ view: "sat", ...(r.start_date ? { date: r.start_date } : {}), ...(r.cities?.name ? { centre: r.cities.name } : {}) }).toString()}`} className="lk">Plan in Satsang scheduling</Link>
+                : <Link href={`/scheduling/ishangas?${new URLSearchParams({ ...(r.start_date ? { date: r.start_date } : {}), ...(r.end_date ? { to: r.end_date } : {}), ...(pick ? { teacher: pick } : {}) }).toString()}`} className="lk">View in Ishanga scheduling</Link>}
             </div></div>
           </div>
           <div className="asg" style={{ marginTop: 10 }}>

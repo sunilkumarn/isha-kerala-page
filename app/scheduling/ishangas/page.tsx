@@ -4,9 +4,10 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, daysBetween, isAdmin, isoAddDays, isStaff } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
+import SatsangPlan from "./SatsangPlan";
 
 type Teacher = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
 type Label = { id: string; name: string; colour: string; kind: string; days: number; program: string; progDays: number; language: string };
@@ -42,7 +43,8 @@ function labelForRequest(r: Req, labels: Label[]): Label | null {
 export default function IshangaScheduling() {
   const me = useMe();
   const canPlan = isStaff(me) && (isAdmin(me) || !!me?.roles.includes("scheduling"));
-  const [tab, setTab] = useState<"cal" | "log">("cal");
+  const okFor = (t?: Pick<Teacher, "capabilities" | "full_time" | "tags"> | null) => canPlan && !!t && canPlanFor(me, t);
+  const [tab, setTab] = useState<"cal" | "sat" | "log">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "sat" ? "sat" : "cal"));
   const [type, setType] = useState("All");
   const [prog, setProg] = useState<string | null>(null);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -68,7 +70,7 @@ export default function IshangaScheduling() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const a = q.get("date");
-    if (!a) return;
+    if (!a || q.get("view") === "sat") return;
     setJump({ a, b: q.get("to") || a, t: q.get("teacher") ?? "" });
   }, []);
 
@@ -160,6 +162,8 @@ export default function IshangaScheduling() {
     if (!comp) return;
     if (!comp.label) return alert("Choose a program first.");
     if (!comp.people.length) return alert("Choose at least one ishanga.");
+    const blocked = comp.people.filter((n) => !okFor(teachers.find((x) => x.name === n)));
+    if (blocked.length) return alert(`You are not set up to plan for ${blocked.join(", ")}. Full-time and Satsang ishangas are planned by specific people.`);
     const lab = labels.find((l) => l.name === comp.label);
     if (!lab) return alert("Choose the label from the list.");
     if (daysBetween(comp.start, comp.end) > 60) return alert("A plan longer than 60 days? Please check the dates.");
@@ -210,7 +214,9 @@ export default function IshangaScheduling() {
 
   if (!isStaff(me)) return <div className="card"><h2>Not available</h2><div className="sub">Ishanga scheduling is for the scheduling volunteers.</div></div>;
 
-  const ro = !canPlan;
+  const person0 = comp?.mode === "edit" ? teachers.find((x) => x.name === comp.people[0]) : null;
+  const ro = !canPlan || (comp?.mode === "edit" && !okFor(person0));
+  const canSave = !ro;
   const linked = !!comp?.req;
   const lab7 = comp ? labels.find((l) => l.name === comp.label) : null;
   const wd = (s: string) => new Date(`${s}T00:00:00Z`).getUTCDay();
@@ -231,6 +237,7 @@ export default function IshangaScheduling() {
                 <Link href={`/scheduling/${comp.req!.id}`} className="o" style={{ textDecoration: "none", padding: "9px 14px", border: "1.5px solid var(--line)", borderRadius: 10, fontWeight: 600 }}>Open request</Link>
               </div>
             ) : <div className="mut">Not linked to a centre request.</div>}
+            {canPlan && ro && <div className="info warnb">You can see this plan but not change it. Planning for full-time and Satsang ishangas is done by specific people.</div>}
             {comp.noRequest && <div className="info warnb">No request yet. A centre usually asks a month ahead.</div>}
           </>
         )}
@@ -267,18 +274,18 @@ export default function IshangaScheduling() {
         {comp.mode === "new" && !ro && (
           <div><span className="lb">Who <em>(free on these dates are shown first)</em></span>
             <div className="mini">
-              <button onClick={() => setComp({ ...comp, people: teachers.filter((p) => !busyFor(p.id, comp.start, comp.end).length).map((p) => p.name) })}>Select free only</button>
-              <button onClick={() => setComp({ ...comp, people: teachers.map((p) => p.name) })}>Everyone</button>
+              <button onClick={() => setComp({ ...comp, people: teachers.filter((p) => okFor(p) && !busyFor(p.id, comp.start, comp.end).length).map((p) => p.name) })}>Select free only</button>
+              <button onClick={() => setComp({ ...comp, people: teachers.filter((p) => okFor(p)).map((p) => p.name) })}>Everyone</button>
               <button onClick={() => setComp({ ...comp, people: [] })}>Clear</button>
             </div>
             <div className="who">
               {teachers.slice().sort((a, b) => Number(busyFor(a.id, comp.start, comp.end).length > 0) - Number(busyFor(b.id, comp.start, comp.end).length > 0)).map((p) => {
                 const b = busyFor(p.id, comp.start, comp.end), on = comp.people.includes(p.name);
                 return (
-                  <label key={p.id} className={`wr${on ? " on" : ""}`}>
-                    <input type="checkbox" checked={on} onChange={() => { const ppl = on ? comp.people.filter((x) => x !== p.name) : [...comp.people, p.name]; setComp({ ...comp, people: ppl }); setSel(ppl.length === 1 ? { p: ppl[0], a: comp.start, b: comp.end } : null); }} />
+                  <label key={p.id} className={`wr${on ? " on" : ""}`} style={okFor(p) ? undefined : { opacity: 0.55 }}>
+                    <input type="checkbox" checked={on} disabled={!okFor(p)} onChange={() => { const ppl = on ? comp.people.filter((x) => x !== p.name) : [...comp.people, p.name]; setComp({ ...comp, people: ppl }); setSel(ppl.length === 1 ? { p: ppl[0], a: comp.start, b: comp.end } : null); }} />
                     <span className="av">{ini(p.name)}</span>
-                    <span className="nm"><b>{p.name}</b><small className={b.length ? "bz" : ""}>{b.length ? `On ${txt(b[0])}${b.length > 1 ? ` +${b.length - 1} more` : ""}` : typeOf(p)}</small></span>
+                    <span className="nm"><b>{p.name}</b><small className={b.length ? "bz" : ""}>{!okFor(p) ? "Planned by someone else" : b.length ? `On ${txt(b[0])}${b.length > 1 ? ` +${b.length - 1} more` : ""}` : typeOf(p)}</small></span>
                     <span className={`st ${b.length ? "b" : "f"}`}>{b.length ? "Busy" : "Free"}</span>
                   </label>
                 );
@@ -288,8 +295,8 @@ export default function IshangaScheduling() {
         )}
       </div>
       <div className="df">
-        {canPlan && !linked && <button className="pri" onClick={save}>{comp.mode === "edit" ? "Save changes" : "Add to calendar"}</button>}
-        {comp.mode === "edit" && canPlan && !linked && <button className="dng" onClick={remove}>Remove</button>}
+        {canSave && !linked && <button className="pri" onClick={save}>{comp.mode === "edit" ? "Save changes" : "Add to calendar"}</button>}
+        {comp.mode === "edit" && canSave && !linked && <button className="dng" onClick={remove}>Remove</button>}
         <button className="o" onClick={close}>Cancel</button>
       </div>
     </>
@@ -299,15 +306,18 @@ export default function IshangaScheduling() {
     <div className="igpage">
       <div className="igtop">
         <div><h1>Ishanga scheduling</h1><div className="sub">Plan where each ishanga goes. Everyone’s availability is in one view, and requests the scheduler assigns appear here.</div></div>
-        {canPlan && <button className="igadd" onClick={() => openNew()}><Ic n="plus" />Add program</button>}
+        {canPlan && tab !== "sat" && <button className="igadd" onClick={() => openNew()}><Ic n="plus" />Add program</button>}
       </div>
       <div className="igtabs" role="tablist">
         <button role="tab" aria-selected={tab === "cal"} onClick={() => setTab("cal")}><Ic n="calendar" />Calendar</button>
+        <button role="tab" aria-selected={tab === "sat"} onClick={() => setTab("sat")}><Ic n="person" />Satsang by Sunday</button>
         <button role="tab" aria-selected={tab === "log"} onClick={() => setTab("log")}><Ic n="clock" />Changes</button>
       </div>
       {err && <div className="err" role="alert">{err}</div>}
 
-      {tab === "cal" ? (
+      {tab === "sat" ? (
+        <SatsangPlan okFor={(t) => okFor(t)} canPlan={canPlan} canSlots={isAdmin(me) || (!!me?.roles.includes("scheduling") && (me?.plans_for ?? []).includes("Satsang"))} email={me?.email} initialDate={typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("date") ?? undefined : undefined} initialCentre={typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("centre") ?? undefined : undefined} />
+      ) : tab === "cal" ? (
         <>
           <div className="igtools">
             <div className="igchips">{types.map((k) => <button key={k} className="igchip" aria-pressed={type === k} onClick={() => setType(k)}>{k}</button>)}</div>
@@ -336,10 +346,10 @@ export default function IshangaScheduling() {
                             <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${x && prog && x.label !== prog ? " dim" : ""}`} tabIndex={0} role="button"
                               style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
                               aria-label={x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}
-                              onMouseDown={(e) => { if (e.button !== 0 || !canPlan || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}
+                              onMouseDown={(e) => { if (e.button !== 0 || !okFor(p) || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}
                               onMouseEnter={() => { const g = drag.current; if (!g || g.p !== p.name || g.b === d) return; g.b = d; g.moved = true; setSel({ p: g.p, a: g.a < g.b ? g.a : g.b, b: g.a < g.b ? g.b : g.a }); }}
-                              onClick={() => { if (sup.current) return; if (x) openEntry(x, p.name); else if (canPlan) openNew({ p: p.name, a: d, b: d }); }}
-                              onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) openEntry(x, p.name); else if (canPlan) openNew({ p: p.name, a: d, b: d }); }}>
+                              onClick={() => { if (sup.current) return; if (x) openEntry(x, p.name); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}
+                              onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) openEntry(x, p.name); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}>
                               {x && (
                                 <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}`}>
                                   <b>{x.label}</b>{x.place && <small>{x.place}</small>}

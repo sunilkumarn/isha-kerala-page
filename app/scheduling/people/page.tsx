@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import Pager, { usePageSize, useUrlState } from "../Pager";
 import { supabase } from "@/lib/supabase";
-import { isAdmin } from "@/lib/scheduling";
+import { isAdmin, PLAN_GROUPS } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { CardH } from "../SetPage";
 import { DORDER, useDistricts } from "../CityOptions";
 
-type U = { email: string; full_name: string | null; phone: string | null; roles: string[]; active: boolean; centre_ids: string[] | null };
+type U = { email: string; full_name: string | null; phone: string | null; roles: string[]; active: boolean; centre_ids: string[] | null; plans_for: string[] | null };
 type City = { id: string; name: string };
 type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[]; active: boolean };
 
@@ -27,7 +27,7 @@ const CAPS = ["IE", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
 const initials = (n: string) => { const a = (n || "?").trim().split(/\s+/); return (a[0][0] + (a.length > 1 ? a[a.length - 1][0] : "")).toUpperCase(); };
 
-type UF = { orig: string | null; email: string; name: string; phone: string; active: boolean; roles: string[]; centres: string[]; hadReq: boolean };
+type UF = { orig: string | null; email: string; name: string; phone: string; active: boolean; roles: string[]; centres: string[]; hadReq: boolean; plans: string[] };
 type TF = { id: string | null; name: string; active: boolean; full: boolean; d90: boolean; caps: string[] };
 
 export default function PeoplePage() {
@@ -49,7 +49,7 @@ export default function PeoplePage() {
 
   const load = useCallback(async () => {
     const [u, t, c] = await Promise.all([
-      supabase.from("app_users").select("email, full_name, phone, roles, active, centre_ids").order("email"),
+      supabase.from("app_users").select("email, full_name, phone, roles, active, centre_ids, plans_for").order("email").then(async (r) => (r.error ? await supabase.from("app_users").select("email, full_name, phone, roles, active, centre_ids").order("email") : r)),
       supabase.from("teachers").select("id, name, capabilities, full_time, tags, active").order("name"),
       supabase.from("cities").select("id, name").order("name"),
     ]);
@@ -77,8 +77,8 @@ export default function PeoplePage() {
     if (!uf || !uf.email.trim()) return setMsg("Enter the Google email.");
     if (uf.roles.includes("requester") && uf.centres.length === 0) return setMsg("Choose at least one centre for the centre coordinator.");
     if (uf.roles.includes("requester") && (!uf.name.trim() || uf.phone.replace(/\D/g, "").length < 10)) return setMsg("A centre coordinator needs a name and a 10 digit mobile number. They are filled in on every request they raise.");
-    const body = { email: uf.email.trim().toLowerCase(), full_name: uf.name.trim() || null, phone: uf.phone.replace(/\D/g, "").slice(-10) || null, active: uf.active, roles: uf.roles, centre_ids: uf.roles.includes("requester") ? uf.centres : ([] as string[]) };
-    const res = uf.orig ? await supabase.from("app_users").update({ full_name: body.full_name, phone: body.phone, active: body.active, roles: body.roles, ...(uf.roles.includes("requester") || uf.hadReq ? { centre_ids: body.centre_ids } : {}) }).eq("email", uf.orig) : await supabase.from("app_users").insert(body);
+    const body = { email: uf.email.trim().toLowerCase(), full_name: uf.name.trim() || null, phone: uf.phone.replace(/\D/g, "").slice(-10) || null, active: uf.active, roles: uf.roles, centre_ids: uf.roles.includes("requester") ? uf.centres : ([] as string[]), plans_for: uf.roles.some((r) => r === "scheduling") ? uf.plans : ([] as string[]) };
+    const res = uf.orig ? await supabase.from("app_users").update({ full_name: body.full_name, phone: body.phone, active: body.active, roles: body.roles, plans_for: body.plans_for, ...(uf.roles.includes("requester") || uf.hadReq ? { centre_ids: body.centre_ids } : {}) }).eq("email", uf.orig) : await supabase.from("app_users").insert(body);
     if (res.error) return setMsg(res.error.message);
     setUf(null); setMsg(uf.orig ? null : "Added. Create the same email under Authentication → Users so they can sign in."); load();
   };
@@ -124,6 +124,21 @@ export default function PeoplePage() {
               </label>
             ))}
           </div>
+          {uf.roles.includes("scheduling") && !uf.roles.includes("admin") && (
+            <div className="cpk">
+              <label className="lb">Can plan <span className="sub">{uf.plans.length} selected</span></label>
+              <div className="mini"><button type="button" className="o s" onClick={() => setUf({ ...uf, plans: PLAN_GROUPS.map(([v]) => v) })}>Select all</button><button type="button" className="o s" onClick={() => setUf({ ...uf, plans: [] })}>Clear</button></div>
+              <div className="pml">
+                {PLAN_GROUPS.map(([v, name]) => (
+                  <label key={v} className={`pmr${uf.plans.includes(v) ? " on" : ""}`}>
+                    <input type="checkbox" checked={uf.plans.includes(v)} onChange={(e) => setUf({ ...uf, plans: e.target.checked ? [...uf.plans, v] : uf.plans.filter((x) => x !== v) })} />
+                    <span><b>{name}</b></span>
+                  </label>
+                ))}
+              </div>
+              <div className="sub">This is about adding, changing or removing plans. Everyone with Scheduling or Web update can still see the whole calendar. A full-time ishanga can be planned only by someone with Full-time ishangas ticked, whatever their capabilities. Any other ishanga can be planned by someone who has at least one of that ishanga&rsquo;s capabilities ticked. Admin can plan everyone.</div>
+            </div>
+          )}
           {uf.roles.includes("requester") && (
             <div className="cpk">
               <label className="lb">Centres they raise requests for <span className="sub">{uf.centres.length} selected</span></label>
@@ -145,7 +160,7 @@ export default function PeoplePage() {
         </div>
       )}
       {who !== "ish" && who !== "hatha" && <div className="card">
-        <CardH title={<>{who === "centre" ? "Centre coordinators" : "Team"} <span className="sub">{team.length}</span></>} sub="Volunteers with a Google login." act={<button onClick={() => { setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: who === "centre" ? ["requester"] : ["scheduling"], centres: [], hadReq: false }); window.scrollTo(0, 0); }}>Add person</button>} />
+        <CardH title={<>{who === "centre" ? "Centre coordinators" : "Team"} <span className="sub">{team.length}</span></>} sub="Volunteers with a Google login." act={<button onClick={() => { setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: who === "centre" ? ["requester"] : ["scheduling"], centres: [], hadReq: false, plans: ["other"] }); window.scrollTo(0, 0); }}>Add person</button>} />
         <Pager total={team.length} page={pg} size={size} onPage={setPg} onSize={setSize} label={who === "centre" ? "centre coordinators" : "team members"} />
         <div className="pgd">
           {team.length === 0 && <div className="sub">No one found.</div>}
@@ -154,8 +169,9 @@ export default function PeoplePage() {
               <span className="av">{initials(x.full_name || x.email)}</span>
               <div className="pb"><b>{x.full_name || x.email}</b><div className="sub">{x.email}{x.phone ? ` · ${x.phone}` : ""}{x.active ? "" : " · inactive"}</div>
                 {(x.centre_ids ?? []).length > 0 && x.roles.includes("requester") && <div className="sub">Centres: {(x.centre_ids ?? []).map(cname).filter(Boolean).join(", ")}</div>}
+                {x.roles.includes("scheduling") && !x.roles.includes("admin") && <div className="sub">Plans for: {PLAN_GROUPS.filter(([v]) => (x.plans_for ?? []).includes(v)).map(([, n]) => n).join(", ") || "no one"}</div>}
                 <div className="chs"><span className="sub">Permissions:</span>{x.roles.length ? x.roles.map((c) => <span key={c} className="chip">{PERMS.find((p) => p[0] === c)?.[1] ?? c}</span>) : <span className="sub">None, cannot sign in to anything</span>}</div></div>
-              <button className="o sm" onClick={() => { setUf({ orig: x.email, email: x.email, name: x.full_name ?? "", phone: x.phone ?? "", active: x.active, roles: x.roles, centres: x.centre_ids ?? [], hadReq: x.roles.includes("requester") }); window.scrollTo(0, 0); }}>Edit</button>
+              <button className="o sm" onClick={() => { setUf({ orig: x.email, email: x.email, name: x.full_name ?? "", phone: x.phone ?? "", active: x.active, roles: x.roles, centres: x.centre_ids ?? [], hadReq: x.roles.includes("requester"), plans: x.plans_for ?? [] }); window.scrollTo(0, 0); }}>Edit</button>
             </div>
           ))}
         </div>

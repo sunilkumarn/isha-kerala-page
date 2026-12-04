@@ -940,3 +940,79 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pmr input{width:auto;min-height:0;margin-top:3px;flex:0 0 auto}
 .sch .pmr b{display:block;font-size:14px}
 .sch .pmr .sub{display:block;font-size:12.5px;line-height:1.4}
+
+/* Satsang by Sunday: centres down the side, Sundays across */
+.sch .stp .stm{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sch .stp .stm b{font-size:17px;min-width:140px;text-align:center}
+.sch .stp .stm button{min-height:36px;padding:0 14px;font-size:14px}
+.sch .stp .stk{display:inline-flex;align-items:center;gap:8px;margin:0;font-weight:600;font-size:14px}
+.sch .stp .stk input{width:auto;min-height:0}
+.sch .stp .stcov{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;margin:10px 0}
+.sch .stp .stcv{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 12px}
+.sch .stp .stcv summary{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;cursor:pointer}
+.sch .stp .stcv .sub{margin-top:6px;font-size:12.5px}
+.sch .stp .fbar{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.sch .stp .fbar input{flex:1 1 220px;max-width:340px}
+.sch .stp .fbar select{width:auto}
+.sch .stp .stw{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--card);margin-top:8px}
+.sch .stp .stt{border-collapse:separate;border-spacing:0;width:100%;min-width:520px}
+.sch .stp .stt th,.sch .stp .stt td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.sch .stp .stt thead th{position:sticky;top:0;background:var(--chip);font-size:13px;z-index:2;white-space:nowrap}
+.sch .stp .stt tbody th{position:sticky;left:0;background:var(--card);font-weight:600;font-size:14px;min-width:150px;z-index:1}
+.sch .stp .stt thead th:first-child{left:0;z-index:3}
+.sch .stp .stt .mrow td{background:var(--chip);font-weight:700;font-size:12.5px;padding:6px 10px;color:var(--mut)}
+.sch .stp .stt tr.hl th,.sch .stp .stt tr.hl td{background:color-mix(in srgb,var(--ac) 12%,var(--card))}
+.sch .stp .stt td{min-width:200px}
+.sch .stp .stc2{display:flex;flex-direction:column;gap:4px}
+.sch .stp .stc2 select{min-height:38px;padding:4px 10px;font-size:14px}
+.sch .stp .stc2 select.has{border-color:var(--ac);background:var(--chip);font-weight:600}
+.sch .stp .stc2.ok b{font-size:14px}
+.sch .stp .stc2 .sub{font-size:12px}
+.sch .stp .stn{margin-top:10px}
+
+/* Ishanga tab bar: one rounded bar, active tab as a filled pill, scrolls sideways instead of breaking */
+.sch .igtabs{display:flex;flex-wrap:nowrap;gap:4px;padding:4px;background:var(--chip);border:0;border-radius:12px;width:max-content;max-width:100%;overflow-x:auto;margin:10px 0 14px}
+.sch .igtabs button{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;min-height:38px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--mut);font-weight:600;font-size:14px;white-space:nowrap;box-shadow:none}
+.sch .igtabs button[aria-selected="true"]{background:var(--card);color:var(--ink);border:0;box-shadow:0 0 0 1px var(--line)}
+
+/* Satsang by Sunday cards */
+.sch .sdp .sdbarr{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;margin-bottom:12px}
+.sch .sdp .sdmn{display:flex;align-items:center;gap:6px}
+.sch .sdp .sdmn b{min-width:130px;text-align:center;font-size:16px}
+.sch .sdp .sdmn button{min-height:36px;padding:0 12px;font-size:14px}
+.sch .sdp .sdmn .ic{width:16px;height:16px}
+.sch .sdcard{border:1px solid var(--line);border-radius:14px;background:var(--card);margin-bottom:10px;overflow:hidden}
+.sch .sdh{display:flex;align-items:center;gap:14px;padding:12px 14px}
+.sch .sdh button{min-height:38px;padding:0 14px;font-size:14px;display:inline-flex;align-items:center;gap:7px;flex:0 0 auto}
+.sch .sdh button .ic{width:16px;height:16px}
+.sch .sddt{width:46px;height:46px;border-radius:11px;background:var(--chip);color:var(--ac);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;flex:0 0 auto}
+.sch .sddt b{font-size:18px}.sch .sddt span{font-size:11px;font-weight:600}
+.sch .sddt.mu{color:var(--mut)}
+.sch .sdt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sch .sdbar{height:4px;width:180px;max-width:100%;border-radius:2px;background:var(--line);overflow:hidden;margin-top:4px}
+.sch .sdbar i{display:block;height:100%;background:#2e8b57}
+.sch .sdpk{border-top:1px solid var(--line);background:var(--chip);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.sch .sdpk input{max-width:280px;min-height:38px}
+.sch .sdgh{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mut);margin-bottom:6px}
+.sch .sdgh button{min-height:28px;padding:0 10px;font-size:12.5px}
+.sch .sdch{display:flex;flex-wrap:wrap;gap:6px}
+.sch .sdchip{min-height:34px;padding:0 13px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:500;font-size:13.5px;display:inline-flex;align-items:center;gap:6px}
+.sch .sdchip.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.sch .sdchip:disabled{opacity:.7}
+.sch .sdchip .ic{width:14px;height:14px}
+.sch .sdrows{border-top:1px solid var(--line)}
+.sch .sdr{display:flex;align-items:center;gap:12px;padding:9px 14px;border-bottom:1px solid var(--line)}
+.sch .sdr:last-child{border-bottom:0}
+.sch .sdr.hl{background:color-mix(in srgb,var(--ac) 10%,var(--card))}
+.sch .sdav{width:30px;height:30px;border-radius:50%;background:var(--chip);color:var(--mut);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex:0 0 auto}
+.sch .sdav.ok{background:#dff3e7;color:#1f6b43}
+.sch .sdc{flex:1;min-width:110px;display:flex;flex-direction:column}
+.sch .sdn{width:220px;max-width:42%;min-height:38px;padding:4px 10px;font-size:14px}
+.sch b.sdn{display:flex;align-items:center;padding:0}
+.sch .sdst{display:flex;align-items:center;gap:8px;flex:0 0 auto;min-width:104px;justify-content:flex-start;flex-wrap:wrap}
+.sch .sdx{width:30px;height:30px;min-height:30px;padding:0;border:0;background:transparent;color:var(--mut);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+.sch button.sdx:hover{background:var(--chip);color:var(--ink)}
+.sch .sdx .ic{width:15px;height:15px}
+.sch .sdfree{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:9px 14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--mut)}
+.sch .sdfc{background:var(--chip);border-radius:99px;padding:2px 10px;color:var(--ink)}
+@media(max-width:640px){.sch .sdr{flex-wrap:wrap}.sch .sdn{width:100%;max-width:100%;order:3}.sch .sdst{order:4}.sch .sdx{margin-left:auto}}

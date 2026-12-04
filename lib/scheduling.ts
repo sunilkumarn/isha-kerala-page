@@ -6,7 +6,26 @@ export type Me = {
   phone?: string | null;
   roles: Role[];
   centre_ids: string[];
+  plans_for?: string[];
 };
+
+/** What a person can be allowed to plan on the Ishanga calendar. "full" is the Full time tag; the rest are capabilities. */
+export const PLAN_GROUPS: [string, string][] = [["full", "Full-time ishangas"], ["IE", "Inner Engineering (IE)"], ["90 day", "90 day"], ["Satsang", "Satsang"], ["Guru Pooja", "Guru Pooja"], ["SPS", "SPS"], ["Hatha teacher", "Hatha teachers"], ["other", "Ishangas with no capability set"]];
+type PlanT = { full_time?: boolean; capabilities?: string[]; tags?: string[] };
+export function ishangaGroups(t: PlanT): string[] {
+  const have = [...(t.capabilities ?? []), ...(t.tags ?? [])].map((c) => c.toLowerCase());
+  const g = PLAN_GROUPS.filter(([k]) => k !== "full" && k !== "other" && have.includes(k.toLowerCase())).map(([k]) => k);
+  return g.length ? g : ["other"];
+}
+/** Full-time ishangas need the Full time permission whatever their capabilities. Everyone else needs any one of their capabilities. Mirrors can_plan_teacher in the database, which is the real check. */
+export function canPlanFor(me: Me | null, t: PlanT): boolean {
+  if (!me) return false;
+  if (me.roles.includes("admin")) return true;
+  if (!me.roles.includes("scheduling") && !me.roles.includes("hatha_scheduling")) return false;
+  const mine = [...(me.plans_for ?? []), ...(me.roles.includes("hatha_scheduling") ? ["Hatha teacher"] : [])];
+  if (t.full_time) return mine.includes("full");
+  return ishangaGroups(t).some((x) => mine.includes(x));
+}
 
 export const STATUSES = [
   "Submitted",
