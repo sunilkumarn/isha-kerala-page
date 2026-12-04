@@ -371,7 +371,7 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
           <button className="o" aria-label="Next month" onClick={() => { setYm(addMonth(ym, 1)); setPick(null); }}><Ic n="chevright" /></button>
           {ym !== thisMonth && <button className="o" onClick={() => { setYm(thisMonth); setPick(null); }}>This month</button>}
         </div>
-        <span className="sub">{canSlots ? "Mark the centres that have Satsang each Sunday, then choose an ishanga for each." : "You can see the plans. Only people allowed to plan Satsang ishangas can change them."}</span>
+        {!canSlots && <span className="sub">You can see the plans. Only people allowed to plan Satsang ishangas can change them.</span>}
       </div>
       {sun.map(card)}
       <div className={`igtoast${toast ? " on" : ""}`} role="status">{toast}</div>
