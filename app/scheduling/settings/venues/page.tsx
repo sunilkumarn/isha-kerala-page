@@ -8,6 +8,8 @@ import { suggestForNewVenue, googleTranslateUrl } from "@/lib/venueMl";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
 
+// Boarding points (bus stands, stations) belong on the trip request, not in this list.
+const looksBoarding = (n: string) => /bus\s*(stand|stop|terminal)|ksrtc|railway|station|boarding/i.test(n);
 type V = { id: string; city_id: string; name: string; pincode: string | null; name_ml: string | null; address_ml: string | null; google_maps_url: string | null; cities: { name: string } | null };
 type C = { id: string; name: string };
 const PAGE = 15;
@@ -20,6 +22,7 @@ export default function VenuesPage() {
   const districts = useDistricts();
   const [centre, setCentre] = useState("");
   const [q, setQ] = useState("");
+  const [ml, setMl] = useState(false); // show only venues with no Malayalam name
   const [page, setPage] = useState(0);
   const [form, setForm] = useState<{ id: string | null; city_id: string; name: string; pin: string; map: string; nml: string; aml: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -38,9 +41,10 @@ export default function VenuesPage() {
 
   const list = useMemo(() => {
     const s = q.toLowerCase();
-    return rows.filter((v) => (!centre || v.city_id === centre) && (!s || `${v.name} ${v.pincode ?? ""}`.toLowerCase().includes(s)))
+    return rows.filter((v) => (!centre || v.city_id === centre) && (!ml || !(v.name_ml ?? "").trim()) && (!s || `${v.name} ${v.pincode ?? ""}`.toLowerCase().includes(s)))
       .sort((a, b) => (a.cities?.name ?? "").localeCompare(b.cities?.name ?? "") || a.name.localeCompare(b.name));
-  }, [rows, centre, q]);
+  }, [rows, centre, q, ml]);
+  const missingMl = useMemo(() => rows.filter((v) => !(v.name_ml ?? "").trim()).length, [rows]);
 
   const save = async () => {
     if (!form || !form.city_id || !form.name.trim()) return setMsg("Choose a centre and give the venue a name.");
@@ -75,7 +79,7 @@ export default function VenuesPage() {
               <select id="v_c" value={form.city_id} onChange={(e) => setForm({ ...form, city_id: e.target.value })}>
                 <option value="">Choose centre</option><CityOptions cities={cities} districts={districts} />
               </select></div>
-            <div><label htmlFor="v_n">Venue name and address</label><input id="v_n" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+            <div><label htmlFor="v_n">Venue name and address</label><input id="v_n" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />{looksBoarding(form.name) ? <div className="sub" role="status">This looks like a boarding point. Boarding points are typed on the Ashram Visit or trip request, so they should not be added as a venue.</div> : null}</div>
             <div><label htmlFor="v_nm">Venue name in Malayalam</label><input id="v_nm" lang="ml" maxLength={200} value={form.nml} onChange={(e) => setForm({ ...form, nml: e.target.value })} />
               {form.name.trim() ? <a href={googleTranslateUrl(form.name.trim())} target="_blank" rel="noopener noreferrer">Open the English text in Google Translate</a> : null}</div>
             <div><label htmlFor="v_am">Address in Malayalam</label><input id="v_am" lang="ml" maxLength={400} value={form.aml} onChange={(e) => setForm({ ...form, aml: e.target.value })} /></div>
@@ -92,16 +96,25 @@ export default function VenuesPage() {
             <select id="vf" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
               <option value="">All centres</option><CityOptions cities={cities} districts={districts} />
             </select></div>
+          <div><label htmlFor="vm">Malayalam</label>
+            <select id="vm" value={ml ? "missing" : ""} onChange={(e) => { setMl(e.target.value === "missing"); setPage(0); }}>
+              <option value="">All venues</option><option value="missing">Missing Malayalam ({missingMl})</option>
+            </select></div>
           <div><label htmlFor="vq">Search</label><input id="vq" value={q} placeholder="Venue or pincode" onChange={(e) => { setQ(e.target.value); setPage(0); }} /></div>
         </div>
         {msg && <div className="sub" role="status">{msg}</div>}
+        <div className="acts">
+          <button className="o sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+          <span className="sub">{list.length} venues · Page {page + 1} of {Math.max(1, Math.ceil(list.length / PAGE))}</span>
+          <button className="o sm" disabled={(page + 1) * PAGE >= list.length} onClick={() => setPage(page + 1)}>Next</button>
+        </div>
         {list.length ? (
           <table className="stt">
             <thead><tr><th>Venue</th><th>Centre</th><th>Malayalam</th><th>Pincode</th><th>Map link</th><th /></tr></thead>
             <tbody>
               {list.slice(page * PAGE, page * PAGE + PAGE).map((v) => (
                 <tr key={v.id}>
-                  <td data-l="Venue">{v.name}</td>
+                  <td data-l="Venue">{v.name}{looksBoarding(v.name) ? <div className="sub">Looks like a boarding point. Boarding points go on the trip request, not in this list.</div> : null}</td>
                   <td data-l="Centre">{v.cities?.name}</td>
                   <td data-l="Malayalam" lang="ml">{v.name_ml || <span className="sub">not added</span>}</td>
                   <td data-l="Pincode">{v.pincode || <span className="sub">not set</span>}</td>
@@ -112,11 +125,7 @@ export default function VenuesPage() {
             </tbody>
           </table>
         ) : <p className="sub">No venues found.</p>}
-        <div className="acts">
-          <button className="o sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-          <span className="sub">Page {page + 1} of {Math.max(1, Math.ceil(list.length / PAGE))}</span>
-          <button className="o sm" disabled={(page + 1) * PAGE >= list.length} onClick={() => setPage(page + 1)}>Next</button>
-        </div>
+
       </div>
     </SetPage>
   );
