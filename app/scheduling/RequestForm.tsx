@@ -188,11 +188,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const setPractice = (name: string, k: keyof Practice, v: string) =>
     setS((p) => ({ ...p, practices: { ...p.practices, [name]: { ...p.practices[name], [k]: v } } }));
 
+  // Names only the fields that are actually empty, so the person knows exactly what to fix.
+  const missing = (pairs: [unknown, string][]) => { const m = pairs.filter(([v]) => !v || (typeof v === "string" && !v.trim())).map(([, n]) => n); return m.length ? `Fill in: ${m.join(", ")}.` : null; };
   const check = (): string | null => {
     if (!s.cityId) return "Choose the centre.";
     if (!program) return "Choose the program.";
     if (inGroup && !s.sp) return "Choose which program inside the group.";
-    if (!staff && !open && (!s.sender.trim() || s.sphone.replace(/\D/g, "").length < 10)) return "Your name and mobile number are not in your profile yet. Ask the admin to add them under People.";
+    if (!staff && !open && (!s.sender.trim() || s.sphone.replace(/\D/g, "").length < 10)) return `Your ${!s.sender.trim() ? "name" : "mobile number"} is missing from your profile. Ask the admin to add it under People, then reload this page.`;
     if (!s.sender.trim()) return "Enter the name of the person who asked for this program.";
     if (s.sphone.replace(/\D/g, "").length < 10) return "Enter their 10 digit contact number.";
     if (LANG_REQ.includes(base) && !s.language) return "Choose the language.";
@@ -202,7 +204,8 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       for (const [n, p] of on) if (!p.start || !p.end || p.end < p.start) return `Enter valid dates for ${n}.`;
     } else if (isVisit) {
       const v = s.visit;
-      if (!v.vb || !v.vdd || !v.vdt || !v.vad || !v.vat || !v.vc || !v.ve || !v.vf || !v.vm) return "Fill in all the Ashram Visit details (boarding, dates and times, contact, participants, fee, map link).";
+      const mv = missing([[v.vb, "boarding point"], [v.vdd, "departure date"], [v.vdt, "departure time"], [v.vad, "arrival date"], [v.vat, "arrival time"], [v.vc, "contact"], [v.ve, "expected participants"], [v.vf, "fee"], [v.vm, "map link"]]);
+      if (mv) return mv;
       if (v.vad < v.vdd) return "The arrival date is before the departure date.";
       if (!(v.vbm ?? "").trim()) return "Add the boarding point in Malayalam.";
     } else {
@@ -210,12 +213,17 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       if (s.end && s.end < s.start) return "The end date is before the start date.";
     }
     if (isPrivate && cityInsts.length > 0 && !s.inst.iid) return "Choose the institution, or pick New institution.";
-    if (isPrivate) for (const k of ["in", "ia", ...(instSame ? ["inml", "iaml"] : []), "ip", "ic", "iph", "iv", "ivp"]) if (!s.inst[k]) return "Fill in all the private institution details.";
+    if (isPrivate) {
+      const L: Record<string, string> = { in: "institution name", ia: "address", inml: "institution name in Malayalam", iaml: "address in Malayalam", ip: "pincode", ic: "contact person", iph: "their phone", iv: "volunteer point of contact", ivp: "volunteer phone" };
+      const mi = missing(["in", "ia", ...(instSame ? ["inml", "iaml"] : []), "ip", "ic", "iph", "iv", "ivp"].map((k) => [s.inst[k], L[k]] as [unknown, string]));
+      if (mi) return mi;
+    }
     if (isTemple) {
       const t = s.temple;
-      if (!t.toc || !s.tof.length || !t.tn || !t.ta || !t.tp || !t.tc || !t.tph) return "Fill in the temple offering details (occasion, offerings, temple name, address, pincode and contact).";
+      const mt = missing([[t.toc, "occasion"], [s.tof.length ? "x" : "", "offerings"], [t.tn, "temple name"], [t.ta, "address"], [t.tp, "pincode"], [t.tc, "contact person"], [t.tph, "their phone"]]);
+      if (mt) return mt;
     }
-    if (usesHall && (!s.hall || !s.reg || !s.c1)) return "Fill in hall booked, registrations expected and the first inquiry contact.";
+    if (usesHall) { const mh = missing([[s.hall, "hall booked"], [s.reg, "registrations expected"], [s.c1, "first inquiry contact"]]); if (mh) return mh; }
     if (usesHall && !instSame && s.venueId === OTHER && (!s.venueText.trim() || !s.venueMl.trim())) return "For a new venue, give the venue name and address in English and in Malayalam.";
     return null;
   };
