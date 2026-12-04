@@ -18,7 +18,7 @@ type Tab = "dash" | "req" | "conf" | "live" | "cx";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const STG: Record<Exclude<Tab, "dash">, string[]> = { req: ["Submitted"], conf: ["Awaiting Web Update"], live: ["Web updated"], cx: ["Cancelled", "Postponed"] };
-const STL: Record<Exclude<Tab, "dash">, string> = { req: "Requests", conf: "Awaiting web update", live: "Web updated", cx: "Cancelled / Postponed" };
+const STL: Record<Exclude<Tab, "dash">, string> = { req: "Requests", conf: "Awaiting web update", live: "Web updated", cx: "Cancelled" };
 const TABI: Record<Tab, string> = { dash: "chart", req: "inbox", conf: "checkc", live: "globe", cx: "xc" };
 const PGROUPS = ["Programs", "Annual offerings", "Live streaming", "Free offerings", "Visits", "Other"];
 const PGTYPE: Record<string, number> = {
@@ -222,7 +222,7 @@ function Home() {
     req: `${base.filter((r) => !r.teacher_id).length} to assign and confirm, ${base.filter((r) => r.teacher_id).length} to confirm. Oldest request first. Choosing the person and pressing Confirm is one step.`,
     conf: "Confirmed by the scheduler, waiting for the web update person. Soonest program first.",
     live: "Live on the website. Soonest program first.",
-    cx: "Cancelled or postponed, with the reason. Postponed programs wait here until Scheduling moves them back to Requests.",
+    cx: "Cancelled programs, with the reason. They stay here; if a program happens later, the centre coordinator raises a new request.",
   };
 
   const tabBar = (
@@ -282,7 +282,7 @@ function Home() {
           {tile(R.length, "new requests", staff ? `${toAssign} to assign and confirm · ${R.length - toAssign} to confirm` : "waiting for Scheduling", "req", "inbox")}
           {tile(C.length, "confirmed", "waiting for web update", "conf", "checkc")}
           {tile(L.length, "web updated", "live on the website", "live", "globe")}
-          {tile(X.length, "cancelled or postponed", "reason kept with each", "cx", "xc")}
+          {tile(X.length, "cancelled", "reason kept with each", "cx", "xc")}
         </div>
         {admin && (
           <>
@@ -309,7 +309,7 @@ function Home() {
         )}
         <div className="card"><div className="cardh"><h2>Programs</h2><span className="sub">Select a number to see those requests. Smaller programs are grouped by type.</span></div>
           <div style={{ overflowX: "auto" }}>
-            <table className="ptb"><thead><tr><th>Program</th><th>Requests</th><th>Awaiting web update</th><th>Web updated</th><th>Cancelled / Postponed</th><th>Total</th></tr></thead>
+            <table className="ptb"><thead><tr><th>Program</th><th>Requests</th><th>Awaiting web update</th><th>Web updated</th><th>Cancelled</th><th>Total</th></tr></thead>
               <tbody>{prow.length ? prow : <tr><td colSpan={6} className="sub">No requests yet.</td></tr>}</tbody></table>
           </div>
         </div>
@@ -421,7 +421,7 @@ function Home() {
           {tl(counts.req, "requests", "waiting for Scheduling", "req")}
           {tl(counts.conf, "awaiting web update", "confirmed by Scheduling", "conf")}
           {tl(counts.live, "web updated", "live on the website", "live")}
-          {tl(counts.cx, "cancelled or postponed", "reason kept with each", "cx")}
+          {tl(counts.cx, "cancelled", "reason kept with each", "cx")}
         </div>
         <div className="card rql" style={{ marginTop: 14 }}>
           <div className="cardh"><h2>Coming up next</h2></div>

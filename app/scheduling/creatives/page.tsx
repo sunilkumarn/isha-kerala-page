@@ -21,7 +21,7 @@ type Key = "make" | "assigned" | "review" | "ready" | "cx";
 type View = "dash" | "list";
 
 const KEYS: Key[] = ["make", "assigned", "review", "ready", "cx"];
-const LABEL: Record<Key, string> = { make: "To make", assigned: "Assigned", review: "Under review", ready: "Confirmed", cx: "Cancelled / Postponed" };
+const LABEL: Record<Key, string> = { make: "To make", assigned: "Assigned", review: "Under review", ready: "Confirmed", cx: "Cancelled" };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const COMM = ["Inner Engineering", "Monthly Satsang"];
@@ -214,7 +214,7 @@ export default function CreativesPage() {
         {tile(counts.assigned, "assigned", withChanges ? `${withChanges} with changes requested` : "being made", "assigned", "person")}
         {tile(counts.review, "under review", "waiting for approval", "review", "info")}
         {tile(counts.ready, "confirmed", "approved, ready for use", "ready", "checkc")}
-        {tile(counts.cx, "cancelled or postponed", "that you had started", "cx", "xc")}
+        {tile(counts.cx, "cancelled", "that you had started", "cx", "xc")}
       </div>
       <div className="card">
         <div className="cardh"><h2>Assigned to</h2><span className="sub">Creatives by the person making them.</span></div>
