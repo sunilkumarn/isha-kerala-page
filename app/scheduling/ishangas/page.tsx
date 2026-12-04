@@ -141,9 +141,9 @@ export default function IshangaScheduling() {
     setComp({ mode: "new", id: "", label: "", place: "", start: o?.a ?? today, end: o?.b ?? o?.a ?? today, touched: !!o?.touched, status: "Planned", people: o ? [o.p] : [] });
     setSel(o ? { p: o.p, a: o.a, b: o.b } : null);
   };
-  const openEntry = (e: Entry, tid: string) => {
-    setComp({ mode: "edit", id: e.plan?.id ?? "", label: e.label, place: e.place, start: e.start, end: e.end, touched: true, status: e.status, people: [tid], req: e.req, noRequest: e.noRequest });
-    setSel({ p: tid, a: e.start, b: e.end });
+  const openEntry = (e: Entry, name: string) => {
+    setComp({ mode: "edit", id: e.plan?.id ?? "", label: e.label, place: e.place, start: e.start, end: e.end, touched: true, status: e.status, people: [name], req: e.req, noRequest: e.noRequest });
+    setSel({ p: name, a: e.start, b: e.end });
   };
   const close = () => { setComp(null); setSel(null); };
 
@@ -176,8 +176,9 @@ export default function IshangaScheduling() {
     for (const name of comp.people) {
       const t = teachers.find((x) => x.name === name)!;
       const body = { teacher_id: t.id, label_id: lab.id, start_date: comp.start, end_date: comp.end, place: comp.place || null, status: comp.status, days: daysBetween(comp.start, comp.end) + 1 };
-      const res = comp.id ? await supabase.from("teacher_plans").update(body).eq("id", comp.id) : await supabase.from("teacher_plans").insert(body);
+      const res = comp.id ? await supabase.from("teacher_plans").update(body).eq("id", comp.id).select("id") : await supabase.from("teacher_plans").insert(body).select("id");
       if (res.error) return alert(res.error.message);
+      if (!res.data?.length) return alert("The plan was not saved. Reload the page and try again; if it keeps happening, tell the admin.");
       await writeLog(comp.id ? "e" : comp.status === "Confirmed" ? "a" : "p", comp.id ? `Updated ${name}: ${txt({ label: lab.name, place: comp.place })} (${comp.status.toLowerCase()}).` : `${comp.status === "Confirmed" ? "Confirmed" : "Planned"} ${txt({ label: lab.name, place: comp.place })} for ${name}, ${rng(comp.start, comp.end)}.`);
     }
     close();
@@ -243,9 +244,10 @@ export default function IshangaScheduling() {
           </div>
         </div>
         <div><label className="lb" htmlFor="pl_pl">Place</label>
-          <select id="pl_pl" disabled={ro} value={comp.place} onChange={(e) => setComp({ ...comp, place: e.target.value })}>
+          <select id="pl_pl" disabled={ro || linked} value={comp.place} onChange={(e) => setComp({ ...comp, place: e.target.value })}>
             <option value="">No place</option>{places.map((p) => <option key={p}>{p}</option>)}
-          </select></div>
+          </select>
+          {linked && <div className="mut" style={{ marginTop: 6 }}>This entry comes from a centre request, so its place is the request&rsquo;s centre. Change it from the request.</div>}</div>
         <div>
           <div className="two">
             <label>From<input type="date" value={comp.start} disabled={ro || linked} onChange={(e) => { const a = e.target.value; if (!a) return; const b = comp.end < a ? a : comp.end; setComp({ ...comp, start: a, end: b, touched: true }); if (comp.people[0]) setSel({ p: comp.people[0], a, b }); }} /></label>
@@ -335,8 +337,8 @@ export default function IshangaScheduling() {
                               aria-label={x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}
                               onMouseDown={(e) => { if (e.button !== 0 || !canPlan || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}
                               onMouseEnter={() => { const g = drag.current; if (!g || g.p !== p.name || g.b === d) return; g.b = d; g.moved = true; setSel({ p: g.p, a: g.a < g.b ? g.a : g.b, b: g.a < g.b ? g.b : g.a }); }}
-                              onClick={() => { if (sup.current) return; if (x) openEntry(x, p.id); else if (canPlan) openNew({ p: p.name, a: d, b: d }); }}
-                              onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) openEntry(x, p.id); else if (canPlan) openNew({ p: p.name, a: d, b: d }); }}>
+                              onClick={() => { if (sup.current) return; if (x) openEntry(x, p.name); else if (canPlan) openNew({ p: p.name, a: d, b: d }); }}
+                              onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) openEntry(x, p.name); else if (canPlan) openNew({ p: p.name, a: d, b: d }); }}>
                               {x && (
                                 <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}`}>
                                   <b>{x.label}</b>{x.place && <small>{x.place}</small>}
