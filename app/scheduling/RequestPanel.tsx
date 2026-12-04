@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, NEXT_STATUS, daysBetween, isStaff, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, creativeForCentre, daysBetween, isStaff, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { CallBtns, persons } from "./Contact";
@@ -370,15 +370,19 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       {staff && r.teachers?.name && status === "Submitted" && (
         <div className="info"><div className="ln"><Ic n="person" /><div><span className="xk">{hatha ? "Hatha teacher:" : "Ishanga:"}</span> <b>{r.teachers.name}</b></div></div></div>
       )}
-      {!staff && !creative && (r.creative_state === "Review" || r.creative_state === "Ready" || r.creative_state === "Shared") && (
-        <div className="info">
-          <div className="ln"><Ic n="image" /><div><span className="xk">Creative:</span> <b>{r.creative_state === "Review" ? "Under review" : "Confirmed"}</b>
-            {r.creative_state === "Review" && <span className="sub"> · The links appear here once it is confirmed.</span>}</div></div>
-          {r.creative_state !== "Review" && (r.creative_links ?? []).map((l, i) => (
-            <div className="ln" key={i}><Ic n="image" /><div><a className="lk" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></div></div>
-          ))}
-        </div>
-      )}
+      {!staff && !creative && (() => {
+        const c = creativeForCentre(r);
+        if (!c) return null;
+        const shown = r.creative_state === "Ready" || r.creative_state === "Shared";
+        return (
+          <div className="info">
+            <div className="ln"><Ic n="image" /><div><span className="xk">Creative:</span> <b>{c.label}</b></div></div>
+            {shown && (r.creative_links ?? []).map((l, i) => (
+              <div className="ln" key={i}><Ic n="image" /><div><a className="lk" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></div></div>
+            ))}
+          </div>
+        );
+      })()}
 
       {reason && (status === "Cancelled" || status === "Postponed") && (
         <div className="rb"><div className="why"><div>{status}: {reason}</div></div></div>
