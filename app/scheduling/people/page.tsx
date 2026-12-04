@@ -24,7 +24,7 @@ export default function PeoplePage() {
   const [users, setUsers] = useState<U[]>([]);
   const [cities, setCities] = useState<City[]>([]);
   const districts = useDistricts();
-  const [who, setWho] = useState<"team" | "centre" | "ish">("team");
+  const [who, setWho] = useState<"team" | "centre" | "ish" | "hatha">("team");
   const [pg, setPg] = useState(0);
   const [ish, setIsh] = useState<T[]>([]);
   const [q, setQ] = useState("");
@@ -55,7 +55,9 @@ export default function PeoplePage() {
   const PER = 12;
   const tpages = Math.max(1, Math.ceil(team.length / PER));
   const tshown = team.slice(pg * PER, pg * PER + PER);
-  const ishs = ish.filter((x) => !s || x.name.toLowerCase().includes(s));
+  const isHatha = (x: T) => has(x.capabilities, "Hatha teacher");
+  // A Hatha teacher who can also conduct other programs appears in both lists.
+  const ishs = ish.filter((x) => (who === "hatha" ? isHatha(x) : !isHatha(x) || x.capabilities.some((c) => c.toLowerCase() !== "hatha teacher")) && (!s || x.name.toLowerCase().includes(s)));
   const ipages = Math.max(1, Math.ceil(ishs.length / PER));
   const ishown = ishs.slice(pg * PER, pg * PER + PER);
 
@@ -87,10 +89,11 @@ export default function PeoplePage() {
       <div className="seg" role="tablist" style={{ margin: "0 0 12px", flexWrap: "wrap" }}>
           <button role="tab" aria-selected={who === "team"} className={who === "team" ? "on" : ""} onClick={() => { setWho("team"); setPg(0); }}>Team</button>
           <button role="tab" aria-selected={who === "centre"} className={who === "centre" ? "on" : ""} onClick={() => { setWho("centre"); setPg(0); }}>Centre coordinators</button>
-          <button role="tab" aria-selected={who === "ish"} className={who === "ish" ? "on" : ""} onClick={() => { setWho("ish"); setPg(0); }}>Ishangas and Hatha teachers</button>
+          <button role="tab" aria-selected={who === "ish"} className={who === "ish" ? "on" : ""} onClick={() => { setWho("ish"); setPg(0); }}>Ishangas</button>
+          <button role="tab" aria-selected={who === "hatha"} className={who === "hatha" ? "on" : ""} onClick={() => { setWho("hatha"); setPg(0); }}>Hatha teachers</button>
       </div>
 
-      {who !== "ish" && uf && (
+      {who !== "ish" && who !== "hatha" && uf && (
         <div className="card">
           <h2>Team member</h2>
           <div className="sub">Volunteers and centre coordinators with a Google login. A centre coordinator's name and mobile number are filled in automatically on every request they raise.</div>
@@ -122,7 +125,7 @@ export default function PeoplePage() {
           <div className="acts"><button onClick={saveUser}>Save person</button><button className="o" onClick={() => setUf(null)}>Cancel</button></div>
         </div>
       )}
-      {who !== "ish" && <div className="card">
+      {who !== "ish" && who !== "hatha" && <div className="card">
         <CardH title={<>{who === "centre" ? "Centre coordinators" : "Team"} <span className="sub">{team.length}</span></>} sub="Volunteers with a Google login." act={<button onClick={() => { setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: who === "centre" ? ["requester"] : ["scheduling"], centres: [], hadReq: false }); window.scrollTo(0, 0); }}>Add person</button>} />
         <div className="rqpg"><span className="sub">{team.length ? `Showing ${pg * PER + 1} to ${Math.min(team.length, pg * PER + PER)} of ${team.length}` : "Showing 0 of 0"}</span>
           <div className="acts pg"><button className="o" disabled={pg <= 0} onClick={() => setPg(pg - 1)}>Previous</button><button className="o" disabled={pg >= tpages - 1} onClick={() => setPg(pg + 1)}>Next</button></div></div>
@@ -140,9 +143,9 @@ export default function PeoplePage() {
         </div>
       </div>}
 
-      {who === "ish" && tf && (
+      {(who === "ish" || who === "hatha") && tf && (
         <div className="card">
-          <h2>Ishanga or Hatha teacher</h2>
+          <h2>{who === "hatha" ? "Hatha teacher" : "Ishanga"}</h2>
           <div className="sub">No login needed. Capabilities decide who is offered for each program. Full-time is a tag, not a limit.</div>
           <div className="f">
             <div><label htmlFor="i_n">Name</label><input id="i_n" value={tf.name} onChange={(e) => setTf({ ...tf, name: e.target.value })} /></div>
@@ -155,8 +158,8 @@ export default function PeoplePage() {
           <div className="acts"><button onClick={saveIsh}>Save person</button><button className="o" onClick={() => setTf(null)}>Cancel</button></div>
         </div>
       )}
-      {who === "ish" && <div className="card">
-        <CardH title={<>Ishangas and Hatha teachers <span className="sub">{ishs.length}</span></>} sub="Everyone who can be assigned. No login needed." act={<button onClick={() => { setTf({ id: null, name: "", active: true, full: false, d90: false, caps: [] }); window.scrollTo(0, 0); }}>Add Ishanga</button>} />
+      {(who === "ish" || who === "hatha") && <div className="card">
+        <CardH title={<>{who === "hatha" ? "Hatha teachers" : "Ishangas"} <span className="sub">{ishs.length}</span></>} sub={who === "hatha" ? "Hatha teachers who can be assigned. No login needed." : "Ishangas who can be assigned. No login needed."} act={<button onClick={() => { setTf({ id: null, name: "", active: true, full: false, d90: false, caps: who === "hatha" ? ["Hatha teacher"] : [] }); window.scrollTo(0, 0); }}>{who === "hatha" ? "Add Hatha teacher" : "Add Ishanga"}</button>} />
         <div className="rqpg"><span className="sub">{ishs.length ? `Showing ${pg * PER + 1} to ${Math.min(ishs.length, pg * PER + PER)} of ${ishs.length}` : "Showing 0 of 0"}</span>
           <div className="acts pg"><button className="o" disabled={pg <= 0} onClick={() => setPg(pg - 1)}>Previous</button><button className="o" disabled={pg >= ipages - 1} onClick={() => setPg(pg + 1)}>Next</button></div></div>
         <div className="pgd">
