@@ -44,11 +44,6 @@ function keyOf(r: Row): Key {
   if (gone(r)) return "cx";
   return r.creative_state === "Shared" || r.creative_state === "Ready" ? "ready" : r.creative_state === "Review" ? "review" : r.creative_state === "Assigned" ? "assigned" : "make";
 }
-function sentText(r: Row) {
-  if (!r.creative_delivered_at) return "Sent";
-  const d = new Date(r.creative_delivered_at);
-  return Number.isNaN(d.getTime()) ? "Sent" : `Sent ${d.getDate()} ${MON[d.getMonth()]}`;
-}
 function sinceText(r: Row) {
   if (gone(r)) return "";
   const t0 = new Date(r.creative_requested_at ?? r.created_at).getTime();
@@ -87,6 +82,7 @@ export default function CreativesPage() {
   const [err, setErr] = useState<string | null>(null);
   const [who, setWho] = useState("");
   const [ln, setLn] = useState({ name: "", url: "" });
+  const [mlOpen, setMlOpen] = useState("");
   const [dtab, setDtab] = useState<"creative" | "source">("creative");
   const [chg, setChg] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -241,10 +237,18 @@ export default function CreativesPage() {
     const d = r.details ?? {};
     const k = keyOf(r);
     const prog = baseName(r.program_name);
-    return (
+    const card = (
       <>
         {k !== "cx" && r.status !== "Central" && (d.institution && typeof d.institution === "object" && ((d.institution as Record<string, string>).same === "Yes" || ((d.institution as Record<string, string>).same === undefined && !r.venue_id)) ? <InstMl inst={d.institution as Record<string, string>} /> : d.visitType || /visit$|Shivaratri at Isha/i.test(prog) ? <BoardingMl r={r} canEdit={coord} onSaved={load} /> : <VenueMl r={r} canEdit={coord} onSaved={load} />)}
       </>
+    );
+    if (k === "cx" || r.status === "Central") return null;
+    const open = mlOpen === r.id;
+    return (
+      <div>
+        <button type="button" className="mll" aria-expanded={open} onClick={() => setMlOpen(open ? "" : r.id)}>{open ? "Hide venue in Malayalam" : "Venue in Malayalam"}</button>
+        {open && <div style={{ marginTop: 8 }}>{card}</div>}
+      </div>
     );
   };
 
@@ -374,7 +378,6 @@ export default function CreativesPage() {
                   <div className="rt2">
                     <span className={`stc ${gone(r) ? "mu" : r.status === "Web updated" ? "ok" : "wa"}`}>{gone(r) ? <Ic n="archive" /> : r.status === "Web updated" ? <Ic n="check" /> : <Ic n="clock" />}{r.status === "Awaiting Web Update" ? "Confirmed" : r.status}</span>
                     {!gone(r) && <span className={`stc ${sc}`}><Ic n="image" />{LABEL[k]}</span>}
-                    {!gone(r) && r.creative_state === "Shared" && <span className="stc ok"><Ic n="check" />{sentText(r)}</span>}
                   </div>
                 </div>
                 {!wide && isOpen && detail(r)}
