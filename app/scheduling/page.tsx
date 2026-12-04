@@ -367,17 +367,22 @@ function Home() {
         <div className="pghd"><h1>{lblOf(s)}</h1>
           <div className="sub">{!staff && s === "req" ? "View only. Scheduling assigns and confirms these." : !staff && s === "conf" ? "Scheduling has confirmed these. The web update is next, then they go live on the website." : hint[s]}</div></div>
         <div className="ftool">
-          <div className="fbar">
-            <input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search centre or program" aria-label="Search" />
-            <select aria-label="Centre" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
-              <option value="">All centres</option>
-              {centres.map((c) => <option key={c}>{c}</option>)}
-            </select>
-            <select aria-label="Sort" value={sortBy} onChange={(e) => { setSortBy(e.target.value === "date" ? "date" : e.target.value === "chg" ? "chg" : "new"); setPage(0); setSel(""); }}>
-              <option value="new">Most recent request first</option>
-              <option value="chg">Recently changed first</option>
-              <option value="date">Program date, soonest first</option>
-            </select>
+          <div className="fbar fb2">
+            <div className="fbg">
+              <span className="fbt"><Ic n="sliders" />Filter</span>
+              <div className="fsrch"><Ic n="search" /><input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search centre or program" aria-label="Search" /></div>
+              <label className="fsel"><span>Centre</span>
+                <select aria-label="Centre" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
+                  <option value="">All</option>
+                  {centres.map((c) => <option key={c}>{c}</option>)}
+                </select></label>
+            </div>
+            <label className="fsel fsort"><span>Sort by</span>
+              <select aria-label="Sort by" value={sortBy} onChange={(e) => { setSortBy(e.target.value === "date" ? "date" : e.target.value === "chg" ? "chg" : "new"); setPage(0); setSel(""); }}>
+                <option value="new">Newest request</option>
+                <option value="chg">Recently changed</option>
+                <option value="date">Program date</option>
+              </select></label>
           </div>
           <div className="fx">
             <div className="fxr"><span className="fxl">Program type</span>{chips}</div>
