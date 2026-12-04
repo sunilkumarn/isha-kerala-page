@@ -10,6 +10,7 @@ import { CallBtns, persons } from "./Contact";
 import { suggestForNewVenue } from "@/lib/venueMl";
 import VenueMl, { type VenueMlRow } from "./VenueMl";
 import BoardingMl from "./BoardingMl";
+import InstMl from "./InstMl";
 import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null };
@@ -50,6 +51,7 @@ const inr = (v: unknown) => { const n = Number(String(v).replace(/,/g, "")); ret
 export default function RequestPanel({ r, onChanged, creative = false, extra }: { r: RequestRow; onChanged: () => void; creative?: boolean; extra?: React.ReactNode }) {
   const me = useMe();
   const staff = !creative && isStaff(me);
+  const sched = staff && !!me?.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling");
   const id = r.id;
   const d = (r.details ?? {}) as Record<string, unknown>;
   const [hist, setHist] = useState<Hist[]>([]);
@@ -166,12 +168,14 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const travel = !!(r.details as Record<string, unknown> | null)?.visitType || /visit$|Shivaratri at Isha/i.test(baseName(r.program_name));
   const canPub = publishable;
   const typedVenue = String((r.details as Record<string, unknown> | null)?.venueText ?? "").trim();
-  const venueOk = travel || !!r.venue_id || !!typedVenue;
+  const instD = (r.details as Record<string, unknown> | null)?.institution as Record<string, string> | undefined;
+  const isInst = !!instD && (instD.same === "Yes" || (instD.same === undefined && !r.venue_id));   // held at the institution itself
+  const venueOk = travel || isInst || !!r.venue_id || !!typedVenue;
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
   const direct = !toWeb && canPub;
   const needVenue = direct && !venueOk;
   // The creative team needs the venue in Malayalam: a scheduler must add it (or accept the suggestion) before Confirm.
-  const mlStage = staff && !travel && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update");
+  const mlStage = staff && !travel && !isInst && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update");
   const addingVenue = mlStage && !r.venue_id && !!typedVenue;
   const needMl = mlStage && ((!!r.venue_id && !!r.venues && !r.venues.name_ml) || addingVenue);
   // A trip or visit has a boarding point instead of a venue; it needs Malayalam too.
@@ -292,7 +296,13 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         {visit && d.boarding ? (
           <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{d.map ? <> · <a className="lk" href={S(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : inst ? (
-          <div className="ln"><Ic n="pin" /><div>{[inst.in, inst.ia, inst.ip].filter(Boolean).join(" · ")}{inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
+          <>
+            <div className="ln"><Ic n="user" /><div><span className="xk">Institution:</span> <b>{inst.in}</b>{[inst.ia, inst.ip].filter(Boolean).length ? ` · ${[inst.ia, inst.ip].filter(Boolean).join(" · ")}` : ""}</div></div>
+            <div className="ln"><Ic n="pin" /><div><span className="xk">Venue:</span> {isInst
+              ? <b>Same as the institution</b>
+              : <><b>{venue || "Not decided yet"}</b>{[flat(d.pincode)].filter(Boolean).length ? ` · ${flat(d.pincode)}` : ""}{d.map ? <> · <a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</>}
+              {isInst && inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
+          </>
         ) : temple ? (
           <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : (venue || d.pincode || d.map) ? (
@@ -302,7 +312,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="ln"><Ic n="phone" /><div>Contact: {ccNames}{ccNames && phone1 ? " · " : ""}{phone1 && <>{phone1}{creative ? null : <> <CallBtns n={phone1} /></>}</>}</div></div>
         )}
         {d.contact2 ? <div className="ln"><Ic n="phone" /><div>Inquiry 2 <b>{S(d.contact2)}</b>{creative ? null : <> <CallBtns n={S(d.contact2)} /></>}</div></div> : null}
-        {!creative && inst?.ic && <div className="ln"><Ic n="user" /><div>Institution contact: {inst.ic}{inst.iph ? ` · ${inst.iph}` : ""}</div></div>}
+        {sched && inst?.ic && <div className="ln"><Ic n="user" /><div>Institution contact: {inst.ic}{inst.iph ? ` · ${inst.iph}` : ""}</div></div>}
         {!creative && d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
         {!r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <div className="ln"><Ic n="person" /><div><span className="sub">No Ishanga assigned</span></div></div> : null}
       </div>
@@ -362,7 +372,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         const secs = [
           sec("Program", progRows), sec("Visit", visitRows), ...(creative ? [] : [sec("Inner Engineering questions", ieq)]),
           sec("Creative delivery contact", cre.map((p, i) => <div className="ln" key={i}><Ic n="phone" /><div>{p.name} {p.phones.map((n) => <span key={n}><b>{n}</b>{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)),
-          ...(creative ? [] : [sec("Institution", instRows)]),
+          ...(sched ? [sec("Institution", instRows)] : []),
         ].filter(Boolean);
         return secs.length ? <div className="xgs">{secs}</div> : null;
       })()}
@@ -414,6 +424,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       {boardStage && (
         <div className="rb"><BoardingMl r={r as unknown as { id: string; details: Record<string, unknown> | null }} canEdit required={needBoardMl} onSaved={() => { void done(); }} /></div>
       )}
+      {isInst && !creative && staff && <div className="rb"><InstMl inst={(r.details as Record<string, unknown>).institution as Record<string, string>} /></div>}
       {mlStage && r.venue_id && r.venues && (
         <div className="rb"><VenueMl r={r as unknown as VenueMlRow} canEdit required={needMl} onSaved={() => { void done(); }} /></div>
       )}
