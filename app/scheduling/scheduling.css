@@ -48,3 +48,15 @@
 .sch .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .sch .hide{display:none!important}
 .sch .info{background:var(--card);border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;font-size:14px}
+
+/* Control sizes: compact on a computer, so inputs and buttons sit in proportion to the 13 to 15px text. Phones keep 16px text in inputs so they do not zoom. */
+.sch.sch input:not([type=checkbox]):not([type=radio]):not([type=file]),.sch.sch select{min-height:40px;padding:7px 11px;border-width:1px}
+.sch.sch textarea{min-height:90px;padding:8px 11px;border-width:1px}
+@media (min-width:768px){
+  .sch.sch input:not([type=checkbox]):not([type=radio]):not([type=file]),.sch.sch select{min-height:36px;padding:6px 10px;font-size:14px;border-radius:8px}
+  .sch.sch textarea{min-height:84px;padding:8px 10px;font-size:14px;border-radius:8px}
+  .sch.sch button:not(.sm):not(.s):not(.cpi):not(.mll):not(.shc):not(.back){min-height:36px;padding:0 14px;font-size:14px;border-radius:8px;border-width:1px}
+  .sch.sch input[type=checkbox]{width:17px;height:17px}
+  .sch.sch .opt label{min-height:36px;padding:6px 11px;font-size:13px;border-radius:8px;border-width:1px}
+  .sch.sch .f label,.sch.sch label.lb{font-size:13px}
+}
