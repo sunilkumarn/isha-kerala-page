@@ -199,14 +199,15 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   // Ashram-portal programs wait for the web update person (who updates the Ashram portal, which then publishes on our site).
   // Every other program needs no web update step: Confirm publishes it on our own website straight away, or just completes it.
   // A trip is listed on the website like any program but has no venue; the boarding point is a separate field on the request.
-  const travel = !!(r.details as Record<string, unknown> | null)?.visitType || /visit$|Shivaratri at Isha/i.test(baseName(r.program_name));
+  // A request is a trip or visit if it says so, has a boarding point, or has a visit-type program name. Such a request never has a venue.
+  const travel = !!(r.details as Record<string, unknown> | null)?.visitType || !!String((r.details as Record<string, unknown> | null)?.boarding ?? "").trim() || /visit$|Shivaratri at Isha/i.test(baseName(r.program_name));
   const canPub = publishable;
   const typedVenue = String((r.details as Record<string, unknown> | null)?.venueText ?? "").trim();
   const instD = (r.details as Record<string, unknown> | null)?.institution as Record<string, string> | undefined;
   const isInst = !!instD && (instD.same === "Yes" || (instD.same === undefined && !r.venue_id));   // held at the institution itself
   const cp = creative || (staff && r.status === "Awaiting Web Update");   // copy icons where details are pasted into the portal or a poster
   const boardMl = String((r.details as Record<string, unknown> | null)?.boardingMl ?? "").trim();
-  const isVisitRow = !!(r.details as Record<string, unknown> | null)?.visitType || /visit$|Shivaratri at Isha/i.test(r.program_name);
+  const isVisitRow = travel;
   const mlName = isInst ? instD?.inml : isVisitRow ? boardMl : r.venues?.name_ml;
   const mlAddr = isInst ? instD?.iaml : isVisitRow ? "" : r.venues?.address_ml;
   const mlLink = (mlName || mlAddr) && (creative || staff) && r.status !== "Central"
