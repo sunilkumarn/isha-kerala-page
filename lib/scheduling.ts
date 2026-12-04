@@ -149,7 +149,7 @@ export function daysBetween(a: string, b: string) {
 export const webSubmitted = (r: { status: string; details?: Record<string, unknown> | null }) => r.status === "Awaiting Web Update" && !!r.details?.webSubmittedAt;
 
 /** Registration short links: the column of the Short Link map a request belongs to, or null when the program has no short link. */
-export const SHORT_KINDS = ["Malayalam", "English", "Youth Program", "Institution", "Free Yoga", "Guru Pooja", "Guru Poornima"] as const;
+export const SHORT_KINDS = ["Malayalam", "English", "Youth Program", "Institution", "Free Yoga", "Free Inner Engineering Intro", "Guru Pooja", "Guru Poornima"] as const;
 export function shortLinkKind(r: { program_name: string; language?: string | null; details?: Record<string, unknown> | null }): string | null {
   const priv = /\(Private institution\)$/.test(r.program_name);
   const base = r.program_name.replace(/ \(Private institution\)$/, "");
@@ -158,7 +158,8 @@ export function shortLinkKind(r: { program_name: string; language?: string | nul
     if (r.details?.youth === "Yes") return "Youth Program";
     return r.language === "Malayalam" || r.language === "English" ? r.language : null;
   }
-  if (base === "Free Yoga" || base === "Free Inner Engineering Intro") return priv ? "Institution" : "Free Yoga";
+  if (base === "Free Yoga") return priv ? "Institution" : "Free Yoga";
+  if (base === "Free Inner Engineering Intro") return priv ? "Institution" : "Free Inner Engineering Intro";
   if (base === "Guru Pooja") return "Guru Pooja";
   if (base === "Guru Purnima") return "Guru Poornima";
   return null;
@@ -166,3 +167,13 @@ export function shortLinkKind(r: { program_name: string; language?: string | nul
 
 /** How a short link type reads on screen: the two language columns are Inner Engineering programs. */
 export const kindLabel = (k: string) => (k === "Malayalam" || k === "English" ? `Inner Engineering ${k}` : k);
+
+
+/** A venue change made after the request was confirmed. Stays open until every team that has to act has marked its part done. */
+export type VenueChange = { fromName: string; toName: string; at: string; by?: string; reason?: string; needs?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
+export const venueChangeOf = (r: { details?: Record<string, unknown> | null }): VenueChange | null => {
+  const v = r.details?.venueChange as VenueChange | undefined;
+  return v && !v.closedAt ? v : null;
+};
+export const VC_TEAMS: Record<string, string> = { web: "Web update (Ashram portal)", creative: "Creative (poster)", comm: "Communication (message)" };
+export const VC_DONE: Record<string, string> = { web: "Portal updated", creative: "Poster updated", comm: "Message resent" };

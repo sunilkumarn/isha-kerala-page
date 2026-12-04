@@ -103,3 +103,12 @@
 .sch .slx-dg label{font-size:13px;font-weight:600;margin-top:4px}
 .sch .slx-dg .acts{margin-top:8px;flex-wrap:wrap}
 .sch .slx-open{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border:1.5px solid var(--line);border-radius:10px;text-decoration:none}
+
+/* Venue change after confirmation */
+.sch .vcb{border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 9%,var(--card));border-radius:12px;padding:12px 14px;display:grid;gap:6px}
+.sch .vct{color:var(--warn);display:flex;align-items:center;gap:6px}
+.sch .vcl{font-size:15px}
+.sch .vco{color:var(--mut);text-decoration:line-through}
+.sch .vcw{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:6px}
+.sch .vcw li{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+.sch .vcw li.dn{color:var(--ok)}
