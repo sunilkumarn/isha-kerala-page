@@ -47,10 +47,22 @@ const S = (x: unknown) => flat(x);
 const inr = (v: unknown) => { const n = Number(String(v).replace(/,/g, "")); return Number.isNaN(n) ? String(v) : `₹${n.toLocaleString("en-IN")}`; };
 
 /** The full request, laid out as the sheets app's side panel: what, when, where, who to call, then what to do next. */
+/** A small copy icon beside a detail, for the web update and creative teams who paste these into the portal or a poster. */
+function Cp({ text, on }: { text: string; on: boolean }) {
+  const [ok, setOk] = useState(false);
+  if (!on || !text.trim()) return null;
+  return (
+    <button type="button" className="cpi" aria-label={`Copy ${text}`} title="Copy" onClick={(e) => { e.stopPropagation(); try { navigator.clipboard.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1200); }, () => {}); } catch { /* ignore */ } }}>
+      <Ic n={ok ? "check" : "copy"} />
+    </button>
+  );
+}
+
 /** creative: the creative team sees the same details, without the scheduling actions, history or message. */
 export default function RequestPanel({ r, onChanged, creative = false, extra }: { r: RequestRow; onChanged: () => void; creative?: boolean; extra?: React.ReactNode }) {
   const me = useMe();
   const staff = !creative && isStaff(me);
+  const [showMl, setShowMl] = useState(false);
   const sched = staff && !!me?.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling");
   const id = r.id;
   const d = (r.details ?? {}) as Record<string, unknown>;
@@ -170,6 +182,12 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const typedVenue = String((r.details as Record<string, unknown> | null)?.venueText ?? "").trim();
   const instD = (r.details as Record<string, unknown> | null)?.institution as Record<string, string> | undefined;
   const isInst = !!instD && (instD.same === "Yes" || (instD.same === undefined && !r.venue_id));   // held at the institution itself
+  const cp = creative || (staff && r.status === "Awaiting Web Update");   // copy icons where details are pasted into the portal or a poster
+  const mlName = isInst ? instD?.inml : r.venues?.name_ml;
+  const mlAddr = isInst ? instD?.iaml : r.venues?.address_ml;
+  const mlLink = !creative && staff && (mlName || mlAddr)
+    ? <> · <button type="button" className="mll" title={[mlName, mlAddr].filter(Boolean).join(" · ")} aria-expanded={showMl} onClick={() => setShowMl(!showMl)}>Malayalam</button></>
+    : null;
   const venueOk = travel || isInst || !!r.venue_id || !!typedVenue;
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
   const direct = !toWeb && canPub;
@@ -286,32 +304,32 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             <div key={n}><b>{[n, i.start ? shortRange(i.start, i.end) : "", i.from && i.to ? `${tm(i.from)} to ${tm(i.to)}` : ""].filter(Boolean).join(" · ")}</b></div>
           ))}</div></div>
         ) : visit ? (
-          <div className="ln"><Ic n="clock" /><div><b>{shortRange(r.start_date)}{d.departTime ? ` · departs ${tm(S(d.departTime))}` : ""}{d.arriveDate && d.arriveDate !== d.departDate ? `, arrives back ${shortRange(S(d.arriveDate))}${d.arriveTime ? ` ${tm(S(d.arriveTime))}` : ""}` : d.arriveTime ? `, arrives back ${tm(S(d.arriveTime))}` : ""}</b></div></div>
+          <div className="ln"><Ic n="clock" /><div><b>{shortRange(r.start_date)}{d.departTime ? ` · departs ${tm(S(d.departTime))}` : ""}{d.arriveDate && d.arriveDate !== d.departDate ? `, arrives back ${shortRange(S(d.arriveDate))}${d.arriveTime ? ` ${tm(S(d.arriveTime))}` : ""}` : d.arriveTime ? `, arrives back ${tm(S(d.arriveTime))}` : ""}</b><Cp on={cp} text={shortRange(r.start_date)} /></div></div>
         ) : (
           <div className="ln"><Ic n="clock" /><div>
-            <b>{shortRange(r.start_date, r.end_date) || "Date to be decided"}{temple && !creative ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b>
-            {Array.isArray(d.batches) && d.batches.length > 0 && <div className="wsub">Batches {(d.batches as string[]).join(" / ")}</div>}
+            <b>{shortRange(r.start_date, r.end_date) || "Date to be decided"}{temple && !creative ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b><Cp on={cp} text={shortRange(r.start_date, r.end_date)} />
+            {Array.isArray(d.batches) && d.batches.length > 0 && <div className="wsub">Batches {(d.batches as string[]).join(" / ")}<Cp on={cp} text={(d.batches as string[]).join(" / ")} /></div>}
           </div></div>
         )}
         {visit && d.boarding ? (
           <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{d.map ? <> · <a className="lk" href={S(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : inst ? (
           <>
-            <div className="ln"><Ic n="user" /><div><span className="xk">Institution:</span> <b>{inst.in}</b>{[inst.ia, inst.ip].filter(Boolean).length ? ` · ${[inst.ia, inst.ip].filter(Boolean).join(" · ")}` : ""}</div></div>
+            <div className="ln"><Ic n="user" /><div><span className="xk">Institution:</span> <b>{inst.in}</b><Cp on={cp} text={S(inst.in)} />{[inst.ia, inst.ip].filter(Boolean).length ? ` · ${[inst.ia, inst.ip].filter(Boolean).join(" · ")}` : ""}<Cp on={cp} text={S(inst.ia)} /></div></div>
             <div className="ln"><Ic n="pin" /><div><span className="xk">Venue:</span> {isInst
               ? <b>Same as the institution</b>
-              : <><b>{venue || "Not decided yet"}</b>{[flat(d.pincode)].filter(Boolean).length ? ` · ${flat(d.pincode)}` : ""}{d.map ? <> · <a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</>}
-              {isInst && inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
+              : <><b>{venue || "Not decided yet"}</b><Cp on={cp} text={S(venue)} />{[flat(d.pincode)].filter(Boolean).length ? ` · ${flat(d.pincode)}` : ""}{d.map ? <> · <a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</>}
+              {isInst && inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={S(inst.im)} /></> : null}{mlLink}</div></div>
           </>
         ) : temple ? (
           <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : (venue || d.pincode || d.map) ? (
-          <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
+          <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={String(d.map)} /></> : null}{mlLink}</div></div>
         ) : null}
         {(phone1 || ccNames) && (
-          <div className="ln"><Ic n="phone" /><div>Contact: {ccNames}{ccNames && phone1 ? " · " : ""}{phone1 && <>{phone1}{creative ? null : <> <CallBtns n={phone1} /></>}</>}</div></div>
+          <div className="ln"><Ic n="phone" /><div>Contact: {ccNames}{ccNames && phone1 ? " · " : ""}{phone1 && <>{phone1}<Cp on={cp} text={phone1} />{creative ? null : <> <CallBtns n={phone1} /></>}</>}</div></div>
         )}
-        {d.contact2 ? <div className="ln"><Ic n="phone" /><div>Inquiry 2 <b>{S(d.contact2)}</b>{creative ? null : <> <CallBtns n={S(d.contact2)} /></>}</div></div> : null}
+        {d.contact2 ? <div className="ln"><Ic n="phone" /><div>Inquiry 2 <b>{S(d.contact2)}</b><Cp on={cp} text={S(d.contact2)} />{creative ? null : <> <CallBtns n={S(d.contact2)} /></>}</div></div> : null}
         {sched && inst?.ic && <div className="ln"><Ic n="user" /><div>Institution contact: {inst.ic}{inst.iph ? ` · ${inst.iph}` : ""}</div></div>}
         {!creative && d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
         {!r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <div className="ln"><Ic n="person" /><div><span className="sub">No Ishanga assigned</span></div></div> : null}
@@ -424,10 +442,12 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       {boardStage && (
         <div className="rb"><BoardingMl r={r as unknown as { id: string; details: Record<string, unknown> | null }} canEdit required={needBoardMl} onSaved={() => { void done(); }} /></div>
       )}
-      {isInst && !creative && staff && <div className="rb"><InstMl inst={(r.details as Record<string, unknown>).institution as Record<string, string>} /></div>}
-      {mlStage && r.venue_id && r.venues && (
+      {isInst && !creative && staff && showMl && <div className="rb"><InstMl inst={(r.details as Record<string, unknown>).institution as Record<string, string>} /></div>}
+      {mlStage && r.venue_id && r.venues && (showMl || needMl) && (
         <div className="rb"><VenueMl r={r as unknown as VenueMlRow} canEdit required={needMl} onSaved={() => { void done(); }} /></div>
       )}
+
+      {showMl && staff && !isInst && !mlStage && (mlName || mlAddr) && <div className="rb"><div className="ln"><Ic n="pin" /><div lang="ml">{[mlName, mlAddr].filter(Boolean).join(" · ")}</div></div></div>}
 
       {staff && (status === "Awaiting Web Update" || status === "Web updated") && (!r.start_date || r.start_date >= today) && (
         <div className="rb">

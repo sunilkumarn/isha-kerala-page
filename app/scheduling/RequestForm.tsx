@@ -8,6 +8,7 @@ import { isStaff, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 
 type City = { id: string; name: string };
+type InstRow = { id: string; city_id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
 type Venue = { id: string; name: string; city_id: string; google_maps_url: string | null; pincode: string | null };
 
 const OTHER = "__other";
@@ -104,6 +105,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const [cities, setCities] = useState<City[]>([]);
   const [programs, setPrograms] = useState<ProgramSetup[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
+  const [insts, setInsts] = useState<InstRow[]>([]);
   const [s, setS] = useState<S>(() => {
     const saved = (initial?.details as { form?: Partial<S> } | null)?.form;
     if (saved) return { ...EMPTY, ...saved };
@@ -118,16 +120,18 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
   useEffect(() => {
     (async () => {
-      const [c, p, v] = await Promise.all([
+      const [c, p, v, ins] = await Promise.all([
         supabase.from("cities").select("id, name").order("name"),
         supabase.from("program_setup").select("name, active, conducted_by, fee, assignment, centre_requestable, centre_specific, default_city_id, note, internal_portal").eq("active", true),
         supabase.from("venues").select("id, name, city_id, google_maps_url, pincode").order("name"),
+        supabase.from("institutions").select("id, city_id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone").eq("active", true).order("name").limit(2000),
       ]);
       const err = c.error ?? p.error ?? v.error;
       if (err) setError(err.message);
       setCities((c.data ?? []) as City[]);
       setPrograms((p.data ?? []) as ProgramSetup[]);
       setVenues((v.data ?? []) as Venue[]);
+      setInsts((ins.data ?? []) as InstRow[]);
     })();
   }, []);
 
@@ -161,6 +165,11 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   useEffect(() => { if (!s.cityId && myCities.length === 1) set("cityId", myCities[0].id); }, [myCities, s.cityId]);
   useEffect(() => { if (isIE && s.start) set("end", addDays(s.start, Number(s.days) - 1)); }, [isIE, s.start, s.days]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const cityInsts = insts.filter((x) => x.city_id === s.cityId);
+  const pickInst = (id: string) => {
+    const x = cityInsts.find((i) => i.id === id);
+    setS((p) => ({ ...p, inst: { ...p.inst, iid: id, ...(x ? { in: x.name, ia: x.address ?? "", ip: x.pincode ?? "", im: x.map_url ?? "", inml: x.name_ml ?? "", iaml: x.address_ml ?? "", ic: x.contact_name ?? "", iph: x.contact_phone ?? "" } : id === "new" ? { in: "", ia: "", ip: "", im: "", inml: "", iaml: "", ic: "", iph: "" } : {}) } }));
+  };
   const pickVenue = (id: string) => {
     const v = venues.find((x) => x.id === id);
     setS((p) => ({ ...p, venueId: id, pin: v?.pincode ?? p.pin, map: v?.google_maps_url ?? p.map }));
@@ -190,6 +199,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       if (!s.start) return "Choose the start date.";
       if (s.end && s.end < s.start) return "The end date is before the start date.";
     }
+    if (isPrivate && cityInsts.length > 0 && !s.inst.iid) return "Choose the institution, or pick New institution.";
     if (isPrivate) for (const k of ["in", "ia", ...(instSame ? ["inml", "iaml"] : []), "ip", "ic", "iph", "iv", "ivp"]) if (!s.inst[k]) return "Fill in all the private institution details.";
     if (isTemple) {
       const t = s.temple;
@@ -227,6 +237,11 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       ...(isTemple ? { occasion: s.temple.toc === "Other occasion" ? s.temple.ton || "Other occasion" : s.temple.toc, offerings: s.tof, temple: { ...s.temple, facilities: s.tfa } } : {}),
       form: s,   // the whole form, so Edit request can reopen it exactly as it was filled in
     };
+    if (isPrivate && !open) {   // visitors on the public form cannot save institutions; the details still go on the request
+      // Keep the institution for next time: any private program at this centre can pick it again.
+      const sv = await supabase.rpc("save_institution", { p_city: s.cityId, p_name: s.inst.in ?? "", p_address: s.inst.ia ?? "", p_pincode: s.inst.ip ?? "", p_map: s.inst.im ?? "", p_name_ml: instSame ? s.inst.inml ?? "" : "", p_address_ml: instSame ? s.inst.iaml ?? "" : "", p_contact: s.inst.ic ?? "", p_phone: s.inst.iph ?? "" });
+      if (sv.error) { setSaving(false); return setError(sv.error.message); }
+    }
     const row = {
       city_id: s.cityId, program_name: program, start_date: start, end_date: end,
       language: NOLANG.includes(base) ? null : s.language || null,
@@ -401,6 +416,16 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         <section className="card">
           <h2>Private institution</h2>
           <div className="stack">
+            {cityInsts.length > 0 && (
+              <Field label="Institution" req hint="Institutions this centre has used before. Pick one to fill in its details, or add a new one.">
+                <select value={s.inst.iid ?? ""} onChange={(e) => pickInst(e.target.value)}>
+                  <option value="">Choose an institution…</option>
+                  {cityInsts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  <option value="new">New institution…</option>
+                </select>
+              </Field>
+            )}
+            {(cityInsts.length === 0 || s.inst.iid) && <>
             <Field label="Institution name" req><input maxLength={120} value={s.inst.in ?? ""} onChange={(e) => setIn("inst", "in", e.target.value)} /></Field>
             <Field label="Institution address" req><input maxLength={250} value={s.inst.ia ?? ""} onChange={(e) => setIn("inst", "ia", e.target.value)} /></Field>
             <label style={{ display: "flex", flexDirection: "row", alignItems: "flex-start", gap: 10, fontWeight: 500 }}>
@@ -421,6 +446,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="Volunteer point of contact" req><input maxLength={60} value={s.inst.iv ?? ""} onChange={(e) => setIn("inst", "iv", e.target.value)} /></Field>
               <Field label="Their phone" req><input inputMode="numeric" maxLength={10} value={s.inst.ivp ?? ""} onChange={(e) => setIn("inst", "ivp", e.target.value)} /></Field>
             </div>
+            </>}
           </div>
         </section>
       )}

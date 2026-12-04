@@ -97,6 +97,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   if (isAdmin(me)) sets.push(["tag", "Plan labels", "/scheduling/settings/plan-labels"]);
   if (canTemplates(me)) sets.push(["file", "Templates", "/scheduling/settings/templates"]);
   if (isCreativeCoordinator(me)) sets.push(["file", "Source files", "/scheduling/settings/source-files"]);
+  if (me.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling")) sets.push(["building", "Institutions", "/scheduling/settings/institutions"]);
   if (isAdmin(me)) sets.push(["building", "Venues", "/scheduling/settings/venues"]);
   if (isAdmin(me)) sets.push(["pin", "Centres", "/scheduling/settings/centres"], ["rupee", "Fees", "/scheduling/settings/fees"]);
   if (sets.length) items.push(["sliders", "Settings", sets[0][2], pathname.startsWith("/scheduling/settings")]);

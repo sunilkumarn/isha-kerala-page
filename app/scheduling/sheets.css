@@ -877,3 +877,8 @@
 .sch .shr .shm .cbs{align-self:center;gap:8px}
 .sch .shr .shm button.sm{min-width:64px}
 .sch .shr .shf{gap:8px}
+
+.sch .cpi{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:6px;width:22px;height:22px;min-height:0;padding:0;border:0;border-radius:6px;background:none;color:var(--mut);cursor:pointer}
+.sch .cpi:hover{background:var(--chip);color:var(--ac)}
+.sch .cpi svg{width:14px;height:14px}
+.sch .mll{background:none;border:0;padding:0;min-height:0;color:var(--ac);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}

@@ -10,8 +10,9 @@ import { baseName } from "../../RequestPanel";
 import { hathaCheck, hathaNote, ieCheck, ieNote, loadFeeCtx, num, rupees, stdFee, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Venue = { id: string; name: string };
+type InstRow = { id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
 type Edit = { at: string; by: string; note: string; ch: [string, string, string][] };
-type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; board: string; start: string; end: string; batches: string[] };
+type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; board: string; start: string; end: string; batches: string[]; inst: Record<string, string> };
 const BATCHES = ["6:00 am", "10:00 am", "6:00 pm"];
 const s = (v: unknown) => (v == null ? "" : String(v));
 const dmy = (x: string) => { if (!x) return ""; const [y, m, d] = x.split("-"); return `${d}/${m}/${y}`; };
@@ -24,6 +25,7 @@ export default function EditRequestPage() {
   const router = useRouter();
   const [r, setR] = useState<(RequestRow & { venues?: { name: string } | null }) | null>(null);
   const [venues, setVenues] = useState<Venue[]>([]);
+  const [insts, setInsts] = useState<InstRow[]>([]);
   const [v, setV] = useState<Vals | null>(null);
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -44,9 +46,12 @@ export default function EditRequestPage() {
         oe: s(d.oe), regs: strs(d.regs), fees: strs(d.fees),
         hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: row.venue_id ?? (d.venueText ? "other" : ""), venueText: s(d.venueText), pin: s(d.pincode), map: s(d.map), board: s(d.boarding),
         start: row.start_date ?? "", end: row.end_date ?? row.start_date ?? "", batches: Array.isArray(d.batches) ? (d.batches as string[]) : [],
+        inst: { ...strs(d.institution), same: (() => { const i = (d.institution ?? {}) as Record<string, string>; return i.same === "Yes" || (i.same === undefined && !row.venue_id) ? "Yes" : "No"; })() },
       });
       const vn = await supabase.from("venues").select("id, name").eq("city_id", row.city_id).order("name");
       setVenues((vn.data ?? []) as Venue[]);
+      const ins = await supabase.from("institutions").select("id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone").eq("city_id", row.city_id).eq("active", true).order("name");
+      setInsts((ins.data ?? []) as InstRow[]);
     })();
   }, [id]);
 
@@ -57,6 +62,10 @@ export default function EditRequestPage() {
   const days = r?.start_date && r?.end_date ? Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1 : 1;
   const showBatches = (d.batches !== undefined || (baseName(r?.program_name ?? "") === "Inner Engineering" && days >= 7));
   const visit = !!d.visitType || /visit$|Shivaratri at Isha/i.test(baseName(r?.program_name ?? ""));
+  const hasInst = !!d.institution && typeof d.institution === "object";
+  const was0 = (d.institution ?? {}) as Record<string, string>;
+  const wasSame = was0.same === "Yes" || (was0.same === undefined && !r?.venue_id);
+  const instSame = hasInst && (v ? v.inst.same !== "No" : wasSame);
   const practiceNames = baseName(r?.program_name ?? "") === "Hatha Yoga" && d.practices && typeof d.practices === "object" ? Object.keys(d.practices as object) : [];
   const hatha = practiceNames.length > 0;
   const stdOf = (n: string) => (r && ctx ? stdFee(ctx, r.city_id, `Hatha|${n}`) : null);
@@ -97,9 +106,22 @@ export default function EditRequestPage() {
       num(v.reg, "expected registrations");
       if (v.reg.trim() !== s(d.regExpected).trim()) ch.push(["Expected registrations", s(d.regExpected) || "not set", v.reg.trim() || "not set"]);
     }
+    if (hasInst) {
+      const o = was0, n = v.inst;
+      const chk = (label: string, a: string, b: string) => { if ((a ?? "").trim() !== (b ?? "").trim()) ch.push([label, a || "not set", b || "not set"]); };
+      if (!(n.in ?? "").trim()) bad.push("institution name");
+      if (!(n.ia ?? "").trim()) bad.push("institution address");
+      chk("Institution", s(o.in), s(n.in)); chk("Institution address", s(o.ia), s(n.ia));
+      if ((n.same !== "No") !== wasSame) ch.push(["Program held at the institution", wasSame ? "Yes" : "No", n.same !== "No" ? "Yes" : "No"]);
+      if (n.same !== "No") {
+        if (!(n.inml ?? "").trim() || !(n.iaml ?? "").trim()) bad.push("institution name and address in Malayalam");
+        chk("Institution name in Malayalam", s(o.inml), s(n.inml)); chk("Institution address in Malayalam", s(o.iaml), s(n.iaml));
+      }
+    }
     if (visit && v.board.trim() !== s(d.boarding).trim()) ch.push(["Boarding point", s(d.boarding) || "not set", v.board.trim() || "not set"]);
     const vNow = v.venueId === "other" ? v.venueText.trim() : venueName(v.venueId);
-    if (v.venueId === "other" && !v.venueText.trim()) bad.push("venue address");
+    if (instSame) { /* the institution is the venue */ }
+    else if (v.venueId === "other" && !v.venueText.trim()) bad.push("venue address");
     else if ((v.venueId === "other" ? "" : v.venueId) !== (r.venue_id ?? "") || (v.venueId === "other" && v.venueText.trim() !== s(d.venueText).trim())) ch.push(["Venue", venueNow0 || "not set", vNow || "not set"]);
     if (v.pin.trim() && !/^[0-9]{6}$/.test(v.pin.trim())) bad.push("pincode (6 digits)");
     else if (v.pin.trim() !== s(d.pincode).trim()) ch.push(["Pincode", s(d.pincode) || "not set", v.pin.trim() || "not set"]);
@@ -138,13 +160,18 @@ export default function EditRequestPage() {
       nextSent.oe = so.oe ?? s(d.oe);
     }
     const details: Record<string, unknown> = {
-      ...d, venueText: v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: v.pin.trim(), map: v.map.trim(), ...(visit ? { boarding: v.board.trim() } : {}),
+      ...d, ...(hasInst ? { institution: { ...v.inst, ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}), venueText: !instSame && v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: v.pin.trim(), map: v.map.trim(), ...(visit ? { boarding: v.board.trim() } : {}),
       ...(showBatches ? { batches: v.batches } : {}),
       ...(hatha ? { regs: Object.fromEntries(practiceNames.map((n) => [n, (v.regs[n] ?? savedReg(n)).trim()])), fees: Object.fromEntries(practiceNames.map((n) => [n, (v.fees[n] ?? savedFee(n)).trim()])), oe: v.oe.trim() } : {}),
       sent: nextSent,
       edits: [...edits, { at: new Date().toISOString(), by: me?.email ?? "", note: note.trim(), ch: calc.ch }],
     };
-    const patch = { start_date: v.start, end_date: v.end || v.start, venue_id: v.venueId && v.venueId !== "other" ? v.venueId : null, details, updated_at: new Date().toISOString() };
+    if (hasInst) {
+      const n = v.inst;
+      const sv = await supabase.rpc("save_institution", { p_city: r.city_id, p_name: n.in ?? "", p_address: n.ia ?? "", p_pincode: n.ip ?? "", p_map: n.im ?? "", p_name_ml: instSame ? n.inml ?? "" : "", p_address_ml: instSame ? n.iaml ?? "" : "", p_contact: n.ic ?? "", p_phone: n.iph ?? "" });
+      if (sv.error) { setErr(sv.error.message); setBusy(false); return; }
+    }
+    const patch = { start_date: v.start, end_date: v.end || v.start, venue_id: !instSame && v.venueId && v.venueId !== "other" ? v.venueId : null, details, updated_at: new Date().toISOString() };
     const { error } = await supabase.from("requests").update(patch).eq("id", id);
     if (error) { setErr(error.message); setBusy(false); return; }
     await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: `Edited: ${note.trim()}`, changes: { changes: calc.ch } });
@@ -189,7 +216,31 @@ export default function EditRequestPage() {
     { g: "Hall and fees", label: "Hall rent", sent: inr(was.rent) || "not set", now: inr(v.rent) || "not set",
       cell: <input inputMode="numeric" value={v.rent} onChange={(e) => set({ rent: e.target.value })} aria-label="Hall rent" /> },
     ...feeRows,
-    { g: "Venue", label: "Venue address", sent: was.venue || "not set", now: (v.venueId === "other" ? v.venueText : venueName(v.venueId)) || venueNow0 || "not set",
+    ...(hasInst ? [
+      { g: "Institution", label: "Institution", sent: s(was0.in) || "not set", now: v.inst.in || "not set",
+        cell: (
+          <>
+            {insts.length > 0 && (
+              <select aria-label="Saved institution" value="" onChange={(e) => { const x = insts.find((i) => i.id === e.target.value); if (x) set({ inst: { ...v.inst, in: x.name, ia: x.address ?? "", ip: x.pincode ?? "", im: x.map_url ?? "", inml: x.name_ml ?? "", iaml: x.address_ml ?? "", ic: x.contact_name ?? "", iph: x.contact_phone ?? "" } }); }}>
+                <option value="">Pick a saved institution to fill in…</option>
+                {insts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            )}
+            <input className="tx" style={{ marginTop: insts.length ? 6 : 0 }} value={v.inst.in ?? ""} onChange={(e) => set({ inst: { ...v.inst, in: e.target.value } })} aria-label="Institution name" placeholder="Institution name" />
+          </>
+        ) },
+      { g: "Institution", label: "Institution address", sent: s(was0.ia) || "not set", now: v.inst.ia || "not set",
+        cell: <input className="tx" value={v.inst.ia ?? ""} onChange={(e) => set({ inst: { ...v.inst, ia: e.target.value } })} aria-label="Institution address" /> },
+      { g: "Institution", label: "Held at the institution", sent: wasSame ? "Yes" : "No", now: v.inst.same !== "No" ? "Yes" : "No",
+        cell: <label className="edck"><input type="checkbox" checked={v.inst.same !== "No"} onChange={(e) => set({ inst: { ...v.inst, same: e.target.checked ? "Yes" : "No" } })} /><span>The program is at the institution. Untick it to choose a different venue.</span></label> },
+      ...(instSame ? [
+        { g: "Institution", label: "Name in Malayalam", sent: s(was0.inml) || "not set", now: v.inst.inml || "not set",
+          cell: <input className="tx" lang="ml" value={v.inst.inml ?? ""} onChange={(e) => set({ inst: { ...v.inst, inml: e.target.value } })} aria-label="Institution name in Malayalam" /> },
+        { g: "Institution", label: "Address in Malayalam", sent: s(was0.iaml) || "not set", now: v.inst.iaml || "not set",
+          cell: <input className="tx" lang="ml" value={v.inst.iaml ?? ""} onChange={(e) => set({ inst: { ...v.inst, iaml: e.target.value } })} aria-label="Institution address in Malayalam" /> },
+      ] : []),
+    ] : []),
+    ...(instSame ? [] : [{ g: "Venue", label: "Venue address", sent: was.venue || "not set", now: (v.venueId === "other" ? v.venueText : venueName(v.venueId)) || venueNow0 || "not set",
       cell: (
         <>
           <select value={v.venueId} onChange={(e) => set({ venueId: e.target.value })} aria-label="Venue">
@@ -199,7 +250,7 @@ export default function EditRequestPage() {
           </select>
           {v.venueId === "other" && <input className="tx" style={{ marginTop: 6 }} value={v.venueText} onChange={(e) => set({ venueText: e.target.value })} aria-label="Venue address" placeholder="Venue name and address" />}
         </>
-      ) },
+      ) }]),
     ...(visit ? [{ g: "Boarding", label: "Boarding point", sent: was.board || "not set", now: v.board || "not set",
       cell: <input className="tx" value={v.board} onChange={(e) => set({ board: e.target.value })} aria-label="Boarding point" /> }] : []),
     { g: "Venue", label: "Pincode", sent: was.pin || "not set", now: v.pin || "not set",
