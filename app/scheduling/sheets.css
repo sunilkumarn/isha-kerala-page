@@ -1047,3 +1047,6 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .sdslot .sub{color:inherit;font-size:12px}
 .sch .sdslot .sdia{background:rgba(255,255,255,.6);color:inherit}
 .sch .sdslot .sdx{margin-left:2px}
+
+.sch .igtop{margin-bottom:16px}
+.sch .igtop .sub{max-width:640px}
