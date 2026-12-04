@@ -901,3 +901,7 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .cn .ch{box-sizing:border-box;width:100%}
 .sch .cn .sb,.sch .cn .em{overflow-wrap:anywhere}
 .sch div:has(>.cg){min-width:0;max-width:100%}
+
+/* small Malayalam disclosure under the venue line */
+.sch .mlx{display:flex;flex-direction:column;gap:2px;margin-top:6px;padding:6px 10px;background:var(--chip);border-radius:8px;font-size:13px;color:var(--ink)}
+.sch .mlx .mlr{display:flex;align-items:center;gap:2px}
