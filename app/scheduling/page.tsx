@@ -18,7 +18,7 @@ type Tab = "dash" | "req" | "conf" | "live" | "cx";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const STG: Record<Exclude<Tab, "dash">, string[]> = { req: ["Submitted"], conf: ["Awaiting Web Update"], live: ["Web updated"], cx: ["Cancelled", "Postponed"] };
-const STL: Record<Exclude<Tab, "dash">, string> = { req: "Requests", conf: "Confirmed", live: "Web updated", cx: "Cancelled / Postponed" };
+const STL: Record<Exclude<Tab, "dash">, string> = { req: "Requests", conf: "Awaiting web update", live: "Web updated", cx: "Cancelled / Postponed" };
 const TABI: Record<Tab, string> = { dash: "chart", req: "inbox", conf: "checkc", live: "globe", cx: "xc" };
 const PGROUPS = ["Programs", "Annual offerings", "Live streaming", "Free offerings", "Visits", "Other"];
 const PGTYPE: Record<string, number> = {
@@ -35,7 +35,7 @@ const PK: Record<string, string> = {
 };
 const pgOf = (n: string) => (PGTYPE[baseName(n)] !== undefined ? PGTYPE[baseName(n)] : 5);
 const SCH: Record<string, [string, string, string]> = {
-  Submitted: ["in", "", "Submitted"], "Awaiting Web Update": ["wa", "clock", "Confirmed"], "Web updated": ["ok", "check", "Web updated"],
+  Submitted: ["in", "", "Submitted"], "Awaiting Web Update": ["wa", "clock", "Awaiting web update"], "Web updated": ["ok", "check", "Web updated"],
   Cancelled: ["mu", "archive", "Cancelled"], Postponed: ["mu", "clock", "Postponed"], Archived: ["mu", "archive", "Archived"],
 };
 
@@ -62,7 +62,7 @@ function Tile({ r }: { r: Row }) {
 }
 function Chip({ s, staff = true }: { s: string; staff?: boolean }) {
   const c = SCH[s] ?? ["wa", "", s];
-  if (!staff && s === "Awaiting Web Update") return <span className="stc wa"><Ic n="clock" />Awaiting web update</span>;   // the centre sees the next step, not our internal "Confirmed"
+  if (!staff && s === "Awaiting Web Update") return <span className="stc wa"><Ic n="clock" />Awaiting web update</span>;   // everyone sees the same word now
   return <span className={`stc ${c[0]}`}>{c[1] ? <Ic n={c[1]} /> : <i />}{c[2]}</span>;
 }
 
@@ -220,7 +220,7 @@ function Home() {
   const centres = useMemo(() => Array.from(new Set(base.map((r) => r.cities?.name).filter(Boolean) as string[])).sort(), [base]);
   const hint: Record<string, string> = {
     req: `${base.filter((r) => !r.teacher_id).length} to assign and confirm, ${base.filter((r) => r.teacher_id).length} to confirm. Oldest request first. Choosing the person and pressing Confirm is one step.`,
-    conf: "Confirmed by the scheduler. These wait for the web update person. Soonest program first.",
+    conf: "Confirmed by the scheduler, waiting for the web update person. Soonest program first.",
     live: "Live on the website. Soonest program first.",
     cx: "Cancelled or postponed, with the reason. Postponed programs wait here until Scheduling moves them back to Requests.",
   };
@@ -298,7 +298,7 @@ function Home() {
                 );
               })}
               {!old.length && <div className="sub">Nothing has waited more than 3 days.</div>}
-              {old.length > 6 && <div className="sub">and {old.length - 6} more. Open Requests or Confirmed to see them all.</div>}
+              {old.length > 6 && <div className="sub">and {old.length - 6} more. Open Requests or Awaiting web update to see them all.</div>}
             </div>
             <div className="card"><div className="cardh"><h2>Waiting on each role</h2><span className="sub">Open items right now. Select a row to see the list.</span></div>
               {([["Program Scheduling", R.length, "req"], ["Web update", C.length, "conf"]] as [string, number, Exclude<Tab, "dash">][]).map(([l, n, k]) => (
@@ -309,7 +309,7 @@ function Home() {
         )}
         <div className="card"><div className="cardh"><h2>Programs</h2><span className="sub">Select a number to see those requests. Smaller programs are grouped by type.</span></div>
           <div style={{ overflowX: "auto" }}>
-            <table className="ptb"><thead><tr><th>Program</th><th>Requests</th><th>Confirmed</th><th>Web updated</th><th>Cancelled / Postponed</th><th>Total</th></tr></thead>
+            <table className="ptb"><thead><tr><th>Program</th><th>Requests</th><th>Awaiting web update</th><th>Web updated</th><th>Cancelled / Postponed</th><th>Total</th></tr></thead>
               <tbody>{prow.length ? prow : <tr><td colSpan={6} className="sub">No requests yet.</td></tr>}</tbody></table>
           </div>
         </div>
