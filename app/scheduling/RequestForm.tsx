@@ -253,7 +253,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       sender: s.sender.trim(), senderPhone: s.sphone.trim(),
       hallBooked: usesHall ? s.hall : "", hallRent: s.rent, regExpected: isVisit ? s.visit.ve : s.reg,
       venueText: !instSame && s.venueId === OTHER ? s.venueText.trim() : "", venueMl: !instSame && s.venueId === OTHER ? s.venueMl.trim() : "", pincode: s.pin, map: s.map,
-      contact1: isVisit ? s.visit.vc : s.c1, contact2: s.c2, gamesGround: s.games, classMaterials: s.mats,
+      contact1: isVisit ? s.visit.vc : s.c1, contact2: s.c2, gamesGround: isIE ? s.games : "", classMaterials: isIE ? s.mats : "",
       batches: s.batches, closingMorning: s.closingMorning, youth: s.youth,
       creativeName: s.cn, creativePhone: s.cp, note: s.note.trim(),
       ...(isHatha ? { practices } : {}),
@@ -545,8 +545,8 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="Map link" hint={MAP_HELP}><input inputMode="url" placeholder="https://…" value={s.map} onChange={(e) => set("map", e.target.value)} /></Field>
               <Field label="Inquiry contact 1 (primary)" req><input inputMode="numeric" maxLength={10} value={s.c1} onChange={(e) => set("c1", e.target.value)} /></Field>
               <Field label="Inquiry contact 2 (secondary)"><input inputMode="numeric" maxLength={10} value={s.c2} onChange={(e) => set("c2", e.target.value)} /></Field>
-              <Field label="Games ground"><Seg name="games" list={YN} value={s.games} onChange={(v) => set("games", v)} /></Field>
-              <Field label="Class materials"><Seg name="mats" list={YN} value={s.mats} onChange={(v) => set("mats", v)} /></Field>
+              <Field label="Games ground" hide={!isIE}><Seg name="games" list={YN} value={s.games} onChange={(v) => set("games", v)} /></Field>
+              <Field label="Class materials" hide={!isIE}><Seg name="mats" list={YN} value={s.mats} onChange={(v) => set("mats", v)} /></Field>
             </div>
           </div>
         </section>
