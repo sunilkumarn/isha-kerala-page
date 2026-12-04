@@ -112,3 +112,17 @@
 .sch .vcw{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:6px}
 .sch .vcw li{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
 .sch .vcw li.dn{color:var(--ok)}
+
+/* Account menu (avatar) and grouped Settings tabs */
+.sch .acct{position:relative}
+.sch #who{border:0;cursor:pointer;padding:0;min-height:0;min-width:0}
+.sch #who:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.sch .acm{position:absolute;right:0;top:42px;z-index:30;min-width:220px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(8,17,31,.22);padding:6px;display:grid;gap:2px}
+.sch .acm .acn{padding:8px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;display:grid;gap:2px}
+.sch .acm .acn span{font-size:12px;color:var(--mut);overflow-wrap:anywhere}
+.sch .acm button{display:flex;align-items:center;gap:8px;width:100%;justify-content:flex-start;background:transparent;color:var(--ink);border:0;border-radius:8px;min-height:38px;padding:0 10px;font-weight:500;cursor:pointer}
+.sch .acm button:hover{background:var(--sel)}
+.sch .acm .ic{width:16px;height:16px}
+.sch .tbw{display:inline-flex;align-items:stretch}
+.sch .tbg{align-self:center;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--mut);padding:0 8px 0 12px;border-left:1px solid var(--line);margin-left:8px;white-space:nowrap}
+.sch .tbw:first-child .tbg{border-left:0;margin-left:0;padding-left:0}

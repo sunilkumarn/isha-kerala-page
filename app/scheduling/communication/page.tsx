@@ -9,6 +9,7 @@ import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { baseName } from "../RequestPanel";
 import VenueChange from "../VenueChange";
+import Pager, { usePageSize } from "../Pager";
 import { creativeChip, reqChip, type RequestRow } from "@/lib/scheduling";
 import { persons, nums, waNum } from "../Contact";
 
@@ -164,7 +165,7 @@ export default function CommunicationPage() {
   const [cEdit, setCEdit] = useState<string | null>(null);
   const [cf, setCf] = useState({ mn: "", mp: "", pn: "", pp: "" });
   const [nf, setNf] = useState<{ title: string; program: string; note: string; to: string; phone: string; month: string; repeat: boolean } | null>(null);
-  const PAGE = 10;
+  const [size, setSize] = usePageSize();
 
   const load = useCallback(async () => {
     await supabase.rpc("spawn_central_creatives");
@@ -210,8 +211,7 @@ export default function CommunicationPage() {
   const needle = q.trim().toLowerCase();
   const cur_list = (tab === "share" ? shareList : tab === "wait" ? lists.wait : tab === "shared" ? lists.shared : []).filter((r) => !needle || `${r.cities?.name ?? ""} ${r.program_name}`.toLowerCase().includes(needle));
   useEffect(() => { setPage(0); setOpen(""); }, [tab, q]);
-  const pages = Math.max(1, Math.ceil(cur_list.length / PAGE));
-  const shown = cur_list.slice(page * PAGE, page * PAGE + PAGE);
+  const shown = cur_list.slice(page * size, page * size + size);
 
   const unshare = async (id: string) => {
     setBusy(true); setErr(null);
@@ -295,17 +295,12 @@ export default function CommunicationPage() {
       </div>
     );
   };
-  const pager = (
-    <div className="rqpg">
-      <span className="sub">{cur_list.length ? `Showing ${page * PAGE + 1} to ${Math.min(cur_list.length, page * PAGE + PAGE)} of ${cur_list.length}` : "Showing 0 of 0"}</span>
-      <div className="acts pg"><button className="o" disabled={page <= 0} onClick={() => setPage(page - 1)}>Previous</button><button className="o" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</button></div>
-    </div>
-  );
+  const pager = <Pager total={cur_list.length} page={page} size={size} onPage={setPage} onSize={setSize} label="programs" />;
   const listCard = (empty: string) => (
     <div className="card rql">
       <div className="cardh" style={{ display: "block" }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or program" aria-label="Search" style={{ width: "100%" }} />
-        <div className="sub" style={{ marginTop: 6 }}>{cur_list.length} {cur_list.length === 1 ? "program" : "programs"}</div>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or program" aria-label="Search" style={{ width: "100%" }} />
+        {q ? <div style={{ marginTop: 6 }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear filters</a></div> : null}
       </div>
       {pager}
       <div className="rqlist">{shown.map((r) => card(r, tab))}{!shown.length && <div className="sub" style={{ padding: 12 }}>{loading ? "Loading…" : empty}</div>}</div>
@@ -369,17 +364,15 @@ export default function CommunicationPage() {
   );
 
   const cl = cities.filter((c) => !needle || `${c.name} ${c.med_name ?? ""} ${c.pot_name ?? ""}`.toLowerCase().includes(needle));
-  const cpages = Math.max(1, Math.ceil(cl.length / 12));
   const contactsView = (
     <div className="card tw">
       <div className="cardh" style={{ display: "block" }}><h2>Communication coordinators</h2>
         <div className="sub">The two WhatsApp contacts for each centre. The share screen shows one button for each person.</div>
-        <input style={{ width: "100%", marginTop: 8 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or name" aria-label="Search" /></div>
-      <div className="rqpg"><span className="sub">{cl.length ? `Showing ${page * 12 + 1} to ${Math.min(cl.length, page * 12 + 12)} of ${cl.length}` : "No centres"}</span>
-        <div className="acts pg"><button className="o" disabled={page <= 0} onClick={() => setPage(page - 1)}>Previous</button><button className="o" disabled={page >= cpages - 1} onClick={() => setPage(page + 1)}>Next</button></div></div>
+        <input style={{ width: "100%", marginTop: 8 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or name" aria-label="Search" /></div>
+      <Pager total={cl.length} page={page} size={size} onPage={setPage} onSize={setSize} label="centres" />
       <table className="stt"><thead><tr><th>Centre</th><th>Meditators</th><th>Potential meditators</th><th /></tr></thead>
         <tbody>
-          {cl.slice(page * 12, page * 12 + 12).map((c) => (
+          {cl.slice(page * size, page * size + size).map((c) => (
             <Fragment key={c.id}>
               <tr>
                 <td data-l="Centre"><b>{c.name}</b></td>

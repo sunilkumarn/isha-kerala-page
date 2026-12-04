@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
@@ -141,7 +142,6 @@ export default function CreativesPage() {
     return mine.filter((r) => (filter === "all" || keyOf(r) === filter) && (!needle || `${r.cities?.name ?? ""} ${r.program_name}`.toLowerCase().includes(needle)));
   }, [mine, filter, q]);
   useEffect(() => { setPage(0); }, [filter, q]);
-  const pages = Math.max(1, Math.ceil(list.length / PAGE));
   // The wide layout is switched on the page root, as the Requests page does.
   useEffect(() => {
     const el = document.querySelector(".sch");
@@ -323,17 +323,11 @@ export default function CreativesPage() {
       </div>
       <div className="card rql">
         <div className="cardh" style={{ display: "block" }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by centre or program" aria-label="Search" style={{ width: "100%" }} />
-          <div className="sub" style={{ marginTop: 6 }}>{list.length} {list.length === 1 ? "program" : "programs"}</div>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or program" aria-label="Search" style={{ width: "100%" }} />
+          {q ? <div style={{ marginTop: 6 }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear filters</a></div> : null}
           {err && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
         </div>
-        <div className="rqpg">
-          <span className="sub">{list.length ? `Showing ${page * PAGE + 1} to ${Math.min(list.length, page * PAGE + PAGE)} of ${list.length}` : "Showing 0 of 0"}</span>
-          <div className="acts pg">
-            <button className="o" disabled={page <= 0} onClick={() => setPage(page - 1)}>Previous</button>
-            <button className="o" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</button>
-          </div>
-        </div>
+        <Pager total={list.length} page={page} size={PAGE} onPage={setPage} label="programs" />
         <div className="rqlist">
           {shown.map((r) => {
             const k = keyOf(r);

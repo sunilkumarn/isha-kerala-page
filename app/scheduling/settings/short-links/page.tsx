@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Pager, { usePageSize } from "../../Pager";
 import { supabase } from "@/lib/supabase";
 import { SHORT_KINDS, kindLabel } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
@@ -11,7 +12,6 @@ import { DORDER } from "../../CityOptions";
 type Link = { id: string; city_id: string; kind: string; place: string; url: string };
 type City = { id: string; name: string; district: string };
 type Edit = { cid: string; kind: string; id: string | null; url: string; place: string };
-const PER = 12;
 const short = (u: string) => u.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 const okUrl = (u: string) => /^https?:\/\/\S+\.\S+/.test(u.trim());
 const fix = (u: string) => { const t = u.trim(); return /^https?:\/\//i.test(t) ? t : `https://${t}`; };
@@ -26,6 +26,7 @@ export default function ShortLinksPage() {
   const [progs, setProgs] = useState<string[]>([]);
   const [view, setView] = useState<"all" | "has" | "missing">("all");
   const [pg, setPg] = useState(0);
+  const [size, setSize] = usePageSize();
   const [msg, setMsg] = useState<string | null>(null);
   const [ed, setEd] = useState<Edit | null>(null);
   const [copied, setCopied] = useState(false);
@@ -70,9 +71,8 @@ export default function ShortLinksPage() {
       return true;
     });
   }, [cities, q, dist, view, cols, cell, progs.length]);
-  const pages = Math.max(1, Math.ceil(rows.length / PER));
-  const cur = Math.min(pg, pages - 1);
-  const shown = rows.slice(cur * PER, cur * PER + PER);
+  const cur = Math.min(pg, Math.max(0, Math.ceil(rows.length / size) - 1));
+  const shown = rows.slice(cur * size, cur * size + size);
   const withLinks = new Set(links.map((l) => l.city_id)).size;
   const filtered = !!(q || dist || progs.length || view !== "all");
 
@@ -111,7 +111,7 @@ export default function ShortLinksPage() {
 
       <div className="card slx-bar">
         <div className="slx-row">
-          <div className="slx-find"><Ic n="search" /><input aria-label="Find a centre" placeholder="Find a centre" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} /></div>
+          <div className="slx-find"><Ic n="search" /><input aria-label="Search centre" placeholder="Search centre" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} /></div>
           <select aria-label="District" value={dist} onChange={(e) => { setDist(e.target.value); setPg(0); }}>
             <option value="">All districts</option>
             {districts.map((d) => <option key={d}>{d}</option>)}
@@ -134,13 +134,7 @@ export default function ShortLinksPage() {
 
       {msg && !ed && <div className="card" role="alert"><div className="sub" style={{ color: "#B3261E", fontWeight: 600 }}>{msg}</div></div>}
 
-      <div className="rqpg">
-        <span className="sub">{rows.length ? `Showing ${cur * PER + 1} to ${Math.min(rows.length, cur * PER + PER)} of ${rows.length} centres` : "No centres match these filters"}</span>
-        <div className="acts pg">
-          <button className="o" disabled={cur <= 0} onClick={() => setPg(cur - 1)}>Previous</button>
-          <button className="o" disabled={cur >= pages - 1} onClick={() => setPg(cur + 1)}>Next</button>
-        </div>
-      </div>
+      <Pager total={rows.length} page={cur} size={size} onPage={setPg} onSize={setSize} label="centres" />
 
       <div className="slx-grid">
         {shown.map((c) => {
