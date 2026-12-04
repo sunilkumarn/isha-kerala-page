@@ -1,10 +1,14 @@
 "use client";
 
-import { canSettings } from "@/lib/scheduling";
+import { usePathname } from "next/navigation";
+import { canSettings, isCreativeCoordinator } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   const me = useMe();
-  if (!canSettings(me)) return <div className="card"><h2>Not available</h2><p className="sub">Settings are for the scheduling volunteers.</p></div>;
+  const path = usePathname();
+  // Source files belong to the creative coordinator; every other Settings page keeps its own rule.
+  const ok = path.startsWith("/scheduling/settings/source-files") ? isCreativeCoordinator(me) : canSettings(me);
+  if (!ok) return <div className="card"><h2>Not available</h2><p className="sub">This page is not available for your login.</p></div>;
   return <>{children}</>;
 }

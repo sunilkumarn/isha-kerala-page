@@ -71,6 +71,7 @@ export default function CreativesPage() {
   const canWork = (r: Row) => coord || (vol && (r.creative_assignee_email ?? "").toLowerCase() === myEmail);
   const [rows, setRows] = useState<Row[]>([]);
   const [team, setTeam] = useState<{ name: string; email: string }[]>([]);
+  const [srcs, setSrcs] = useState<{ id: string; program: string; title: string; url: string; note: string | null }[]>([]);
   const [view, setView] = useState<View>("list");
   const [filter, setFilter] = useState<"all" | Key>("all");
   const [q, setQ] = useState("");
@@ -95,16 +96,18 @@ export default function CreativesPage() {
 
   const load = useCallback(async () => {
     await supabase.rpc("spawn_central_creatives");   // a repeating central creative gets this month's request the first time the page opens
-    const [r, t] = await Promise.all([
+    const [r, t, sf] = await Promise.all([
       supabase.from("requests")
         .select("id, city_id, venue_id, venues(name, address, name_ml, address_ml, ml_source), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
         .in("status", ["Awaiting Web Update", "Web updated", "Cancelled", "Postponed", "Central"])
         .order("start_date", { ascending: true }),
       supabase.rpc("creative_team"),
+      supabase.from("creative_sources").select("id, program, title, url, note").eq("active", true).order("title").limit(500),
     ]);
     if (r.error) setErr(r.error.message);
     setRows((r.data ?? []) as unknown as Row[]);
     setTeam((t.data ?? []) as { name: string; email: string }[]);
+    setSrcs((sf.data ?? []) as { id: string; program: string; title: string; url: string; note: string | null }[]);
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -238,6 +241,16 @@ export default function CreativesPage() {
           </div>
         )}
         {k !== "make" && k !== "cx" && r.creative_assignee && !editable && <div className="sub">Made by {r.creative_assignee}</div>}
+
+        {k !== "cx" && !expired && (coord || canWork(r)) && (() => {
+          const f = srcs.filter((x) => x.program === "*" || x.program === prog || x.program === r.program_name);
+          return f.length > 0 ? (
+            <div className="pn">
+              <div className="lb">Source files to start from</div>
+              <div className="fl">{f.map((x) => <div key={x.id} className="fi"><span className="fv"><a className="lk2" href={x.url} target="_blank" rel="noreferrer">{x.title}</a><span className="sub">{x.note || "Opens in a new tab"}</span></span></div>)}</div>
+            </div>
+          ) : null;
+        })()}
 
         <div className={editable ? "pn" : ""}>
           {expired ? <div className="sub">The creative links have expired.</div> : links.length === 0 ? <div className="sub">No links yet.</div> : (
