@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Ic } from "./Icons";
 import { supabase } from "@/lib/supabase";
 import { googleTranslateUrl } from "@/lib/venueMl";
 
@@ -35,7 +36,7 @@ export default function BoardingMl({ r, canEdit, onSaved, required = false }: { 
       <div className="vmr">
         <span className="k">Boarding point</span>
         <div className="vmv">
-          {ml ? <span className="vml1" lang="ml">{ml}<button className="o s" onClick={copy}>{copied ? "Copied" : "Copy"}</button></span> : <span className="vmn">Malayalam not added yet</span>}
+          {ml ? <span className="vml1" lang="ml">{ml}<button type="button" className="cpi" title="Copy" aria-label="Copy" onClick={copy}><Ic n={copied ? "check" : "copy"} /></button></span> : <span className="vmn">Malayalam not added yet</span>}
           <span className="vme">{en}</span>
         </div>
       </div>

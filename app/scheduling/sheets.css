@@ -887,3 +887,10 @@
 .sch .fg.tip{cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
 .sch.sch .seg button{min-height:34px!important;padding:0 16px!important;border:0!important;border-radius:999px!important;font-size:14px!important}
 html:has(.sch){scrollbar-gutter:stable}
+
+/* copy buttons must not stretch a details line: keeps the leading icon level with the text */
+.sch .rq .ln .cpi, .sch .pdp .ln .cpi{vertical-align:middle;margin-top:-4px;margin-bottom:-4px}
+.sch .rq .ln>.ic{margin-top:1px}
+.sch .cpi{width:20px;height:20px}
+.sch .cpi .ic,.sch .cpi svg{width:13px;height:13px}
+.sch .vml1 .cpi{margin-left:8px}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Ic } from "./Icons";
 import { supabase } from "@/lib/supabase";
 import { googleTranslateUrl } from "@/lib/venueMl";
 
@@ -31,7 +32,7 @@ export default function VenueMl({ r, canEdit, onSaved, required = false }: { r: 
     <div className="vmr">
       <span className="k">{label}</span>
       <div className="vmv">
-        {ml ? <span className="vml1" lang="ml">{ml}<button className="o s" onClick={() => copy(ml, k)}>{copied === k ? "Copied" : "Copy"}</button></span> : <span className="vmn">Malayalam not added yet</span>}
+        {ml ? <span className="vml1" lang="ml">{ml}<button type="button" className="cpi" title="Copy" aria-label="Copy" onClick={() => copy(ml, k)}><Ic n={copied === k ? "check" : "copy"} /></button></span> : <span className="vmn">Malayalam not added yet</span>}
         {en ? <span className="vme">{en}</span> : null}
       </div>
     </div>
