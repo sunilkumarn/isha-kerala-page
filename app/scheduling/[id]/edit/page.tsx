@@ -120,6 +120,12 @@ export default function EditRequestPage() {
       if (!(n.in ?? "").trim()) bad.push("institution name");
       if (!(n.ia ?? "").trim()) bad.push("institution address");
       chk("Institution", s(o.in), s(n.in)); chk("Institution address", s(o.ia), s(n.ia));
+      if ((n.ip ?? "").trim() && !/^[0-9]{6}$/.test(n.ip.trim())) bad.push("institution pincode (6 digits)");
+      if ((n.im ?? "").trim() && !/^https?:\/\/\S+$/.test(n.im.trim())) bad.push("institution map link (starts with http:// or https://)");
+      for (const [k, w] of [["iph", "institution contact phone"], ["ivp", "volunteer contact phone"]] as const) if ((n[k] ?? "").trim() && !/^[0-9]{10}$/.test(n[k].trim())) bad.push(`${w} (10 digits)`);
+      chk("Institution pincode", s(o.ip), s(n.ip)); chk("Institution map link", s(o.im), s(n.im));
+      chk("Institution contact person", s(o.ic), s(n.ic)); chk("Institution contact phone", s(o.iph), s(n.iph));
+      chk("Volunteer point of contact", s(o.iv), s(n.iv)); chk("Volunteer contact phone", s(o.ivp), s(n.ivp));
       if ((n.same !== "No") !== wasSame) ch.push(["Program held at the institution", wasSame ? "Yes" : "No", n.same !== "No" ? "Yes" : "No"]);
       if (n.same !== "No") {
         if (!(n.inml ?? "").trim() || !(n.iaml ?? "").trim()) bad.push("institution name and address in Malayalam");
@@ -168,7 +174,7 @@ export default function EditRequestPage() {
       nextSent.oe = so.oe ?? s(d.oe);
     }
     const details: Record<string, unknown> = {
-      ...d, ...(hasInst ? { institution: { ...v.inst, ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}), venueText: !instSame && v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: v.pin.trim(), map: v.map.trim(), ...(visit ? { boarding: v.board.trim() } : {}),
+      ...d, ...(hasInst ? { institution: { ...v.inst, ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}), venueText: !instSame && v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: (hasInst && instSame ? s(v.inst.ip) : v.pin).trim(), map: (hasInst && instSame ? s(v.inst.im) : v.map).trim(), ...(visit ? { boarding: v.board.trim() } : {}),
       ...(showBatches ? { batches: v.batches, closingMorning: v.closing } : {}),
       ...(isIE ? { gamesGround: v.games, classMaterials: v.mats } : {}),
       ...(hatha ? { regs: Object.fromEntries(practiceNames.map((n) => [n, (v.regs[n] ?? savedReg(n)).trim()])), fees: Object.fromEntries(practiceNames.map((n) => [n, (v.fees[n] ?? savedFee(n)).trim()])), oe: v.oe.trim() } : {}),
@@ -242,6 +248,14 @@ export default function EditRequestPage() {
         cell: <input className="tx" value={v.inst.ia ?? ""} onChange={(e) => set({ inst: { ...v.inst, ia: e.target.value } })} aria-label="Institution address" /> },
       { g: "Institution", label: "Held at the institution", sent: wasSame ? "Yes" : "No", now: v.inst.same !== "No" ? "Yes" : "No",
         cell: <label className="edck"><input type="checkbox" checked={v.inst.same !== "No"} onChange={(e) => set({ inst: { ...v.inst, same: e.target.checked ? "Yes" : "No" } })} /><span>The program is at the institution. Untick it to choose a different venue.</span></label> },
+      { g: "Institution", label: "Pincode", sent: s(was0.ip) || "not set", now: v.inst.ip || "not set",
+        cell: <input className="tx" inputMode="numeric" maxLength={6} value={v.inst.ip ?? ""} onChange={(e) => set({ inst: { ...v.inst, ip: e.target.value } })} aria-label="Institution pincode" /> },
+      { g: "Institution", label: "Google Map link", sent: s(was0.im) || "not set", now: v.inst.im || "not set",
+        cell: <input className="tx" value={v.inst.im ?? ""} onChange={(e) => set({ inst: { ...v.inst, im: e.target.value } })} aria-label="Institution map link" /> },
+      { g: "Institution", label: "Institution contact", sent: [was0.ic, was0.iph].filter(Boolean).join(" · ") || "not set", now: [v.inst.ic, v.inst.iph].filter(Boolean).join(" · ") || "not set",
+        cell: <span className="edrg"><input className="tx" value={v.inst.ic ?? ""} onChange={(e) => set({ inst: { ...v.inst, ic: e.target.value } })} aria-label="Institution contact person" placeholder="Name" /><input className="tx" inputMode="numeric" maxLength={10} value={v.inst.iph ?? ""} onChange={(e) => set({ inst: { ...v.inst, iph: e.target.value } })} aria-label="Institution contact phone" placeholder="Phone" /></span> },
+      { g: "Institution", label: "Volunteer contact", sent: [was0.iv, was0.ivp].filter(Boolean).join(" · ") || "not set", now: [v.inst.iv, v.inst.ivp].filter(Boolean).join(" · ") || "not set",
+        cell: <span className="edrg"><input className="tx" value={v.inst.iv ?? ""} onChange={(e) => set({ inst: { ...v.inst, iv: e.target.value } })} aria-label="Volunteer point of contact" placeholder="Name" /><input className="tx" inputMode="numeric" maxLength={10} value={v.inst.ivp ?? ""} onChange={(e) => set({ inst: { ...v.inst, ivp: e.target.value } })} aria-label="Volunteer contact phone" placeholder="Phone" /></span> },
       ...(instSame ? [
         { g: "Institution", label: "Name in Malayalam", sent: s(was0.inml) || "not set", now: v.inst.inml || "not set",
           cell: <input className="tx" lang="ml" value={v.inst.inml ?? ""} onChange={(e) => set({ inst: { ...v.inst, inml: e.target.value } })} aria-label="Institution name in Malayalam" /> },
@@ -262,10 +276,10 @@ export default function EditRequestPage() {
       ) }]),
     ...(visit ? [{ g: "Boarding", label: "Boarding point", sent: was.board || "not set", now: v.board || "not set",
       cell: <input className="tx" value={v.board} onChange={(e) => set({ board: e.target.value })} aria-label="Boarding point" /> }] : []),
-    { g: "Venue", label: "Pincode", sent: was.pin || "not set", now: v.pin || "not set",
+    ...(hasInst && instSame ? [] : [{ g: "Venue", label: "Pincode", sent: was.pin || "not set", now: v.pin || "not set",
       cell: <input className="tx" inputMode="numeric" value={v.pin} onChange={(e) => set({ pin: e.target.value })} aria-label="Pincode" /> },
     { g: "Venue", label: "Google Map link", sent: was.map || "not set", now: v.map || "not set",
-      cell: <input className="tx" value={v.map} onChange={(e) => set({ map: e.target.value })} aria-label="Google Map link" /> },
+      cell: <input className="tx" value={v.map} onChange={(e) => set({ map: e.target.value })} aria-label="Google Map link" /> }]),
     { g: "Dates and sessions", label: days > 1 ? "Dates" : "Date", sent: was.start === was.end || !was.end ? dmy(was.start) : `${dmy(was.start)} to ${dmy(was.end)}`,
       now: v.start === v.end || !v.end ? dmy(v.start) : `${dmy(v.start)} to ${dmy(v.end)}`,
       cell: (
