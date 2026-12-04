@@ -70,3 +70,36 @@
 
 /* Short links page: the add/edit rows stack on a phone */
 @media(max-width:700px){.sch .spg .card .f[style*="120px"]{grid-template-columns:1fr !important}}
+
+/* Short links: filter bar, stat strip and one small card per centre */
+.sch .slx-stats{display:flex;gap:10px;flex-wrap:wrap}
+.sch .slx-stats>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;display:flex;align-items:baseline;gap:8px}
+.sch .slx-stats b{font-size:20px}
+.sch .slx-stats span{font-size:13px;color:var(--mut)}
+.sch .slx-bar{gap:12px}
+.sch .slx-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sch .slx-row>select{width:auto;min-width:170px;flex:0 1 200px}
+.sch .slx-find{position:relative;flex:1 1 220px;min-width:0}
+.sch .slx-find .ic{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--mut);pointer-events:none}
+.sch .slx-find input{padding-left:36px}
+.sch .slx-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sch .slx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.sch .slx-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.sch .slx-card header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.sch .slx-card h3{margin:0;font-size:16px;color:var(--ink)}
+.sch .slx-card header small{color:var(--mut);font-size:12px}
+.sch .slx-prog,.sch .slx-miss{display:flex;flex-direction:column;gap:4px}
+.sch .slx-pn{font-size:12px;font-weight:600;color:var(--mut)}
+.sch .slx-links{display:flex;flex-wrap:wrap;gap:6px}
+.sch .slx-pill{display:inline-flex;align-items:center;gap:6px;min-height:0;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--ac);font-size:13px;font-weight:600;max-width:100%}
+.sch .slx-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sch .slx-pill em{font-style:normal;font-size:11px;color:var(--mut);font-weight:600}
+.sch .slx-add{min-height:0;padding:3px 10px;border-radius:999px;border:1px dashed var(--line);background:none;color:var(--mut);font-size:14px;line-height:1.3}
+.sch .slx-ghost{min-height:0;padding:3px 10px;border-radius:999px;border:1px dashed var(--line);background:none;color:var(--mut);font-size:12px;font-weight:600}
+.sch .slx-pill:hover,.sch .slx-add:hover,.sch .slx-ghost:hover{border-color:var(--ac);color:var(--ac)}
+.sch .slx-ov{position:fixed;inset:0;background:rgba(8,17,31,.5);display:grid;place-items:center;padding:16px;z-index:50}
+.sch .slx-dg{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;width:100%;max-width:440px;display:flex;flex-direction:column;gap:8px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.sch .slx-dg h2{margin:0}
+.sch .slx-dg label{font-size:13px;font-weight:600;margin-top:4px}
+.sch .slx-dg .acts{margin-top:8px;flex-wrap:wrap}
+.sch .slx-open{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border:1.5px solid var(--line);border-radius:10px;text-decoration:none}

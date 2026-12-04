@@ -162,3 +162,6 @@ export function shortLinkKind(r: { program_name: string; language?: string | nul
   if (base === "Guru Purnima") return "Guru Poornima";
   return null;
 }
+
+/** How a short link type reads on screen: the two language columns are Inner Engineering programs. */
+export const kindLabel = (k: string) => (k === "Malayalam" || k === "English" ? `Inner Engineering ${k}` : k);
