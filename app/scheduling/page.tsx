@@ -111,12 +111,12 @@ function Home() {
   const [fp, setFp] = useState<string[]>(() => (sp.get("f") ?? "").split("|").filter(Boolean));
   const [ft, setFt] = useState("");
   const [page, setPage] = useState(() => Number(sp.get("p")) || 0);
-  const [sortBy, setSortBy] = useState<"new" | "date">(() => (sp.get("s") === "date" ? "date" : "new"));
+  const [sortBy, setSortBy] = useState<"new" | "chg" | "date">(() => (sp.get("s") === "date" ? "date" : sp.get("s") === "chg" ? "chg" : "new"));
   useEffect(() => {
     try {
       const u = new URLSearchParams(window.location.search);
       const put = (k: string, v: string) => { if (v) u.set(k, v); else u.delete(k); };
-      put("t", tab === "dash" ? "" : tab); put("q", q); put("c", centre); put("m", month); put("o", older ? String(older) : ""); put("f", fp.join("|")); put("p", page ? String(page) : ""); put("s", sortBy === "date" ? "date" : "");
+      put("t", tab === "dash" ? "" : tab); put("q", q); put("c", centre); put("m", month); put("o", older ? String(older) : ""); put("f", fp.join("|")); put("p", page ? String(page) : ""); put("s", sortBy === "new" ? "" : sortBy);
       const qs = u.toString();
       window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`);
     } catch { /* the address is only a convenience */ }
@@ -206,10 +206,13 @@ function Home() {
       return [r.id, r.cities?.name, r.program_name, r.teachers?.name, r.language, d.sender, r.start_date ? fmt(r.start_date) : "", r.end_date ? fmt(r.end_date) : ""].join(" ").toLowerCase().includes(needle);
     });
     rs = rs.slice();
-    // Newest first: new requests by when they were raised, every other lane by the latest change.
-    if (sortBy === "date") rs.sort((a, b) => (a.start_date ?? "9").localeCompare(b.start_date ?? "9"));
-    else if (stage === "req") rs.sort((a, b) => b.created_at.localeCompare(a.created_at));
-    else rs.sort((a, b) => String(b.updated_at ?? b.created_at).localeCompare(String(a.updated_at ?? a.created_at)));
+    // Each choice sorts on its own field, with the raised time as the tie-break so the order never jumps.
+    const tm = (v: string | null | undefined) => { const t = v ? new Date(v).getTime() : NaN; return Number.isNaN(t) ? null : t; };
+    const raised = (r: Row) => tm(r.created_at) ?? 0;
+    const changed = (r: Row) => tm(r.updated_at) ?? raised(r);
+    if (sortBy === "date") rs.sort((a, b) => { const x = tm(a.start_date), y = tm(b.start_date); if (x === null && y === null) return raised(b) - raised(a); if (x === null) return 1; if (y === null) return -1; return x - y || raised(b) - raised(a); });
+    else if (sortBy === "chg") rs.sort((a, b) => changed(b) - changed(a) || raised(b) - raised(a));
+    else rs.sort((a, b) => raised(b) - raised(a));
     return rs;
   }, [base, stage, q, fp, centre, month, older, sortBy]);
 
@@ -370,9 +373,10 @@ function Home() {
               <option value="">All centres</option>
               {centres.map((c) => <option key={c}>{c}</option>)}
             </select>
-            <select aria-label="Sort" value={sortBy} onChange={(e) => { setSortBy(e.target.value === "date" ? "date" : "new"); setPage(0); }}>
-              <option value="new">Newest first</option>
-              <option value="date">By program date</option>
+            <select aria-label="Sort" value={sortBy} onChange={(e) => { setSortBy(e.target.value === "date" ? "date" : e.target.value === "chg" ? "chg" : "new"); setPage(0); setSel(""); }}>
+              <option value="new">Most recent request first</option>
+              <option value="chg">Recently changed first</option>
+              <option value="date">Program date, soonest first</option>
             </select>
           </div>
           <div className="fx">
