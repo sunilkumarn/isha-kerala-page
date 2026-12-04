@@ -95,6 +95,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [why, setWhy] = useState("");
   const [showHist, setShowHist] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [delAsk, setDelAsk] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const end = r.end_date ?? r.start_date;
@@ -129,7 +130,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     }
   }, [id, r.city_id, r.program_name, r.language, r.start_date, end, staff, me]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { setPick(r.teacher_id ?? ""); setPending(null); setCx(null); setCxOpen(false); setError(null); }, [r.id, r.teacher_id]);
+  useEffect(() => { setPick(r.teacher_id ?? ""); setPending(null); setCx(null); setCxOpen(false); setError(null); setDelAsk(false); }, [r.id, r.teacher_id]);
 
   // A Monthly Satsang request for a centre and Sunday that already has a planned ishanga: pre-select that person once, for the scheduler to confirm.
   const preset = useRef("");
@@ -595,6 +596,27 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       {staff && status === "Awaiting Web Update" && canPub && !venueOk && (
         <div className="rb"><div className="why"><div>Add the venue in Edit request first. The website listing needs it.</div></div></div>
+      )}
+
+      {sched && status === "Submitted" && d.origin === "Public form" && (
+        <div className="rb">
+          <div className="asl" style={{ fontWeight: 700, marginBottom: 4 }}>Came from the open request form</div>
+          <div className="sub">Anyone can send this, so call {String(d.senderPhone ?? "the number given")} and check it is real before you confirm. Open Edit request to add the details the form does not ask for.</div>
+          {delAsk ? (
+            <div className="acts" style={{ marginTop: 8 }}>
+              <button className="o dg" disabled={busy} style={{ marginLeft: 0 }} onClick={async () => {
+                setBusy(true); setError(null);
+                const { error } = await supabase.from("requests").delete().eq("id", id);
+                setBusy(false);
+                if (error) return setError(error.message);
+                onChanged();
+              }}>Yes, delete it</button>
+              <button className="o" onClick={() => setDelAsk(false)}>Keep it</button>
+            </div>
+          ) : (
+            <div className="acts" style={{ marginTop: 8 }}><button className="o dg" style={{ marginLeft: 0 }} onClick={() => setDelAsk(true)}>Delete as spam</button></div>
+          )}
+        </div>
       )}
 
       {!creative && (cxOpen ? (
