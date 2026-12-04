@@ -167,7 +167,7 @@ export default function CreativesPage() {
       <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{body(r)}</div>
     </div>
   ) : (
-    <RequestPanel r={r as unknown as RequestRow} creative canEditMl={coord} onChanged={load} extra={workTabs(r)} />
+    <RequestPanel r={r as unknown as RequestRow} creative onChanged={load} extra={workTabs(r)} />
   );
   // The right-hand details stay short: the creative work and the source files sit in two tabs.
   const workTabs = (r: Row) => {

@@ -10,7 +10,6 @@ import { CallBtns, persons } from "./Contact";
 import { suggestForNewVenue } from "@/lib/venueMl";
 import VenueMl, { type VenueMlRow } from "./VenueMl";
 import BoardingMl from "./BoardingMl";
-import InstMl from "./InstMl";
 import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null };
@@ -59,10 +58,11 @@ function Cp({ text, on }: { text: string; on: boolean }) {
 }
 
 /** creative: the creative team sees the same details, without the scheduling actions, history or message. */
-export default function RequestPanel({ r, onChanged, creative = false, canEditMl = false, extra }: { r: RequestRow; onChanged: () => void; creative?: boolean; canEditMl?: boolean; extra?: React.ReactNode }) {
+export default function RequestPanel({ r, onChanged, creative = false, extra }: { r: RequestRow; onChanged: () => void; creative?: boolean; extra?: React.ReactNode }) {
   const me = useMe();
   const staff = !creative && isStaff(me);
   const [showMl, setShowMl] = useState(false);
+  useEffect(() => { setShowMl(false); }, [r.id]);   // the Malayalam card opens only for the request where it was asked for
   const sched = staff && !!me?.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling");
   const id = r.id;
   const d = (r.details ?? {}) as Record<string, unknown>;
@@ -180,11 +180,20 @@ export default function RequestPanel({ r, onChanged, creative = false, canEditMl
   const instD = (r.details as Record<string, unknown> | null)?.institution as Record<string, string> | undefined;
   const isInst = !!instD && (instD.same === "Yes" || (instD.same === undefined && !r.venue_id));   // held at the institution itself
   const cp = creative || (staff && r.status === "Awaiting Web Update");   // copy icons where details are pasted into the portal or a poster
-  const mlName = isInst ? instD?.inml : r.venues?.name_ml;
-  const mlAddr = isInst ? instD?.iaml : r.venues?.address_ml;
-  const mlLink = (creative && r.status !== "Central") || (staff && (mlName || mlAddr))
+  const boardMl = String((r.details as Record<string, unknown> | null)?.boardingMl ?? "").trim();
+  const isVisitRow = !!(r.details as Record<string, unknown> | null)?.visitType || /visit$|Shivaratri at Isha/i.test(r.program_name);
+  const mlName = isInst ? instD?.inml : isVisitRow ? boardMl : r.venues?.name_ml;
+  const mlAddr = isInst ? instD?.iaml : isVisitRow ? "" : r.venues?.address_ml;
+  const mlLink = (mlName || mlAddr) && (creative || staff) && r.status !== "Central"
     ? <> · <button type="button" className="mll" title={[mlName, mlAddr].filter(Boolean).join(" · ")} aria-expanded={showMl} onClick={() => setShowMl(!showMl)}>Malayalam</button></>
     : null;
+  // A small disclosure under the venue line: the Malayalam name and address with copy icons. No card.
+  const mlBox = showMl && (mlName || mlAddr) ? (
+    <span className="mlx" lang="ml">
+      {mlName ? <span className="mlr"><span>{mlName}</span><Cp on text={mlName} /></span> : null}
+      {mlAddr ? <span className="mlr"><span>{mlAddr}</span><Cp on text={mlAddr} /></span> : null}
+    </span>
+  ) : null;
   const venueOk = travel || isInst || !!r.venue_id || !!typedVenue;
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
   const direct = !toWeb && canPub;
@@ -308,19 +317,19 @@ export default function RequestPanel({ r, onChanged, creative = false, canEditMl
           </div></div>
         )}
         {visit && d.boarding ? (
-          <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{d.map ? <> · <a className="lk" href={S(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}{creative ? mlLink : null}</div></div>
+          <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{d.map ? <> · <a className="lk" href={S(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}{mlLink}{mlBox}</div></div>
         ) : inst ? (
           <>
             <div className="ln"><Ic n="user" /><div><span className="xk">Institution:</span> <b>{inst.in}</b><Cp on={cp} text={S(inst.in)} />{[inst.ia, inst.ip].filter(Boolean).length ? ` · ${[inst.ia, inst.ip].filter(Boolean).join(" · ")}` : ""}<Cp on={cp} text={S(inst.ia)} /></div></div>
             <div className="ln"><Ic n="pin" /><div><span className="xk">Venue:</span> {isInst
               ? <b>Same as the institution</b>
               : <><b>{venue || "Not decided yet"}</b><Cp on={cp} text={S(venue)} />{[flat(d.pincode)].filter(Boolean).length ? ` · ${flat(d.pincode)}` : ""}{d.map ? <> · <a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</>}
-              {isInst && inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={S(inst.im)} /></> : null}{mlLink}</div></div>
+              {isInst && inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={S(inst.im)} /></> : null}{mlLink}{mlBox}</div></div>
           </>
         ) : temple ? (
           <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : (venue || d.pincode || d.map) ? (
-          <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={String(d.map)} /></> : null}{mlLink}</div></div>
+          <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={String(d.map)} /></> : null}{mlLink}{mlBox}</div></div>
         ) : null}
         {!!(phone1 || d.contact2) && (
           <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div></div>
@@ -423,23 +432,13 @@ export default function RequestPanel({ r, onChanged, creative = false, canEditMl
         </div>
       )}
 
-      {boardStage && (
+      {boardStage && needBoardMl && (
         <div className="rb"><BoardingMl r={r as unknown as { id: string; details: Record<string, unknown> | null }} canEdit required={needBoardMl} onSaved={() => { void done(); }} /></div>
       )}
-      {creative && showMl && (
-        <div className="rb">
-          {isInst && instD ? <InstMl inst={instD} />
-            : visit && d.boarding ? <BoardingMl r={r as unknown as { id: string; details: Record<string, unknown> | null }} canEdit={canEditMl} onSaved={() => { void done(); }} />
-            : r.venue_id && r.venues ? <VenueMl r={r as unknown as VenueMlRow} canEdit={canEditMl} onSaved={() => { void done(); }} />
-            : <div className="sub">No venue in Malayalam yet.</div>}
-        </div>
-      )}
-      {isInst && !creative && staff && showMl && <div className="rb"><InstMl inst={(r.details as Record<string, unknown>).institution as Record<string, string>} /></div>}
-      {mlStage && r.venue_id && r.venues && (showMl || needMl) && (
+      {mlStage && r.venue_id && r.venues && needMl && (
         <div className="rb"><VenueMl r={r as unknown as VenueMlRow} canEdit required={needMl} onSaved={() => { void done(); }} /></div>
       )}
 
-      {showMl && staff && !isInst && !mlStage && (mlName || mlAddr) && <div className="rb"><div className="ln"><Ic n="pin" /><div lang="ml">{[mlName, mlAddr].filter(Boolean).join(" · ")}</div></div></div>}
 
       {staff && (status === "Awaiting Web Update" || status === "Web updated") && (!r.start_date || r.start_date >= today) && (
         <div className="rb">
