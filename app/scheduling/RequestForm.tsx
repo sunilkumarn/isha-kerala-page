@@ -45,14 +45,14 @@ type S = {
   practices: Record<string, Practice>;
   visit: Record<string, string>; inst: Record<string, string>;
   temple: Record<string, string>; tof: string[]; tfa: string[];
-  hall: string; rent: string; reg: string; venueId: string; venueText: string; venueMl: string; pin: string; map: string;
+  hall: string; rent: string; reg: string; venueId: string; venueText: string; venueMl: string; pin: string; map: string; rl: string;
   c1: string; c2: string; games: string; mats: string; cn: string; cp: string; csame: boolean; note: string;
 };
 const EMPTY: S = {
   cityId: "", sender: "", sphone: "", pg: "", sp: "", vt: "One day Ashram Visit", aud: "Public", language: "", days: "7",
   start: "", end: "", batches: [], closingMorning: false, youth: "No", practices: {},
   visit: {}, inst: {}, temple: {}, tof: [], tfa: [],
-  hall: "", rent: "", reg: "", venueId: "", venueText: "", venueMl: "", pin: "", map: "",
+  hall: "", rent: "", reg: "", venueId: "", venueText: "", venueMl: "", pin: "", map: "", rl: "",
   c1: "", c2: "", games: "", mats: "", cn: "", cp: "", csame: false, note: "",
 };
 
@@ -158,6 +158,8 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const isVisit = VISITS.includes(base);
   const isTemple = base === "Temple offerings";
   const isHatha = base === "Hatha Yoga";
+  // Programs the centre runs publish straight to the website, so the centre gives the registration link here. Ashram programs get it at the web update step.
+  const centreRegLink = !!base && !isVisit && !!chosen && chosen.conducted_by !== "Ashram";
   const isIE = base === "Inner Engineering";
   const isPrivate = program === privName;
   const instSame = isPrivate && s.inst.same !== "No";   // the program is held at the institution itself
@@ -215,6 +217,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       if (!s.start) return "Choose the start date.";
       if (s.end && s.end < s.start) return "The end date is before the start date.";
     }
+    if (centreRegLink && s.rl.trim() && !/^https?:\/\/\S+\.\S+$/.test(s.rl.trim())) return "The registration link must start with http:// or https://.";
     if (mapBad(isVisit ? s.visit.vm : isTemple ? s.temple.tm : isPrivate ? s.inst.im : s.map)) return "The map link does not work. " + MAP_HELP;
     if (isPrivate && cityInsts.length > 0 && !s.inst.iid) return "Choose the institution, or pick New institution.";
     if (isPrivate) {
@@ -254,6 +257,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       batches: s.batches, closingMorning: s.closingMorning, youth: s.youth,
       creativeName: s.cn, creativePhone: s.cp, note: s.note.trim(),
       ...(isHatha ? { practices } : {}),
+      ...(!isVisit && centreRegLink ? { regLink: s.rl.trim() } : {}),
       ...(isVisit ? { visitType: s.vt, boarding: s.visit.vb, boardingMl: (s.visit.vbm ?? "").trim(), departDate: s.visit.vdd, departTime: s.visit.vdt, arriveDate: s.visit.vad, arriveTime: s.visit.vat, regLink: s.visit.vr, fee: s.visit.vf } : {}),
       ...(isPrivate ? { institution: { ...s.inst, same: instSame ? "Yes" : "No", ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}),
       ...(isTemple ? { occasion: s.temple.toc === "Other occasion" ? s.temple.ton || "Other occasion" : s.temple.toc, offerings: s.tof, temple: { ...s.temple, facilities: s.tfa } } : {}),
@@ -544,6 +548,17 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="Games ground"><Seg name="games" list={YN} value={s.games} onChange={(v) => set("games", v)} /></Field>
               <Field label="Class materials"><Seg name="mats" list={YN} value={s.mats} onChange={(v) => set("mats", v)} /></Field>
             </div>
+          </div>
+        </section>
+      )}
+
+      {centreRegLink && (
+        <section className="card">
+          <h2>Registration</h2>
+          <div className="stack">
+            <Field label="Registration link" hint="Only if you have one, such as a registration form. It becomes the Register button on the website. Leave it empty if people register another way.">
+              <input inputMode="url" placeholder="https://…" value={s.rl} onChange={(e) => set("rl", e.target.value)} />
+            </Field>
           </div>
         </section>
       )}
