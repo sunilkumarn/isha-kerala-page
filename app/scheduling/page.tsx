@@ -5,7 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { creativeForCentre, isAdmin, isStaff, venueChangeOf, webSubmitted, type RequestRow } from "@/lib/scheduling";
+import { creativeForCentre, isAdmin, isStaff, reqChip, venueChangeOf, webSubmitted, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
@@ -60,11 +60,9 @@ function Tile({ r }: { r: Row }) {
     <div className="tile"><b>{mm}</b><div className="d">{same ? a[2] : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>
   );
 }
-function Chip({ s, staff = true, sub = false }: { s: string; staff?: boolean; sub?: boolean }) {
-  const c = SCH[s] ?? ["wa", "", s];
-  if (sub && s === "Awaiting Web Update") return <span className="stc in"><Ic n="clock" />Submitted for web update</span>;   // step one of two for Ashram programs
-  if (!staff && s === "Awaiting Web Update") return <span className="stc wa"><Ic n="clock" />Awaiting web update</span>;   // everyone sees the same word now
-  return <span className={`stc ${c[0]}`}>{c[1] ? <Ic n={c[1]} /> : <i />}{c[2]}</span>;
+function Chip({ s, sub = false }: { s: string; staff?: boolean; sub?: boolean }) {
+  const c = reqChip(s, sub);   // everyone sees the same word and the same colour
+  return <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span>;
 }
 
 function RowCard({ r, sel, open, onPick, staff, fs, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; children?: React.ReactNode }) {
@@ -83,7 +81,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, children }: { r: Row; sel: b
           <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
         </div>
-        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} />{venueChangeOf(r) ? <span className="stc wa"><Ic n="pin" />Venue changed</span> : null}{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n="image" />{c.label}</span> : null; })()}{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
+        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} />{venueChangeOf(r) ? <span className="stc wn"><Ic n="alert" />Venue changed</span> : null}{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
       </div>
       {fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}
       {children}

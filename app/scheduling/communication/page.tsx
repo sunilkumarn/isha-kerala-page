@@ -9,7 +9,7 @@ import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { baseName } from "../RequestPanel";
 import VenueChange from "../VenueChange";
-import type { RequestRow } from "@/lib/scheduling";
+import { creativeChip, reqChip, type RequestRow } from "@/lib/scheduling";
 import { persons, nums, waNum } from "../Contact";
 
 type Link2 = { name: string; url: string };
@@ -264,8 +264,8 @@ export default function CommunicationPage() {
     const k = r.creative_state;
     return (
       <div className="rt2">
-        {r.status !== "Central" && <span className={`stc ${r.status === "Web updated" ? "ok" : "wa"}`}><Ic n={r.status === "Web updated" ? "check" : "clock"} />{r.status === "Awaiting Web Update" ? (r.details?.webSubmittedAt ? "Submitted for web update" : "Awaiting web update") : r.status}</span>}
-        <span className={`stc ${k === "Shared" ? "ok" : k === "Ready" ? "in" : "wa"}`}><Ic n="image" />{k === "Shared" ? "Creative delivered" : k === "Ready" ? "Creative confirmed" : k === "Review" ? "Under review" : k === "Assigned" ? "Being made" : "To make"}</span>
+        {r.status !== "Central" && (() => { const c = reqChip(r.status, !!r.details?.webSubmittedAt); return <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span>; })()}
+        {(() => { const c = creativeChip(k, "Being made"); return <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span>; })()}
       </div>
     );
   };
@@ -418,7 +418,7 @@ export default function CommunicationPage() {
       {inMsgs && (
         <>
           <div className="kpis" style={{ marginBottom: 12 }}>
-            {kpi(shareList.length, "messages to deliver", "creative confirmed, web updated", "share", "chat")}
+            {kpi(shareList.length, "messages to deliver", "creative approved, web updated", "share", "chat")}
             {kpi(lists.wait.length, "waiting for creatives", "not ready to send yet", "wait", "clock")}
             {kpi(lists.shared.length, "messages delivered", "sent to centres and groups", "shared", "checkc")}
             {kpi(lists.central.filter((r) => !r.message_delivered_at).length, "central creatives", "made by the team", "central", "image")}

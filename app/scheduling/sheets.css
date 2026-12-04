@@ -317,9 +317,13 @@
 .sch .stc.in{background:#DCE8FB;color:#173F82}
 .sch .stc.ok{background:#D6F0E1;color:#14633A}
 .sch .stc.mu{background:var(--chip);color:var(--mut)}
+.sch .stc.rd{background:#FBDEDB;color:#8E1B14}
+.sch .stc.wn{background:var(--card);color:#8A4A06;box-shadow:inset 0 0 0 1.5px #E08A1E}
 @media(prefers-color-scheme:dark){.sch .stc.wa{background:#4A3416;color:#FFC98A}
 .sch .stc.in{background:#1B3158;color:#A9C8FF}
 .sch .stc.ok{background:#14402B;color:#8FE0B5}
+.sch .stc.rd{background:#4D1F1C;color:#FFB4AB}
+.sch .stc.wn{color:#FFC98A;box-shadow:inset 0 0 0 1.5px #E08A1E}
 }
 .sch .rq .fee{font-weight:800;font-size:16px;line-height:1.2}
 .sch .rq .fee small{display:block;font-weight:500;font-size:11px;color:var(--mut)}
