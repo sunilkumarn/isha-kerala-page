@@ -600,10 +600,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       {sched && status === "Submitted" && d.origin === "Public form" && (
         <div className="rb">
-          <div className="asl" style={{ fontWeight: 700, marginBottom: 4 }}>Came from the open request form</div>
-          <div className="sub">Anyone can send this, so call {String(d.senderPhone ?? "the number given")} and check it is real before you confirm. Open Edit request to add the details the form does not ask for.</div>
           {delAsk ? (
-            <div className="acts" style={{ marginTop: 8 }}>
+            <div className="acts">
               <button className="o dg" disabled={busy} style={{ marginLeft: 0 }} onClick={async () => {
                 setBusy(true); setError(null);
                 const { error } = await supabase.from("requests").delete().eq("id", id);
@@ -614,7 +612,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               <button className="o" onClick={() => setDelAsk(false)}>Keep it</button>
             </div>
           ) : (
-            <div className="acts" style={{ marginTop: 8 }}><button className="o dg" style={{ marginLeft: 0 }} onClick={() => setDelAsk(true)}>Delete as spam</button></div>
+            <div className="acts"><button className="o dg" style={{ marginLeft: 0 }} onClick={() => setDelAsk(true)}>Delete as spam</button></div>
           )}
         </div>
       )}
