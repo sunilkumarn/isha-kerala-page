@@ -254,9 +254,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const nDays = r.start_date && r.end_date ? daysBetween(r.start_date, r.end_date) + 1 : 1;
   const expected = visit || temple ? S(d.regExpected) || S(temple?.tpe) : S(d.regExpected);
   const meta = (visit
-    ? [S(d.visitType) || prog, expected ? `${expected} expected` : ""]
-    : temple ? [expected ? `${expected} expected` : ""]
-    : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, inst ? "Private institution" : hasPriv ? "Public" : "", expected ? `${expected} expected` : ""]
+    ? [S(d.visitType) || prog, !creative && expected ? `${expected} expected` : ""]
+    : temple ? [!creative && expected ? `${expected} expected` : ""]
+    : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, creative ? "" : inst ? "Private institution" : hasPriv ? "Public" : "", !creative && expected ? `${expected} expected` : ""]
   ).filter(Boolean).join(" · ");
   const venue = r.venues?.name ?? flat(d.venueText);
   const hall = d.hallBooked === "Yes" ? "y" : d.hallBooked === "No" ? "n" : "";
@@ -285,7 +285,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="ln"><Ic n="clock" /><div><b>{shortRange(r.start_date)}{d.departTime ? ` · departs ${tm(S(d.departTime))}` : ""}{d.arriveDate && d.arriveDate !== d.departDate ? `, arrives back ${shortRange(S(d.arriveDate))}${d.arriveTime ? ` ${tm(S(d.arriveTime))}` : ""}` : d.arriveTime ? `, arrives back ${tm(S(d.arriveTime))}` : ""}</b></div></div>
         ) : (
           <div className="ln"><Ic n="clock" /><div>
-            <b>{shortRange(r.start_date, r.end_date) || "Date to be decided"}{temple ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b>
+            <b>{shortRange(r.start_date, r.end_date) || "Date to be decided"}{temple && !creative ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b>
             {Array.isArray(d.batches) && d.batches.length > 0 && <div className="wsub">Batches {(d.batches as string[]).join(" / ")}</div>}
           </div></div>
         )}
@@ -302,12 +302,12 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="ln"><Ic n="phone" /><div>Contact: {ccNames}{ccNames && phone1 ? " · " : ""}{phone1 && <>{phone1}{creative ? null : <> <CallBtns n={phone1} /></>}</>}</div></div>
         )}
         {d.contact2 ? <div className="ln"><Ic n="phone" /><div>Inquiry 2 <b>{S(d.contact2)}</b>{creative ? null : <> <CallBtns n={S(d.contact2)} /></>}</div></div> : null}
-        {inst?.ic && <div className="ln"><Ic n="user" /><div>Institution contact: {inst.ic}{inst.iph ? ` · ${inst.iph}` : ""}</div></div>}
-        {d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
+        {!creative && inst?.ic && <div className="ln"><Ic n="user" /><div>Institution contact: {inst.ic}{inst.iph ? ` · ${inst.iph}` : ""}</div></div>}
+        {!creative && d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
         {!r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <div className="ln"><Ic n="person" /><div><span className="sub">No Ishanga assigned</span></div></div> : null}
       </div>
 
-      {(hall || (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple)) && (
+      {!creative && (hall || (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple)) && (
         <div className="flags" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {hall && <span className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>}
           {d.hallRent !== undefined && d.hallRent !== "" && !visit && <span className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>}
@@ -336,18 +336,18 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       {(() => {
         const progRows: React.ReactNode[] = [];
-        if (hatha) progRows.push(<div className="ln" key="rh"><Ic n="users" /><div><span className="xk">Registration handled by:</span> <b>Centre</b></div></div>);
-        if (d.closingMorning === true || d.closingMorning === "Yes") progRows.push(<div className="ln" key="cm"><Ic n="clock" /><div><span className="xk">Closing day:</span> <b>Morning session only</b></div></div>);
+        if (hatha && !creative) progRows.push(<div className="ln" key="rh"><Ic n="users" /><div><span className="xk">Registration handled by:</span> <b>Centre</b></div></div>);
+        if (!creative && (d.closingMorning === true || d.closingMorning === "Yes")) progRows.push(<div className="ln" key="cm"><Ic n="clock" /><div><span className="xk">Closing day:</span> <b>Morning session only</b></div></div>);
         if (temple) {
           const occ = temple.toc === "Other occasion" ? S(temple.ton) || "Other occasion" : S(temple.toc) || S(d.occasion);
           if (occ) progRows.push(<div className="ln" key="oc"><Ic n="info" /><div><span className="xk">Occasion:</span> <b>{occ}</b></div></div>);
           const off = Array.isArray(d.offerings) ? (d.offerings as string[]).join(", ") : "";
-          if (off) progRows.push(<div className="ln" key="of"><Ic n="info" /><div><span className="xk">Offerings:</span> <b>{off}</b></div></div>);
-          if (temple.tpe) progRows.push(<div className="ln" key="rd"><Ic n="users" /><div><span className="xk">Rudraksha Diksha:</span> <b>{S(temple.tpe)} expected</b></div></div>);
-          if (temple.tfo) progRows.push(<div className="ln" key="ls"><Ic n="users" /><div><span className="xk">Live streaming:</span> <b>{S(temple.tfo)} footfall</b></div></div>);
+          if (off && !creative) progRows.push(<div className="ln" key="of"><Ic n="info" /><div><span className="xk">Offerings:</span> <b>{off}</b></div></div>);
+          if (temple.tpe && !creative) progRows.push(<div className="ln" key="rd"><Ic n="users" /><div><span className="xk">Rudraksha Diksha:</span> <b>{S(temple.tpe)} expected</b></div></div>);
+          if (temple.tfo && !creative) progRows.push(<div className="ln" key="ls"><Ic n="users" /><div><span className="xk">Live streaming:</span> <b>{S(temple.tfo)} footfall</b></div></div>);
           const fac = Array.isArray(temple.facilities) ? (temple.facilities as string[]).join(", ") : "";
-          if (fac) progRows.push(<div className="ln" key="fa"><Ic n="check" /><div><span className="xk">Facilities needed:</span> <b>{fac}</b></div></div>);
-          if (temple.tc) progRows.push(<div className="ln" key="tc"><Ic n="user" /><div><span className="xk">Temple contact:</span> <b>{S(temple.tc)}{temple.tph ? ` · ${S(temple.tph)}` : ""}</b></div></div>);
+          if (fac && !creative) progRows.push(<div className="ln" key="fa"><Ic n="check" /><div><span className="xk">Facilities needed:</span> <b>{fac}</b></div></div>);
+          if (temple.tc && !creative) progRows.push(<div className="ln" key="tc"><Ic n="user" /><div><span className="xk">Temple contact:</span> <b>{S(temple.tc)}{temple.tph ? ` · ${S(temple.tph)}` : ""}</b></div></div>);
         }
         const visitRows: React.ReactNode[] = [];
         if (visit && d.fee) visitRows.push(<div className="ln" key="vf"><Ic n="rupee" /><div><span className="xk">Fee, set by the centre:</span> <b>{inr(d.fee)} per person</b></div></div>);
@@ -360,9 +360,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         if (inst?.iv) instRows.push(<div className="ln" key="iv"><Ic n="phone" /><div><span className="xk">Volunteer point of contact:</span> <b>{inst.iv}{inst.ivp ? ` · ${inst.ivp}` : ""}</b></div></div>);
         const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
         const secs = [
-          sec("Program", progRows), sec("Visit", visitRows), sec("Inner Engineering questions", ieq),
+          sec("Program", progRows), sec("Visit", visitRows), ...(creative ? [] : [sec("Inner Engineering questions", ieq)]),
           sec("Creative delivery contact", cre.map((p, i) => <div className="ln" key={i}><Ic n="phone" /><div>{p.name} {p.phones.map((n) => <span key={n}><b>{n}</b>{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)),
-          sec("Institution", instRows),
+          ...(creative ? [] : [sec("Institution", instRows)]),
         ].filter(Boolean);
         return secs.length ? <div className="xgs">{secs}</div> : null;
       })()}

@@ -66,6 +66,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
   const [text, setText] = useState(base);
   const [sent, setSent] = useState<Record<string, boolean>>({});
   const [who, setWho] = useState(0);
+  const [tab, setTab] = useState<"send" | "tpl">("send");
   const [copied, setCopied] = useState("");
   useEffect(() => { setText(base); }, [base]);
   const d = r.details ?? {};
@@ -88,6 +89,21 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
   const left = Array.from(new Set(text.match(/\{\w+\}/g) ?? []));
   return (
     <div className="pn shr">
+      {!central && (
+        <div className="seg" role="tablist" style={{ alignSelf: "flex-start" }}>
+          <button role="tab" aria-selected={tab === "send"} className={tab === "send" ? "on" : ""} onClick={() => setTab("send")}>Send</button>
+          <button role="tab" aria-selected={tab === "tpl"} className={tab === "tpl" ? "on" : ""} onClick={() => setTab("tpl")}>Message template</button>
+        </div>
+      )}
+      {tab === "tpl" && !central ? (
+        <>
+          <div className="sub">The standard {baseName(r.program_name)} message in {r.language ?? "English"}. The placeholders in braces are filled in for each program.</div>
+          {tpl?.body.trim()
+            ? <pre className="shu" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", margin: 0, fontFamily: "inherit" }} lang={r.language === "Malayalam" ? "ml" : undefined}>{tpl.body}</pre>
+            : <div className="why"><div>There is no approved message for {baseName(r.program_name)} in {r.language ?? "English"} yet.</div></div>}
+          <div className="acts shf"><Link className="lk2" href="/scheduling/settings/templates">Edit in Settings, Templates</Link></div>
+        </>
+      ) : (<>
       {links.length === 0 && <div className="why"><div>The creative links have expired, so only the message is sent.</div></div>}
       {left.length > 0 && <div className="why"><div>The message still has {left.join(" ")} to fill in. Edit it before sending.</div></div>}
       {!central && !tpl?.body.trim() && <div className="why"><div>There is no approved message for {baseName(r.program_name)} in {r.language ?? "English"} yet. Add or approve one in <Link className="lk2" href="/scheduling/settings/templates">Settings, Templates</Link> and it fills in automatically.</div></div>}
@@ -121,6 +137,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
         <button className="o" disabled={busy} onClick={() => onShared(r.id)}><Ic n="check" />Mark shared</button>
       </div>
       {!central && !c?.med_phone && !direct && <div className="sub">No contacts are set for {c?.name ?? "this centre"}. Add them under Centre coordinators.</div>}
+      </>)}
     </div>
   );
 }
