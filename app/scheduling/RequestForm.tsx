@@ -342,7 +342,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         <h2>Program</h2>
         <div className="stack">
           <Field label="Which program" req>
-            <Seg name="pg" tiles list={tiles} value={s.pg} onChange={(v) => setS((p) => ({ ...p, pg: v, sp: GROUPS[v] && groupItems(v).length === 1 ? groupItems(v)[0] : "", aud: "Public" }))} />
+            <Seg name="pg" tiles list={tiles} value={s.pg} onChange={(v) => setS((p) => ({ ...p, pg: v, sp: GROUPS[v] ? groupItems(v)[0] ?? "" : "", aud: "Public" }))} />
           </Field>
           {inGroup && (
             <Field label="Which one" req>
