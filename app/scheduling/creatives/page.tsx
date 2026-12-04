@@ -172,6 +172,7 @@ export default function CreativesPage() {
   );
   // The right-hand details stay short: the creative work and the source files sit in two tabs.
   const workTabs = (r: Row) => {
+    if (keyOf(r) === "make") return <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>{body(r)}</div>;
     const prog = baseName(r.program_name);
     const f = srcs.filter((x) => x.program === "*" || x.program === prog || x.program === r.program_name);
     return (
@@ -243,8 +244,9 @@ export default function CreativesPage() {
         {notes.map((c, i) => (
           <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · {c.by}</b>{c.note}</div>
         ))}
+        {k !== "make" && (
         <div className={editable ? "pn" : ""}>
-          {expired ? <div className="sub">The creative links have expired.</div> : links.length === 0 ? <div className="sub">{k === "make" ? "Delivery links are added by the assigned creative volunteer once the creative is made." : "No delivery links yet."}</div> : (
+          {expired ? <div className="sub">The creative links have expired.</div> : links.length === 0 ? <div className="sub">No delivery links yet.</div> : (
             <div className="fl">
               {links.map((l, i) => (
                 <div key={i} className="fi">
@@ -270,7 +272,7 @@ export default function CreativesPage() {
             </>
           )}
         </div>
-
+        )}
         {coord && k !== "cx" && k !== "ready" && !expired && (
           <div className="pn">
             <label className="lb" htmlFor={`who_${r.id}`}>{r.creative_assignee ? "Assigned to" : "Which creative volunteer will make this?"}</label>
@@ -284,7 +286,6 @@ export default function CreativesPage() {
           </div>
         )}
         {k !== "make" && k !== "cx" && r.creative_assignee && !editable && <div className="sub">Made by {r.creative_assignee}</div>}
-
         {k !== "cx" && viaComm && (to.phone
           ? <div className="ln"><Ic n="image" /><div style={{ display: "grid", gap: 6, minWidth: 0 }}>
             <span className="xk">Delivered by the communication coordinator to the centre coordinator</span>
