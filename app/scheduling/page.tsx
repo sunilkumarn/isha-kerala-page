@@ -5,7 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { isAdmin, isStaff, type RequestRow } from "@/lib/scheduling";
+import { creativeForCentre, isAdmin, isStaff, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
@@ -60,8 +60,9 @@ function Tile({ r }: { r: Row }) {
     <div className="tile"><b>{mm}</b><div className="d">{same ? a[2] : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>
   );
 }
-function Chip({ s }: { s: string }) {
+function Chip({ s, staff = true }: { s: string; staff?: boolean }) {
   const c = SCH[s] ?? ["wa", "", s];
+  if (!staff && s === "Awaiting Web Update") return <span className="stc wa"><Ic n="clock" />Awaiting web update</span>;   // the centre sees the next step, not our internal "Confirmed"
   return <span className={`stc ${c[0]}`}>{c[1] ? <Ic n={c[1]} /> : <i />}{c[2]}</span>;
 }
 
@@ -81,7 +82,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, children }: { r: Row; sel: b
           <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
         </div>
-        <div className="rt2"><Chip s={r.status} />{!staff && (r.creative_state === "Review" || r.creative_state === "Ready" || r.creative_state === "Shared") && !gone && <span className={`stc ${r.creative_state === "Review" ? "in" : "ok"}`}><Ic n="image" />{r.creative_state === "Review" ? "Creative under review" : "Creative confirmed"}</span>}{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
+        <div className="rt2"><Chip s={r.status} staff={staff} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n="image" />{c.label}</span> : null; })()}{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
       </div>
       {fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}
       {children}
@@ -127,7 +128,7 @@ function Home() {
   const load = useCallback(async () => {
     const { data, error } = await supabase
       .from("requests")
-      .select("id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, cities(name), venues(name, address, name_ml, address_ml, ml_source), teachers(name)")
+      .select("id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, name_ml, address_ml, ml_source), teachers(name)")
       .order("start_date", { ascending: true, nullsFirst: false })
       .limit(1000);
     if (error) setError(error.message); else setRows((data ?? []) as unknown as Row[]);
@@ -172,7 +173,8 @@ function Home() {
   const counts = { req: inStage("req").length, conf: inStage("conf").length, live: inStage("live").length, cx: inStage("cx").length };
 
   const stages: Exclude<Tab, "dash">[] = ["req", "conf", "live", "cx"];
-  const tabs: [Tab, string, number][] = [["dash", admin ? "Overview" : "Dashboard", 0] as [Tab, string, number], ...stages.map((s) => [s, STL[s], counts[s]] as [Tab, string, number])];
+  const lblOf = (s: Exclude<Tab, "dash">) => (!staff && s === "conf" ? "Awaiting web update" : STL[s]);
+  const tabs: [Tab, string, number][] = [["dash", admin ? "Overview" : "Dashboard", 0] as [Tab, string, number], ...stages.map((s) => [s, lblOf(s), counts[s]] as [Tab, string, number])];
   const go = (t: Tab, f: Partial<{ q: string; centre: string; month: string; older: number; fp: string[] }> = {}) => {
     setTab(t); setQ(f.q ?? ""); setCentre(f.centre ?? ""); setMonth(f.month ?? ""); setOlder(f.older ?? 0); setFp(f.fp ?? []); setFt(""); setPage(0); setSel("");
     if (typeof window !== "undefined") window.scrollTo(0, 0);
@@ -348,8 +350,8 @@ function Home() {
     const togFp = (n: string) => { setFp(fp.includes(n) ? fp.filter((x) => x !== n) : [...fp, n]); setPage(0); };
     return (
       <>
-        <div className="pghd"><h1>{STL[s]}</h1>
-          <div className="sub">{!staff && s === "req" ? "View only. Scheduling assigns and confirms these." : hint[s]}</div></div>
+        <div className="pghd"><h1>{lblOf(s)}</h1>
+          <div className="sub">{!staff && s === "req" ? "View only. Scheduling assigns and confirms these." : !staff && s === "conf" ? "Scheduling has confirmed these. The web update is next, then they go live on the website." : hint[s]}</div></div>
         <div className="ftool">
           <div className="fbar">
             <input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search centre or program" aria-label="Search" />
@@ -417,7 +419,7 @@ function Home() {
           <div className="sub">The upcoming programs raised from your centre, and where each one stands. Scheduling assigns and confirms them. Select a number to see that list.</div></div>
         <div className="kpis">
           {tl(counts.req, "requests", "waiting for Scheduling", "req")}
-          {tl(counts.conf, "confirmed", "waiting for web update", "conf")}
+          {tl(counts.conf, "awaiting web update", "confirmed by Scheduling", "conf")}
           {tl(counts.live, "web updated", "live on the website", "live")}
           {tl(counts.cx, "cancelled or postponed", "reason kept with each", "cx")}
         </div>
