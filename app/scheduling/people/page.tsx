@@ -24,7 +24,7 @@ export default function PeoplePage() {
   const [users, setUsers] = useState<U[]>([]);
   const [cities, setCities] = useState<City[]>([]);
   const districts = useDistricts();
-  const [who, setWho] = useState<"team" | "centre">("team");
+  const [who, setWho] = useState<"team" | "centre" | "ish">("team");
   const [pg, setPg] = useState(0);
   const [ish, setIsh] = useState<T[]>([]);
   const [q, setQ] = useState("");
@@ -56,6 +56,8 @@ export default function PeoplePage() {
   const tpages = Math.max(1, Math.ceil(team.length / PER));
   const tshown = team.slice(pg * PER, pg * PER + PER);
   const ishs = ish.filter((x) => !s || x.name.toLowerCase().includes(s));
+  const ipages = Math.max(1, Math.ceil(ishs.length / PER));
+  const ishown = ishs.slice(pg * PER, pg * PER + PER);
 
   const saveUser = async () => {
     if (!uf || !uf.email.trim()) return setMsg("Enter the Google email.");
@@ -82,8 +84,13 @@ export default function PeoplePage() {
       <div className="pghd"><h1>People</h1><div className="sub">Who can sign in, and who can be assigned to programs.</div></div>
       <div className="cq"><input id="pq" type="search" aria-label="Search people" placeholder="Search by name, email or centre" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} /></div>
       {msg && <div className="sub" role="status">{msg}</div>}
+      <div className="seg" role="tablist" style={{ margin: "0 0 12px", flexWrap: "wrap" }}>
+          <button role="tab" aria-selected={who === "team"} className={who === "team" ? "on" : ""} onClick={() => { setWho("team"); setPg(0); }}>Team</button>
+          <button role="tab" aria-selected={who === "centre"} className={who === "centre" ? "on" : ""} onClick={() => { setWho("centre"); setPg(0); }}>Centre coordinators</button>
+          <button role="tab" aria-selected={who === "ish"} className={who === "ish" ? "on" : ""} onClick={() => { setWho("ish"); setPg(0); }}>Ishangas and Hatha teachers</button>
+      </div>
 
-      {uf && (
+      {who !== "ish" && uf && (
         <div className="card">
           <h2>Team member</h2>
           <div className="sub">Volunteers and centre coordinators with a Google login. A centre coordinator's name and mobile number are filled in automatically on every request they raise.</div>
@@ -115,12 +122,8 @@ export default function PeoplePage() {
           <div className="acts"><button onClick={saveUser}>Save person</button><button className="o" onClick={() => setUf(null)}>Cancel</button></div>
         </div>
       )}
-      <div className="card">
-        <CardH title={<>Team <span className="sub">{team.length}</span></>} sub="Volunteers with a Google login." act={<button onClick={() => { setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: who === "centre" ? ["requester"] : ["scheduling"], centres: [], hadReq: false }); window.scrollTo(0, 0); }}>Add person</button>} />
-        <div className="seg" role="tablist" style={{ margin: "0 0 10px" }}>
-          <button role="tab" aria-selected={who === "team"} className={who === "team" ? "on" : ""} onClick={() => { setWho("team"); setPg(0); }}>Team</button>
-          <button role="tab" aria-selected={who === "centre"} className={who === "centre" ? "on" : ""} onClick={() => { setWho("centre"); setPg(0); }}>Centre coordinators</button>
-        </div>
+      {who !== "ish" && <div className="card">
+        <CardH title={<>{who === "centre" ? "Centre coordinators" : "Team"} <span className="sub">{team.length}</span></>} sub="Volunteers with a Google login." act={<button onClick={() => { setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: who === "centre" ? ["requester"] : ["scheduling"], centres: [], hadReq: false }); window.scrollTo(0, 0); }}>Add person</button>} />
         <div className="rqpg"><span className="sub">{team.length ? `Showing ${pg * PER + 1} to ${Math.min(team.length, pg * PER + PER)} of ${team.length}` : "Showing 0 of 0"}</span>
           <div className="acts pg"><button className="o" disabled={pg <= 0} onClick={() => setPg(pg - 1)}>Previous</button><button className="o" disabled={pg >= tpages - 1} onClick={() => setPg(pg + 1)}>Next</button></div></div>
         <div className="pgd">
@@ -135,9 +138,9 @@ export default function PeoplePage() {
             </div>
           ))}
         </div>
-      </div>
+      </div>}
 
-      {tf && (
+      {who === "ish" && tf && (
         <div className="card">
           <h2>Ishanga or Hatha teacher</h2>
           <div className="sub">No login needed. Capabilities decide who is offered for each program. Full-time is a tag, not a limit.</div>
@@ -152,11 +155,13 @@ export default function PeoplePage() {
           <div className="acts"><button onClick={saveIsh}>Save person</button><button className="o" onClick={() => setTf(null)}>Cancel</button></div>
         </div>
       )}
-      <div className="card">
+      {who === "ish" && <div className="card">
         <CardH title={<>Ishangas and Hatha teachers <span className="sub">{ishs.length}</span></>} sub="Everyone who can be assigned. No login needed." act={<button onClick={() => { setTf({ id: null, name: "", active: true, full: false, d90: false, caps: [] }); window.scrollTo(0, 0); }}>Add Ishanga</button>} />
+        <div className="rqpg"><span className="sub">{ishs.length ? `Showing ${pg * PER + 1} to ${Math.min(ishs.length, pg * PER + PER)} of ${ishs.length}` : "Showing 0 of 0"}</span>
+          <div className="acts pg"><button className="o" disabled={pg <= 0} onClick={() => setPg(pg - 1)}>Previous</button><button className="o" disabled={pg >= ipages - 1} onClick={() => setPg(pg + 1)}>Next</button></div></div>
         <div className="pgd">
           {ishs.length === 0 && <div className="sub">No one found.</div>}
-          {ishs.map((x) => (
+          {ishown.map((x) => (
             <div key={x.id} className={`pc${x.active ? "" : " off"}`}>
               <span className="av">{initials(x.name)}</span>
               <div className="pb"><b>{x.name}</b><div className="sub">{x.active ? "Active" : "Inactive"}</div>
@@ -165,7 +170,7 @@ export default function PeoplePage() {
             </div>
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
