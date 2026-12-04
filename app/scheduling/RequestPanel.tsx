@@ -10,6 +10,7 @@ import { CallBtns, persons } from "./Contact";
 import { suggestForNewVenue } from "@/lib/venueMl";
 import VenueMl, { type VenueMlRow } from "./VenueMl";
 import BoardingMl from "./BoardingMl";
+import VenueChange from "./VenueChange";
 import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null };
@@ -142,7 +143,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const slSuggest = (() => {
     const c = (r.cities?.name ?? "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, "");
     if (!c || !slKind) return "";
-    const pre: Record<string, string> = { Malayalam: "", English: "eng-", "Youth Program": "ie-youth-", Institution: "ie-institution-", "Free Yoga": "fy-", "Guru Pooja": "gp-", "Guru Poornima": "gurupoornima-" };
+    const pre: Record<string, string> = { Malayalam: "", English: "eng-", "Youth Program": "ie-youth-", Institution: "ie-institution-", "Free Yoga": "fy-", "Free Inner Engineering Intro": "intro-", "Guru Pooja": "gp-", "Guru Poornima": "gurupoornima-" };
     return `https://isha.co/${pre[slKind] ?? ""}${c}`;
   })();
   useEffect(() => {
@@ -531,6 +532,17 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           </div>
         </div>
       )}
+
+      <VenueChange
+        r={r}
+        onDone={() => { void done(); }}
+        canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && !!r.venue_id && (!r.start_date || r.start_date >= today)}
+        needs={[
+          ...(toWeb ? ["web"] : []),
+          ...(r.creative_state ? ["creative"] : []),
+          ...(["Inner Engineering", "Monthly Satsang"].includes(baseName(r.program_name)) && (r.creative_state || r.message_delivered_at) ? ["comm"] : []),
+        ]}
+      />
 
       {boardStage && needBoardMl && (
         <div className="rb"><BoardingMl r={r as unknown as { id: string; details: Record<string, unknown> | null }} canEdit required={needBoardMl} onSaved={() => { void done(); }} /></div>

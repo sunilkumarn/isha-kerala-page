@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "@/lib/supabase";
-import { isoAddDays, type RequestRow } from "@/lib/scheduling";
+import { isoAddDays, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import RequestPanel, { baseName } from "../RequestPanel";
@@ -359,6 +359,7 @@ export default function CreativesPage() {
                     </div>
                   </div>
                   <div className="rt2">
+                    {!gone(r) && r.status !== "Central" && venueChangeOf(r) ? <span className="stc wa"><Ic n="pin" />Venue changed</span> : null}
                     {r.status !== "Central" && <span className={`stc ${gone(r) ? "mu" : r.status === "Web updated" ? "ok" : "wa"}`}>{gone(r) ? <Ic n="archive" /> : r.status === "Web updated" ? <Ic n="check" /> : <Ic n="clock" />}{r.status === "Awaiting Web Update" ? (r.details?.webSubmittedAt ? "Submitted for web update" : "Awaiting web update") : r.status}</span>}
                     {!gone(r) && <span className={`stc ${sc}`}><Ic n="image" />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
                   </div>

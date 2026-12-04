@@ -8,6 +8,8 @@ import { isoAddDays } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { baseName } from "../RequestPanel";
+import VenueChange from "../VenueChange";
+import type { RequestRow } from "@/lib/scheduling";
 import { persons, nums, waNum } from "../Contact";
 
 type Link2 = { name: string; url: string };
@@ -288,6 +290,7 @@ export default function CommunicationPage() {
           </div>
           {chips(r)}
         </div>
+        {r.status !== "Central" && <VenueChange r={r as unknown as RequestRow} canChange={false} needs={[]} onDone={() => { void load(); }} />}
         {mode === "share" && isOpen && <ShareCard r={r} tpl={tplOf(r)} busy={busy} onShared={markShared} />}
       </div>
     );
