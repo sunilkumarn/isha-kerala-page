@@ -91,6 +91,9 @@ function Field({ label, req, hint, children, hide }: { label: string; req?: bool
   );
 }
 
+const MAP_HELP = "Open the place in the Google Maps app, tap Share, then Copy link, and paste it here. A good link starts with https://maps.app.goo.gl or https://www.google.com/maps. Links that start with share.google will not work.";
+const mapBad = (u?: string) => { const x = (u ?? "").trim(); return !!x && !/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(x); };
+
 const addDays = (d: string, n: number) => {
   const x = new Date(`${d}T00:00:00Z`);
   x.setUTCDate(x.getUTCDate() + n);
@@ -212,6 +215,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       if (!s.start) return "Choose the start date.";
       if (s.end && s.end < s.start) return "The end date is before the start date.";
     }
+    if (mapBad(isVisit ? s.visit.vm : isTemple ? s.temple.tm : isPrivate ? s.inst.im : s.map)) return "The map link does not work. " + MAP_HELP;
     if (isPrivate && cityInsts.length > 0 && !s.inst.iid) return "Choose the institution, or pick New institution.";
     if (isPrivate) {
       const L: Record<string, string> = { in: "institution name", ia: "address", inml: "institution name in Malayalam", iaml: "address in Malayalam", ip: "pincode", ic: "contact person", iph: "their phone", iv: "volunteer point of contact", ivp: "volunteer phone" };
@@ -433,7 +437,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="Expected participants" req><input inputMode="numeric" maxLength={4} value={s.visit.ve ?? ""} onChange={(e) => setIn("visit", "ve", e.target.value)} /></Field>
               <Field label="Visit fee (₹)" req><input inputMode="numeric" maxLength={6} value={s.visit.vf ?? ""} onChange={(e) => setIn("visit", "vf", e.target.value)} /></Field>
             </div>
-            <Field label="Google map link of the boarding point" req><input inputMode="url" placeholder="https://…" value={s.visit.vm ?? ""} onChange={(e) => setIn("visit", "vm", e.target.value)} /></Field>
+            <Field label="Google map link of the boarding point" req hint={MAP_HELP}><input inputMode="url" placeholder="https://…" value={s.visit.vm ?? ""} onChange={(e) => setIn("visit", "vm", e.target.value)} /></Field>
           </div>
         </section>
       )}
@@ -466,7 +470,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             </>}
             <div className="f two">
               <Field label="Pincode" req><input inputMode="numeric" maxLength={6} value={s.inst.ip ?? ""} onChange={(e) => setIn("inst", "ip", e.target.value)} /></Field>
-              <Field label="Map link"><input inputMode="url" placeholder="https://…" value={s.inst.im ?? ""} onChange={(e) => setIn("inst", "im", e.target.value)} /></Field>
+              <Field label="Map link" hint={MAP_HELP}><input inputMode="url" placeholder="https://…" value={s.inst.im ?? ""} onChange={(e) => setIn("inst", "im", e.target.value)} /></Field>
               <Field label="Institution point of contact" req><input maxLength={60} value={s.inst.ic ?? ""} onChange={(e) => setIn("inst", "ic", e.target.value)} /></Field>
               <Field label="Their phone" req><input inputMode="numeric" maxLength={10} value={s.inst.iph ?? ""} onChange={(e) => setIn("inst", "iph", e.target.value)} /></Field>
               <Field label="Volunteer point of contact" req><input maxLength={60} value={s.inst.iv ?? ""} onChange={(e) => setIn("inst", "iv", e.target.value)} /></Field>
@@ -496,7 +500,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             <Field label="Temple address" req><input maxLength={250} value={s.temple.ta ?? ""} onChange={(e) => setIn("temple", "ta", e.target.value)} /></Field>
             <div className="f two">
               <Field label="Pincode" req><input inputMode="numeric" maxLength={6} value={s.temple.tp ?? ""} onChange={(e) => setIn("temple", "tp", e.target.value)} /></Field>
-              <Field label="Map link"><input inputMode="url" placeholder="https://…" value={s.temple.tm ?? ""} onChange={(e) => setIn("temple", "tm", e.target.value)} /></Field>
+              <Field label="Map link" hint={MAP_HELP}><input inputMode="url" placeholder="https://…" value={s.temple.tm ?? ""} onChange={(e) => setIn("temple", "tm", e.target.value)} /></Field>
               <Field label="Point of contact" req><input maxLength={60} value={s.temple.tc ?? ""} onChange={(e) => setIn("temple", "tc", e.target.value)} /></Field>
               <Field label="Their phone" req><input inputMode="numeric" maxLength={10} value={s.temple.tph ?? ""} onChange={(e) => setIn("temple", "tph", e.target.value)} /></Field>
             </div>
@@ -532,7 +536,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             </Field>
             <div className="f two">
               <Field label="Pincode"><input inputMode="numeric" maxLength={6} value={s.pin} onChange={(e) => set("pin", e.target.value)} /></Field>
-              <Field label="Map link"><input inputMode="url" value={s.map} onChange={(e) => set("map", e.target.value)} /></Field>
+              <Field label="Map link" hint={MAP_HELP}><input inputMode="url" placeholder="https://…" value={s.map} onChange={(e) => set("map", e.target.value)} /></Field>
               <Field label="Inquiry contact 1 (primary)" req><input inputMode="numeric" maxLength={10} value={s.c1} onChange={(e) => set("c1", e.target.value)} /></Field>
               <Field label="Inquiry contact 2 (secondary)"><input inputMode="numeric" maxLength={10} value={s.c2} onChange={(e) => set("c2", e.target.value)} /></Field>
               <Field label="Games ground"><Seg name="games" list={YN} value={s.games} onChange={(v) => set("games", v)} /></Field>
