@@ -46,7 +46,7 @@ function sinceText(r: Row) {
   const t0 = new Date(r.creative_requested_at ?? r.created_at).getTime();
   if (Number.isNaN(t0)) return "";
   const days = (ms: number) => { const n = Math.max(0, Math.floor(ms / 864e5)); return n < 1 ? "less than a day" : n === 1 ? "1 day" : `${n} days`; };
-  if (r.creative_state === "Shared") return r.creative_delivered_at ? `Sent in ${days(new Date(r.creative_delivered_at).getTime() - t0)}` : "";
+  if (r.creative_state === "Shared") return r.creative_delivered_at ? `Delivered in ${days(new Date(r.creative_delivered_at).getTime() - t0)}` : "";
   const n = Math.floor((Date.now() - t0) / 864e5);
   return `Requested ${n < 1 ? "today" : n === 1 ? "1 day ago" : `${n} days ago`}`;
 }
@@ -353,7 +353,7 @@ export default function CreativesPage() {
                   </div>
                   <div className="rt2">
                     <span className={`stc ${gone(r) ? "mu" : r.status === "Web updated" ? "ok" : "wa"}`}>{gone(r) ? <Ic n="archive" /> : r.status === "Web updated" ? <Ic n="check" /> : <Ic n="clock" />}{r.status === "Awaiting Web Update" ? "Confirmed" : r.status}</span>
-                    {!gone(r) && <span className={`stc ${sc}`}><Ic n="image" />{LABEL[k]}</span>}
+                    {!gone(r) && <span className={`stc ${sc}`}><Ic n="image" />{r.creative_state === "Shared" ? "Creative delivered" : LABEL[k]}</span>}
                   </div>
                 </div>
                 {!wide && isOpen && detail(r)}
