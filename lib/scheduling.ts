@@ -173,7 +173,8 @@ export const kindLabel = (k: string) => (k === "Malayalam" || k === "English" ? 
 export type VenueChange = { fromName: string; toName: string; at: string; by?: string; reason?: string; needs?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
 export const venueChangeOf = (r: { details?: Record<string, unknown> | null }): VenueChange | null => {
   const v = r.details?.venueChange as VenueChange | undefined;
-  return v && !v.closedAt ? v : null;
+  // A warning, not a task: it shows for two weeks after the change.
+  return v && !v.closedAt && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
 };
 export const VC_TEAMS: Record<string, string> = { web: "Web update (Ashram portal)", creative: "Creative (poster)", comm: "Communication (message)" };
 export const VC_DONE: Record<string, string> = { web: "Portal updated", creative: "Poster updated", comm: "Message resent" };
