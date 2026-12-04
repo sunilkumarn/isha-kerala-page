@@ -8,7 +8,6 @@ import { isoAddDays, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import RequestPanel, { baseName } from "../RequestPanel";
-import { CallBtns } from "../Contact";
 import VenueMl from "../VenueMl";
 import BoardingMl from "../BoardingMl";
 import InstMl from "../InstMl";
@@ -21,11 +20,11 @@ type Row = {
   creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null; creative_assignee: string | null; creative_assignee_email: string | null; creative_links: Link[] | null;
   creative_changes: Change[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; cities: { name: string } | null;
 };
-type Key = "make" | "assigned" | "review" | "ready" | "shared" | "cx";
+type Key = "make" | "assigned" | "review" | "ready" | "cx";
 type View = "dash" | "list";
 
-const KEYS: Key[] = ["make", "assigned", "review", "ready", "shared", "cx"];
-const LABEL: Record<Key, string> = { make: "To make", assigned: "Assigned", review: "Under review", ready: "Ready to deliver", shared: "Delivered", cx: "Cancelled / Postponed" };
+const KEYS: Key[] = ["make", "assigned", "review", "ready", "cx"];
+const LABEL: Record<Key, string> = { make: "To make", assigned: "Assigned", review: "Under review", ready: "Confirmed", cx: "Cancelled / Postponed" };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const COMM = ["Inner Engineering", "Monthly Satsang"];
@@ -43,14 +42,14 @@ const gone = (r: Row) => r.status === "Cancelled" || r.status === "Postponed";
 
 function keyOf(r: Row): Key {
   if (gone(r)) return "cx";
-  return r.creative_state === "Shared" ? "shared" : r.creative_state === "Ready" ? "ready" : r.creative_state === "Review" ? "review" : r.creative_state === "Assigned" ? "assigned" : "make";
+  return r.creative_state === "Shared" || r.creative_state === "Ready" ? "ready" : r.creative_state === "Review" ? "review" : r.creative_state === "Assigned" ? "assigned" : "make";
 }
 function sinceText(r: Row) {
   if (gone(r)) return "";
   const t0 = new Date(r.creative_requested_at ?? r.created_at).getTime();
   if (Number.isNaN(t0)) return "";
   const days = (ms: number) => { const n = Math.max(0, Math.floor(ms / 864e5)); return n < 1 ? "less than a day" : n === 1 ? "1 day" : `${n} days`; };
-  if (r.creative_state === "Shared") return r.creative_delivered_at ? `Delivered in ${days(new Date(r.creative_delivered_at).getTime() - t0)}` : "";
+  if (r.creative_state === "Shared") return r.creative_delivered_at ? `Sent in ${days(new Date(r.creative_delivered_at).getTime() - t0)}` : "";
   const n = Math.floor((Date.now() - t0) / 864e5);
   return `Requested ${n < 1 ? "today" : n === 1 ? "1 day ago" : `${n} days ago`}`;
 }
@@ -120,11 +119,11 @@ export default function CreativesPage() {
     const k = keyOf(r);
     const end = r.end_date ?? r.start_date ?? today;
     if (k === "cx") return r.creative_state !== null || (r.creative_links ?? []).length > 0;
-    if (k === "shared") return end >= isoAddDays(today, -30);
+    if (k === "ready") return end >= isoAddDays(today, -30);
     return end >= today;
   }), [rows, today]);
   const counts = useMemo(() => {
-    const c: Record<Key, number> = { make: 0, assigned: 0, review: 0, ready: 0, shared: 0, cx: 0 };
+    const c: Record<Key, number> = { make: 0, assigned: 0, review: 0, ready: 0, cx: 0 };
     mine.forEach((r) => { c[keyOf(r)]++; });
     return c;
   }, [mine]);
@@ -135,7 +134,7 @@ export default function CreativesPage() {
       const k = keyOf(r);
       if (!r.creative_assignee || k === "cx") return;
       const o = m.get(r.creative_assignee) ?? { making: 0, review: 0, done: 0 };
-      if (k === "review") o.review++; else if (k === "ready" || k === "shared") o.done++; else o.making++;
+      if (k === "review") o.review++; else if (k === "ready") o.done++; else o.making++;
       m.set(r.creative_assignee, o);
     });
     return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0]));
@@ -169,7 +168,7 @@ export default function CreativesPage() {
       <div><h2 style={{ margin: 0 }}>{s(r.details?.title) || "Central creative"}</h2>
         <div className="sub">{[s(r.details?.program), r.start_date ? `${MON[ymd(r.start_date)[1] - 1]} ${ymd(r.start_date)[0]}` : ""].filter(Boolean).join(" · ")}</div></div>
       {s(r.details?.note) && <div className="ln"><Ic n="info" /><div>{s(r.details?.note)}</div></div>}
-      <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{body(r)}</div>
+      <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{venueCard(r)}{body(r)}</div>
     </div>
   ) : (
     <RequestPanel r={r as unknown as RequestRow} creative onChanged={load} extra={workTabs(r)} />
@@ -180,7 +179,8 @@ export default function CreativesPage() {
     const f = srcs.filter((x) => x.program === "*" || x.program === prog || x.program === r.program_name);
     return (
       <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
-        <div className="seg" role="tablist" style={{ marginBottom: 10 }}>
+        {venueCard(r)}
+        <div className="seg" role="tablist" style={{ margin: "10px 0" }}>
           <button role="tab" aria-selected={dtab === "creative"} className={dtab === "creative" ? "on" : ""} onClick={() => setDtab("creative")}>Creative</button>
           <button role="tab" aria-selected={dtab === "source"} className={dtab === "source" ? "on" : ""} onClick={() => setDtab("source")}>Source files{f.length ? ` (${f.length})` : ""}</button>
         </div>
@@ -217,21 +217,31 @@ export default function CreativesPage() {
         {tile(counts.make, "to make", "nobody assigned yet", "make", "inbox")}
         {tile(counts.assigned, "assigned", withChanges ? `${withChanges} with changes requested` : "being made", "assigned", "person")}
         {tile(counts.review, "under review", "waiting for approval", "review", "info")}
-        {tile(counts.ready, "ready to deliver", "waiting to be sent", "ready", "checkc")}
-        {tile(counts.shared, "delivered", "sent to the requester", "shared", "globe")}
+        {tile(counts.ready, "confirmed", "approved, ready for use", "ready", "checkc")}
         {tile(counts.cx, "cancelled or postponed", "that you had started", "cx", "xc")}
       </div>
       <div className="card">
         <div className="cardh"><h2>Assigned to</h2><span className="sub">Creatives by the person making them.</span></div>
         {people.length === 0 ? <div className="sub">Nobody has been assigned yet.</div> : people.map(([n, c]) => (
           <div key={n} className="row" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-            <b>{n}</b><span className="sub">{c.making} being made · {c.review} under review · {c.done} ready or delivered</span>
+            <b>{n}</b><span className="sub">{c.making} being made · {c.review} under review · {c.done} confirmed</span>
           </div>
         ))}
         {counts.make > 0 && <div className="sub" style={{ marginTop: 8 }}>{counts.make} program{counts.make === 1 ? "" : "s"} not assigned yet.</div>}
       </div>
     </>
   );
+
+  const venueCard = (r: Row) => {
+    const d = r.details ?? {};
+    const k = keyOf(r);
+    const prog = baseName(r.program_name);
+    return (
+      <>
+        {k !== "cx" && r.status !== "Central" && (d.institution && typeof d.institution === "object" && ((d.institution as Record<string, string>).same === "Yes" || ((d.institution as Record<string, string>).same === undefined && !r.venue_id)) ? <InstMl inst={d.institution as Record<string, string>} /> : d.visitType || /visit$|Shivaratri at Isha/i.test(prog) ? <BoardingMl r={r} canEdit={coord} onSaved={load} /> : <VenueMl r={r} canEdit={coord} onSaved={load} />)}
+      </>
+    );
+  };
 
   const body = (r: Row) => {
     const k = keyOf(r);
@@ -248,21 +258,6 @@ export default function CreativesPage() {
         {notes.map((c, i) => (
           <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · {c.by}</b>{c.note}</div>
         ))}
-        {k !== "cx" && r.status !== "Central" && (d.institution && typeof d.institution === "object" && ((d.institution as Record<string, string>).same === "Yes" || ((d.institution as Record<string, string>).same === undefined && !r.venue_id)) ? <InstMl inst={d.institution as Record<string, string>} /> : d.visitType || /visit$|Shivaratri at Isha/i.test(prog) ? <BoardingMl r={r} canEdit={coord} onSaved={load} /> : <VenueMl r={r} canEdit={coord} onSaved={load} />)}
-        {coord && k !== "cx" && k !== "shared" && !expired && (
-          <div className="pn">
-            <label className="lb" htmlFor={`who_${r.id}`}>{r.creative_assignee ? "Assigned to" : "Which creative volunteer will make this?"}</label>
-            <div className="acts">
-              <select id={`who_${r.id}`} value={who} onChange={(e) => setWho(e.target.value)} disabled={busy}>
-                <option value="">Select a person</option>
-                {team.map((t) => <option key={t.email} value={t.email}>{t.name}</option>)}
-              </select>
-              <button className={r.creative_assignee ? "o" : ""} disabled={busy || !who || who.toLowerCase() === (r.creative_assignee_email ?? "").toLowerCase()} onClick={() => act(r.id, "assign", { text: who })}>{r.creative_assignee ? "Change person" : "Assign"}</button>
-            </div>
-          </div>
-        )}
-        {k !== "make" && k !== "cx" && r.creative_assignee && !editable && <div className="sub">Made by {r.creative_assignee}</div>}
-
         <div className={editable ? "pn" : ""}>
           {expired ? <div className="sub">The creative links have expired.</div> : links.length === 0 ? <div className="sub">No links yet.</div> : (
             <div className="fl">
@@ -291,19 +286,33 @@ export default function CreativesPage() {
           )}
         </div>
 
+        {coord && k !== "cx" && k !== "ready" && !expired && (
+          <div className="pn">
+            <label className="lb" htmlFor={`who_${r.id}`}>{r.creative_assignee ? "Assigned to" : "Which creative volunteer will make this?"}</label>
+            <div className="acts">
+              <select id={`who_${r.id}`} value={who} onChange={(e) => setWho(e.target.value)} disabled={busy}>
+                <option value="">Select a person</option>
+                {team.map((t) => <option key={t.email} value={t.email}>{t.name}</option>)}
+              </select>
+              <button className={r.creative_assignee ? "o" : ""} disabled={busy || !who || who.toLowerCase() === (r.creative_assignee_email ?? "").toLowerCase()} onClick={() => act(r.id, "assign", { text: who })}>{r.creative_assignee ? "Change person" : "Assign"}</button>
+            </div>
+          </div>
+        )}
+        {k !== "make" && k !== "cx" && r.creative_assignee && !editable && <div className="sub">Made by {r.creative_assignee}</div>}
+
         {k !== "cx" && viaComm && (to.phone
           ? <div className="ln"><Ic n="image" /><div style={{ display: "grid", gap: 6, minWidth: 0 }}>
             <span className="xk">Delivered by the communication coordinator to the centre coordinator</span>
-            <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}><b>{to.phone}</b><span style={{ display: "inline-flex", gap: 6, flexWrap: "nowrap" }}><CallBtns n={to.phone} /></span></span>
+            <b>{to.phone}</b>
           </div></div>
           : <div className="sub">No contact was given for delivery.</div>)}
         {k !== "cx" && !viaComm && !to.phone && <div className="sub">No creative delivery contact was given.</div>}
 
         <div className="acts">
-          {coord && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Approve, ready to deliver</button>}
+          {coord && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Confirm</button>}
           {coord && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => setChg(chg === r.id ? null : r.id)}>Request changes</button>}
-          {canDeliver && k === "ready" && ((!viaComm && r.status !== "Central") || isComm) && <button disabled={busy} onClick={() => act(r.id, "shared")}>Mark delivered</button>}
-          {k === "ready" && (viaComm || r.status === "Central") && !isComm && <span className="sub">The communication coordinator marks this as delivered.</span>}
+          {canDeliver && r.creative_state === "Ready" && ((!viaComm && r.status !== "Central") || isComm) && <button disabled={busy} onClick={() => act(r.id, "shared")}>Mark sent</button>}
+          {k === "ready" && (viaComm || r.status === "Central") && !isComm && <span className="sub">Confirmed. Communication takes it from here.</span>}
         </div>
         {chg === r.id && (
           <div className="cxp">
@@ -339,7 +348,7 @@ export default function CreativesPage() {
             const prog = baseName(r.program_name);
             const isOpen = open === r.id;
             const pm = [r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : ""].filter(Boolean).join(" · ");
-            const sc = k === "shared" ? "ok" : k === "ready" || k === "review" ? "in" : "wa";
+            const sc = k === "ready" ? "ok" : k === "review" ? "in" : "wa";
             const since = sinceText(r);
             return (
               <div key={r.id} className={`rq ${PK[prog] ?? "IE"}${gone(r) ? " cx" : ""} cmp${isOpen ? " sel" : ""}`}>
@@ -352,7 +361,7 @@ export default function CreativesPage() {
                     <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {since && <span className="stc mu"><Ic n="clock" />{since}</span>}
-                      {r.creative_assignee && k !== "shared" && k !== "cx" && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
+                      {r.creative_assignee && k !== "ready" && k !== "cx" && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
                       {(r.creative_links ?? []).length > 0 && <span className="stc mu">{(r.creative_links ?? []).length} link{(r.creative_links ?? []).length === 1 ? "" : "s"}</span>}
                       {openChanges(r).length > 0 && k === "assigned" && <span className="stc wa"><Ic n="alert" />Changes requested</span>}
                     </div>
