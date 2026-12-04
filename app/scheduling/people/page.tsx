@@ -35,11 +35,11 @@ export default function PeoplePage() {
   const [users, setUsers] = useState<U[]>([]);
   const [cities, setCities] = useState<City[]>([]);
   const districts = useDistricts();
-  const [u, setU] = useUrlState({ w: "team", q: "", p: "0" });
+  const [u, setU] = useUrlState({ w: "team", q: "", p: "0", k: "" });
   const [size, setSize] = usePageSize();
   const who = (["team", "centre", "ish", "hatha"].includes(u.w) ? u.w : "team") as "team" | "centre" | "ish" | "hatha";
-  const pg = Number(u.p) || 0, q = u.q;
-  const setWho = (w: string) => setU({ w, p: "0" });
+  const pg = Number(u.p) || 0, q = u.q, kind = u.k;
+  const setWho = (w: string) => setU({ w, p: "0", k: "" });
   const setQ = (v: string) => setU({ q: v, p: "0" });
   const setPg = (n: number) => setU({ p: String(n) });
   const [ish, setIsh] = useState<T[]>([]);
@@ -70,7 +70,16 @@ export default function PeoplePage() {
   const tshown = team.slice(pg * size, pg * size + size);
   const isHatha = (x: T) => has(x.capabilities, "Hatha teacher");
   // A Hatha teacher who can also conduct other programs appears in both lists.
-  const ishs = ish.filter((x) => (who === "hatha" ? isHatha(x) : !isHatha(x) || x.capabilities.some((c) => c.toLowerCase() !== "hatha teacher")) && (!s || x.name.toLowerCase().includes(s)));
+  const ishBase = ish.filter((x) => (who === "hatha" ? isHatha(x) : !isHatha(x) || x.capabilities.some((c) => c.toLowerCase() !== "hatha teacher")) && (!s || x.name.toLowerCase().includes(s)));
+  const KINDS: [string, string, (x: T) => boolean][] = [
+    ["", "All", () => true],
+    ["Full time", "Full time", (x) => x.full_time],
+    ["90 day", "90 day", (x) => (x.tags ?? []).some((g) => has([g], "90 day"))],
+    ...["IE", "Guru Pooja", "Satsang", "SPS", "Hatha teacher"].map((c): [string, string, (x: T) => boolean] => [c, c === "Hatha teacher" ? "Hatha teachers" : c, (x) => has(x.capabilities, c)]),
+    ["none", "No capability set", (x) => !x.full_time && !(x.tags ?? []).length && !x.capabilities.length],
+  ];
+  const kindOk = KINDS.find((k) => k[0] === kind)?.[2] ?? (() => true);
+  const ishs = ishBase.filter(kindOk);
   const ishown = ishs.slice(pg * size, pg * size + size);
 
   const saveUser = async () => {
@@ -194,6 +203,12 @@ export default function PeoplePage() {
       )}
       {(who === "ish" || who === "hatha") && <div className="card">
         <CardH title={<>{who === "hatha" ? "Hatha teachers" : "Ishangas"} <span className="sub">{ishs.length}</span></>} sub={who === "hatha" ? "Hatha teachers who can be assigned. No login needed." : "Ishangas who can be assigned. No login needed."} act={<button onClick={() => { setTf({ id: null, name: "", active: true, full: false, d90: false, caps: who === "hatha" ? ["Hatha teacher"] : [] }); window.scrollTo(0, 0); }}>{who === "hatha" ? "Add Hatha teacher" : "Add Ishanga"}</button>} />
+        {who === "ish" && (
+          <div className="fxr" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 10px" }}>
+            {KINDS.map(([k, label, f]) => { const n = ishBase.filter(f).length; if (k && !n && kind !== k) return null; return <button key={k || "all"} type="button" className="igchip" aria-pressed={kind === k} onClick={() => setU({ k, p: "0" })}>{label} <span className="sub">{n}</span></button>; })}
+            {(kind || q) && <button type="button" className="o s" onClick={() => setU({ k: "", q: "", p: "0" })}>Clear filters</button>}
+          </div>
+        )}
         <Pager total={ishs.length} page={pg} size={size} onPage={setPg} onSize={setSize} label={who === "hatha" ? "Hatha teachers" : "ishangas"} />
         <div className="pgd">
           {ishs.length === 0 && <div className="sub">No one found.</div>}
