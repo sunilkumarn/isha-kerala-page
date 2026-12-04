@@ -212,17 +212,17 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const direct = !toWeb && canPub;
   const needVenue = direct && !venueOk;
   // The creative team needs the venue in Malayalam: a scheduler must add it (or accept the suggestion) before Confirm.
-  const mlStage = staff && !travel && !isInst && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update");
+  const mlStage = (sched || (staff && r.status !== "Submitted")) && !travel && !isInst && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update");
   const addingVenue = mlStage && !r.venue_id && !!typedVenue;
   const needMl = mlStage && ((!!r.venue_id && !!r.venues && !r.venues.name_ml) || addingVenue);
   // A trip or visit has a boarding point instead of a venue; it needs Malayalam too.
   const boardEn = String((r.details as Record<string, unknown> | null)?.boarding ?? "").trim();
-  const boardStage = staff && travel && !!boardEn && (r.status === "Submitted" || r.status === "Awaiting Web Update");
+  const boardStage = (sched || (staff && r.status !== "Submitted")) && travel && !!boardEn && (r.status === "Submitted" || r.status === "Awaiting Web Update");
   const needBoardMl = boardStage && !String((r.details as Record<string, unknown> | null)?.boardingMl ?? "").trim();
   // A venue typed by the centre is added to the venue list and selected, so staff only confirm it.
   // Done for every request type except trips, which use a boarding point instead of a venue.
   useEffect(() => {
-    if (!staff || travel || r.venue_id || !typedVenue) return;
+    if (!sched || travel || r.venue_id || !typedVenue) return;
     if (r.status !== "Submitted" && r.status !== "Awaiting Web Update") return;
     let live = true;
     (async () => {
@@ -232,7 +232,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [staff, travel, r.venue_id, typedVenue, r.status, id]);
+  }, [sched, travel, r.venue_id, typedVenue, r.status, id]);
   const confirm = async (release = false) => {
     setBusy(true); setError(null);
     if (unlinked && !toWeb) { setError(`${baseName(r.program_name)} is set to publish on the website but is not linked to a website program yet. Link it first, then confirm.`); setBusy(false); return; }
@@ -271,7 +271,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   const status = r.status;
   const nextOk = NEXT_STATUS[status] ?? [];
-  const canStop = staff && (status === "Submitted" || status === "Awaiting Web Update" || status === "Web updated");
+  const canStop = staff && (status === "Submitted" ? sched : (status === "Awaiting Web Update" || status === "Web updated"));
   const dates = r.start_date ? (r.end_date && r.end_date !== r.start_date ? `${dayWord(r.start_date)} to ${dayWord(r.end_date, true)}` : dayWord(r.start_date, true)) : "Date to be decided";
   const prog = baseName(r.program_name);
   const visit = !!d.visitType || /visit$|Shivaratri at Isha/i.test(prog);
@@ -418,7 +418,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       {error && <div className="rb"><div className="why"><div>{error}</div></div></div>}
 
-      {staff && status === "Submitted" && (
+      {sched && status === "Submitted" && (
         <div className="rb">
           <div className="info" style={{ background: "var(--chip)", borderRadius: 10, padding: "10px 12px", fontSize: 13 }}>
             <div className="ln"><Ic n="person" /><div>
@@ -457,7 +457,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       )}
 
 
-      {staff && (status === "Awaiting Web Update" || status === "Web updated") && (!r.start_date || r.start_date >= today) && (
+      {sched && (status === "Awaiting Web Update" || status === "Web updated") && (!r.start_date || r.start_date >= today) && (
         <div className="rb">
           <div className="asg">
             <div className="asl">{who}</div>
@@ -503,8 +503,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         </div>
       ) : (
         <div className="acts" style={{ marginTop: 12 }}>
-          {staff && status === "Submitted" && <button disabled={busy || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>}
-          {staff && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none" }}>Edit request</Link>}
+          {sched && status === "Submitted" && <button disabled={busy || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>}
+          {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none" }}>Edit request</Link>}
           {staff && status === "Awaiting Web Update" && (askAshram
             ? <div className="rb" style={{ width: "100%" }}>
                 <div style={{ fontWeight: 600, marginBottom: 8 }}>Has this been updated in the Ashram portal?</div>
@@ -533,7 +533,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               {canStop && <button className="o dg" onClick={() => setCxOpen(true)}>Cancel or postpone</button>}
             </span>
           )}
-          {!staff && <span className="sub">The scheduling team will confirm this request.</span>}
+          {(!staff || (!sched && status === "Submitted")) && <span className="sub">The scheduling team will confirm this request.</span>}
         </div>
       ))}
 
