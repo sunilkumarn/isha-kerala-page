@@ -67,3 +67,6 @@
 /* Selected request card: a faint wash instead of the chip colour, so status chips keep their own background */
 .sch .rql .rq.sel{background:color-mix(in srgb,var(--ac) 4%,var(--card))}
 .sch .rql .rq.sel .chip,.sch .rql .rq.sel .stc:not(.wa):not(.in):not(.ok){background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+
+/* Short links page: the add/edit rows stack on a phone */
+@media(max-width:700px){.sch .spg .card .f[style*="120px"]{grid-template-columns:1fr !important}}
