@@ -26,7 +26,9 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const short = (s: string) => { const p = s.split("-"); return `${+p[2]} ${MON[+p[1] - 1]}`; };
 const rng = (a: string, b: string) => (a === b ? short(a) : `${short(a)} to ${short(b)}`);
-const tags = (p: Teacher) => { const o: string[] = []; if (p.full_time) o.push("Full time"); (p.tags ?? []).forEach((x) => o.push(x)); if (p.capabilities.some((c) => c.toLowerCase() === "ie")) o.push("IE"); return o; };
+const tags = (p: Teacher) => { const o: string[] = []; if (p.full_time) o.push("Full time"); (p.tags ?? []).forEach((x) => o.push(x)); if (p.capabilities.some((c) => c.toLowerCase() === "guru pooja")) o.push("Guru Pooja"); if (p.capabilities.some((c) => c.toLowerCase() === "ie")) o.push("IE"); return o; };
+/** The Ishanga Calendar lists only full-time, 90 day, IE and Guru Pooja ishangas. Satsang ishangas have their own calendar. */
+const onCalendar = (p: Teacher) => p.full_time || (p.tags ?? []).some((x) => x.toLowerCase() === "90 day") || p.capabilities.some((c) => ["guru pooja", "ie"].includes(c.toLowerCase()));
 const typeOf = (p: Teacher) => { const a = tags(p); return a.length ? a.join(" · ") : p.capabilities[0] || "Other"; };
 const ini = (n: string) => n.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 const txt = (e: { label: string; place: string }) => (e.place ? `${e.label} at ${e.place}` : e.label);
@@ -85,7 +87,7 @@ export default function IshangaScheduling() {
     ]);
     const e = t.error ?? l.error ?? p.error ?? r.error ?? c.error ?? g.error;
     setErr(e ? e.message : null);
-    setTeachers((t.data ?? []) as Teacher[]);
+    setTeachers(((t.data ?? []) as Teacher[]).filter(onCalendar));
     setLabels(((l.data ?? []) as { id: string; label: string; colour: string | null; kind: string | null; default_days: number | null; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({ id: x.id, name: x.label, colour: x.colour ?? "#E6E6E6", kind: x.kind ?? "c", days: x.default_days ?? 1, program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" })));
     setPlans(((p.data ?? []) as Plan[]).filter((x) => endOf(x.start_date, x.end_date) >= today));
     setReqs(((r.data ?? []) as unknown as Req[]).filter((x) => x.start_date && endOf(x.start_date, x.end_date) >= today));
@@ -116,7 +118,7 @@ export default function IshangaScheduling() {
     return map;
   }, [plans, reqs, labels, labelById, today, last]);
 
-  const types = useMemo(() => ["All", ...["Full time", "90 day", "IE"].filter((k) => teachers.some((p) => tags(p).includes(k)))], [teachers]);
+  const types = useMemo(() => ["All", ...["Full time", "90 day", "IE", "Guru Pooja"].filter((k) => teachers.some((p) => tags(p).includes(k)))], [teachers]);
   const jumped = useRef(false);
   useEffect(() => {
     if (!jump || jumped.current) return;
