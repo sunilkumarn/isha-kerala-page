@@ -38,7 +38,7 @@ function sundays(ym: string): string[] {
 const addMonth = (ym: string, k: number) => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + k, 1)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`; };
 
 /**
- * Satsang by Sunday. For each Sunday the scheduler marks the centres that hold Satsang, then chooses one ishanga for each.
+ * Satsang Ishanga Calendar. For each Sunday the scheduler marks the centres that hold Satsang, then chooses one ishanga for each.
  * Only those centres are listed. A centre with a Monthly Satsang request that Sunday is listed on its own.
  * An ishanga can be at one centre on a Sunday. When the centre's request arrives, the planned ishanga is pre-selected there.
  */
@@ -59,6 +59,11 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
   const [pick, setPick] = useState<{ d: string; ids: string[]; q: string } | null>(null);
   const [pages, setPages] = useState<Record<string, number>>({});
   const scrolled = useRef(false);
+  const dragRef = useRef<{ tid: string; from: string | null } | null>(null);
+  const [over, setOver] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const [tap, setTap] = useState("");
+  const [find, setFind] = useState("");
 
   const from = `${ym}-01`;
   const to = `${ym}-${pad(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate())}`;
@@ -189,41 +194,97 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
     say("Centres saved.");
   };
 
+  /** Put an ishanga at a centre: from the free strip, or moved from another centre (a swap if that centre already has someone). */
+  const placeAt = async (tid: string, from: City | null, to: City, d: string) => {
+    if (!satLabel) return setMsg("The Satsang label is missing under Plan labels. Ask the admin.");
+    if (from && from.id === to.id) return;
+    if (reqAt(to, d)?.teacher_id) return setMsg(`${to.name} is already confirmed for this Sunday. Change it from the request.`);
+    const t = tById.get(tid);
+    if (!t || !okFor(t)) return setMsg("You are not set up to plan this ishanga.");
+    const tp = planAt(to, d);
+    const occ = tp ? tById.get(tp.teacher_id) : undefined;
+    if (occ && !okFor(occ)) return setMsg(`${occ.name} is planned by someone else.`);
+    const fp = from ? planAt(from, d) : null;
+    setBusy(true); setMsg(null);
+    const fail = async (m: string) => { setMsg(m); await load(); setBusy(false); };
+    if (!from) {
+      const r = tp ? await supabase.from("teacher_plans").update({ teacher_id: tid }).eq("id", tp.id)
+        : await supabase.from("teacher_plans").insert({ teacher_id: tid, label_id: satLabel.id, start_date: d, end_date: d, place: to.name, status: "Planned", days: 1 });
+      if (r.error) return fail(r.error.message);
+      await log(tp ? "e" : "p", tp ? `Satsang at ${to.name}, ${short(d)}: changed to ${t.name}.` : `Planned Satsang at ${to.name} for ${t.name}, ${short(d)}.`);
+    } else if (fp && !tp) {
+      const r = await supabase.from("teacher_plans").update({ place: to.name }).eq("id", fp.id);
+      if (r.error) return fail(r.error.message);
+      await log("e", `Satsang ${short(d)}: ${t.name} moved from ${from.name} to ${to.name}.`);
+    } else if (fp && tp && occ) {
+      // Swap: free the other centre first, move this plan across, then plan the other ishanga where this one was.
+      const a = await supabase.from("teacher_plans").delete().eq("id", tp.id);
+      if (a.error) return fail(a.error.message);
+      const b = await supabase.from("teacher_plans").update({ place: to.name }).eq("id", fp.id);
+      if (b.error) return fail(b.error.message);
+      const c2 = await supabase.from("teacher_plans").insert({ teacher_id: occ.id, label_id: satLabel.id, start_date: d, end_date: d, place: from.name, status: "Planned", days: 1 });
+      if (c2.error) return fail(c2.error.message);
+      await log("e", `Satsang ${short(d)}: ${t.name} and ${occ.name} swapped, ${t.name} to ${to.name}, ${occ.name} to ${from.name}.`);
+    }
+    await load();
+    setBusy(false);
+    say("Saved.");
+  };
+  const unplace = async (c: City, d: string) => {
+    const p = planAt(c, d);
+    if (!p) return;
+    const t = tById.get(p.teacher_id);
+    if (t && !okFor(t)) return setMsg(`${t.name} is planned by someone else.`);
+    setBusy(true); setMsg(null);
+    const r = await supabase.from("teacher_plans").delete().eq("id", p.id);
+    if (r.error) setMsg(r.error.message);
+    else { await log("r", `Removed Satsang at ${c.name}, ${short(d)}, for ${t?.name ?? "an ishanga"}.`); await load(); say("Removed."); }
+    setBusy(false);
+  };
+  const endDrag = () => { dragRef.current = null; setDragging(false); setOver(""); };
+  const dropOn = async (c: City, d: string) => {
+    const dg = dragRef.current; endDrag();
+    if (dg) await placeAt(dg.tid, dg.from ? cityByName.get(key(dg.from)) ?? null : null, c, d);
+  };
+  const dropOnTray = async (d: string) => {
+    const dg = dragRef.current; endDrag();
+    if (dg?.from) { const c = cityByName.get(key(dg.from)); if (c) await unplace(c, d); }
+  };
+
   const title = `${MONF[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
   const thisMonth = new Date(Date.now() + 19800000).toISOString().slice(0, 7);
 
-  const rowFor = (c: City, d: string) => {
+  const cardFor = (c: City, d: string) => {
     const p = planAt(c, d), r = reqAt(c, d);
     const conf = r && r.teacher_id ? tById.get(r.teacher_id) : undefined;
     const cur = p ? tById.get(p.teacher_id) : undefined;
-    const locked = !canPlan || (!!cur && !okFor(cur));
-    const opts = satTeachers.slice();
-    if (cur && !opts.some((t) => t.id === cur.id)) opts.push(cur);
-    const name = conf?.name ?? cur?.name;
+    const mayMove = canPlan && !!cur && okFor(cur);
+    const armed = !!tap && !conf;
     return (
-      <div className={`sdr${key(c.name) === key(initialCentre ?? "") ? " hl" : ""}`} key={c.id}>
-        <span className={`sdav${name ? " ok" : ""}`}>{ini(c.name)}</span>
-        <div className="sdc"><b>{c.name}</b><span className="sub">{dOf(c)}</span></div>
+      <div className={`sdk${conf ? " ok" : ""}${over === `${d}|${c.id}` ? " over" : ""}${key(c.name) === key(initialCentre ?? "") ? " hl" : ""}`} key={c.id}
+        onDragOver={(e) => { if (canPlan && dragRef.current && !conf) { e.preventDefault(); setOver(`${d}|${c.id}`); } }}
+        onDragLeave={() => setOver((o) => (o === `${d}|${c.id}` ? "" : o))}
+        onDrop={(e) => { e.preventDefault(); dropOn(c, d); }}>
+        <div className="sdkt">
+          <span className={`sdav${conf || cur ? " ok" : ""}`}>{ini(c.name)}</span>
+          <div className="sdc"><b>{c.name}</b><span className="sub">{dOf(c)}</span></div>
+          {canSlots && !r ? <button className="sdx" aria-label={`Remove ${c.name} from this Sunday`} title="Remove this centre from the Sunday" disabled={busy} onClick={() => removeOne(c, d)}><Ic n="x" /></button> : <span className="sdx" />}
+        </div>
         {conf ? (
-          <b className="sdn">{conf.name}</b>
+          <div className="sdslot conf"><span className="sdia">{ini(conf.name)}</span><b>{conf.name}</b><span className="sub">Confirmed</span></div>
+        ) : cur ? (
+          <div className={`sdslot plan${mayMove ? " grab" : ""}`} draggable={mayMove} onDragStart={(e) => { dragRef.current = { tid: cur.id, from: c.name }; setDragging(true); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", cur.name); }} onDragEnd={endDrag}
+            onClick={() => { if (tap && mayMove) { /* tap on a planned centre while holding a name: swap in the held one */ placeAt(tap, null, c, d); setTap(""); } }}>
+            <span className="sdia">{ini(cur.name)}</span><b>{cur.name}</b><span className="sub">Planned</span>
+            {mayMove && <button className="sdx" aria-label={`Free ${cur.name}`} title="Free this ishanga" disabled={busy} onClick={(e) => { e.stopPropagation(); unplace(c, d); }}><Ic n="x" /></button>}
+          </div>
         ) : (
-          <select className="sdn" aria-label={`Ishanga for ${c.name} on ${short(d)}`} value={p?.teacher_id ?? ""} disabled={busy || locked} onChange={(e) => setIshanga(c, d, e.target.value)}>
-            <option value="">{canPlan ? "Choose ishanga" : "No one planned"}</option>
-            {opts.map((t) => {
-              const b = busyOn(t.id, d, p?.id);
-              const no = !okFor(t) && t.id !== p?.teacher_id;
-              return <option key={t.id} value={t.id} disabled={!!b || no}>{t.name}{b ? ` (already at ${b.replace(/^Satsang at /, "")})` : no ? " (planned by someone else)" : ""}</option>;
-            })}
-          </select>
+          <button className={`sdslot empty${armed ? " armed" : ""}`} disabled={!canPlan || busy} onClick={() => { if (tap) { placeAt(tap, null, c, d); setTap(""); } }}>
+            {!canPlan ? "No one planned" : tap ? `Place ${tById.get(tap)?.name ?? ""} here` : "Drop an ishanga here"}
+          </button>
         )}
-        <span className="sdst">
-          {conf ? <span className="stc ok"><Ic n="check" />Confirmed</span>
-            : p ? <span className="stc wa"><Ic n="hourglass" />Planned</span>
-            : r ? <Link href={`/scheduling/${r.id}`} className="stc in">Request raised</Link>
-            : <span className="stc mu">Not planned</span>}
-          {conf && r && <Link href={`/scheduling/${r.id}`} className="lk">Open request</Link>}
-        </span>
-        {canSlots && !r ? <button className="sdx" aria-label={`Remove ${c.name}`} disabled={busy} onClick={() => removeOne(c, d)}><Ic n="x" /></button> : <span className="sdx" />}
+        {r && !r.teacher_id && <Link href={`/scheduling/${r.id}`} className="lk">Request raised{p ? ", ishanga will be pre-selected" : ", waiting for an ishanga"}</Link>}
+        {conf && r && <Link href={`/scheduling/${r.id}`} className="lk">Open request</Link>}
       </div>
     );
   };
@@ -231,7 +292,7 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
   const card = (d: string) => {
     const rows = rowsOn(d);
     const have = rows.filter((c) => planAt(c, d) || reqAt(c, d)?.teacher_id).length;
-    const free = satTeachers.filter((t) => !busyOn(t.id, d));
+    const free = satTeachers.filter((t) => okFor(t) && !busyOn(t.id, d));
     const pg = Math.min(pages[d] ?? 0, Math.max(0, Math.ceil(rows.length / PER) - 1));
     const shown = rows.slice(pg * PER, pg * PER + PER);
     const open = pick?.d === d;
@@ -272,9 +333,27 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
         )}
         {rows.length > 0 && (
           <>
+            {canPlan && (
+              <div className={`sdtray${over === `${d}|tray` ? " over" : ""}`}
+                onDragOver={(e) => { if (dragRef.current?.from) { e.preventDefault(); setOver(`${d}|tray`); } }}
+                onDragLeave={() => setOver((o) => (o === `${d}|tray` ? "" : o))}
+                onDrop={(e) => { e.preventDefault(); dropOnTray(d); }}>
+                <div className="sdtt"><b>Free this Sunday</b>
+                  <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find ishanga" aria-label="Find ishanga" />
+                  <span className="sub">{free.length} free{tap ? `. Now tap a centre to place ${tById.get(tap)?.name ?? ""}.` : ". Drag a name onto a centre. On a phone, tap a name, then a centre."}</span>
+                </div>
+                <div className="sdchips">
+                  {free.filter((t) => key(t.name).includes(key(find))).map((t) => (
+                    <button key={t.id} type="button" className={`sdic${tap === t.id ? " on" : ""}`} draggable disabled={busy}
+                      onDragStart={(e) => { dragRef.current = { tid: t.id, from: null }; setDragging(true); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", t.name); }} onDragEnd={endDrag}
+                      onClick={() => setTap(tap === t.id ? "" : t.id)}><span className="sdia">{ini(t.name)}</span>{t.name}</button>
+                  ))}
+                  {!free.length && <span className="sub">Every ishanga you can plan is placed.</span>}
+                </div>
+              </div>
+            )}
             {rows.length > PER && <Pager total={rows.length} page={pg} size={PER} onPage={(n) => setPages({ ...pages, [d]: n })} label="centres" />}
-            <div className="sdrows">{shown.map((c) => rowFor(c, d))}</div>
-            <div className="sdfree"><span>Free this Sunday</span>{free.length ? free.map((t) => <span className="sdfc" key={t.id}>{t.name}</span>) : <span>Every Satsang ishanga is placed.</span>}</div>
+            <div className={`sdgrid${dragging ? " dragging" : ""}`}>{shown.map((c) => cardFor(c, d))}</div>
           </>
         )}
       </section>

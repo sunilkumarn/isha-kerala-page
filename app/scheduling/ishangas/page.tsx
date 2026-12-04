@@ -7,7 +7,6 @@ import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
-import SatsangPlan from "./SatsangPlan";
 
 type Teacher = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
 type Label = { id: string; name: string; colour: string; kind: string; days: number; program: string; progDays: number; language: string };
@@ -44,7 +43,7 @@ export default function IshangaScheduling() {
   const me = useMe();
   const canPlan = isStaff(me) && (isAdmin(me) || !!me?.roles.includes("scheduling"));
   const okFor = (t?: Pick<Teacher, "capabilities" | "full_time" | "tags"> | null) => canPlan && !!t && canPlanFor(me, t);
-  const [tab, setTab] = useState<"cal" | "sat" | "log">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "sat" ? "sat" : "cal"));
+  const [tab, setTab] = useState<"cal" | "log">("cal");
   const [type, setType] = useState("All");
   const [prog, setProg] = useState<string | null>(null);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -69,8 +68,9 @@ export default function IshangaScheduling() {
   // Opened from a request: ?date=2027-01-10&to=2027-01-12&teacher=<id> scrolls the calendar to that date and teacher.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
+    if (q.get("view") === "sat") { window.location.replace(`/scheduling/satsang?${q.toString()}`); return; }
     const a = q.get("date");
-    if (!a || q.get("view") === "sat") return;
+    if (!a) return;
     setJump({ a, b: q.get("to") || a, t: q.get("teacher") ?? "" });
   }, []);
 
@@ -212,7 +212,7 @@ export default function IshangaScheduling() {
     return () => document.removeEventListener("mouseup", up);
   });
 
-  if (!isStaff(me)) return <div className="card"><h2>Not available</h2><div className="sub">Ishanga scheduling is for the scheduling volunteers.</div></div>;
+  if (!isStaff(me)) return <div className="card"><h2>Not available</h2><div className="sub">The Ishanga Calendar is for the scheduling volunteers.</div></div>;
 
   const person0 = comp?.mode === "edit" ? teachers.find((x) => x.name === comp.people[0]) : null;
   const ro = !canPlan || (comp?.mode === "edit" && !okFor(person0));
@@ -305,19 +305,16 @@ export default function IshangaScheduling() {
   return (
     <div className="igpage">
       <div className="igtop">
-        <div><h1>Ishanga scheduling</h1><div className="sub">Plan where each ishanga goes. Everyone’s availability is in one view, and requests the scheduler assigns appear here.</div></div>
-        {canPlan && tab !== "sat" && <button className="igadd" onClick={() => openNew()}><Ic n="plus" />Add program</button>}
+        <div><h1>Ishanga Calendar</h1><div className="sub">Plan where each ishanga goes. Everyone’s availability is in one view, and requests the scheduler assigns appear here.</div></div>
+        {canPlan && <button className="igadd" onClick={() => openNew()}><Ic n="plus" />Add program</button>}
       </div>
       <div className="igtabs" role="tablist">
-        <button role="tab" aria-selected={tab === "cal"} onClick={() => setTab("cal")}><Ic n="calendar" />Calendar</button>
-        <button role="tab" aria-selected={tab === "sat"} onClick={() => setTab("sat")}><Ic n="person" />Satsang by Sunday</button>
+        <button role="tab" aria-selected={tab === "cal"} onClick={() => setTab("cal")}><Ic n="calendar" />Ishanga Calendar</button>
         <button role="tab" aria-selected={tab === "log"} onClick={() => setTab("log")}><Ic n="clock" />Changes</button>
       </div>
       {err && <div className="err" role="alert">{err}</div>}
 
-      {tab === "sat" ? (
-        <SatsangPlan okFor={(t) => okFor(t)} canPlan={canPlan} canSlots={isAdmin(me) || (!!me?.roles.includes("scheduling") && (me?.plans_for ?? []).includes("Satsang"))} email={me?.email} initialDate={typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("date") ?? undefined : undefined} initialCentre={typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("centre") ?? undefined : undefined} />
-      ) : tab === "cal" ? (
+      {tab === "cal" ? (
         <>
           <div className="igtools">
             <div className="igchips">{types.map((k) => <button key={k} className="igchip" aria-pressed={type === k} onClick={() => setType(k)}>{k}</button>)}</div>

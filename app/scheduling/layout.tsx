@@ -103,7 +103,8 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     ["home", isStaff(me) ? "Home" : "My requests", "/scheduling", pathname === "/scheduling"],
     ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"],
   ];
-  if (isStaff(me)) items.push(["calendar", "Ishanga scheduling", "/scheduling/ishangas", pathname.startsWith("/scheduling/ishangas")]);
+  if (isStaff(me)) items.push(["calendar", "Ishanga Calendar", "/scheduling/ishangas", pathname.startsWith("/scheduling/ishangas")]);
+  if (isStaff(me)) items.push(["users", "Satsang Ishanga Calendar", "/scheduling/satsang", pathname.startsWith("/scheduling/satsang")]);
   if (isStaff(me)) items.push(["share", "Share upcoming programs", "/scheduling/share", pathname.startsWith("/scheduling/share")]);
   // Work flows from the creative team to the communication team, so they sit in that order.
   if (isCreative(me) || me.roles.includes("communication")) items.push(["image", "Creatives", "/scheduling/creatives", pathname.startsWith("/scheduling/creatives")]);
