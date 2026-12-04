@@ -492,11 +492,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       {!creative && (cxOpen ? (
         <div className="rb">
-          <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>Cancel or postpone this program</div>
+          <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>Cancel this program</div>
           <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason (kept with the request)" aria-label="Reason" />
-          <div className="sub" style={{ marginTop: 6 }}>A postponed program waits in Cancelled / Postponed until Scheduling moves it back to Requests.</div>
+          <div className="sub" style={{ marginTop: 6 }}>A cancelled program stays in Cancelled. If it happens later, the centre coordinator raises a new request.</div>
           <div className="acts" style={{ marginTop: 8 }}>
-            <button className="o" disabled={busy || !why.trim()} onClick={() => stop("Postponed")}>Postpone</button>
             <button className="o dg" disabled={busy || !why.trim()} onClick={() => stop("Cancelled")} style={{ marginLeft: 0 }}>Cancel program</button>
             <button className="o" onClick={() => { setCx(null); setCxOpen(false); }}>Keep it</button>
           </div>
@@ -524,13 +523,13 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               </div>
             : <button disabled={busy || (canPub && !venueOk)} onClick={() => { if (unlinked) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else setAskAshram(true); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{canPub ? "Web update" : "Mark web updated"}</button>)}
           {staff && status === "Web updated" && <button className="o" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
-          {staff && (status === "Cancelled" || status === "Postponed") && nextOk.some((n) => n.to === "Submitted") && (
+          {staff && status === "Postponed" && nextOk.some((n) => n.to === "Submitted") && (
             <button className="o" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>
           )}
           {!creative && (
             <span style={{ marginLeft: "auto", display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
               <button type="button" className="o" onClick={() => setShowHist(!showHist)}>{showHist ? "Hide history" : `History (${hist.length})`}</button>
-              {canStop && <button className="o dg" onClick={() => setCxOpen(true)}>Cancel or postpone</button>}
+              {canStop && <button className="o dg" onClick={() => setCxOpen(true)}>Cancel program</button>}
             </span>
           )}
           {(!staff || (!sched && status === "Submitted")) && <span className="sub">The scheduling team will confirm this request.</span>}

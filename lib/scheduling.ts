@@ -31,12 +31,10 @@ export const STATUS_STYLE: Record<string, string> = {
 export const NEXT_STATUS: Record<string, { to: Status; label: string }[]> = {
   Submitted: [
     { to: "Awaiting Web Update", label: "Confirm" },
-    { to: "Postponed", label: "Postpone" },
     { to: "Cancelled", label: "Cancel" },
   ],
   "Awaiting Web Update": [
     { to: "Web updated", label: "Mark web updated" },
-    { to: "Postponed", label: "Postpone" },
     { to: "Cancelled", label: "Cancel" },
   ],
   "Web updated": [
@@ -47,7 +45,7 @@ export const NEXT_STATUS: Record<string, { to: Status; label: string }[]> = {
     { to: "Submitted", label: "Reopen" },
     { to: "Cancelled", label: "Cancel" },
   ],
-  Cancelled: [{ to: "Submitted", label: "Reopen" }],
+  Cancelled: [],   // a cancelled program stays cancelled; the centre raises a new request if it happens later
   Archived: [],
 };
 
