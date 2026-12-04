@@ -77,6 +77,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [planLabels, setPlanLabels] = useState<PlanLabel[]>([]);
   const [slCands, setSlCands] = useState<{ place: string; url: string }[]>([]);
   const [slUrl, setSlUrl] = useState("");
+  const [rlOpen, setRlOpen] = useState(false);
+  const [rlVal, setRlVal] = useState("");
   const [by, setBy] = useState<string>("Ashram");
   const [sendWeb, setSendWeb] = useState(true);
   const [optional, setOptional] = useState(true);
@@ -153,6 +155,17 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     if (!slCands.some((c) => c.url === url)) {
       await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: "", url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
     }
+  };
+  // Programs the centre runs: the registration link the centre gave (or staff add later) becomes the website's Register button.
+  const regLinkSaved = String((r.details as Record<string, unknown> | null)?.regLink ?? "").trim();
+  const rlOk = !rlVal.trim() || /^https?:\/\/\S+\.\S+$/.test(rlVal.trim());
+  const saveRegLink = async () => {
+    setBusy(true); setError(null);
+    const { error: e1 } = await supabase.from("requests").update({ details: { ...d, regLink: rlVal.trim() }, updated_at: new Date().toISOString() }).eq("id", id);
+    if (e1) { setError(e1.message); setBusy(false); return; }
+    await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: rlVal.trim() ? "Registration link saved" : "Registration link removed" });
+    if (status === "Web updated" && canPub) { const p = await supabase.rpc("publish_request", { p_request: id }); if (p.error) setError(p.error.message); }
+    setRlOpen(false); setBusy(false); await done();
   };
   const change = async (patch: Record<string, unknown>, action: string) => {
     setBusy(true); setError(null);
@@ -403,7 +416,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         }
         const visitRows: React.ReactNode[] = [];
         if (visit && d.fee) visitRows.push(<div className="ln" key="vf"><Ic n="rupee" /><div><span className="xk">Fee, set by the centre:</span> <b>{inr(d.fee)} per person</b></div></div>);
-        if (visit && d.regLink) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={S(d.regLink)} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
+        if (d.regLink) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={S(d.regLink)} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
         const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
         const secs = [
           sec("Program", progRows), sec("Visit", visitRows),
@@ -416,6 +429,23 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       )}
       {slSaved && (staff || status === "Web updated") && (
         <div className="info"><div className="ln"><Ic n="ext" /><div><span className="xk">Registration link:</span> <a className="lk" href={slSaved} target="_blank" rel="noreferrer">{slSaved.replace(/^https?:\/\//, "")}</a><Cp text={slSaved} on /></div></div></div>
+      )}
+      {staff && !toWeb && canPub && (status === "Submitted" || status === "Awaiting Web Update" || status === "Web updated") && (
+        <div className="info"><div className="ln"><Ic n="ext" /><div>
+          <span className="xk">Registration link:</span>{" "}
+          {rlOpen ? (
+            <>
+              <input className="tx" inputMode="url" placeholder="https://…" value={rlVal} onChange={(e) => setRlVal(e.target.value)} aria-label="Registration link" />
+              {!rlOk && <div className="sub">The link must start with http:// or https://.</div>}
+              <div className="acts"><button disabled={busy || !rlOk} onClick={saveRegLink}>Save link</button><button className="o" disabled={busy} onClick={() => setRlOpen(false)}>Cancel</button></div>
+            </>
+          ) : (
+            <>
+              {regLinkSaved ? <><a className="lk" href={regLinkSaved} target="_blank" rel="noreferrer">{regLinkSaved.replace(/^https?:\/\//, "")}</a><Cp text={regLinkSaved} on /> </> : <span className="sub">none given. The website shows no Register button without one. </span>}
+              <button type="button" className="mll" onClick={() => { setRlVal(regLinkSaved); setRlOpen(true); }}>{regLinkSaved ? "Change" : "Add link"}</button>
+            </>
+          )}
+        </div></div></div>
       )}
       {r.teachers?.name && status !== "Submitted" && status !== "Cancelled" && status !== "Postponed" && (staff || status === "Awaiting Web Update" || status === "Web updated") && (
         <div className="info"><div className="ln"><Ic n="person" /><div><span className="xk">{hatha ? "Hatha teacher:" : "Ishanga:"}</span> <b>{r.teachers.name}</b></div></div></div>
