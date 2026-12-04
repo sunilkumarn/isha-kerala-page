@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, NEXT_STATUS, creativeForCentre, daysBetween, isStaff, shortLinkKind, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { CallBtns, persons } from "./Contact";
@@ -515,7 +515,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                 {slKind && (
                   <div className="f" style={{ gridTemplateColumns: "1fr", marginBottom: 10 }}>
                     <div>
-                      <label htmlFor="sl_u">Registration short link ({slKind})</label>
+                      <label htmlFor="sl_u">Registration short link ({kindLabel(slKind)})</label>
                       <input id="sl_u" inputMode="url" placeholder="https://isha.co/…" value={slUrl} onChange={(e) => setSlUrl(e.target.value)} />
                       {slCands.length > 1 && (
                         <div className="acts" style={{ marginTop: 6, flexWrap: "wrap" }}>
