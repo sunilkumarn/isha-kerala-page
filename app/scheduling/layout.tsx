@@ -110,6 +110,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
           <div className="inr">
             <div className="brand"><Logo /><span>Kerala Programs</span></div>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <button className="o sm" style={{ color: "#fff", borderColor: "#4A6AA3" }} onClick={() => router.push("/scheduling/account")}>Change password</button>
               <button
                 className="o sm"
                 style={{ color: "#fff", borderColor: "#4A6AA3" }}
