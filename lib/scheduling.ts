@@ -243,10 +243,11 @@ export function creativeChip(state: string | null | undefined, assignedLabel = "
 }
 
 
-/** The place a request is shown under: the place chosen on the request, or else the centre. */
+/** The centre, with the place chosen on the request added after it. The centre is always shown. */
 export function centreLabel(r: { details?: Record<string, unknown> | null; cities?: { name: string } | null }): string {
   const p = typeof r.details?.place === "string" ? r.details.place.trim() : "";
-  return p || (r.cities?.name ?? "");
+  const c = r.cities?.name ?? "";
+  return p ? (c ? `${c} · ${p}` : p) : c;
 }
 
 /** Public contact numbers are kept per centre and program type. A contact is named like "Kollam - Satsang"; this reads the type from the name. */

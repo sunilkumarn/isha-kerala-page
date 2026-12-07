@@ -127,7 +127,7 @@ export default function IshangaScheduling() {
     for (const r of reqs) {
       const lab = labelForRequest(r, labels);
       const end = endOf(r.start_date!, r.end_date);
-      put(r.teacher_id!, r.start_date!, end, { key: `r${r.id}`, req: r, label: lab?.name ?? base(r.program_name), place: [r.place?.trim(), r.cities?.name].filter(Boolean).join(", "), colour: lab?.colour ?? "#E6E6E6", status: "Confirmed", noRequest: false, start: r.start_date!, end });
+      put(r.teacher_id!, r.start_date!, end, { key: `r${r.id}`, req: r, label: lab?.name ?? base(r.program_name), place: [r.cities?.name, r.place?.trim()].filter(Boolean).join(" · "), colour: lab?.colour ?? "#E6E6E6", status: "Confirmed", noRequest: false, start: r.start_date!, end });
     }
     return map;
   }, [plans, reqs, labels, labelById, today, last]);
@@ -261,7 +261,7 @@ export default function IshangaScheduling() {
             <div className="info"><b>{comp.people[0]}</b> · {typeOf(teachers.find((p) => p.name === comp.people[0]) ?? ({ capabilities: [], tags: [], full_time: false } as unknown as Teacher))}</div>
             {linked ? (
               <div className="info" style={{ justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                <div>Centre request <b>{comp.req!.id.slice(0, 8)}</b><br />{comp.req!.program_name} · {[comp.req!.place?.trim(), comp.req!.cities?.name].filter(Boolean).join(", ")}<br /><span className="mut">Change the person or dates from the request.</span></div>
+                <div>Centre request <b>{comp.req!.id.slice(0, 8)}</b><br />{comp.req!.program_name} · {[comp.req!.cities?.name, comp.req!.place?.trim()].filter(Boolean).join(" · ")}<br /><span className="mut">Change the person or dates from the request.</span></div>
                 <Link href={`/scheduling/${comp.req!.id}`} className="o" style={{ textDecoration: "none", padding: "9px 14px", border: "1.5px solid var(--line)", borderRadius: 10, fontWeight: 600 }}>Open request</Link>
               </div>
             ) : <div className="mut">Not linked to a centre request.</div>}

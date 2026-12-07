@@ -71,7 +71,7 @@ export default function Bell({ email, to, seenAt, startedOnly, teams }: { email:
       if (!h.action || !h.requests || (h.by_email ?? "").toLowerCase() === email.toLowerCase()) return;
       // The creative coordinator hears about a request only once its creative is under way (assigned or beyond), not while it is still to make.
       if (startedOnly && !h.requests.creative_state) return;
-      const place = `${base(h.requests.program_name)} · ${h.requests.place?.trim() || h.requests.cities?.name || ""}`;
+      const place = `${base(h.requests.program_name)} · ${[h.requests.cities?.name, h.requests.place?.trim()].filter(Boolean).join(" · ")}`;
       const st = /^Status: .*→ Cancelled(?: \((.*)\))?$/.exec(h.action);
       if (st) {
         const need = (h.changes ?? {}) as { needs?: string[] };
