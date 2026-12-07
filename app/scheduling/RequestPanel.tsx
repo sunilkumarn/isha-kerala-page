@@ -374,8 +374,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               return <span title={exact}>{staff && sender ? <>Sent by {sender} · <span className="pdago">{ago}</span></> : <>Requested <span className="pdago">{ago}</span></>}</span>;
             })()}
             {r.teachers?.name && status !== "Cancelled" && status !== "Postponed" && (staff || status === "Awaiting Web Update" || status === "Web updated")
-              ? <span className="pdw">{hatha ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></span>
-              : !r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <span className="pdw no">No Ishanga assigned</span> : null}
+              ? <span className="pdw"><Ic n="person" />{hatha ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></span>
+              : !r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <span className="pdw no"><Ic n="person" />No Ishanga assigned</span> : null}
           </div></div>
         {meta && <div className="pdm">{meta}</div>}
       </div>

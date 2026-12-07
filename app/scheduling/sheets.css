@@ -761,7 +761,7 @@
 .sch .cg{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
 .sch .rq.pdp, .sch.mdp .rql #dtl .rq.pdp{border:1px solid var(--line)!important;border-top:3px solid var(--bar)!important;border-top:3px solid var(--bar);border-left-width:1px;padding:16px 18px}
 .sch .pdh .pdt{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
-.sch .pdh .pdt b{font-size:19px;color:var(--ink)}
+.sch .pdh .pdt>b{font-size:19px;color:var(--ink)}
 .sch .pdh .pdt span{font-size:13px;color:var(--mut)}
 .sch .pdh .pdm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-size:14px;color:var(--ink)}
 .sch .pdh .pds{margin:8px 0 6px;padding-bottom:12px;border-bottom:1px solid var(--line)}
@@ -1421,7 +1421,7 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Header: title never breaks; the right-hand stack drops under it when there is not enough room */
 .sch .pdh .pdt{flex-wrap:wrap;row-gap:4px}
-.sch .pdh .pdt b{white-space:nowrap;flex:0 0 auto}
+.sch .pdh .pdt>b{white-space:nowrap;flex:0 0 auto}
 .sch .pdh .pdr{max-width:none;margin-left:auto}
 .sch .pdh .pdr span{white-space:nowrap}
 .sch .pdh .pdr .pdago{border-bottom:1px dotted var(--mut);cursor:help}
@@ -1429,7 +1429,13 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Detail header as a grid: title and details line stack on the left, the sent-by / Ishanga stack sits on the right across both rows (no gap under the title) */
 .sch .pdh{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:start}
 .sch .pdh .pdt{display:contents}
-.sch .pdh .pdt b{grid-column:1;grid-row:1;overflow:hidden;text-overflow:ellipsis;align-self:start}
+.sch .pdh .pdt>b{grid-column:1;grid-row:1;overflow:hidden;text-overflow:ellipsis;align-self:start}
 .sch .pdh .pdr{grid-column:2;grid-row:1 / span 2;margin-left:0}
 .sch .pdh .pdm{grid-column:1;grid-row:2;margin-top:4px}
 .sch .pdh>*:not(.pdt):not(.pdm){grid-column:1 / -1}
+
+/* Ishanga line in the detail header: small icon, same size as the rest of the stack */
+.sch .pdh .pdr .pdw{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.sch .pdh .pdr .pdw .ic{width:14px;height:14px;color:var(--mut);flex:none}
+.sch .pdh .pdr .pdw b{font-size:13px;font-weight:700;color:var(--ink)}
+.sch .pdh .pdr .pdw.no{font-style:normal}
