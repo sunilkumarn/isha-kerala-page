@@ -1559,3 +1559,17 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Force the segment to the bar's height; another button rule was making it taller than the bar and the number fell outside the visible part. */
 .sch .ovbar .ovseg{height:22px!important;min-height:0!important;max-height:22px}
 .sch .ovbar .ovseg{border-radius:0!important;border-top:0!important;border-bottom:0!important;border-left:0!important}
+
+/* Needs action and Recent activity side by side */
+.sch .ovrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.sch .ovrow.one{grid-template-columns:minmax(0,1fr)}
+@media(max-width:900px){.sch .ovrow{grid-template-columns:minmax(0,1fr)}}
+.sch .ovrow .ova{flex-wrap:wrap;gap:6px 12px}
+.sch .ovrow .ovh{order:3;text-align:left;min-width:0;flex-basis:100%}
+.sch .ovrow .ovat{flex:1 1 60%}
+/* Straight stripe and full-width dividers on action rows */
+.sch .ova{border-radius:0!important;border-left:0!important;border-right:0!important;box-shadow:inset 3px 0 0 var(--kc,var(--line));padding-left:14px}
+.sch .ova:hover{box-shadow:inset 3px 0 0 var(--kc,var(--line))}
+
+/* Pipeline beside Needs action: stats two by two, equal card heights */
+.sch .ovrow{align-items:stretch}
