@@ -213,7 +213,9 @@ export default function CreativesPage() {
   const tabBar = (
     <div className="inr" role="tablist">
       <button className={`tb${view === "dash" ? " on" : ""}`} role="tab" aria-selected={view === "dash"} onClick={() => setView("dash")}><Ic n="chart" />Dashboard</button>
-      <button className={`tb${view === "list" ? " on" : ""}`} role="tab" aria-selected={view === "list"} onClick={() => setView("list")}><Ic n="image" />Creatives{counts.make ? <i>{counts.make}</i> : null}</button>
+      {([...KEYS.map((k) => [k, LABEL[k], counts[k]]), ["all", "All", mine.length]] as [string, string, number][]).map(([k, label, n]) => (
+        <button key={k} className={`tb${view === "list" && filter === k ? " on" : ""}`} role="tab" aria-selected={view === "list" && filter === k} onClick={() => { setFilter(k as "all" | Key); setView("list"); }}>{label}{n ? <i>{n}</i> : null}</button>
+      ))}
     </div>
   );
 
@@ -344,12 +346,12 @@ export default function CreativesPage() {
 
   const listView = (
     <>
-      <div className="pghd"><h1>Creatives</h1><div className="sub">{coord ? "Confirmed and web updated programs. Tap a program to assign it, add links, review or deliver it." : vol ? "The programs assigned to you. Tap one to add your Drive links, then send it for review." : "Programs that are ready to deliver."}</div></div>
-      <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
+      <div className="pghd"><h1>{coord && filter !== "all" ? LABEL[filter] : "Creatives"}</h1><div className="sub">{coord ? "Confirmed and web updated programs. Tap a program to assign it, add links, review or deliver it." : vol ? "The programs assigned to you. Tap one to add your Drive links, then send it for review." : "Programs that are ready to deliver."}</div></div>
+      {!coord && <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
         {([["all", "All", mine.length], ...KEYS.filter((k) => !vol || (k !== "make" && k !== "cx")).map((k) => [k, LABEL[k], counts[k]])] as [string, string, number][]).map(([k, label, n]) => (
           <button key={k} role="tab" className={filter === k ? "on" : ""} onClick={() => setFilter(k as "all" | Key)}>{label} {n}</button>
         ))}
-      </div>
+      </div>}
       <div className="card rql">
         <div className="cardh" style={{ display: "block" }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or program" aria-label="Search" style={{ width: "100%" }} />
