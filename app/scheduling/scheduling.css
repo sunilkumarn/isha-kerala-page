@@ -1,7 +1,7 @@
 /* Program scheduling: same look as the sheets scheduling app (navy bar, gold edge, rounded cards, pill and tile choices). */
-.sch{--bg:#F2F5FA;--card:#fff;--ink:#0E1A2E;--mut:#56647A;--line:#D8E0EC;--ac:#1A4D9E;--on:#fff;--gold:#F07F1E;--chip:#E3EAF5;--warn:#B8400C;--bar:#0B2447;--bar-ink:#fff;--sel:#F6F8FC;
+.sch{--bg:#F2F5FA;--card:#fff;--ink:#0E1A2E;--mut:#56647A;--line:#D8E0EC;--ac:#1A4D9E;--on:#fff;--gold:#E5B94B;--chip:#E3EAF5;--warn:#B8400C;--bar:#0B2447;--bar-ink:#fff;--sel:#F6F8FC;
   background:var(--bg);color:var(--ink);font-family:var(--font-hanken),"Noto Sans Malayalam",system-ui,sans-serif;font-size:15px;line-height:1.45;min-height:calc(100vh - 4rem)}
-@media(prefers-color-scheme:dark){.sch{--bg:#08111F;--card:#0F1C31;--ink:#E6EDF8;--mut:#9AABC4;--line:#223552;--ac:#6EA8FF;--on:#06142B;--gold:#FF9A3D;--chip:#1A2B47;--warn:#FF9466;--bar:#050D1A;--bar-ink:#E6EDF8;--sel:#14233B}}
+@media(prefers-color-scheme:dark){.sch{--bg:#08111F;--card:#0F1C31;--ink:#E6EDF8;--mut:#9AABC4;--line:#223552;--ac:#6EA8FF;--on:#06142B;--gold:#E5B94B;--chip:#1A2B47;--warn:#FF9466;--bar:#050D1A;--bar-ink:#E6EDF8;--sel:#14233B}}
 .sch *{box-sizing:border-box}
 .sch-bar{background:var(--bar);color:var(--bar-ink);border-bottom:3px solid var(--gold)}
 .sch-bar>div{max-width:1000px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
