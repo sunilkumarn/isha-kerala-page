@@ -161,7 +161,7 @@ export default function CreativesPage() {
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return mine.filter((r) => (filter === "all" || keyOf(r) === filter) && (!needle || `${r.cities?.name ?? ""} ${r.program_name}`.toLowerCase().includes(needle)));
+    return mine.filter((r) => (filter === "all" || keyOf(r) === filter) && (!needle || `${centreLabel(r)} ${r.program_name}`.toLowerCase().includes(needle)));
   }, [mine, filter, q]);
   useEffect(() => { setPage(0); }, [filter, q]);
   // The wide layout is switched on the page root, as the Requests page does.
