@@ -88,11 +88,11 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   const creativeOnly = !isStaff(me) && (isCreative(me) || me.roles.includes("communication")) && !me.roles.includes("requester");
   const items: [string, string, string, boolean][] = creativeOnly ? [] : [
     ["home", isStaff(me) ? "Home" : "My requests", "/scheduling", pathname === "/scheduling"],
-    ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"],
   ];
+  const newReq: [string, string, string, boolean] | null = creativeOnly ? null : ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"];
   if (isStaff(me)) items.push(["calendar", "Ishanga Calendar", "/scheduling/ishangas", pathname.startsWith("/scheduling/ishangas")]);
-  if (isStaff(me)) items.push(["users", "Satsang Ishanga Calendar", "/scheduling/satsang", pathname.startsWith("/scheduling/satsang")]);
-  if (isStaff(me)) items.push(["share", "Share upcoming programs", "/scheduling/share", pathname.startsWith("/scheduling/share")]);
+  if (isStaff(me)) items.push(["users", "Satsang Calendar", "/scheduling/satsang", pathname.startsWith("/scheduling/satsang")]);
+  if (isStaff(me)) items.push(["share", "Share programs", "/scheduling/share", pathname.startsWith("/scheduling/share")]);
   // Work flows from the creative team to the communication team, so they sit in that order.
   if (isCreative(me) || me.roles.includes("communication")) items.push(["image", "Creatives", "/scheduling/creatives", pathname.startsWith("/scheduling/creatives")]);
   if (me.roles.includes("communication") || isAdmin(me)) items.push(["chat", "Communication", "/scheduling/communication", pathname.startsWith("/scheduling/communication")]);
@@ -109,7 +109,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   if (isStaff(me)) sets.push(["ext", "Short links", "/scheduling/settings/short-links", "Web"]);
   if (isCreativeCoordinator(me)) sets.push(["folder", "Source files", "/scheduling/settings/source-files", "Web"]);
   const inSettings = pathname.startsWith("/scheduling/settings") || pathname.startsWith("/scheduling/people");
-  if (sets.length) items.push(["gear", "Settings", sets[0][2], inSettings]);
+  const gear: [string, string, string, boolean] | null = sets.length ? ["gear", "Settings", sets[0][2], inSettings] : null;
 
   return (
     <MeContext.Provider value={me}>
@@ -130,8 +130,11 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
           </div>
           <div className="tools">
             {items.map(([icon, label, href, on]) => (
-              <button key={label} className={on ? "on" : ""} onClick={() => router.push(href)}><Ic n={icon} />{label}</button>
+              <button key={label} className={on ? "on" : ""} aria-current={on ? "page" : undefined} onClick={() => router.push(href)}><Ic n={icon} />{label}</button>
             ))}
+            <span className="tsp" aria-hidden="true" />
+            {gear && <button className={gear[3] ? "on" : ""} aria-current={gear[3] ? "page" : undefined} onClick={() => router.push(gear[2])}><Ic n={gear[0]} />{gear[1]}</button>}
+            {newReq && <button className={`tcta${newReq[3] ? " on" : ""}`} onClick={() => router.push(newReq[2])}><Ic n={newReq[0]} />{newReq[1]}</button>}
           </div>
         </header>
         <div id="sch-tbar" className={`tbar${pathname === "/scheduling" ? " home" : ""}`}>
