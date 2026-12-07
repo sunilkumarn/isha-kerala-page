@@ -241,3 +241,27 @@ export function creativeChip(state: string | null | undefined, assignedLabel = "
   if (state === "Assigned") return { tone: "in", icon: "usercheck", label: assignedLabel };
   return { tone: "wa", icon: "hourglass", label: "To make" };
 }
+
+
+/** Public contact numbers are kept per centre and program type. A contact is named like "Kollam - Satsang"; this reads the type from the name. */
+export const CONTACT_TYPES = ["Inner Engineering", "Satsang", "Hatha Yoga", "Ashram Visit", "Free Yoga", "Guru Pooja and Poornima", "Isha Sangamam"] as const;
+export function contactTypeOf(name: string): string | null {
+  const n = (name ?? "").trim();
+  if (/free yoga/i.test(n)) return "Free Yoga";
+  if (/guru\s*poo/i.test(n)) return "Guru Pooja and Poornima";
+  if (/sangamam/i.test(n)) return "Isha Sangamam";
+  if (/ashram visit|\bAV$/i.test(n)) return "Ashram Visit";
+  if (/\b(hatha|hata|hatat)|\bHY\b|yogasanas/i.test(n)) return "Hatha Yoga";
+  if (/(^|[\s-])IE$/i.test(n)) return "Inner Engineering";
+  if (/satsang$/i.test(n)) return "Satsang";
+  return null;
+}
+/** The contact type a request's program uses. */
+export function contactTypeForProgram(base: string): string | null {
+  const m: Record<string, string> = { "Inner Engineering": "Inner Engineering", "Monthly Satsang": "Satsang", "Hatha Yoga": "Hatha Yoga", "Ashram Visit": "Ashram Visit", "Free Yoga": "Free Yoga", "Guru Pooja": "Guru Pooja and Poornima", "Guru Purnima": "Guru Pooja and Poornima", "Isha Sangamam": "Isha Sangamam" };
+  return m[base] ?? null;
+}
+/** Splits a stored number such as "9746729988 & 9207918703" into its numbers, dropping +91 and spaces. A landline keeps its leading 0. */
+export function splitPhones(v: string | null | undefined): string[] {
+  return (v ?? "").split(/&|,|\/|\band\b/i).map((x) => { let d = x.replace(/\D/g, ""); if (d.length === 12 && d.startsWith("91")) d = d.slice(2); return d; }).filter((x) => x.length >= 10 && x.length <= 11);
+}
