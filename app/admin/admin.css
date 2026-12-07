@@ -2,5 +2,5 @@
 .adm{color-scheme:light dark;--bg:#F2F5FA;--card:#fff;--ink:#0E1A2E;--mut:#56647A;--line:#D8E0EC;--ac:#1A4D9E;--on:#fff;--gold:#F07F1E;--chip:#E3EAF5;--warn:#B8400C;--bar:#0B2447;--bar-ink:#fff;--sel:#F6F8FC;--ok:#1B7F4B;--no:#B3261E;--ok-b:#D7F0DE;--ok-t:#14532D;background:var(--bg);color:var(--ink);font-family:var(--font-hanken),"Hanken Grotesk","Noto Sans Malayalam",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 @media(prefers-color-scheme:dark){.adm{--bg:#08111F;--card:#0F1C31;--ink:#E6EDF8;--mut:#9AABC4;--line:#223552;--ac:#6EA8FF;--on:#06142B;--gold:#FF9A3D;--chip:#1A2B47;--warn:#FF9466;--bar:#050D1A;--bar-ink:#E6EDF8;--sel:#142540;--ok:#4CC38A;--no:#FF8A80;--ok-b:#173F2A;--ok-t:#A8E6BF}}
 .adm input,.adm select,.adm textarea{background:var(--card);color:var(--ink);border-color:var(--line)}
-.adm table tbody tr:hover{background:var(--chip)}
+.adm table tbody tr:hover{background:color-mix(in srgb,var(--ac) 5%,var(--card))}
 .adm th{font-weight:600}

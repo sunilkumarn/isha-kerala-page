@@ -1076,7 +1076,7 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Requests list: compact rows. Date, centre, program and language on one line each; the full card opens beside (desktop) or under (mobile) the row. */
 .sch .rqlist{border-top:1px solid var(--line)}
 .sch .rqlist .rq.cmp{margin:0;padding:9px 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--card);box-shadow:inset 3px 0 0 var(--pc)}
-.sch .rqlist .rq.cmp:hover{background:var(--chip)}
+.sch .rqlist .rq.cmp:hover{background:color-mix(in srgb,var(--ac) 5%,var(--card))}
 .sch .rqlist .rq.cmp.sel{border:0;border-bottom:1px solid var(--line);background:var(--pt);box-shadow:inset 4px 0 0 var(--pc)}
 .sch .rqlist .rq.cmp .top{display:grid;grid-template-columns:46px minmax(0,1fr);column-gap:10px;row-gap:4px;align-items:start}
 .sch .rqlist .rq.cmp .tile{grid-row:1 / span 2;min-width:46px;border-width:1px;border-radius:9px}
@@ -1120,15 +1120,10 @@ html:has(.sch){scrollbar-gutter:stable}
 /* The Add program button is a normal primary button. */
 .sch .igadd{border-radius:10px;font-size:15px;font-weight:600;padding:0 16px;min-height:44px;border:1.5px solid var(--ac)}
 
-/* People, and every other list of people or records, use the same rows. */
-.sch .pgd{display:block;margin-top:10px;border-top:1px solid var(--line)}
-.sch .pgd .pc{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 12px;background:var(--card);box-shadow:none;align-items:center;gap:12px}
-.sch .pgd .pc:hover{background:var(--chip);border-color:var(--line);box-shadow:none}
-.sch .pgd .pc .av{width:36px;height:36px;font-size:13px}
-.sch .pgd .pc .pb b{font-size:15px}
-.sch .pgd .pc .chs{margin-top:5px}
+/* People keep their card grid (more people per screen); only the colours follow the shared look. */
 .sch .pgd .pc .chip{background:var(--chip);color:var(--mut);font-weight:600}
+.sch .pgd .pc:hover{background:color-mix(in srgb,var(--ac) 4%,var(--card))}
 /* Tables (settings, fees, institutions, short links): same hairlines, padding and hover as the rows. */
 .sch table.stt th,.sch table.mx th{font-size:12px;font-weight:600;color:var(--mut);padding:8px 12px}
 .sch table.stt td{padding:9px 12px;border-top:1px solid var(--line)}
-.sch table.stt tbody tr:hover{background:var(--chip)}
+.sch table.stt tbody tr:hover{background:color-mix(in srgb,var(--ac) 5%,var(--card))}
