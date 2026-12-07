@@ -1551,3 +1551,11 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Program bar numbers: centred in the segment (the earlier font shorthand was invalid and the text sat low). */
 .sch .ovbar .ovseg{display:block!important;box-sizing:border-box;height:22px;min-height:22px;padding:0!important;margin:0;font-family:inherit;font-size:12px;font-weight:600;line-height:22px;text-align:center;white-space:nowrap;overflow:hidden}
+
+/* Count sits in its own layer, centred over the segment, so button text rules cannot push it. */
+.sch .ovbar .ovseg{position:relative;font-size:0!important;line-height:0!important}
+.sch .ovbar .ovseg .ovsn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 12px/1 "Hanken Grotesk",system-ui,sans-serif;pointer-events:none}
+
+/* Force the segment to the bar's height; another button rule was making it taller than the bar and the number fell outside the visible part. */
+.sch .ovbar .ovseg{height:22px!important;min-height:0!important;max-height:22px}
+.sch .ovbar .ovseg{border-radius:0!important;border-top:0!important;border-bottom:0!important;border-left:0!important}
