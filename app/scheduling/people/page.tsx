@@ -115,44 +115,35 @@ export default function PeoplePage() {
     <div className="opt">{list.map((x) => <label key={x}><input type="checkbox" checked={has(sel, x)} onChange={(e) => on(x, e.target.checked)} /> {label(x)}</label>)}</div>
   );
 
+  const loginGroup = who === "team" || who === "centre";
+  const nCc = users.filter(isCc).length;
+  const nIsh = ish.filter((x) => !isHatha(x) || x.capabilities.some((c) => c.toLowerCase() !== "hatha teacher")).length;
+  const nHat = ish.filter(isHatha).length;
+  const tab = (k: "team" | "centre" | "ish" | "hatha", label: string, n: number) => (
+    <button key={k} type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{label}<span>{n}</span></button>
+  );
+  const subTabs = (
+    <div className="ptabs" role="tablist" aria-label={loginGroup ? "Users with login" : "Ishangas and teachers"}>
+      {loginGroup ? <>{tab("team", "Team", users.length - nCc)}{tab("centre", "Centre coordinators", nCc)}</> : <>{tab("ish", "Ishangas", nIsh)}{tab("hatha", "Hatha teachers", nHat)}</>}
+    </div>
+  );
+
   return (
     <div className="spg">
       {editing && <button type="button" className="back" onClick={() => { setUf(null); setTf(null); setMsg(null); }}><Ic n="back" />Back to people</button>}
       <div className="pghd"><h1>{uf ? (uf.orig ? "Edit team member" : "Add team member") : tf ? (tf.id ? "Edit " : "Add ") + (who === "hatha" ? "Hatha teacher" : "ishanga") : "People"}</h1>{!editing && <div className="sub">Who can sign in, and who can be assigned to programs.</div>}</div>
       {!editing && <div className="cq"><input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />{q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear search</a> : null}</div>}
       {msg && <div className="sub" role="status">{msg}</div>}
-      {!editing && (() => {
-        const login = who === "team" || who === "centre";
-        const nLogin = users.length;
-        const nIsh = ish.filter((x) => !isHatha(x) || x.capabilities.some((c) => c.toLowerCase() !== "hatha teacher")).length;
-        const nHat = ish.filter(isHatha).length;
-        const nCc = users.filter(isCc).length;
-        return (
-          <>
-            <div className="pswitch" role="tablist" aria-label="Kind of person">
-              <button type="button" role="tab" aria-selected={login} className={`pso${login ? " on" : ""}`} onClick={() => !login && setWho("team")}>
-                <Ic n="key" /><span><b>Users with login</b><small>{nLogin} people. Team and centre coordinators</small></span>
-              </button>
-              <button type="button" role="tab" aria-selected={!login} className={`pso${!login ? " on" : ""}`} onClick={() => login && setWho("ish")}>
-                <Ic n="users" /><span><b>Ishangas and teachers</b><small>{nIsh + nHat} people. Assigned to programs, no login</small></span>
-              </button>
-            </div>
-            <div className="psub" role="tablist" aria-label={login ? "Users with login" : "Ishangas and teachers"}>
-              {login ? (
-                <>
-                  <button type="button" role="tab" aria-selected={who === "team"} className="igchip" aria-pressed={who === "team"} onClick={() => setWho("team")}>Team <span className="sub">{nLogin - nCc}</span></button>
-                  <button type="button" role="tab" aria-selected={who === "centre"} className="igchip" aria-pressed={who === "centre"} onClick={() => setWho("centre")}>Centre coordinators <span className="sub">{nCc}</span></button>
-                </>
-              ) : (
-                <>
-                  <button type="button" role="tab" aria-selected={who === "ish"} className="igchip" aria-pressed={who === "ish"} onClick={() => setWho("ish")}>Ishangas <span className="sub">{nIsh}</span></button>
-                  <button type="button" role="tab" aria-selected={who === "hatha"} className="igchip" aria-pressed={who === "hatha"} onClick={() => setWho("hatha")}>Hatha teachers <span className="sub">{nHat}</span></button>
-                </>
-              )}
-            </div>
-          </>
-        );
-      })()}
+      {!editing && (
+        <div className="pswitch" role="tablist" aria-label="Kind of person">
+          <button type="button" role="tab" aria-selected={loginGroup} className={`pso${loginGroup ? " on" : ""}`} onClick={() => !loginGroup && setWho("team")}>
+            <Ic n="key" /><span><b>Users with login</b><small>{users.length} people. Team and centre coordinators</small></span>
+          </button>
+          <button type="button" role="tab" aria-selected={!loginGroup} className={`pso${!loginGroup ? " on" : ""}`} onClick={() => loginGroup && setWho("ish")}>
+            <Ic n="users" /><span><b>Ishangas and teachers</b><small>{nIsh + nHat} people. Assigned to programs, no login</small></span>
+          </button>
+        </div>
+      )}
 
       {who !== "ish" && who !== "hatha" && uf && (
         <div className="card">
@@ -216,6 +207,7 @@ export default function PeoplePage() {
         </div>
       )}
       {!editing && who !== "ish" && who !== "hatha" && <div className="card">
+        {subTabs}
         <CardH title={<>{who === "centre" ? "Centre coordinators" : "Team"} <span className="sub">{team.length}</span></>} sub="Volunteers with a Google login." act={<button onClick={() => { setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: who === "centre" ? ["requester"] : ["scheduling"], centres: [], hadReq: false, plans: ["other"] }); window.scrollTo(0, 0); }}>Add person</button>} />
         <Pager total={team.length} page={pg} size={size} onPage={setPg} onSize={setSize} label={who === "centre" ? "centre coordinators" : "team members"} />
         <div className="pgd">
@@ -249,6 +241,7 @@ export default function PeoplePage() {
         </div>
       )}
       {!editing && (who === "ish" || who === "hatha") && <div className="card">
+        {subTabs}
         <CardH title={<>{who === "hatha" ? "Hatha teachers" : "Ishangas"} <span className="sub">{ishs.length}</span></>} sub={who === "hatha" ? "Hatha teachers who can be assigned. No login needed." : "Ishangas who can be assigned. No login needed."} act={<button onClick={() => { setTf({ id: null, name: "", active: true, full: false, d90: false, caps: who === "hatha" ? ["Hatha teacher"] : [] }); window.scrollTo(0, 0); }}>{who === "hatha" ? "Add Hatha teacher" : "Add Ishanga"}</button>} />
         {who === "ish" && (
           <div className="fxr" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 10px" }}>
@@ -257,7 +250,7 @@ export default function PeoplePage() {
           </div>
         )}
         <Pager total={ishs.length} page={pg} size={size} onPage={setPg} onSize={setSize} label={who === "hatha" ? "Hatha teachers" : "ishangas"} />
-        <div className="pgd">
+        <div className="pgd pcards">
           {ishs.length === 0 && <div className="sub">No one found.</div>}
           {ishown.map((x) => (
             <div key={x.id} className={`pc${x.active ? "" : " off"}`}>

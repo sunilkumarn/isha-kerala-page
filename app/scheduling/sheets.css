@@ -1637,7 +1637,7 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pst.yes{color:var(--ok)}
 .sch .pst.yes::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .sch .pgd .pc{flex-wrap:nowrap}
-@media(max-width:700px){.sch .pswitch{grid-template-columns:1fr}.sch .pgd .pc .pst{display:none}}
+@media(max-width:700px){.sch .pswitch{grid-template-columns:1fr}}
 
 /* People switch: make sure the text never touches the edges */
 .sch .pswitch .pso{box-sizing:border-box;min-height:68px!important;height:auto!important;padding:14px 18px!important;line-height:1.35;overflow:visible;align-items:center}
@@ -1645,3 +1645,32 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pswitch .pso>span{display:block;min-width:0}
 .sch .pswitch .pso b{line-height:1.3;margin-bottom:2px}
 .sch .pswitch .pso small{line-height:1.35}
+
+/* People switch: compact blocks, not full width */
+.sch .pswitch{display:flex;flex-wrap:wrap;gap:10px;grid-template-columns:none}
+.sch .pswitch .pso{flex:0 0 auto;width:auto;min-width:250px;max-width:100%}
+@media(max-width:700px){.sch .pswitch .pso{flex:1 1 100%}}
+
+/* Ishangas and Hatha teachers as compact cards; login users stay as list rows */
+.sch .pgd.pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:8px}
+.sch .pgd.pcards .pc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:'av pb ed';gap:12px;align-items:start;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px}
+.sch .pgd.pcards .pc:first-child{border-top:1px solid var(--line)}
+.sch .pgd.pcards .pc:hover{border-color:var(--ac);background:var(--card);box-shadow:0 2px 10px rgba(14,26,46,.08)}
+.sch .pgd.pcards .pc .av{grid-area:av}
+.sch .pgd.pcards .pc .pb{grid-area:pb}
+.sch .pgd.pcards .pc .pst{display:none!important}
+.sch .pgd.pcards .pc>button{grid-area:ed;align-self:start;min-height:32px;padding:0 12px}
+.sch .pgd.pcards .pc.off .pb .sub{color:var(--no)}
+
+/* People: underline tabs inside the card instead of pill chips */
+.sch .ptabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin:-2px 0 8px;overflow-x:auto}
+.sch .ptab{min-height:40px;padding:0 2px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none!important;color:var(--mut);font:600 14px/1 inherit;font-family:inherit;font-size:14px;font-weight:600;box-shadow:none!important;margin-bottom:-1px;white-space:nowrap}
+.sch .ptab span{margin-left:6px;font-weight:500;font-size:12px;color:var(--mut)}
+.sch .ptab:hover{color:var(--ink);box-shadow:none!important}
+.sch .ptab.on{color:var(--ink);border-bottom-color:var(--ac)}
+.sch .ptab.on span{color:var(--ac)}
+/* Statuses: finished states are quiet text with a small tick; colour is kept for what needs attention */
+.sch .stc.ok{background:transparent!important;box-shadow:none!important;color:var(--mut)!important;padding-left:0;padding-right:2px;font-weight:600}
+.sch .stc.ok .ic{color:var(--ok)}
+.sch .ptabs .ptab{border-radius:0!important;border-top:0!important;border-left:0!important;border-right:0!important;border-bottom:2px solid transparent!important;min-height:40px!important;padding:0 2px!important}
+.sch .ptabs .ptab.on{border-bottom-color:var(--ac)!important}
