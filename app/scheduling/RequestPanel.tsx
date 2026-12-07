@@ -272,7 +272,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
   const direct = !toWeb && canPub;
   const rlEditor = staff && !toWeb && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update" || r.status === "Web updated");   // staff get the editable registration link row, so the plain link line is hidden for them
-  const needVenue = direct && !venueOk;
+  const needVenue = canPub && !venueOk;   // Ashram-portal programs too: the web update person cannot publish without a venue
   // The creative team needs the venue in Malayalam: a scheduler must add it (or accept the suggestion) before Confirm.
   const mlStage = (sched || (staff && r.status !== "Submitted")) && !travel && !isInst && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update");
   const addingVenue = mlStage && !r.venue_id && !!typedVenue;
@@ -579,7 +579,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       <VenueChange
         r={r}
         onDone={() => { void done(); }}
-        canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && !!r.venue_id && (!r.start_date || r.start_date >= today)}
+        canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)}
         needs={[
           ...(toWeb ? ["web"] : []),
           ...(r.creative_state ? ["creative"] : []),
@@ -628,7 +628,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       )}
 
       {staff && status === "Awaiting Web Update" && canPub && !venueOk && (
-        <div className="rb"><div className="why"><div>Add the venue in Edit request first. The website listing needs it.</div></div></div>
+        <div className="rb"><div className="why"><div>This request has no venue yet. Use Add venue below. The website listing needs it.</div></div></div>
       )}
 
       {sched && status === "Submitted" && d.origin === "Public form" && (

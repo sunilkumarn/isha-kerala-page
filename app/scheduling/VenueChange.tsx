@@ -28,6 +28,7 @@ export default function VenueChange({ r, canChange, needs, onDone }: { r: Reques
   }, [open, r.city_id, r.venue_id]);
 
   const chosen = venues.find((v) => v.id === pick);
+  const none = !r.venue_id;
   const noMl = !!chosen && !(chosen.name_ml ?? "").trim();
   const confirmChange = async () => {
     setBusy(true); setErr(null);
@@ -52,9 +53,9 @@ export default function VenueChange({ r, canChange, needs, onDone }: { r: Reques
       {canChange && (
         open ? (
           <div className="rb">
-            <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>Change the venue</div>
+            <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>{none ? "Add the venue" : "Change the venue"}</div>
             <div className="sub" style={{ marginBottom: 8 }}>Only the venue changes. Now: <b>{r.venues?.name ?? "not set"}</b></div>
-            <label htmlFor={`vcv${r.id}`}>New venue</label>
+            <label htmlFor={`vcv${r.id}`}>{none ? "Venue" : "New venue"}</label>
             <select id={`vcv${r.id}`} value={pick} onChange={(e) => setPick(e.target.value)}>
               <option value="">Choose a venue</option>
               {venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
@@ -62,16 +63,16 @@ export default function VenueChange({ r, canChange, needs, onDone }: { r: Reques
             <div className="sub" style={{ marginTop: 4 }}>The venue must already be in the venue list with its Malayalam name. Add it under Settings, Venues if it is not there.</div>
             {noMl && <div className="why"><div>This venue has no Malayalam name yet. Add it under Settings, Venues first.</div></div>}
             <label htmlFor={`vcr${r.id}`} style={{ marginTop: 8, display: "block" }}>Reason</label>
-            <input id={`vcr${r.id}`} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why is the venue changing?" />
+            <input id={`vcr${r.id}`} value={why} onChange={(e) => setWhy(e.target.value)} placeholder={none ? "Why is the venue being added now?" : "Why is the venue changing?"} />
             <div className="why" style={{ marginTop: 8 }}><div>Are you sure? The request shows the new venue at once. {r.status === "Web updated" ? (needs.includes("web") ? "The website listing and the Ashram portal change together, when the web update person marks the portal updated, so they never show different venues." : "The website listing changes straight away.") : "The website listing is created with the new venue when the request is marked Web updated."} The teams that hold the old venue are told automatically.</div></div>
             {err && <div className="sub" role="alert" style={{ color: "var(--no)", marginTop: 6 }}>{err}</div>}
             <div className="acts" style={{ marginTop: 8 }}>
-              <button disabled={busy || !pick || noMl || !why.trim()} onClick={confirmChange}>Yes, change the venue</button>
-              <button className="o" onClick={() => { setOpen(false); setErr(null); }}>Keep the current venue</button>
+              <button disabled={busy || !pick || noMl || !why.trim()} onClick={confirmChange}>{none ? "Yes, add the venue" : "Yes, change the venue"}</button>
+              <button className="o" onClick={() => { setOpen(false); setErr(null); }}>{none ? "Not now" : "Keep the current venue"}</button>
             </div>
           </div>
         ) : (
-          <div className="acts" style={{ marginTop: 8 }}><button className="o" onClick={() => setOpen(true)}>Change venue</button></div>
+          <div className="acts" style={{ marginTop: 8 }}><button className="o" onClick={() => setOpen(true)}>{none ? "Add venue" : "Change venue"}</button></div>
         )
       )}
     </>
