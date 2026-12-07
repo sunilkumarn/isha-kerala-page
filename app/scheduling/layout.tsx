@@ -33,15 +33,20 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
         router.replace("/login");
         return;
       }
-      // plans_for arrives with SQL 95. Until it exists, sign in without it rather than refusing everyone.
+      // plans_for arrives with SQL 95 and bell_seen_at with SQL 105. Until they exist, sign in without them rather than refusing everyone.
+      const who = email.toLowerCase();
       let { data: row, error: rowErr } = await supabase
         .from("app_users")
-        .select("email, full_name, phone, roles, centre_ids, active, plans_for")
-        .eq("email", email.toLowerCase())
+        .select("email, full_name, phone, roles, centre_ids, active, plans_for, bell_seen_at")
+        .eq("email", who)
         .maybeSingle();
       if (rowErr) {
-        const r2 = await supabase.from("app_users").select("email, full_name, phone, roles, centre_ids, active").eq("email", email.toLowerCase()).maybeSingle();
-        row = r2.data as typeof row;
+        const r1 = await supabase.from("app_users").select("email, full_name, phone, roles, centre_ids, active, plans_for").eq("email", who).maybeSingle();
+        row = r1.data as typeof row;
+        if (r1.error) {
+          const r2 = await supabase.from("app_users").select("email, full_name, phone, roles, centre_ids, active").eq("email", who).maybeSingle();
+          row = r2.data as typeof row;
+        }
       }
       if (cancelled) return;
       if (!row || !row.active || !row.roles?.length) {
@@ -75,11 +80,15 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
   }, [tm]);
 
-  // Someone who is only on the creative or communication team starts on the Creatives page.
+  // Someone on the creative or communication team (and not scheduling staff) starts on their own page, even if they also raise requests for a centre.
   useEffect(() => {
-    if (state === "ok" && me && !isStaff(me) && !me.roles.includes("requester") && pathname === "/scheduling") {
+    if (state === "ok" && me && !isStaff(me) && pathname === "/scheduling" && (isCreative(me) || me.roles.includes("communication"))) {
+      // Only when the session starts, so "My requests" stays reachable for someone who also raises requests.
+      let landed = false;
+      try { landed = sessionStorage.getItem("sch.landed") === "1"; sessionStorage.setItem("sch.landed", "1"); } catch { /* start page only */ }
+      if (landed && me.roles.includes("requester")) return;
       if (me.roles.includes("communication")) router.replace("/scheduling/communication");
-      else if (isCreative(me)) router.replace("/scheduling/creatives");
+      else router.replace("/scheduling/creatives");
     }
   }, [state, me, pathname, router]);
 
@@ -98,7 +107,9 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
 
   // A volunteer who is only on the creative team sees just the Creatives page.
   const creativeOnly = !isStaff(me) && (isCreative(me) || me.roles.includes("communication")) && !me.roles.includes("requester");
-  const items: [string, string, string, boolean][] = creativeOnly ? [] : [
+  // On the creative or communication team without scheduling: no request pipeline. Someone who also raises requests for a centre keeps a "My requests" link.
+  const teamOnly = !isStaff(me) && (isCreative(me) || me.roles.includes("communication"));
+  const items: [string, string, string, boolean][] = teamOnly ? [] : [
     ["home", isStaff(me) ? "Home" : "My requests", "/scheduling", pathname === "/scheduling"],
   ];
   const newReq: [string, string, string, boolean] | null = creativeOnly ? null : ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"];
@@ -110,6 +121,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   // Work flows from the creative team to the communication team, so they sit in that order.
   if (isCreative(me) || me.roles.includes("communication")) items.push(["image", "Creatives", "/scheduling/creatives", pathname.startsWith("/scheduling/creatives")]);
   if (me.roles.includes("communication") || isAdmin(me)) items.push(["chat", "Communication", "/scheduling/communication", pathname.startsWith("/scheduling/communication")]);
+  if (teamOnly && me.roles.includes("requester")) items.push(["home", "My requests", "/scheduling", pathname === "/scheduling"]);
   // Settings tabs, grouped: Team, Programs, Places, Web.
   const sets: [string, string, string, string][] = [];
   if (isAdmin(me)) sets.push(["users", "People", "/scheduling/people", "Team"]);
@@ -143,7 +155,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
           <div className="inr">
             <div className="brand"><Logo /><span>Kerala Programs</span></div>
             <div className="rtc">
-            {(isStaff(me) || me.roles.includes("communication") || isCreativeCoordinator(me)) && <Bell email={me.email} to={isStaff(me) ? "/scheduling?open=" : me.roles.includes("communication") ? "/scheduling/communication" : "/scheduling/creatives"} />}
+            {(isStaff(me) || me.roles.includes("communication") || isCreativeCoordinator(me)) && <Bell email={me.email} seenAt={me.bell_seen_at} to={isStaff(me) ? "/scheduling?open=" : me.roles.includes("communication") ? "/scheduling/communication" : "/scheduling/creatives"} />}
             <div className="acct" ref={menuRef}>
               <button id="who" type="button" aria-haspopup="menu" aria-expanded={menu} aria-label="Account menu" title={me.full_name ?? me.email} onClick={() => setMenu(!menu)}>{(me.full_name ?? me.email).slice(0, 1).toUpperCase()}</button>
               {menu && (

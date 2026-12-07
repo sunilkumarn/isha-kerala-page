@@ -24,19 +24,27 @@ const base = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
 
 /** A very light notification bell. It reads the request history (cancelled with its reason, and venue changed) of the last two weeks,
  *  leaves out what the person did themselves, and remembers in this browser when they last looked. No extra tables, no polling. */
-export default function Bell({ email, to }: { email: string; to: string }) {
+export default function Bell({ email, to, seenAt }: { email: string; to: string; seenAt?: string | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [evs, setEvs] = useState<Ev[]>([]);
   const [seen, setSeen] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
+  // When this person last looked is kept on their own account (app_users.bell_seen_at, which arrives with the sign-in read, so no extra call).
+  // Until SQL 105 exists (seenAt undefined) it falls back to this browser.
+  const server = seenAt !== undefined;
   useEffect(() => {
-    let v = NaN;
-    try { v = Date.parse(localStorage.getItem(SEEN) ?? ""); } catch { /* first visit */ }
-    if (Number.isNaN(v)) { v = Date.now(); try { localStorage.setItem(SEEN, new Date(v).toISOString()); } catch { /* not remembered */ } }
+    let v = server && seenAt ? Date.parse(seenAt) : NaN;
+    if (!server) { try { v = Date.parse(localStorage.getItem(SEEN) ?? ""); } catch { /* first visit */ } }
+    if (Number.isNaN(v)) {
+      // First time ever: start from now, so nothing old shows as new.
+      v = Date.now();
+      if (server) supabase.rpc("mark_bell_seen").then(() => undefined);
+      else { try { localStorage.setItem(SEEN, new Date(v).toISOString()); } catch { /* not remembered */ } }
+    }
     setSeen(v);
-  }, []);
+  }, [server, seenAt]);
 
   // Few calls: one read when the page opens (none if a read from the last 10 minutes is kept in this tab),
   // and one more only if the bell is opened and the data is over 2 minutes old. No timers, no polling.
@@ -86,7 +94,12 @@ export default function Bell({ email, to }: { email: string; to: string }) {
   }, [open]);
 
   const unread = seen === null ? 0 : evs.filter((e) => Date.parse(e.at) > seen).length;
-  const markRead = () => { const now = Date.now(); setSeen(now); try { localStorage.setItem(SEEN, new Date(now).toISOString()); } catch { /* not remembered */ } };
+  const markRead = () => {
+    if (!unread) return;
+    const now = Date.now(); setSeen(now);
+    if (server) supabase.rpc("mark_bell_seen").then(() => undefined);
+    else { try { localStorage.setItem(SEEN, new Date(now).toISOString()); } catch { /* not remembered */ } }
+  };
 
   return (
     <div className="bellw" ref={ref}>
