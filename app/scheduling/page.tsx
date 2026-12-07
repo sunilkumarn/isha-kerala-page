@@ -65,11 +65,14 @@ function Chip({ s, sub = false }: { s: string; staff?: boolean; sub?: boolean })
   return <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span>;
 }
 
-function RowCard({ r, sel, open, onPick, staff, fs, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; children?: React.ReactNode }) {
+function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; fees?: Record<string, string>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const d = (r.details ?? {}) as Record<string, unknown>;
   const private_ = /Private institution/i.test(r.program_name);
-  const pm = [d.youth === "Yes" ? "Youth" : "", r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : "", private_ ? "Private institution" : "", d.fee !== undefined && d.fee !== null && String(d.fee).trim() !== "" ? (Number(String(d.fee).replace(/,/g, "")) > 0 ? "Paid" : "Free") : ""].filter(Boolean).join(" · ");
+  const setupFee = (fees ?? {})[prog] ?? "";
+  const visitFee = d.fee !== undefined && d.fee !== null && String(d.fee).trim() !== "" ? (Number(String(d.fee).replace(/,/g, "")) > 0 ? "Paid" : "Free") : "";
+  const payLbl = d.youth === "Yes" ? "Free" : /^paid$/i.test(setupFee) ? "Paid" : /^free$/i.test(setupFee) ? "Free" : visitFee;
+  const pm = [d.youth === "Yes" ? "Youth" : "", r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : "", private_ ? "Private institution" : "", payLbl].filter(Boolean).join(" · ");
   const gone = r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived";
   return (
     <div className={`rq ${PK[prog] ?? "IE"}${gone ? " cx" : ""} cmp${sel ? " sel" : ""}`}>
@@ -98,6 +101,7 @@ function Home() {
   const admin = isAdmin(me);
   const sp = useSearchParams();
   const [rows, setRows] = useState<Row[]>([]);
+  const [fees, setFees] = useState<Record<string, string>>({});
   const [acts, setActs] = useState<Act[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +145,7 @@ function Home() {
       .order("start_date", { ascending: true, nullsFirst: false })
       .limit(1000);
     if (error) setError(error.message); else setRows((data ?? []) as unknown as Row[]);
+    { const ps = await supabase.from("program_setup").select("name, fee"); const m: Record<string, string> = {}; (ps.data ?? []).forEach((x: { name: string; fee: string | null }) => { if (x.fee) m[x.name] = x.fee; }); setFees(m); }
     if (admin) {
       const a = await supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(8);
       setActs((a.data ?? []) as Act[]);
@@ -413,7 +418,7 @@ function Home() {
             {shown.map((r, i) => (
               <Fragment key={r.id}>
                 {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}
-                <RowCard r={r} staff={staff} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => setSel(sel === r.id && !wide ? "" : r.id)}>
+                <RowCard r={r} staff={staff} fees={fees} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => setSel(sel === r.id && !wide ? "" : r.id)}>
                   {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
                 </RowCard>
               </Fragment>
@@ -451,7 +456,7 @@ function Home() {
         <div className="card rql" style={{ marginTop: 14 }}>
           <div className="cardh"><h2>Coming up next</h2></div>
           <div className="rqlist">
-            {next.map((r) => <RowCard key={r.id} r={r} staff={false} sel={false} open={false} onPick={() => { go(stageOf(r)); setSel(r.id); }} />)}
+            {next.map((r) => <RowCard key={r.id} r={r} staff={false} fees={fees} sel={false} open={false} onPick={() => { go(stageOf(r)); setSel(r.id); }} />)}
             {!next.length && <div className="sub">{loading ? "Loading…" : "No upcoming programs yet. Use “New request” to raise one."}</div>}
           </div>
         </div>
