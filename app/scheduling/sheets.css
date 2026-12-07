@@ -1330,3 +1330,4 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .rq .vcn{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12.5px;font-weight:600;color:var(--warn)}
 .sch .rq .vcn .ic{width:14px;height:14px}
 .sch.mdp .card.rql{grid-template-columns:minmax(0,6fr) minmax(0,5fr)}
+.sch .rq .snc.rqs{display:block;margin-top:2px}
