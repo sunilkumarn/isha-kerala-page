@@ -208,7 +208,7 @@ export default function PeoplePage() {
       )}
       {!editing && who !== "ish" && who !== "hatha" && <div className="card">
         {subTabs}
-        <CardH title={<>{who === "centre" ? "Centre coordinators" : "Team"} <span className="sub">{team.length}</span></>} sub="Volunteers with a Google login." act={<button onClick={() => { setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: who === "centre" ? ["requester"] : ["scheduling"], centres: [], hadReq: false, plans: ["other"] }); window.scrollTo(0, 0); }}>Add person</button>} />
+        <CardH title="" sub="Volunteers with a Google login." act={<button onClick={() => { setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: who === "centre" ? ["requester"] : ["scheduling"], centres: [], hadReq: false, plans: ["other"] }); window.scrollTo(0, 0); }}>Add person</button>} />
         <Pager total={team.length} page={pg} size={size} onPage={setPg} onSize={setSize} label={who === "centre" ? "centre coordinators" : "team members"} />
         <div className="pgd">
           {team.length === 0 && <div className="sub">No one found.</div>}
@@ -242,7 +242,7 @@ export default function PeoplePage() {
       )}
       {!editing && (who === "ish" || who === "hatha") && <div className="card">
         {subTabs}
-        <CardH title={<>{who === "hatha" ? "Hatha teachers" : "Ishangas"} <span className="sub">{ishs.length}</span></>} sub={who === "hatha" ? "Hatha teachers who can be assigned. No login needed." : "Ishangas who can be assigned. No login needed."} act={<button onClick={() => { setTf({ id: null, name: "", active: true, full: false, d90: false, caps: who === "hatha" ? ["Hatha teacher"] : [] }); window.scrollTo(0, 0); }}>{who === "hatha" ? "Add Hatha teacher" : "Add Ishanga"}</button>} />
+        <CardH title="" sub={who === "hatha" ? "Hatha teachers who can be assigned. No login needed." : "Ishangas who can be assigned. No login needed."} act={<button onClick={() => { setTf({ id: null, name: "", active: true, full: false, d90: false, caps: who === "hatha" ? ["Hatha teacher"] : [] }); window.scrollTo(0, 0); }}>{who === "hatha" ? "Add Hatha teacher" : "Add Ishanga"}</button>} />
         {who === "ish" && (
           <div className="fxr" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 10px" }}>
             {KINDS.map(([k, label, f]) => { const n = ishBase.filter(f).length; if (k && !n && kind !== k) return null; return <button key={k || "all"} type="button" className="igchip" aria-pressed={kind === k} onClick={() => setU({ k, p: "0" })}>{label} <span className="sub">{n}</span></button>; })}
