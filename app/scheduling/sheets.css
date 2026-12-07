@@ -1154,3 +1154,30 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .sdav.ok,.sch .sdslot.conf{background:var(--ok-b);color:var(--ok-t)}
 .sch .sdslot.plan{background:color-mix(in srgb,var(--gold) 22%,var(--card));color:var(--warn)}
 .sch .sdk.ok{border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+
+/* ===== Add program / Edit plan drawer: shared colours, tray-style switch, calmer footer ===== */
+.sch .igdr{border-radius:14px 0 0 14px}
+.sch .igdr .dh h2{font-size:18px;font-weight:700}
+.sch .igdr .info{background:var(--chip);color:var(--ink)}
+.sch .igdr .info.warnb{background:color-mix(in srgb,var(--gold) 18%,var(--card));color:var(--warn)}
+.sch .igdr .wr{transition:background .12s}
+.sch .igdr .wr:hover{background:color-mix(in srgb,var(--ac) 5%,var(--card))}
+.sch .igdr .wr.on{border-color:var(--ac);background:var(--chip)}
+.sch .igdr .wr .nm small.bz{color:var(--warn)}
+.sch .igdr .av{background:var(--chip);color:var(--ac)}
+.sch .igdr .st.f{color:var(--ok)}
+.sch .igdr .st.b{color:var(--warn)}
+/* Status switch: same grey tray with a white active tab as the other tab bars. */
+.sch .igseg{display:inline-flex;gap:4px;padding:4px;background:var(--chip);border:0;border-radius:12px}
+.sch .igseg button{min-height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--mut);font-weight:600;font-size:14px;box-shadow:none}
+.sch .igseg button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.sch .igdr .mini button{color:var(--ink);background:var(--card)}
+.sch .igdr .mini button:hover{background:color-mix(in srgb,var(--ac) 6%,var(--card))}
+.sch .igdr .pc{color:#14233B}
+.sch .igdr .pc[aria-pressed="true"]{box-shadow:0 0 0 3px var(--ac);border-color:var(--ink)}
+/* Footer: the main action on the right, Cancel beside it, Remove set apart on the left. */
+.sch .igdr .df{justify-content:flex-end;align-items:center}
+.sch .igdr .df button{flex:0 0 auto;min-height:40px;padding:0 18px}
+.sch .igdr .df .dng{order:0;margin-right:auto;background:transparent;border:0;color:var(--no);padding:0 4px;font-weight:600}
+.sch .igdr .df .o{order:1}
+.sch .igdr .df .pri{order:2;border:1.5px solid var(--ac)}
