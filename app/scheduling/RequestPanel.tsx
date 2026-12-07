@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, NEXT_STATUS, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { CallBtns, persons } from "./Contact";
@@ -381,7 +381,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   return (
     <div className={`rq pdp ${PKEY[baseName(r.program_name)] ?? "IE"}`}>
       <div className="pdh">
-        <div className="pdt"><b>{prog} · {r.cities?.name}</b>
+        <div className="pdt"><b>{prog} · {centreLabel(r)}</b>
           <div className="pdr">
             {(() => {
               if (!r.created_at) return staff && sender ? <span>Sent by {sender}</span> : null;

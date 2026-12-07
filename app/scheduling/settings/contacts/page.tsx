@@ -9,7 +9,7 @@ import { SetPage } from "../../SetPage";
 import { Ic } from "../../Icons";
 import { DORDER } from "../../CityOptions";
 
-type Contact = { id: string; name: string; phone: string | null; city_id: string; is_center_specific: boolean | null };
+type Contact = { id: string; name: string; phone: string | null; city_id: string; is_center_specific: boolean | null; place: string | null };
 type City = { id: string; name: string; district: string };
 type Edit = { cid: string; type: string; id: string | null; p1: string; p2: string };
 const DEFAULT = "Centre default";
@@ -36,7 +36,7 @@ export default function ContactsPage() {
     const [c, s, k, u] = await Promise.all([
       supabase.from("cities").select("id, name").order("name").limit(1000),
       supabase.from("centre_settings").select("city_id, district").limit(1000),
-      supabase.from("contacts").select("id, name, phone, city_id, is_center_specific").limit(3000),
+      supabase.from("contacts").select("id, name, phone, city_id, is_center_specific, place").limit(3000),
       supabase.from("sessions").select("contact_id").not("contact_id", "is", null).limit(5000),
     ]);
     const err = c.error ?? k.error;
@@ -60,17 +60,20 @@ export default function ContactsPage() {
   }, [ed]);
 
   // One contact per centre and type. When a centre has two for the same type, the one in use on most listings wins and the other is listed as unused.
-  const { cell, unused } = useMemo(() => {
+  const { cell, unused, placed } = useMemo(() => {
     const cell: Record<string, Contact> = {};
     const unused: Contact[] = [];
+    const placed: Record<string, Contact[]> = {};
     const sorted = [...contacts].sort((a, b) => (uses[b.id] ?? 0) - (uses[a.id] ?? 0) || a.name.localeCompare(b.name));
     for (const c of sorted) {
+      if (c.place) { (placed[c.city_id] ??= []).push(c); continue; }
       const t = contactTypeOf(c.name) ?? (c.is_center_specific ? DEFAULT : null);
       if (!t) { unused.push(c); continue; }
       const key = `${c.city_id}|${t}`;
       if (cell[key]) unused.push(c); else cell[key] = c;
     }
-    return { cell, unused };
+    for (const k of Object.keys(placed)) placed[k].sort((a, b) => (a.place ?? "").localeCompare(b.place ?? "") || a.name.localeCompare(b.name));
+    return { cell, unused, placed };
   }, [contacts, uses]);
 
   const cols = types.length ? TYPES.filter((k) => types.includes(k)) : TYPES;
@@ -163,6 +166,18 @@ export default function ContactsPage() {
                   </div>
                 </div>
               ))}
+              {(placed[c.id] ?? []).length > 0 && (
+                <div className="slx-prog">
+                  <span className="slx-pn">Places</span>
+                  <div className="slx-links">
+                    {placed[c.id].map((p) => (
+                      <button key={p.id} className="slx-pill" onClick={() => open(c.id, contactTypeOf(p.name) ?? DEFAULT, p)} title={p.name}>
+                        <span>{p.place}: {contactTypeOf(p.name) ?? "Contact"} {p.phone}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {empty.length > 0 && (
                 <div className="slx-miss">
                   <span className="slx-pn">{types.length ? "Missing" : "Add"}</span>
@@ -192,7 +207,7 @@ export default function ContactsPage() {
         <div className="slx-ov" role="dialog" aria-modal="true" aria-label="Contact" onClick={() => setEd(null)}>
           <div className="slx-dg" onClick={(e) => e.stopPropagation()}>
             <h2>{cityName(ed.cid)}</h2>
-            <div className="sub">{ed.type}{ed.id ? "" : " · new number"}</div>
+            <div className="sub">{ed.type}{(() => { const pc = contacts.find((x) => x.id === ed.id)?.place; return pc ? ` · ${pc}` : ""; })()}{ed.id ? "" : " · new number"}</div>
             <label htmlFor="ct_1">Phone 1</label>
             <input id="ct_1" autoFocus inputMode="tel" value={ed.p1} onChange={(e) => setEd({ ...ed, p1: e.target.value })} />
             <label htmlFor="ct_2">Phone 2 (optional)</label>

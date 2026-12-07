@@ -3,7 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { isStaff, type RequestRow } from "@/lib/scheduling";
+import { centreLabel, isStaff, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
 import { Ic } from "../../Icons";
 import { baseName } from "../../RequestPanel";
@@ -312,7 +312,7 @@ export default function EditRequestPage() {
       <div className="pghd" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
         <div className="pghd">
           <h1>{ro ? "Request changes" : "Edit request"}</h1>
-          <div className="sub">{r.cities?.name} · {baseName(r.program_name)} · {dmy(r.start_date ?? "")}</div>
+          <div className="sub">{centreLabel(r)} · {baseName(r.program_name)} · {dmy(r.start_date ?? "")}</div>
         </div>
         <button className="o" onClick={back}><Ic n="back" /> Back to request</button>
       </div>
