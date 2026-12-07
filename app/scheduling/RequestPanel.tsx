@@ -176,12 +176,17 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askAshram, showSl, r.id]);
-  const slOk = !slKind || /^https?:\/\/\S+\.\S+/.test(slUrl.trim());
+  // Monthly Satsang: a full registration link that changes every month. It starts as the general Satsang page and is not kept in the short link map.
+  const isSat = baseName(r.program_name) === "Monthly Satsang";
+  const SAT_DEFAULT = "https://isha.co/satsang";
+  useEffect(() => { if (isSat && askAshram) setSlUrl(slSaved || SAT_DEFAULT); }, [isSat, askAshram, r.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const slOk = (!slKind && !isSat) || /^https?:\/\/\S+\.\S+/.test(slUrl.trim());
   // Save the link on the request, and remember it for the next request of the same centre and program type.
   const saveShortLink = async () => {
     const url = slUrl.trim();
-    if (!slKind || !url) return;
+    if ((!slKind && !isSat) || !url) return;
     await supabase.from("requests").update({ details: { ...d, shortLink: url } }).eq("id", id);
+    if (isSat) return;
     if (!slCands.some((c) => c.url === url)) {
       await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: "", url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
     }
@@ -664,6 +669,15 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           {staff && status === "Awaiting Web Update" && !((r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today) && (askAshram
             ? <div className="rb" style={{ width: "100%" }}>
                 <div style={{ fontWeight: 600, marginBottom: 8 }}>Is this live in the Ashram portal?</div>
+                {isSat && (
+                  <div className="f" style={{ gridTemplateColumns: "1fr", marginBottom: 10 }}>
+                    <div>
+                      <label htmlFor="sat_u">Registration link (Monthly Satsang)</label>
+                      <input id="sat_u" inputMode="url" placeholder="https://isha.co/satsang" value={slUrl} onChange={(e) => setSlUrl(e.target.value)} />
+                      <div className="sub" style={{ marginTop: 4 }}>{slUrl.trim() === SAT_DEFAULT ? "Default link. The visitor picks their centre on that page. Paste the centre's own link here if you have one." : "Used for the Register button on the website for this program only."}</div>
+                    </div>
+                  </div>
+                )}
                 {slKind && (
                   <div className="f" style={{ gridTemplateColumns: "1fr", marginBottom: 10 }}>
                     <div>
@@ -674,7 +688,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                   </div>
                 )}
                 <div className="acts" style={{ marginTop: 0 }}>
-                  <button disabled={busy || !slOk || (!!slKind && !slUrl.trim())} onClick={async () => { await saveShortLink(); setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
+                  <button disabled={busy || !slOk || ((!!slKind || isSat) && !slUrl.trim())} onClick={async () => { await saveShortLink(); setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
                   <button className="o" onClick={() => setAskAshram(false)}>Not yet</button>
                 </div>
               </div>
