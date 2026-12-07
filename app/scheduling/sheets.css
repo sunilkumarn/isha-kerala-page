@@ -1674,3 +1674,28 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .stc.ok .ic{color:var(--ok)}
 .sch .ptabs .ptab{border-radius:0!important;border-top:0!important;border-left:0!important;border-right:0!important;border-bottom:2px solid transparent!important;min-height:40px!important;padding:0 2px!important}
 .sch .ptabs .ptab.on{border-bottom-color:var(--ac)!important}
+
+/* Notification bell */
+.sch .rtc{display:flex;align-items:center;gap:10px}
+.sch .bellw{position:relative}
+.sch .bellb{position:relative;width:34px;height:34px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:#fff;display:grid;place-items:center;box-shadow:none}
+.sch .bellb:not(:disabled):hover{background:rgba(255,255,255,.14);box-shadow:none}
+.sch .bellb .ic{width:20px;height:20px}
+.sch .bellb i{position:absolute;top:0;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#E5484D;color:#fff;font:700 10px/16px "Hanken Grotesk",system-ui,sans-serif;font-style:normal;text-align:center}
+.sch .bellp{position:absolute;right:0;top:44px;z-index:40;width:360px;max-width:92vw;max-height:70vh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(8,20,40,.28)}
+.sch .bellh{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
+.sch .bellh b{font-size:14px}
+.sch .belll{min-height:0;padding:0;border:0;background:none;color:var(--ac);font-size:12px;font-weight:600;box-shadow:none}
+.sch .belll:hover{box-shadow:none;text-decoration:underline}
+.sch .bellx{padding:20px 14px;font-size:13px;color:var(--mut);text-align:center}
+.sch .belli{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;min-height:0;padding:11px 14px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);font:inherit;font-weight:400;box-shadow:none}
+.sch .belli:first-of-type{border-top:0}
+.sch .belli:hover{background:var(--sel);box-shadow:none}
+.sch .belli.new{background:color-mix(in srgb,var(--ac) 6%,var(--card))}
+.sch .belld{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--mut)}
+.sch .belli.k-cx .belld{background:#B3261E}.sch .belli.k-pp .belld{background:#C98A00}.sch .belli.k-vn .belld{background:#2F6FD0}
+.sch .bellt{font-size:13px;line-height:1.35;min-width:0}
+.sch .bellt b{font-weight:600}
+.sch .bellt small{display:block;font-size:12px;color:var(--mut);overflow-wrap:anywhere}
+.sch .bellp .belli{border-radius:0!important;padding:12px 14px!important;min-height:0!important}
+.sch .bellp .belll{border-radius:0!important;padding:0!important;font-size:12px!important}
