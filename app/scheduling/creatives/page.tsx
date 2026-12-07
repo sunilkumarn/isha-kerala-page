@@ -56,7 +56,7 @@ const openChanges = (r: Row) => (r.creative_changes ?? []).filter((x) => !x.done
 function Tile({ r }: { r: Row }) {
   if (!r.start_date) return <div className="tile"><b>TBD</b><div className="d">–</div><div className="w">&nbsp;</div></div>;
   const e = r.end_date ?? r.start_date, a = ymd(r.start_date), b = ymd(e), same = r.start_date === e;
-  const mm = MON[a[1] - 1].toUpperCase() + (a[1] === b[1] ? "" : `–${MON[b[1] - 1].toUpperCase()}`);
+  const mm = MON[a[1] - 1] + (a[1] === b[1] ? "" : `–${MON[b[1] - 1]}`);
   return <div className="tile"><b>{mm}</b><div className="d">{same ? a[2] : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
 }
 
