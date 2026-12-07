@@ -221,40 +221,50 @@ export default function CreativesPage() {
 
   if (!coord && !vol && !canDeliver) return <div className="card"><p className="sub">The Creatives page is for the creative and communication teams.</p></div>;
 
-  const tile = (v: number, t: string, sub: string, f: "all" | Key, icon: string) => (
-    <button key={t} className={`kpi cl${v ? "" : " zero"}`} onClick={() => goList(f)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
-  );
   const withChanges = mine.filter((r) => keyOf(r) === "assigned" && openChanges(r).length).length;
+
+  const stat = (v: number, t: string, sub: string, f: Key, cls: string) => (
+    <button key={t} type="button" className={`ovs ${cls}${v ? "" : " zero"}`} onClick={() => goList(f)}><span className="ovn">{v}</span><span className="ovl">{t}</span><span className="ovsb">{sub}</span></button>
+  );
+  const seg = ([["make", "s1"], ["assigned", "s2"], ["review", "s3"], ["ready", "s4"]] as [Key, string][]);
+  const total = seg.reduce((n, [k]) => n + counts[k], 0);
+  const stripe = { cx: "#E24B4A", venue: "#EF9F27", chg: "#EF9F27", start: "var(--line)" } as const;
+  const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
 
   const dash = (
     <>
       <div className="pghd"><h1>Dashboard</h1><div className="sub">Creatives requested, and who is making them. Select any number to see that list.</div></div>
-      <div className="kpis">
-        {tile(live, "creatives requested", "confirmed or web updated", "all", "image")}
-        {tile(counts.make, "to make", "nobody assigned yet", "make", "inbox")}
-        {tile(counts.assigned, "assigned", withChanges ? `${withChanges} with changes requested` : "being made", "assigned", "person")}
-        {tile(counts.review, "under review", "waiting for approval", "review", "info")}
-        {tile(counts.ready, "confirmed", "approved, ready for use", "ready", "checkc")}
-        {tile(counts.cx, "cancelled", "that you had started", "cx", "xc")}
+      <div className="card ovc">
+        <div className="cardh"><h2>Creative pipeline</h2><span className="sub">{live} requested</span></div>
+        <div className="ovst">
+          {stat(counts.make, "To make", "nobody assigned yet", "make", "s1")}
+          {stat(counts.assigned, "Assigned", withChanges ? `${withChanges} with changes requested` : "being made", "assigned", "s2")}
+          {stat(counts.review, "Under review", "waiting for approval", "review", "s3")}
+          {stat(counts.ready, "Approved", "ready for use", "ready", "s4")}
+        </div>
+        {total > 0 && <div className="ovseg3">{seg.map(([k, c]) => counts[k] > 0 && <i key={k} className={c} style={{ width: `${(counts[k] / total) * 100}%` }} />)}</div>}
+        {counts.cx > 0 && <div className="sub"><a className="lk" href="#" onClick={(e) => { e.preventDefault(); goList("cx"); }}>{counts.cx} cancelled</a> that you had started.</div>}
       </div>
-      <div className="card">
-        <div className="cardh"><h2>Needs attention</h2><span className="sub">{attn.length ? `${attn.length} to look at` : ""}</span></div>
-        {attn.length === 0 ? <div className="sub">Nothing needs attention right now.</div> : attn.slice(0, 8).map((a, i) => (
-          <button key={`${a.r.id}${a.tag}${i}`} type="button" className="o" onClick={() => openRow(a.r)} style={{ display: "block", width: "100%", textAlign: "left", height: "auto", padding: "8px 0", border: 0, borderTop: "1px solid var(--line)", borderRadius: 0, background: "transparent", color: "inherit" }}>
-            <b>{TAG[a.tag]}</b> · {baseName(a.r.program_name)}, {a.r.cities?.name ?? ""}
-            <span className="sub" style={{ display: "block" }}>{a.text}</span>
-          </button>
-        ))}
-        {attn.length > 8 && <div className="sub" style={{ marginTop: 8 }}>And {attn.length - 8} more in the Creatives list.</div>}
-      </div>
-      <div className="card">
-        <div className="cardh"><h2>Assigned to</h2><span className="sub">Creatives by the person making them.</span></div>
-        {people.length === 0 ? <div className="sub">Nobody has been assigned yet.</div> : people.map(([n, c]) => (
-          <div key={n} className="row" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-            <b>{n}</b><span className="sub">{c.making} being made · {c.review} under review · {c.done} confirmed</span>
-          </div>
-        ))}
-        {counts.make > 0 && <div className="sub" style={{ marginTop: 8 }}>{counts.make} program{counts.make === 1 ? "" : "s"} not assigned yet.</div>}
+      <div className="ovrow">
+        <div className="card ovc">
+          <div className="cardh"><h2>Needs attention</h2><span className="sub">{attn.length ? `${attn.length} to look at` : ""}</span></div>
+          {attn.length === 0 ? <div className="sub">Nothing needs attention right now.</div> : attn.slice(0, 8).map((a, i) => (
+            <button key={`${a.r.id}${a.tag}${i}`} type="button" className="ova" onClick={() => openRow(a.r)} style={{ boxShadow: `inset 3px 0 0 ${stripe[a.tag]}`, borderRadius: 0, paddingLeft: 12 }}>
+              <span style={{ flex: 1, minWidth: 0 }}><b>{TAG[a.tag]}</b> · {baseName(a.r.program_name)}, {a.r.cities?.name ?? ""}<span className="sub" style={{ display: "block" }}>{a.text}</span></span>
+            </button>
+          ))}
+          {attn.length > 8 && <div className="sub" style={{ marginTop: 8 }}>And {attn.length - 8} more in the Creatives list.</div>}
+        </div>
+        <div className="card ovc">
+          <div className="cardh"><h2>Assigned to</h2></div>
+          {people.length === 0 ? <div className="sub">Nobody has been assigned yet.</div> : people.map(([n, c]) => (
+            <div key={n} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: "1px solid var(--line)" }}>
+              <span className="av" style={{ width: 32, height: 32, borderRadius: "50%", background: "var(--chip)", color: "var(--ac)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 12, flex: "0 0 auto" }}>{initials(n)}</span>
+              <span style={{ flex: 1, minWidth: 0 }}><b>{n}</b><span className="sub" style={{ display: "block" }}>{c.making} being made · {c.review} under review · {c.done} approved</span></span>
+            </div>
+          ))}
+          {counts.make > 0 && <div className="sub" style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--line)" }}>{counts.make} program{counts.make === 1 ? "" : "s"} not assigned yet.</div>}
+        </div>
       </div>
     </>
   );
