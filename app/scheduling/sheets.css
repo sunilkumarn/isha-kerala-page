@@ -1379,3 +1379,6 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Settings tabs: no group names, just a thin divider between groups */
 .sch .tbg{font-size:0;padding:0;margin:0 8px 0 6px;height:20px;width:0;border-left:1px solid var(--line);align-self:center}
 .sch .tbw:first-child .tbg{display:none}
+
+/* Detail card: the top edge takes the program colour (same as the row's left bar) */
+.sch .rq.pdp,.sch.mdp .rql #dtl .rq.pdp{border-top:3px solid var(--pc)!important}
