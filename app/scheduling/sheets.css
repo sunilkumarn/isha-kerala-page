@@ -1425,3 +1425,11 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pdh .pdr{max-width:none;margin-left:auto}
 .sch .pdh .pdr span{white-space:nowrap}
 .sch .pdh .pdr .pdago{border-bottom:1px dotted var(--mut);cursor:help}
+
+/* Detail header as a grid: title and details line stack on the left, the sent-by / Ishanga stack sits on the right across both rows (no gap under the title) */
+.sch .pdh{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:start}
+.sch .pdh .pdt{display:contents}
+.sch .pdh .pdt b{grid-column:1;grid-row:1;overflow:hidden;text-overflow:ellipsis;align-self:start}
+.sch .pdh .pdr{grid-column:2;grid-row:1 / span 2;margin-left:0}
+.sch .pdh .pdm{grid-column:1;grid-row:2;margin-top:4px}
+.sch .pdh>*:not(.pdt):not(.pdm){grid-column:1 / -1}
