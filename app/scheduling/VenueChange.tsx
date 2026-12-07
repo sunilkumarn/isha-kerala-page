@@ -44,8 +44,8 @@ export default function VenueChange({ r, canChange, needs, onDone }: { r: Reques
             <div className="vct"><Ic n="pin" /> <b>Venue changed on {dmy(vc.at)}</b></div>
             <div className="vcl"><span className="vco">{vc.fromName}</span> <span aria-hidden="true">→</span> <b>{vc.toName}</b></div>
             {vc.reason ? <div className="sub">Reason: {vc.reason}</div> : null}
-            {(vc.needs ?? []).includes("web") && !vc.acks?.web ? <div className="sub">The website listing and the Ashram portal still show the old venue until the portal is updated.</div> : null}
-            <ChangeActs id={r.id} kind="venue" needs={vc.needs} acks={vc.acks} onDone={onDone} />
+            {(vc.needs ?? []).includes("web") && !vc.acks?.web && r.status !== "Awaiting Web Update" ? <div className="sub">The website listing and the Ashram portal still show the old venue until the portal is updated.</div> : null}
+            <ChangeActs id={r.id} kind="venue" needs={(vc.needs ?? []).filter((t) => t !== "web" || r.status !== "Awaiting Web Update")} acks={vc.acks} onDone={onDone} />
           </div>
         </div>
       )}
