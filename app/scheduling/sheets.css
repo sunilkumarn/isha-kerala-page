@@ -1225,3 +1225,17 @@ html:has(.sch){scrollbar-gutter:stable}
 @media (min-width:561px){
   .sch .rqlist .rq.cmp .top{grid-template-columns:minmax(46px,max-content) minmax(0,1fr) auto}
 }
+
+/* Search box: one border only (the wrapper's); strip the global input chrome from the inner field */
+.sch .fb2 .fsrch input,.sch .fb2 .fsrch input:focus{border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;outline:0}
+.sch .fb2 .fsrch:focus-within{border-color:var(--ac)}
+
+/* Uniform date tiles: one fixed width for every row, text sized to fit the longest range */
+.sch .rqlist .rq.cmp .top{grid-template-columns:64px minmax(0,1fr)}
+.sch .rqlist .rq.cmp .tile{width:64px;min-width:64px;justify-self:start}
+.sch .rqlist .rq.cmp .tile b,.sch .rqlist .rq.cmp .tile .d,.sch .rqlist .rq.cmp .tile .w{padding-left:3px;padding-right:3px;white-space:nowrap}
+.sch .rqlist .rq.cmp .tile .d{font-size:15px}
+.sch .rqlist .rq.cmp .fsm{margin-left:74px}
+@media (min-width:561px){
+  .sch .rqlist .rq.cmp .top{grid-template-columns:64px minmax(0,1fr) auto}
+}
