@@ -1,11 +1,11 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Pager, { usePageSize, useUrlState } from "../../Pager";
 import { supabase } from "@/lib/supabase";
 import { isCreativeCoordinator } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
-import { CardH, SetPage } from "../../SetPage";
+import { SetPage } from "../../SetPage";
 
 type Src = { id: string; program: string; title: string; url: string; note: string | null; active: boolean; created_by: string | null; created_at: string; archived_at: string | null };
 const ALL = "*";
@@ -16,14 +16,17 @@ export default function SourceFilesPage() {
   const canEd = isCreativeCoordinator(me);
   const [rows, setRows] = useState<Src[]>([]);
   const [programs, setPrograms] = useState<string[]>([]);
-  const [u, setU, clearU, filtered] = useUrlState({ g: "", a: "", p: "0" });
+  const [u, setU] = useUrlState({ g: "", a: "", p: "0" });
   const [size, setSize] = usePageSize();
   const prog = u.g, archived = u.a === "1", page = Number(u.p) || 0;
   const setProg = (v: string) => setU({ g: v, p: "0" });
   const setArchived = (b: boolean) => setU({ a: b ? "1" : "", p: "0" });
   const setPage = (n: number) => setU({ p: String(n) });
   const [edit, setEdit] = useState<string | null>(null);
-  const [d, setD] = useState({ program: "", title: "", url: "", note: "" });
+  const [d, setD] = useState({ title: "", url: "", note: "" });
+  const [pick, setPick] = useState<string[]>([]);
+  const [pq, setPq] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -41,25 +44,35 @@ export default function SourceFilesPage() {
 
   if (!canEd) return <SetPage title="Source files" sub="The files the creative team starts from."><div className="card"><div className="sub">Source files are managed by the creative coordinator.</div></div></SetPage>;
 
-  const label = (p: string) => (p === ALL ? "All programs" : p);
+  const label = (p: string) => (p === ALL ? "Every program" : p);
   const shown = rows.filter((r) => r.active !== archived && (!prog || r.program === prog));
   const nActive = rows.filter((r) => r.active).length, nArch = rows.length - nActive;
   const pg = Math.min(page, Math.max(0, Math.ceil(shown.length / size) - 1));
+  const cnt = (p: string) => rows.filter((r) => r.active && r.program === p).length;
+  const needle = pq.trim().toLowerCase();
+  const plist = programs.filter((n) => !needle || n.toLowerCase().includes(needle));
+  const plistShown = needle || showAll ? plist : plist.slice(0, 10);
 
   const open = (r: Src | null) => {
     setMsg(null);
     setEdit(r ? r.id : "new");
-    setD(r ? { program: r.program, title: r.title, url: r.url, note: r.note ?? "" } : { program: prog || "", title: "", url: "", note: "" });
+    setD(r ? { title: r.title, url: r.url, note: r.note ?? "" } : { title: "", url: "", note: "" });
+    setPick(r ? [r.program] : prog ? [prog] : []);
   };
+  const togPick = (n: string) => setPick((cur) => (edit !== "new" ? [n] : n === ALL ? (cur.includes(ALL) ? [] : [ALL]) : cur.includes(n) ? cur.filter((x) => x !== n) : [...cur.filter((x) => x !== ALL), n]));
   const save = async () => {
-    if (!d.program) return setMsg("Choose a program, or “All programs” for files every program uses.");
+    if (!pick.length) return setMsg("Choose a program, or “Every program” for files all programs use.");
     if (!d.title.trim()) return setMsg("Give the file a title, for example “Poster template (Canva)”.");
     if (!/^https?:\/\/\S+$/i.test(d.url.trim())) return setMsg("Paste the full link, starting with http:// or https://");
     setBusy(true); setMsg(null);
-    const { error } = await supabase.rpc("save_creative_source", { p_id: edit === "new" ? null : edit, p_program: d.program, p_title: d.title, p_url: d.url.trim(), p_note: d.note });
+    let failed = "";
+    for (const program of pick) {
+      const { error } = await supabase.rpc("save_creative_source", { p_id: edit === "new" ? null : edit, p_program: program, p_title: d.title, p_url: d.url.trim(), p_note: d.note });
+      if (error) { failed = error.message; break; }
+    }
     setBusy(false);
-    if (error) return setMsg(error.message);
-    setMsg(edit === "new" ? "Added. The creative team can see it now." : "Saved.");
+    if (failed) return setMsg(failed);
+    setMsg(edit === "new" ? (pick.length > 1 ? `Added under ${pick.length} programs. The creative team can see it now.` : "Added. The creative team can see it now.") : "Saved.");
     setEdit(null); load();
   };
   const setActive = async (r: Src, active: boolean) => {
@@ -70,65 +83,77 @@ export default function SourceFilesPage() {
     setMsg(active ? `“${r.title}” is back in the list.` : `“${r.title}” is archived. The creative team no longer sees it. You can restore it any time.`);
     load();
   };
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 
+  const chip = (n: string, text: string) => <button key={n} type="button" className={`sfchip${pick.includes(n) ? " on" : ""}`} aria-pressed={pick.includes(n)} onClick={() => togPick(n)}>{text}</button>;
   const editor = (
-    <tr className="xrow"><td colSpan={4}>
+    <div className="card sfed">
+      <div className="cardh"><h2>{edit === "new" ? "Add a source file" : "Edit source file"}</h2></div>
       <div className="f">
-        <div><label htmlFor="sf_p">Program</label>
-          <select id="sf_p" value={d.program} onChange={(e) => setD({ ...d, program: e.target.value })}>
-            <option value="">Choose…</option>
-            <option value={ALL}>All programs</option>
-            {programs.map((p) => <option key={p}>{p}</option>)}
-          </select></div>
         <div><label htmlFor="sf_t">Title (what it is)</label>
           <input id="sf_t" value={d.title} maxLength={120} placeholder="Poster template (Canva)" onChange={(e) => setD({ ...d, title: e.target.value })} /></div>
+        <div><label htmlFor="sf_u">Link to the file</label>
+          <input id="sf_u" value={d.url} inputMode="url" placeholder="https://drive.google.com/…" onChange={(e) => setD({ ...d, url: e.target.value })} /></div>
       </div>
-      <label htmlFor="sf_u">Link to the file</label>
-      <input id="sf_u" value={d.url} inputMode="url" placeholder="https://drive.google.com/…" onChange={(e) => setD({ ...d, url: e.target.value })} />
+      <label>Used for</label>
+      <div className="sfchips">
+        {chip(ALL, "Every program")}
+        {programs.slice(0, showAll || edit !== "new" ? programs.length : 8).map((n) => chip(n, n))}
+        {edit === "new" && programs.length > 8 && <button type="button" className="sfmore" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${programs.length}`}</button>}
+      </div>
+      <div className="sub">{edit === "new" ? "Pick one or more programs, or Every program. A file for several programs shows under each." : "A saved file belongs to one program. To use it for another, add it again."}</div>
       <label htmlFor="sf_n">Note (optional)</label>
       <input id="sf_n" value={d.note} maxLength={300} placeholder="Use the 2026 logo. Resize to 1080 x 1350 for WhatsApp." onChange={(e) => setD({ ...d, note: e.target.value })} />
       <div className="acts"><button disabled={busy} onClick={save}>{edit === "new" ? "Add file" : "Save changes"}</button><button className="o" onClick={() => setEdit(null)}>Cancel</button></div>
-    </td></tr>
+    </div>
+  );
+
+  const side = (v: string, text: string, n: number) => (
+    <button key={v || "all"} type="button" className={`sfp${prog === v ? " on" : ""}`} onClick={() => setProg(v)}><span>{text}</span><i>{n}</i></button>
   );
 
   return (
     <SetPage title="Source files" sub="The files the creative team starts from. This list changes as programs change: add new files and archive old ones.">
-      <div className="card tw">
-        <CardH title="Source files" sub={`${nActive} in use${nArch ? ` · ${nArch} archived` : ""}. The creative team sees these when they make a creative. Archived files are hidden from them but kept here.`} act={<button onClick={() => open(null)}>Add file</button>} />
-        <div className="acts" style={{ justifyContent: "flex-start", flexWrap: "wrap" }}>
-          <select aria-label="Program" value={prog} onChange={(e) => { setProg(e.target.value); setPage(0); }}>
-            <option value="">All programs and groups</option>
-            <option value={ALL}>Files for all programs</option>
-            {programs.map((p) => <option key={p}>{p}</option>)}
-          </select>
-          <button className={archived ? "" : "o"} aria-pressed={archived} onClick={() => { setArchived(!archived); setPage(0); }}>{archived ? "Showing archived" : "Show archived"}</button>
-          {filtered && <a className="lk" href="#" onClick={(e) => { e.preventDefault(); clearU(); }}>Clear filters</a>}
+      <div className="sfg">
+        <div className="card sfs">
+          <input aria-label="Find a program" placeholder="Find a program" value={pq} onChange={(e) => setPq(e.target.value)} />
+          {!needle && side(ALL, "Every program", cnt(ALL))}
+          {!needle && side("", "All files", nActive)}
+          {!needle && <div className="sfsep" />}
+          {plistShown.map((n) => side(n, n, cnt(n)))}
+          {!needle && plist.length > 10 && <button type="button" className="sfmore" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `${plist.length - 10} more programs`}</button>}
+          {needle && plist.length === 0 && <div className="sub">No program matches.</div>}
         </div>
-        {msg && <div className="sub" role="status">{msg}</div>}
-        <Pager total={shown.length} page={pg} size={size} onPage={setPage} onSize={setSize} label="files" />
-        <table className="stt">
-          <thead><tr><th>File</th><th>Program</th><th>Added</th><th /></tr></thead>
-          <tbody>
-            {edit === "new" && editor}
-            {shown.length === 0 && edit !== "new" && <tr><td colSpan={4} className="sub">{archived ? "Nothing is archived." : "No source files yet. Use “Add file” to add the first one."}</td></tr>}
-            {shown.slice(pg * size, pg * size + size).map((r) => (
-              <Fragment key={r.id}>
-                <tr style={r.active ? undefined : { opacity: 0.7 }}>
-                  <td data-l="File"><a className="lk2" href={r.url} target="_blank" rel="noreferrer"><b>{r.title}</b></a>{r.note && <div className="sub">{r.note}</div>}</td>
-                  <td data-l="Program">{label(r.program)}</td>
-                  <td data-l="Added"><span className="sub">{when(r.created_at)}{r.created_by ? ` · ${r.created_by.split("@")[0]}` : ""}{r.archived_at ? ` · archived ${when(r.archived_at)}` : ""}</span></td>
-                  <td style={{ textAlign: "right" }}>
-                    <span className="cbs">
-                      {r.active && <button className="o sm" onClick={() => (edit === r.id ? setEdit(null) : open(r))}>{edit === r.id ? "Close" : "Edit"}</button>}
-                      <button className="o sm" disabled={busy} onClick={() => setActive(r, !r.active)}>{r.active ? "Archive" : "Restore"}</button>
-                    </span>
-                  </td>
-                </tr>
-                {edit === r.id && editor}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
+        <div className="sfm">
+          <div className="sfh">
+            <div><h2>{prog ? label(prog) : "All files"}</h2><div className="sub">{archived ? `${shown.length} archived` : `${shown.length} in use`}{nArch && !archived ? ` · ${nArch} archived overall` : ""}. The creative team sees these when they make a creative.</div></div>
+            <div className="acts">
+              <button className={archived ? "" : "o"} aria-pressed={archived} onClick={() => { setArchived(!archived); setPage(0); }}>{archived ? "Showing archived" : "Show archived"}</button>
+              <button onClick={() => (edit === "new" ? setEdit(null) : open(null))}>{edit === "new" ? "Close" : "Add file"}</button>
+            </div>
+          </div>
+          {msg && <div className="sub" role="status">{msg}</div>}
+          {edit === "new" && editor}
+          <Pager total={shown.length} page={pg} size={size} onPage={setPage} onSize={setSize} label="files" />
+          {shown.length === 0 && edit !== "new" && <div className="card"><div className="sub">{archived ? "Nothing is archived." : prog ? "No files for this program yet. Use “Add file” to add the first one." : "No source files yet. Use “Add file” to add the first one."}</div></div>}
+          {shown.slice(pg * size, pg * size + size).map((r) => (
+            <div key={r.id} className="card sfc" style={r.active ? undefined : { opacity: 0.7 }}>
+              <div className="sfc1">
+                <div style={{ minWidth: 0 }}>
+                  <b>{r.title}</b>
+                  {r.note && <div className="sub">{r.note}</div>}
+                  <div className="sub">{[host(r.url), !prog ? label(r.program) : "", `added ${when(r.created_at)}${r.created_by ? ` by ${r.created_by.split("@")[0]}` : ""}`, r.archived_at ? `archived ${when(r.archived_at)}` : ""].filter(Boolean).join(" · ")}</div>
+                </div>
+                <span className="cbs">
+                  <a className="lk" href={r.url} target="_blank" rel="noreferrer">Open</a>
+                  {r.active && <button className="o sm" onClick={() => (edit === r.id ? setEdit(null) : open(r))}>{edit === r.id ? "Close" : "Edit"}</button>}
+                  <button className="o sm" disabled={busy} onClick={() => setActive(r, !r.active)}>{r.active ? "Archive" : "Restore"}</button>
+                </span>
+              </div>
+              {edit === r.id && editor}
+            </div>
+          ))}
+        </div>
       </div>
     </SetPage>
   );
