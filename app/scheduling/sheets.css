@@ -1340,3 +1340,9 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .rqlist .rq.cmp .rt2{max-width:none}
   .sch .rqlist .rq.cmp .rt2 .vcn,.sch .rqlist .rq.cmp .rt2 .fsm{flex:0 1 auto;justify-content:flex-start;text-align:left}
 }
+
+/* Wide lists: fixed status column so chips and notices line up in one vertical strip */
+@container (min-width:601px){
+  .sch .rqlist .rq.cmp .top{grid-template-columns:84px minmax(0,1fr) 210px}
+  .sch .rqlist .rq.cmp .rt2{grid-column:3;grid-row:1 / span 2;max-width:none;width:210px;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:flex-start;align-content:flex-start;gap:6px}
+}
