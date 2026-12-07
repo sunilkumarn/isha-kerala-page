@@ -169,9 +169,15 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const [ctcs, setCtcs] = useState<{ id: string; name: string; phone: string | null; city_id: string; place: string | null }[]>([]);
   const [towns, setTowns] = useState<{ city_id: string; name: string }[]>([]);
   const [uses, setUses] = useState<Record<string, number>>({});
+  const pickTemple = (v: string) => {
+    const t = temples.find((x) => x.city_id === s.cityId && x.name.toLowerCase() === v.trim().toLowerCase());
+    setS((p) => ({ ...p, temple: { ...p.temple, tn: v, ...(t ? { ta: t.address ?? p.temple.ta ?? "", tp: t.pincode ?? p.temple.tp ?? "", tm: t.google_maps_url ?? p.temple.tm ?? "" } : {}) } }));
+  };
+  const [temples, setTemples] = useState<{ city_id: string; name: string; address: string | null; pincode: string | null; google_maps_url: string | null }[]>([]);
   useEffect(() => {
     supabase.from("contacts").select("id, name, phone, city_id, place").limit(3000).then(({ data }) => setCtcs((data ?? []) as typeof ctcs));
     supabase.from("centre_towns").select("city_id, name").order("sort").limit(5000).then(({ data }) => setTowns((data ?? []) as typeof towns));
+    supabase.from("temples").select("city_id, name, address, pincode, google_maps_url").or("active.is.null,active.eq.true").order("name").limit(3000).then(({ data }) => setTemples((data ?? []) as typeof temples));
     supabase.from("sessions").select("contact_id").not("contact_id", "is", null).limit(5000).then(({ data }) => {
       const n: Record<string, number> = {};
       for (const x of (data ?? []) as { contact_id: string }[]) n[x.contact_id] = (n[x.contact_id] ?? 0) + 1;
@@ -193,7 +199,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   useEffect(() => {
     if (initial || !dc) return;
     const a = dc1 ?? "", b = dc2 ?? "";
-    setS((p) => ({ ...p, c1: p.c1 === "" || p.c1 === prePh.current.c1 ? a : p.c1, c2: p.c2 === "" || p.c2 === prePh.current.c2 ? b : p.c2 }));
+    setS((p) => ({ ...p, visit: { ...p.visit, vc: (p.visit.vc ?? "") === "" || p.visit.vc === prePh.current.c1 ? a : p.visit.vc }, c1: p.c1 === "" || p.c1 === prePh.current.c1 ? a : p.c1, c2: p.c2 === "" || p.c2 === prePh.current.c2 ? b : p.c2 }));
     prePh.current = { c1: a, c2: b };
   }, [dc?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const isVisit = VISITS.includes(base);
@@ -481,7 +487,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="Arrival date" req><input type="date" min={s.visit.vdd || today} value={s.visit.vad ?? ""} onChange={(e) => setIn("visit", "vad", e.target.value)} /></Field>
               <Field label="Arrival time" req><input type="time" value={s.visit.vat ?? ""} onChange={(e) => setIn("visit", "vat", e.target.value)} /></Field>
             </div>
-            <Field label="Inquiry contact number" req hint="The number people call to ask about the visit."><input inputMode="numeric" maxLength={10} value={s.visit.vc ?? ""} onChange={(e) => setIn("visit", "vc", e.target.value)} /></Field>
+            <div className="f two">
+              <Field label="Inquiry contact 1 (primary)" req hint="The numbers people call to ask about the visit."><input inputMode="numeric" maxLength={11} value={s.visit.vc ?? ""} onChange={(e) => setIn("visit", "vc", e.target.value)} /></Field>
+              <Field label="Inquiry contact 2 (secondary)"><input inputMode="numeric" maxLength={11} value={s.c2} onChange={(e) => set("c2", e.target.value)} /></Field>
+            </div>
             <Field label="Registration form link" hint="Only if you have one."><input inputMode="url" placeholder="https://…" value={s.visit.vr ?? ""} onChange={(e) => setIn("visit", "vr", e.target.value)} /></Field>
             <div className="f two">
               <Field label="Expected participants" req><input inputMode="numeric" maxLength={4} value={s.visit.ve ?? ""} onChange={(e) => setIn("visit", "ve", e.target.value)} /></Field>
@@ -546,7 +555,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="Temple confirmed Rudraksha Diksha" hide={!s.tof.includes("Rudraksha Diksha")}><Seg name="tdc" list={YN} value={s.temple.tdc ?? ""} onChange={(v) => setIn("temple", "tdc", v)} /></Field>
               <Field label="Temple confirmed live streaming" hide={!s.tof.includes("Live streaming")}><Seg name="tlc" list={YN} value={s.temple.tlc ?? ""} onChange={(v) => setIn("temple", "tlc", v)} /></Field>
             </div>
-            <Field label="Temple name" req><input maxLength={120} value={s.temple.tn ?? ""} onChange={(e) => setIn("temple", "tn", e.target.value)} /></Field>
+            <Field label="Temple name" req hint="Pick a temple of this centre from the list, or type a new one.">
+              <input maxLength={120} list="temple-list" disabled={!s.cityId} placeholder={s.cityId ? "Pick or type a temple" : "Choose a centre first"} value={s.temple.tn ?? ""} onChange={(e) => pickTemple(e.target.value)} />
+              <datalist id="temple-list">{temples.filter((t) => t.city_id === s.cityId).map((t) => <option key={t.name} value={t.name} />)}</datalist>
+            </Field>
             <Field label="Temple address" req><input maxLength={250} value={s.temple.ta ?? ""} onChange={(e) => setIn("temple", "ta", e.target.value)} /></Field>
             <div className="f two">
               <Field label="Pincode" req><input inputMode="numeric" maxLength={6} value={s.temple.tp ?? ""} onChange={(e) => setIn("temple", "tp", e.target.value)} /></Field>
