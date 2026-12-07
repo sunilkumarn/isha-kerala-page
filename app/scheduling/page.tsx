@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -81,7 +81,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, children }: { r: Row; sel: b
           <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
         </div>
-        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} />{venueChangeOf(r) ? <span className="stc wn"><Ic n="alert" />Venue changed</span> : null}{staff && r.status === "Submitted" && (r.details as { origin?: string } | null)?.origin === "Public form" ? <span className="stc wn"><Ic n="alert" />Open form</span> : null}{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
+        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} />{venueChangeOf(r) ? <span className="stc wn"><Ic n="alert" />Venue changed</span> : null}{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
       </div>
       {fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}
       {children}
@@ -411,10 +411,13 @@ function Home() {
             </div>
           </div>
           <div className="rqlist">
-            {shown.map((r) => (
-              <RowCard key={r.id} r={r} staff={staff} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => setSel(sel === r.id && !wide ? "" : r.id)}>
-                {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
-              </RowCard>
+            {shown.map((r, i) => (
+              <Fragment key={r.id}>
+                {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}
+                <RowCard r={r} staff={staff} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => setSel(sel === r.id && !wide ? "" : r.id)}>
+                  {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
+                </RowCard>
+              </Fragment>
             ))}
             {!shown.length && <div className="card"><div className="sub">{loading ? "Loading…" : s === "req" && !anyF ? "Nothing waiting. Use “New request” to raise one." : "Nothing here."}</div></div>}
           </div>
