@@ -22,7 +22,7 @@
 @media(max-width:560px){.sch .f.two{grid-template-columns:1fr}}
 .sch input:not([type=checkbox]):not([type=radio]),.sch select,.sch textarea{width:100%;min-height:44px;padding:9px 12px;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 .sch input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac);flex:none}
-.sch input:focus-visible,.sch select:focus-visible,.sch button:focus-visible,.sch a:focus-visible,.sch textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.sch input:focus-visible,.sch select:focus-visible,.sch button:focus-visible,.sch a:focus-visible,.sch textarea:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 .sch .hint{font-size:13px;color:var(--mut);margin-top:4px}
 .sch .req{color:var(--warn)}
 .sch .sg{display:flex;flex-wrap:wrap;gap:8px}
@@ -30,7 +30,7 @@
 .sch .sg input{position:absolute;opacity:0;width:1px;height:1px}
 .sch .sg span{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 18px;border:1.5px solid var(--line);border-radius:999px;background:var(--card);font-weight:600;font-size:15px;cursor:pointer}
 .sch .sg input:checked+span{background:var(--ac);border-color:var(--ac);color:var(--on)}
-.sch .sg input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
+.sch .sg input:focus-visible+span{outline:3px solid var(--ac);outline-offset:2px}
 .sch .sg.tiles span{min-height:48px;border-radius:12px;padding:0 16px;width:100%}
 .sch .sg.tiles label{flex:1 1 calc(50% - 8px)}
 .sch .hrow{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px;margin:0}
