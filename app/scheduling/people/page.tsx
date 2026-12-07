@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { isAdmin, PLAN_GROUPS } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { CardH } from "../SetPage";
+import { Ic } from "../Icons";
 import { DORDER, useDistricts } from "../CityOptions";
 
 type U = { email: string; full_name: string | null; phone: string | null; roles: string[]; active: boolean; centre_ids: string[] | null; plans_for: string[] | null };
@@ -15,7 +16,7 @@ type T = { id: string; name: string; capabilities: string[]; full_time: boolean;
 const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["admin", "Admin"]];
 const PERM_HELP: Record<string, string> = {
   scheduling: "Confirms requests for every program type, edits or cancels them, and assigns ishangas. Plans on the Ishanga and Satsang calendars for the groups ticked under Can plan. Can raise requests for any centre, manage private institutions and share the upcoming programs list.",
-  hatha_scheduling: "Confirms, edits or cancels requests of any program type and assigns ishangas, as Program Scheduling does. Can see the whole Ishanga Calendar and manage private institutions.",
+  hatha_scheduling: "Confirms, edits or cancels requests of any program type and assigns Hatha teachers. Can see the whole Ishanga Calendar and manage private institutions.",
   web_update: "Updates confirmed programs on the website, publishes or unpublishes them, and adds the registration link and the venue in Malayalam. Can see all requests and the Ishanga Calendar.",
   communication: "Sends the program messages, marks them as delivered, and edits the message templates.",
   creative_coordinator: "Assigns creatives to volunteers, approves them, delivers them to the centre or the communication team, and manages the source files.",
@@ -63,6 +64,7 @@ export default function PeoplePage() {
 
   if (!isAdmin(me)) return <div className="card"><h2>Not available</h2><div className="sub">People are managed by the admin.</div></div>;
 
+  const editing = !!uf || !!tf;   // the add / edit form is a page of its own; the list is hidden while it is open
   const s = q.toLowerCase();
   const isCc = (x: U) => (x.roles ?? []).includes("requester") && x.roles.length === 1;   // centre coordinator only
   const cname = (id: string) => cities.find((c) => c.id === id)?.name ?? "";
@@ -104,15 +106,16 @@ export default function PeoplePage() {
 
   return (
     <div className="spg">
-      <div className="pghd"><h1>People</h1><div className="sub">Who can sign in, and who can be assigned to programs.</div></div>
-      <div className="cq"><input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />{q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear search</a> : null}</div>
+      {editing && <button type="button" className="back" onClick={() => { setUf(null); setTf(null); setMsg(null); }}><Ic n="back" />Back to people</button>}
+      <div className="pghd"><h1>{uf ? (uf.orig ? "Edit team member" : "Add team member") : tf ? (tf.id ? "Edit " : "Add ") + (who === "hatha" ? "Hatha teacher" : "ishanga") : "People"}</h1>{!editing && <div className="sub">Who can sign in, and who can be assigned to programs.</div>}</div>
+      {!editing && <div className="cq"><input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />{q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear search</a> : null}</div>}
       {msg && <div className="sub" role="status">{msg}</div>}
-      <div className="seg" role="tablist" style={{ margin: "0 0 12px", flexWrap: "wrap" }}>
+      {!editing && <div className="seg" role="tablist" style={{ margin: "0 0 12px", flexWrap: "wrap" }}>
           <button role="tab" aria-selected={who === "team"} className={who === "team" ? "on" : ""} onClick={() => { setWho("team"); setPg(0); }}>Team</button>
           <button role="tab" aria-selected={who === "centre"} className={who === "centre" ? "on" : ""} onClick={() => { setWho("centre"); setPg(0); }}>Centre coordinators</button>
           <button role="tab" aria-selected={who === "ish"} className={who === "ish" ? "on" : ""} onClick={() => { setWho("ish"); setPg(0); }}>Ishangas</button>
           <button role="tab" aria-selected={who === "hatha"} className={who === "hatha" ? "on" : ""} onClick={() => { setWho("hatha"); setPg(0); }}>Hatha teachers</button>
-      </div>
+      </div>}
 
       {who !== "ish" && who !== "hatha" && uf && (
         <div className="card">
@@ -168,7 +171,7 @@ export default function PeoplePage() {
           <div className="acts"><button onClick={saveUser}>Save person</button><button className="o" onClick={() => setUf(null)}>Cancel</button></div>
         </div>
       )}
-      {who !== "ish" && who !== "hatha" && <div className="card">
+      {!editing && who !== "ish" && who !== "hatha" && <div className="card">
         <CardH title={<>{who === "centre" ? "Centre coordinators" : "Team"} <span className="sub">{team.length}</span></>} sub="Volunteers with a Google login." act={<button onClick={() => { setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: who === "centre" ? ["requester"] : ["scheduling"], centres: [], hadReq: false, plans: ["other"] }); window.scrollTo(0, 0); }}>Add person</button>} />
         <Pager total={team.length} page={pg} size={size} onPage={setPg} onSize={setSize} label={who === "centre" ? "centre coordinators" : "team members"} />
         <div className="pgd">
@@ -201,7 +204,7 @@ export default function PeoplePage() {
           <div className="acts"><button onClick={saveIsh}>Save person</button><button className="o" onClick={() => setTf(null)}>Cancel</button></div>
         </div>
       )}
-      {(who === "ish" || who === "hatha") && <div className="card">
+      {!editing && (who === "ish" || who === "hatha") && <div className="card">
         <CardH title={<>{who === "hatha" ? "Hatha teachers" : "Ishangas"} <span className="sub">{ishs.length}</span></>} sub={who === "hatha" ? "Hatha teachers who can be assigned. No login needed." : "Ishangas who can be assigned. No login needed."} act={<button onClick={() => { setTf({ id: null, name: "", active: true, full: false, d90: false, caps: who === "hatha" ? ["Hatha teacher"] : [] }); window.scrollTo(0, 0); }}>{who === "hatha" ? "Add Hatha teacher" : "Add Ishanga"}</button>} />
         {who === "ish" && (
           <div className="fxr" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 10px" }}>
