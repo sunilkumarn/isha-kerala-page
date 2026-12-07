@@ -79,6 +79,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, children }: { r: Row; sel: b
         <div className="mid">
           <div className="cen">{r.cities?.name}</div>
           <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
+          {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
           {venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}
         </div>
