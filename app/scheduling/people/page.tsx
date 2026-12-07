@@ -121,12 +121,38 @@ export default function PeoplePage() {
       <div className="pghd"><h1>{uf ? (uf.orig ? "Edit team member" : "Add team member") : tf ? (tf.id ? "Edit " : "Add ") + (who === "hatha" ? "Hatha teacher" : "ishanga") : "People"}</h1>{!editing && <div className="sub">Who can sign in, and who can be assigned to programs.</div>}</div>
       {!editing && <div className="cq"><input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />{q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear search</a> : null}</div>}
       {msg && <div className="sub" role="status">{msg}</div>}
-      {!editing && <div className="seg" role="tablist" style={{ margin: "0 0 12px", flexWrap: "wrap" }}>
-          <button role="tab" aria-selected={who === "team"} className={who === "team" ? "on" : ""} onClick={() => { setWho("team"); setPg(0); }}>Team</button>
-          <button role="tab" aria-selected={who === "centre"} className={who === "centre" ? "on" : ""} onClick={() => { setWho("centre"); setPg(0); }}>Centre coordinators</button>
-          <button role="tab" aria-selected={who === "ish"} className={who === "ish" ? "on" : ""} onClick={() => { setWho("ish"); setPg(0); }}>Ishangas</button>
-          <button role="tab" aria-selected={who === "hatha"} className={who === "hatha" ? "on" : ""} onClick={() => { setWho("hatha"); setPg(0); }}>Hatha teachers</button>
-      </div>}
+      {!editing && (() => {
+        const login = who === "team" || who === "centre";
+        const nLogin = users.length;
+        const nIsh = ish.filter((x) => !isHatha(x) || x.capabilities.some((c) => c.toLowerCase() !== "hatha teacher")).length;
+        const nHat = ish.filter(isHatha).length;
+        const nCc = users.filter(isCc).length;
+        return (
+          <>
+            <div className="pswitch" role="tablist" aria-label="Kind of person">
+              <button type="button" role="tab" aria-selected={login} className={`pso${login ? " on" : ""}`} onClick={() => !login && setWho("team")}>
+                <Ic n="key" /><span><b>Users with login</b><small>{nLogin} people. Team and centre coordinators</small></span>
+              </button>
+              <button type="button" role="tab" aria-selected={!login} className={`pso${!login ? " on" : ""}`} onClick={() => login && setWho("ish")}>
+                <Ic n="users" /><span><b>Ishangas and teachers</b><small>{nIsh + nHat} people. Assigned to programs, no login</small></span>
+              </button>
+            </div>
+            <div className="psub" role="tablist" aria-label={login ? "Users with login" : "Ishangas and teachers"}>
+              {login ? (
+                <>
+                  <button type="button" role="tab" aria-selected={who === "team"} className="igchip" aria-pressed={who === "team"} onClick={() => setWho("team")}>Team <span className="sub">{nLogin - nCc}</span></button>
+                  <button type="button" role="tab" aria-selected={who === "centre"} className="igchip" aria-pressed={who === "centre"} onClick={() => setWho("centre")}>Centre coordinators <span className="sub">{nCc}</span></button>
+                </>
+              ) : (
+                <>
+                  <button type="button" role="tab" aria-selected={who === "ish"} className="igchip" aria-pressed={who === "ish"} onClick={() => setWho("ish")}>Ishangas <span className="sub">{nIsh}</span></button>
+                  <button type="button" role="tab" aria-selected={who === "hatha"} className="igchip" aria-pressed={who === "hatha"} onClick={() => setWho("hatha")}>Hatha teachers <span className="sub">{nHat}</span></button>
+                </>
+              )}
+            </div>
+          </>
+        );
+      })()}
 
       {who !== "ish" && who !== "hatha" && uf && (
         <div className="card">
@@ -201,7 +227,7 @@ export default function PeoplePage() {
                 {(x.centre_ids ?? []).length > 0 && x.roles.includes("requester") && <div className="sub">Centres: {(x.centre_ids ?? []).map(cname).filter(Boolean).join(", ")}</div>}
                 {x.roles.includes("scheduling") && !x.roles.includes("admin") && <div className="sub">Plans for: {PLAN_GROUPS.filter(([v]) => (x.plans_for ?? []).includes(v)).map(([, n]) => n).join(", ") || "no one"}</div>}
                 <div className="chs"><span className="sub">Permissions:</span>{x.roles.length ? x.roles.map((c) => <span key={c} className="chip">{PERMS.find((p) => p[0] === c)?.[1] ?? c}</span>) : <span className="sub">None, cannot sign in to anything</span>}</div></div>
-              <button className="o sm" onClick={() => { setUf({ orig: x.email, email: x.email, name: x.full_name ?? "", phone: x.phone ?? "", active: x.active, roles: x.roles, centres: x.centre_ids ?? [], hadReq: x.roles.includes("requester"), plans: x.plans_for ?? [] }); window.scrollTo(0, 0); }}>Edit</button>
+              <span className={`pst${x.active ? " yes" : ""}`}>{x.active ? "Can sign in" : "Sign-in off"}</span><button className="o sm" onClick={() => { setUf({ orig: x.email, email: x.email, name: x.full_name ?? "", phone: x.phone ?? "", active: x.active, roles: x.roles, centres: x.centre_ids ?? [], hadReq: x.roles.includes("requester"), plans: x.plans_for ?? [] }); window.scrollTo(0, 0); }}>Edit</button>
             </div>
           ))}
         </div>
@@ -238,7 +264,7 @@ export default function PeoplePage() {
               <span className="av">{initials(x.name)}</span>
               <div className="pb"><b>{x.name}</b><div className="sub">{x.active ? "Active" : "Inactive"}</div>
                 <div className="chs">{x.full_time && <span className="chip">FTV</span>}{(x.tags ?? []).map((g) => <span key={g} className="chip">{g}</span>)}{x.capabilities.map((c) => <span key={c} className="chip cp">{c}</span>)}</div></div>
-              <button className="o sm" onClick={() => { setTf({ id: x.id, name: x.name, active: x.active, full: x.full_time, d90: (x.tags ?? []).includes("90 day"), caps: x.capabilities }); window.scrollTo(0, 0); }}>Edit</button>
+              <span className="pst">Assignable only</span><button className="o sm" onClick={() => { setTf({ id: x.id, name: x.name, active: x.active, full: x.full_time, d90: (x.tags ?? []).includes("90 day"), caps: x.capabilities }); window.scrollTo(0, 0); }}>Edit</button>
             </div>
           ))}
         </div>
