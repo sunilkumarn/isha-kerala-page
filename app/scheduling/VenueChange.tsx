@@ -44,6 +44,7 @@ export default function VenueChange({ r, canChange, needs, onDone }: { r: Reques
             <div className="vct"><Ic n="pin" /> <b>Venue changed on {dmy(vc.at)}</b></div>
             <div className="vcl"><span className="vco">{vc.fromName}</span> <span aria-hidden="true">→</span> <b>{vc.toName}</b></div>
             {vc.reason ? <div className="sub">Reason: {vc.reason}</div> : null}
+            {(vc.needs ?? []).includes("web") && !vc.acks?.web ? <div className="sub">The website listing and the Ashram portal still show the old venue until the portal is updated.</div> : null}
             <ChangeActs id={r.id} kind="venue" needs={vc.needs} acks={vc.acks} onDone={onDone} />
           </div>
         </div>
@@ -62,7 +63,7 @@ export default function VenueChange({ r, canChange, needs, onDone }: { r: Reques
             {noMl && <div className="why"><div>This venue has no Malayalam name yet. Add it under Settings, Venues first.</div></div>}
             <label htmlFor={`vcr${r.id}`} style={{ marginTop: 8, display: "block" }}>Reason</label>
             <input id={`vcr${r.id}`} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why is the venue changing?" />
-            <div className="why" style={{ marginTop: 8 }}><div>Are you sure? This changes the venue on the website{r.status === "Web updated" ? " straight away" : " listing once it is published"} and shows a venue change warning on the card for the {needs.length ? needs.map((t) => VC_TEAMS[t]).join(", ") : "teams"}. The creative team&apos;s progress stays as it is.</div></div>
+            <div className="why" style={{ marginTop: 8 }}><div>Are you sure? The request shows the new venue at once. {r.status === "Web updated" ? (needs.includes("web") ? "The website listing and the Ashram portal change together, when the web update person marks the portal updated, so they never show different venues." : "The website listing changes straight away.") : "The website listing is created with the new venue when the request is marked Web updated."} The teams that hold the old venue are told automatically.</div></div>
             {err && <div className="sub" role="alert" style={{ color: "var(--no)", marginTop: 6 }}>{err}</div>}
             <div className="acts" style={{ marginTop: 8 }}>
               <button disabled={busy || !pick || noMl || !why.trim()} onClick={confirmChange}>Yes, change the venue</button>
