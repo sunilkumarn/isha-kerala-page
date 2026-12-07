@@ -133,6 +133,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   if (isAdmin(me)) sets.push(["pin", "Venues", "/scheduling/settings/venues", "Places"]);
   if (me.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling")) sets.push(["building", "Private institutions", "/scheduling/settings/institutions", "Places"]);
   if (isStaff(me)) sets.push(["ext", "Short links", "/scheduling/settings/short-links", "Web"]);
+  if (isStaff(me) || (me.roles.includes("requester") && me.centre_ids.length > 0)) sets.push(["phone", "Contacts", "/scheduling/settings/contacts", "Web"]);
   if (isCreativeCoordinator(me)) sets.push(["folder", "Source files", "/scheduling/settings/source-files", "Web"]);
   const inSettings = pathname.startsWith("/scheduling/settings") || pathname.startsWith("/scheduling/people");
   const gear: [string, string, string, boolean] | null = sets.length ? ["gear", "Settings", sets[0][2], inSettings] : null;

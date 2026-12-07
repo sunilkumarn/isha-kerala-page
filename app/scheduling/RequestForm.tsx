@@ -3,9 +3,9 @@
 import { CityOptions, useDistricts } from "./CityOptions";
 import { googleTranslateUrl } from "@/lib/venueMl";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { isStaff, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { contactTypeForProgram, contactTypeOf, isStaff, splitPhones, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 
 type City = { id: string; name: string };
@@ -100,6 +100,7 @@ const addDays = (d: string, n: number) => {
   return x.toISOString().slice(0, 10);
 };
 
+
 export default function RequestForm({ initial, open = false }: { initial?: RequestRow; open?: boolean }) {
   // open = the public link: no login, the person types their own name and number, the data comes through open_form_data.
   const me = useMe();
@@ -164,6 +165,31 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const canPrivate = !!base && has(privName);
   const program = base && s.aud === "Private institution" && canPrivate ? privName : base;
   const chosen = programs.find((p) => p.name === program);
+  // The inquiry numbers start as the saved number for this centre and program type (for example "Kollam - Satsang"), and can be changed for this request.
+  const [ctcs, setCtcs] = useState<{ id: string; name: string; phone: string | null; city_id: string }[]>([]);
+  const [uses, setUses] = useState<Record<string, number>>({});
+  useEffect(() => {
+    supabase.from("contacts").select("id, name, phone, city_id").limit(3000).then(({ data }) => setCtcs((data ?? []) as typeof ctcs));
+    supabase.from("sessions").select("contact_id").not("contact_id", "is", null).limit(5000).then(({ data }) => {
+      const n: Record<string, number> = {};
+      for (const x of (data ?? []) as { contact_id: string }[]) n[x.contact_id] = (n[x.contact_id] ?? 0) + 1;
+      setUses(n);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctype = contactTypeForProgram(base);
+  const dc = useMemo(() => {
+    if (!ctype || !s.cityId) return null;
+    const mine = ctcs.filter((c) => c.city_id === s.cityId && contactTypeOf(c.name) === ctype);
+    return mine.sort((a, b) => (uses[b.id] ?? 0) - (uses[a.id] ?? 0))[0] ?? null;
+  }, [ctcs, uses, s.cityId, ctype]);
+  const [dc1, dc2] = splitPhones(dc?.phone);
+  const prePh = useRef({ c1: "", c2: "" });
+  useEffect(() => {
+    if (initial || !dc) return;
+    const a = dc1 ?? "", b = dc2 ?? "";
+    setS((p) => ({ ...p, c1: p.c1 === "" || p.c1 === prePh.current.c1 ? a : p.c1, c2: p.c2 === "" || p.c2 === prePh.current.c2 ? b : p.c2 }));
+    prePh.current = { c1: a, c2: b };
+  }, [dc?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const isVisit = VISITS.includes(base);
   const isTemple = base === "Temple offerings";
   const isHatha = base === "Hatha Yoga";
@@ -548,8 +574,9 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             <div className="f two">
               <Field label="Pincode"><input inputMode="numeric" maxLength={6} value={s.pin} onChange={(e) => set("pin", e.target.value)} /></Field>
               <Field label="Map link" hint={MAP_HELP}><input inputMode="url" placeholder="https://…" value={s.map} onChange={(e) => set("map", e.target.value)} /></Field>
-              <Field label="Inquiry contact 1 (primary)" req><input inputMode="numeric" maxLength={10} value={s.c1} onChange={(e) => set("c1", e.target.value)} /></Field>
-              <Field label="Inquiry contact 2 (secondary)"><input inputMode="numeric" maxLength={10} value={s.c2} onChange={(e) => set("c2", e.target.value)} /></Field>
+              <Field label="Inquiry contact 1 (primary)" req><input inputMode="numeric" maxLength={11} value={s.c1} onChange={(e) => set("c1", e.target.value)} /></Field>
+              <Field label="Inquiry contact 2 (secondary)"><input inputMode="numeric" maxLength={11} value={s.c2} onChange={(e) => set("c2", e.target.value)} /></Field>
+              {dc && <div className="sub" style={{ gridColumn: "1 / -1" }}>Filled from {dc.name}. Change it if this program has a different number. The website shows the number on this request.</div>}
               <Field label="Games ground" hide={!isIE}><Seg name="games" list={YN} value={s.games} onChange={(v) => set("games", v)} /></Field>
               <Field label="Class materials" hide={!isIE}><Seg name="mats" list={YN} value={s.mats} onChange={(v) => set("mats", v)} /></Field>
             </div>

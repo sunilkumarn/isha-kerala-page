@@ -55,6 +55,7 @@ type Session = {
   programs: ProgramJoin | ProgramJoin[] | null;
   venues: VenueJoin | VenueJoin[] | null;
   cities: { name: string | null; slug: string | null } | { name: string | null; slug: string | null }[] | null;
+  contact_phone?: string | null;
   contacts: ContactJoin | ContactJoin[] | null;
 };
 
@@ -343,6 +344,7 @@ export default async function ProgramCitySessionsPage({
               programs(name, slug, image_url, updated_at, colour, sub_text),
               venues(name, slug, google_maps_url, cities(name, slug)),
               cities(name, slug),
+              contact_phone,
               contacts(phone, whatsapp)
             `
           )
@@ -447,7 +449,7 @@ export default async function ProgramCitySessionsPage({
                     session.open_without_registration
                   );
                   const registrationHref = toSafeHttpUrl(session.registration_link);
-                  const phoneHref = toTelHref(contactInfo?.phone);
+                  const phoneHref = toTelHref(session.contact_phone || contactInfo?.phone);
                   const timeRange = formatSessionTimeRange(session);
                   const shareProgramSlug = isAllPrograms
                     ? (programInfo?.slug?.trim() || null)
@@ -647,10 +649,10 @@ export default async function ProgramCitySessionsPage({
                           <dd className="min-w-0 pl-2 font-medium text-slate-700 break-words whitespace-normal">
                             {phoneHref ? (
                               <a href={phoneHref} className="hover:underline">
-                                {contactInfo?.phone}
+                                {session.contact_phone || contactInfo?.phone}
                               </a>
                             ) : (
-                              contactInfo?.phone ?? "—"
+                              (session.contact_phone || contactInfo?.phone) ?? "—"
                             )}
                           </dd>
                         </div>
