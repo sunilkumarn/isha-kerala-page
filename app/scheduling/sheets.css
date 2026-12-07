@@ -33,7 +33,7 @@
 .sch .card>button{align-self:flex-start}
 .sch button:hover{filter:brightness(1.08)}
 .sch button:active{transform:translateY(1px)}
-.sch button:focus-visible, .sch a:focus-visible, .sch input:focus-visible, .sch select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.sch button:focus-visible, .sch a:focus-visible, .sch input:focus-visible, .sch select:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 .sch button:disabled{opacity:.45;cursor:default}
 .sch option, .sch optgroup{background:var(--card);color:var(--ink)}
 .sch input, .sch select{width:100%;min-height:44px;padding:9px 12px;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
@@ -78,7 +78,7 @@
 .sch .cn .ca button{flex:1;min-height:40px}
 .sch .cn{padding:0;gap:0}
 .sch .cn .ch{all:unset;box-sizing:border-box;display:grid;grid-template-columns:1fr auto;grid-template-areas:'nm ic' 'sb ic' 'em ic';align-items:center;gap:2px 10px;padding:14px;cursor:pointer;width:100%}
-.sch .cn .ch:focus-visible{outline:2px solid var(--gold);outline-offset:-2px;border-radius:14px}
+.sch .cn .ch:focus-visible{outline:2px solid var(--ac);outline-offset:-2px;border-radius:14px}
 .sch .cn .ch .nm{grid-area:nm}
 .sch .cn .ch .sb.em2{grid-area:em;word-break:break-all}
 .sch .cn .ch .sb{grid-area:sb;color:var(--mut);font-size:14px}
@@ -118,12 +118,12 @@
 .sch .cc.tg{display:inline-flex;align-items:center;gap:6px;padding-right:6px}
 .sch .cc.tg button{border:0;background:transparent;color:var(--mut);font-size:18px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:50%}
 .sch .cc.tg button:hover{color:var(--no)}
-.sch .cc.tg button:focus-visible{outline:2px solid var(--gold)}
+.sch .cc.tg button:focus-visible{outline:2px solid var(--ac)}
 .sch .ovadd{display:flex;gap:8px;align-items:center;margin-top:10px;max-width:420px}
 .sch .ovadd input{flex:1}
 .sch .cc.pick{cursor:pointer;background:transparent;color:var(--mut)}
 .sch .cc.pick.on{background:var(--ac);border-color:var(--ac);color:var(--on)}
-.sch .cc.pick:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.sch .cc.pick:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .sch .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .sch .tb{min-height:46px;padding:0 16px;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--mut);font:600 15px inherit;font-family:inherit}
 .sch .tb.on{color:var(--ac);border-bottom-color:var(--gold)}
@@ -204,7 +204,7 @@
 .sch .bn{display:flex;gap:2px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
 .sch .bn button{min-height:36px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--bar-ink);font-weight:600;font-size:14px;opacity:.88}
 .sch .bn button:hover{background:rgba(255,255,255,.14);opacity:1;filter:none}
-.sch .bn button:focus-visible{outline-color:var(--gold)}
+.sch .bn button:focus-visible{outline-color:var(--ac)}
 .sch .acts.mnav{display:none}
 .sch .pills{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;-webkit-overflow-scrolling:touch}
 .sch .pill{flex:none;min-height:42px;padding:0 14px;border-radius:999px;background:var(--card);color:var(--ink);border:1.5px solid var(--line);font-weight:600}
@@ -1382,3 +1382,9 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Detail card: the top edge takes the program colour (same as the row's left bar) */
 .sch .rq.pdp,.sch.mdp .rql #dtl .rq.pdp{border-top:3px solid var(--pc)!important}
+
+/* Soft gold replaces the strong orange everywhere the theme accent was used (button, tab underlines, avatar, ring) */
+.sch{--gold:#E5B94B}
+.sch .tools button:focus-visible,.sch .tmenu button:focus-visible,.sch #who:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.sch .tools button.tcta{background:var(--gold);color:#0B2447}
+.sch .tools button.tcta:hover{background:color-mix(in srgb,var(--gold) 85%,#fff)}
