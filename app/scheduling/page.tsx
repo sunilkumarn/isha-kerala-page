@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -197,13 +197,28 @@ function Home() {
 
   // Deep link from a notification or after saving: /scheduling?open=<id>
   const openId = sp.get("open");
-  useEffect(() => {
-    if (!openId || !rows.length) return;
-    const r = rows.find((x) => x.id === openId);
-    if (!r) return;
+  const rowsRef = useRef(rows); rowsRef.current = rows;
+  const handled = useRef("");
+  const [pend, setPend] = useState("");
+  // Open one request: clear the search and filters that could hide it, go to its stage, select it, then find its page.
+  const openReq = useCallback((id: string) => {
+    const r = rowsRef.current.find((x) => x.id === id);
+    if (!r) return false;
     const k = (Object.keys(STG) as (keyof typeof STG)[]).find((s) => STG[s].includes(r.status)) ?? "req";
-    setTab(k); setSel(r.id);
-  }, [openId, rows]);
+    setQ(""); setCentre(""); setMonth(""); setOlder(0); setFp([]); setFt("");
+    setTab(k); setSel(r.id); setPend(r.id);
+    return true;
+  }, []);
+  useEffect(() => {
+    if (!openId || !rows.length || handled.current === openId) return;
+    if (openReq(openId)) handled.current = openId;
+  }, [openId, rows, openReq]);
+  // A notification clicked while this page is already open.
+  useEffect(() => {
+    const h = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (id) { handled.current = id; openReq(id); } };
+    window.addEventListener("sch:open", h);
+    return () => window.removeEventListener("sch:open", h);
+  }, [openReq]);
 
   // The close-the-picker click, as in the sheets app.
   useEffect(() => {
@@ -260,6 +275,12 @@ function Home() {
   const shown = filtered.slice(pg * per, pg * per + per);
   const selRow = shown.find((r) => r.id === sel) ?? null;
   const anyF = !!(q || fp.length || centre || month || older);
+  useEffect(() => {
+    if (!pend) return;
+    const i = filtered.findIndex((x) => x.id === pend);
+    if (i >= 0) setPage(Math.floor(i / per));
+    setPend("");
+  }, [pend, filtered, per]);
 
   // The wide layout is switched on the page root, as the sheets app does on the body.
   useEffect(() => {
