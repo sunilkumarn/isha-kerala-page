@@ -48,7 +48,7 @@ export default function SharePage() {
     });
   }, [token]);
 
-  if (!isStaff(me)) return <p className="text-sm text-gray-600">Only the scheduling team can manage the shared link.</p>;
+  if (!isStaff(me)) return <p className="sub">Only the scheduling team can manage the shared link.</p>;
 
   const url = token ? `${window.location.origin}/upcoming/${token}` : "";
 
