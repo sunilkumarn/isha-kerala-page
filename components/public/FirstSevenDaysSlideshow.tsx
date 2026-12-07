@@ -199,11 +199,12 @@ export default function FirstSevenDaysSlideshow({
 
             if (!baseProgram) continue;
 
-            const centerName =
-              session.place?.trim() ||
+            const baseCentre =
               (session.venue_id ? venueToCityNameMap.get(String(session.venue_id)) : undefined) ||
               (session.city_id ? sessionCityNames.get(String(session.city_id)) : undefined) ||
               null;
+            const placeName = session.place?.trim() || "";
+            const centerName = placeName ? (baseCentre ? `${baseCentre}, ${placeName}` : placeName) : baseCentre;
 
             const dedupeKey = `${baseProgram.slug}-${session.start_date}-${centerName ?? ""}`;
             if (seenKeys.has(dedupeKey)) continue;
