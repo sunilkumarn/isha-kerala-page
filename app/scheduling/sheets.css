@@ -1264,3 +1264,10 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Date block fix: lay out as a row that wraps (date and month on one line, weekday below), all left-aligned */
 .sch .rqlist .rq.cmp .tile{flex-direction:row;justify-content:flex-start;align-content:flex-start;text-align:left}
 .sch .rqlist .rq.cmp .tile .d,.sch .rqlist .rq.cmp .tile b,.sch .rqlist .rq.cmp .tile .w{text-align:left;margin:0;padding:0;white-space:nowrap}
+
+/* Quiet notices: grey text, only the small icon carries the colour, so they never compete with the program colour */
+.sch .rq.cmp .fsm{font-size:12.5px;font-weight:500;color:var(--mut)}
+.sch .rq.cmp .fsm.y,.sch .rq.cmp .fsm.n{color:var(--mut)}
+.sch .rq.cmp .fsm.y .ic{color:var(--ok)}
+.sch .rq.cmp .fsm.n .ic{color:var(--no)}
+.sch .rq.cmp .fsm .ic{width:14px;height:14px}
