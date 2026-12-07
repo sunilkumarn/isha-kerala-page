@@ -18,8 +18,8 @@ const TOP = ["Inner Engineering", "Monthly Satsang", "Guru Pooja", "Hatha Yoga"]
 const GROUPS: Record<string, string[]> = {
   "Annual offerings": ["Isha Sangamam", "Samyama Satsang", "Bhairavi Sadhana", "Shivanga Sadhana"],
   "Live streaming": ["Guru Purnima", "Enlightenment Day", "Sadhguru Satsang"],
-  "Free offerings": ["Free Yoga", "Free Inner Engineering Intro", "Temple offerings", "Ananda Alai Meet"],
-  Meetings: ["Volunteers Meet", "Practice Correction Session"],
+  "Free offerings": ["Free Yoga", "Free Inner Engineering Intro", "Temple offerings", "Ananda Alai Meet", "Practice Correction Session"],
+  Meetings: ["Volunteers Meet"],
 };
 const VISITS = ["Ashram Visit", "Temple visit", "Maha Shivaratri at Isha"];
 const VPROG: Record<string, string> = {
