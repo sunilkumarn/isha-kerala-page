@@ -254,7 +254,7 @@ export default function IshangaScheduling() {
 
   const drawer = comp && (
     <>
-      <div className="dh"><h2>{comp.mode === "edit" ? "Edit plan" : "Add program to the calendar"}</h2><button className="x" aria-label="Close" onClick={close}>×</button></div>
+      <div className="dh"><h2>{comp.mode === "edit" ? "Edit plan" : "Add program to the calendar"}</h2><button className="x" aria-label="Close" onClick={close}><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg></button></div>
       <div className="db">
         {comp.mode === "edit" && (
           <>
