@@ -44,8 +44,8 @@ function Tile({ r }: { r: Row }) {
   const e = r.end_date ?? r.start_date, a = ymd(r.start_date), b = ymd(e);
   if (isCentral(r)) return <div className="tile"><b>{MON[a[1] - 1]}</b><div className="d"><Ic n="image" /></div><div className="w">{a[0]}</div></div>;
   const same = r.start_date === e;
-  const mm = MON[a[1] - 1] + (a[1] === b[1] ? "" : `–${MON[b[1] - 1]}`);
-  return <div className="tile"><b>{mm}</b><div className="d">{same ? a[2] : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
+  const mm = a[1] === b[1] ? MON[a[1] - 1] : `${b[2]} ${MON[b[1] - 1]}`;
+  return <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
 }
 
 function fill(r: Row, body: string): string {
