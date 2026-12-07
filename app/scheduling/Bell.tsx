@@ -82,7 +82,9 @@ export default function Bell({ email, to, seenAt, startedOnly, teams }: { email:
         return;
       }
       if (h.action === "Venue changed") {
-        const c = (h.changes ?? {}) as { from?: string; to?: string };
+        const c = (h.changes ?? {}) as { from?: string; to?: string; needs?: string[] };
+        // Changes saved after the automatic rules say which teams hold the old venue; older ones carry no list and show to everyone.
+        if (teams && teams !== "all" && Array.isArray(c.needs) && !c.needs.some((t) => teams.includes(t))) return;
         out.push({ id: h.id, at: h.at, kind: "vn", title: place, line: c.from && c.to ? `${c.from} to ${c.to}` : "The centre changed the venue", reqId: h.request_id, by: h.by_email ?? "" });
       }
     });
