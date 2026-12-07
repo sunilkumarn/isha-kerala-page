@@ -45,6 +45,8 @@ export default function PeoplePage() {
   const setPg = (n: number) => setU({ p: String(n) });
   const [ish, setIsh] = useState<T[]>([]);
   const [uf, setUf] = useState<UF | null>(null);
+  const [pw, setPw] = useState("");   // sign-in password the admin sets here; never saved in the app tables
+  useEffect(() => { setPw(""); }, [uf?.orig, !!uf]);
   const [tf, setTf] = useState<TF | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -91,7 +93,14 @@ export default function PeoplePage() {
     const body = { email: uf.email.trim().toLowerCase(), full_name: uf.name.trim() || null, phone: uf.phone.replace(/\D/g, "").slice(-10) || null, active: uf.active, roles: uf.roles, centre_ids: uf.roles.includes("requester") ? uf.centres : ([] as string[]), plans_for: uf.roles.some((r) => r === "scheduling") ? uf.plans : ([] as string[]) };
     const res = uf.orig ? await supabase.from("app_users").update({ full_name: body.full_name, phone: body.phone, active: body.active, roles: body.roles, plans_for: body.plans_for, ...(uf.roles.includes("requester") || uf.hadReq ? { centre_ids: body.centre_ids } : {}) }).eq("email", uf.orig) : await supabase.from("app_users").insert(body);
     if (res.error) return setMsg(res.error.message);
-    setUf(null); setMsg(uf.orig ? null : "Added. Create the same email under Authentication → Users so they can sign in."); load();
+    let note: string | null = uf.orig ? null : "Added. They have no sign-in yet: set a password when you edit them.";
+    if (pw) {
+      const r = await fetch("/api/admin/people-login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: body.email, password: pw }) });
+      const j = (await r.json().catch(() => ({}))) as { error?: string; created?: boolean };
+      if (!r.ok) return setMsg(`Saved, but the sign-in was not set: ${j.error ?? "try again"}`);
+      note = j.created ? "Added with a sign-in. Give them the email and the password you set. They can change it from the account menu." : "Password changed. Give them the new one. They can change it from the account menu.";
+    }
+    setUf(null); setPw(""); setMsg(note); load();
   };
   const saveIsh = async () => {
     if (!tf || !tf.name.trim()) return setMsg("Enter a name.");
@@ -125,6 +134,13 @@ export default function PeoplePage() {
             <div><label htmlFor="p_e">Google email</label><input id="p_e" type="email" disabled={!!uf.orig} value={uf.email} onChange={(e) => setUf({ ...uf, email: e.target.value })} /></div>
             <div><label htmlFor="p_n">Name</label><input id="p_n" value={uf.name} onChange={(e) => setUf({ ...uf, name: e.target.value })} /></div>
             <div><label htmlFor="p_ph">Mobile number</label><input id="p_ph" inputMode="numeric" maxLength={10} value={uf.phone} onChange={(e) => setUf({ ...uf, phone: e.target.value })} /></div>
+            <div>
+              <label htmlFor="p_pw">{uf.orig ? "Set a new password" : "Password"} <span className="sub">{uf.orig ? "leave empty to keep it" : "at least 8 characters"}</span></label>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input id="p_pw" type="text" autoComplete="off" spellCheck={false} value={pw} onChange={(e) => setPw(e.target.value)} />
+                <button type="button" className="o s" onClick={() => { const a = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const b = new Uint32Array(12); crypto.getRandomValues(b); setPw(Array.from(b, (n) => a[n % a.length]).join("")); }}>Generate</button>
+              </div>
+            </div>
             <div><label htmlFor="p_a">Active</label><select id="p_a" value={uf.active ? "Yes" : "No"} onChange={(e) => setUf({ ...uf, active: e.target.value === "Yes" })}><option>Yes</option><option>No</option></select></div>
           </div>
           <label className="lb">Permissions <span className="sub">{uf.roles.length} selected</span></label>
