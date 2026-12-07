@@ -531,6 +531,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
                 <option value="">Select {who}</option>
                 {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
+                {r.teacher_id && !eligible.some((t) => t.id === r.teacher_id) && <option value={r.teacher_id}>{teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned"}</option>}
               </select>
             </div>
             {by === "Per request" && (
@@ -573,6 +574,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
                 <option value="">Not assigned</option>
                 {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
+                {r.teacher_id && !eligible.some((t) => t.id === r.teacher_id) && <option value={r.teacher_id}>{teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned"}</option>}
               </select>
               <button disabled={busy || pick === (r.teacher_id ?? "")} onClick={() => assignOnly()}>Reassign</button>
             </div>
@@ -580,7 +582,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           </div>
         </div>
       )}
-      {!creative && staff && (status === "Cancelled" || status === "Postponed" || status === "Archived" || (r.start_date && r.start_date < today && status !== "Submitted")) && r.teachers?.name && (
+      {!creative && staff && (status === "Cancelled" || status === "Postponed") && r.teachers?.name && (
         <div className="ln" style={{ marginTop: 12 }}><Ic n="person" /><div>{who} <b>{r.teachers.name}</b></div></div>
       )}
 

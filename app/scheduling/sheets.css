@@ -1292,3 +1292,8 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Detail-line icons: centre the icon on the first line of text (it sat a few px high) */
 .sch .rq .ln>.ic,.sch .pdp .ln>.ic,.sch .pdp .info .ln>.ic{margin-top:3px;width:16px;height:16px;flex:none}
+
+/* Lines that hold a copy button (venue, address, phone): the button made the line taller than the icon, so centre the icon on the line */
+.sch .rq .ln:has(.cpi),.sch .pdp .ln:has(.cpi),.sch .pdp .info .ln:has(.cpi){align-items:center}
+.sch .rq .ln:has(.cpi)>.ic,.sch .pdp .ln:has(.cpi)>.ic,.sch .pdp .info .ln:has(.cpi)>.ic{margin-top:0}
+.sch .rq .ln .cpi,.sch .pdp .ln .cpi,.sch .pdp .info .ln .cpi{vertical-align:middle;margin-top:-6px;margin-bottom:-6px}
