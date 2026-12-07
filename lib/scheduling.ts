@@ -202,6 +202,17 @@ export const contactChangeOf = (r: { details?: Record<string, unknown> | null })
   const v = r.details?.contactChange as ContactChange | undefined;
   return v && !v.closedAt && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
 };
+/** A cancellation after which some teams still have a part to do (update the portal, stop the creative, tell the groups). Which teams is worked out when it is saved. */
+export type CancelChange = { at: string; by?: string; reason?: string; from?: string; needs?: string[]; tell?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
+export const cancelChangeOf = (r: { details?: Record<string, unknown> | null }): CancelChange | null => {
+  const v = r.details?.cancelChange as CancelChange | undefined;
+  return v && !v.closedAt && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
+};
+/** The cancellation notice for the teams that are only told (creative, communication): it stays for two weeks even after the portal step is done. */
+export const cancelNoticeOf = (r: { details?: Record<string, unknown> | null }): CancelChange | null => {
+  const v = r.details?.cancelChange as CancelChange | undefined;
+  return v && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
+};
 export const VC_TEAMS: Record<string, string> = { web: "Web update (Ashram portal)", creative: "Creative (poster)", comm: "Communication (message)" };
 export const VC_DONE: Record<string, string> = { web: "Portal updated", creative: "Poster updated", comm: "Message resent" };
 

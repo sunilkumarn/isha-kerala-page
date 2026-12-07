@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, NEXT_STATUS, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { CallBtns, persons } from "./Contact";
@@ -12,6 +12,7 @@ import VenueMl, { type VenueMlRow } from "./VenueMl";
 import BoardingMl from "./BoardingMl";
 import VenueChange from "./VenueChange";
 import ContactChange from "./ContactChange";
+import ChangeActs from "./ChangeActs";
 import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null };
@@ -317,6 +318,15 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     setBusy(false);
   };
   const stop = async (to: "Cancelled" | "Postponed") => {
+    if (to === "Cancelled") {
+      // The server decides which teams still have a part to do and records it with the cancellation.
+      setBusy(true); setError(null);
+      const { error } = await supabase.rpc("cancel_request", { p_request: id, p_reason: why.trim() });
+      if (error) setError(error.message); else await done();
+      setBusy(false);
+      setCx(null); setCxOpen(false); setWhy("");
+      return;
+    }
     await change({ status: to, details: { ...d, cxReason: why.trim() } }, `Status: ${r.status} → ${to} (${why.trim()})`);
     setCx(null); setCxOpen(false); setWhy("");
   };
@@ -519,7 +529,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       })()}
 
       {reason && (status === "Cancelled" || status === "Postponed") && (
-        <div className="rb"><div className="why"><div>{status}: {reason}</div></div></div>
+        <div className="rb"><div className="why"><div>{status}: {reason}</div>
+          {cancelChangeOf(r) && (cancelChangeOf(r)?.needs ?? []).length ? <ChangeActs id={r.id} kind="cancel" needs={cancelChangeOf(r)?.needs} acks={cancelChangeOf(r)?.acks} onDone={() => { void done(); }} /> : null}
+        </div></div>
       )}
 
       {error && <div className="rb"><div className="why"><div>{error}</div></div></div>}

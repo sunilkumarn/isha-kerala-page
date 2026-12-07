@@ -73,7 +73,12 @@ export default function Bell({ email, to, seenAt, startedOnly, teams }: { email:
       if (startedOnly && !h.requests.creative_state) return;
       const place = `${base(h.requests.program_name)} · ${h.requests.cities?.name ?? ""}`;
       const st = /^Status: .*→ Cancelled(?: \((.*)\))?$/.exec(h.action);
-      if (st) { out.push({ id: h.id, at: h.at, kind: "cx", title: place, line: st[1] ? `Reason: ${st[1]}` : "No reason given", reqId: h.request_id, by: h.by_email ?? "" }); return; }
+      if (st) {
+        const need = (h.changes ?? {}) as { needs?: string[] };
+        // A cancellation saved after the automatic rules says which teams hold the old plans; older ones carry no list and show to everyone.
+        if (teams && teams !== "all" && Array.isArray(need.needs) && !need.needs.some((t) => teams.includes(t))) return;
+        out.push({ id: h.id, at: h.at, kind: "cx", title: place, line: st[1] ? `Reason: ${st[1]}` : "No reason given", reqId: h.request_id, by: h.by_email ?? "" }); return;
+      }
       if (h.action === "Contact changed") {
         const c = (h.changes ?? {}) as { from?: string; to?: string; needs?: string[] };
         // Schedulers hear of every change; a team hears only when the change said it holds the old number.
