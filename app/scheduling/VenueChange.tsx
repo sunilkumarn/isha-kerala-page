@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { VC_TEAMS, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { Ic } from "./Icons";
+import ChangeActs from "./ChangeActs";
 
 type V = { id: string; name: string; name_ml: string | null };
 const dmy = (s?: string) => (s ? new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
@@ -43,6 +44,7 @@ export default function VenueChange({ r, canChange, needs, onDone }: { r: Reques
             <div className="vct"><Ic n="pin" /> <b>Venue changed on {dmy(vc.at)}</b></div>
             <div className="vcl"><span className="vco">{vc.fromName}</span> <span aria-hidden="true">→</span> <b>{vc.toName}</b></div>
             {vc.reason ? <div className="sub">Reason: {vc.reason}</div> : null}
+            <ChangeActs id={r.id} kind="venue" needs={vc.needs} acks={vc.acks} onDone={onDone} />
           </div>
         </div>
       )}

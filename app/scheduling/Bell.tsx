@@ -6,11 +6,11 @@ import { supabase } from "@/lib/supabase";
 import { Ic } from "./Icons";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null; changes: Record<string, unknown> | null; request_id: string; requests: { program_name: string; start_date: string | null; creative_state: string | null; cities: { name: string } | null } | null };
-type Ev = { id: number; at: string; kind: "cx" | "vn"; title: string; line: string; reqId: string; by: string };
+type Ev = { id: number; at: string; kind: "cx" | "vn" | "ct"; title: string; line: string; reqId: string; by: string };
 
 const SEEN = "sch.bell.seen";
 const DAYS = 14;
-const KIND: Record<Ev["kind"], string> = { cx: "Cancelled", vn: "Venue changed" };
+const KIND: Record<Ev["kind"], string> = { cx: "Cancelled", vn: "Venue changed", ct: "Contact changed" };
 const ago = (iso: string) => {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
   if (m < 1) return "just now";
@@ -24,7 +24,7 @@ const base = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
 
 /** A very light notification bell. It reads the request history (cancelled with its reason, and venue changed) of the last two weeks,
  *  leaves out what the person did themselves, and remembers in this browser when they last looked. No extra tables, no polling. */
-export default function Bell({ email, to, seenAt, startedOnly }: { email: string; to: string; seenAt?: string | null; startedOnly?: boolean }) {
+export default function Bell({ email, to, seenAt, startedOnly, teams }: { email: string; to: string; seenAt?: string | null; startedOnly?: boolean; teams?: string[] | "all" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [evs, setEvs] = useState<Ev[]>([]);
@@ -61,7 +61,7 @@ export default function Bell({ email, to, seenAt, startedOnly }: { email: string
     const { data, error } = await supabase
       .from("request_history")
       .select("id, at, by_email, action, changes, request_id, requests(program_name, start_date, creative_state, cities(name))")
-      .or("action.ilike.%Cancelled%,action.eq.Venue changed")
+      .or("action.ilike.%Cancelled%,action.eq.Venue changed,action.eq.Contact changed")
       .gte("at", since)
       .order("at", { ascending: false })
       .limit(20);
@@ -74,6 +74,13 @@ export default function Bell({ email, to, seenAt, startedOnly }: { email: string
       const place = `${base(h.requests.program_name)} · ${h.requests.cities?.name ?? ""}`;
       const st = /^Status: .*→ Cancelled(?: \((.*)\))?$/.exec(h.action);
       if (st) { out.push({ id: h.id, at: h.at, kind: "cx", title: place, line: st[1] ? `Reason: ${st[1]}` : "No reason given", reqId: h.request_id, by: h.by_email ?? "" }); return; }
+      if (h.action === "Contact changed") {
+        const c = (h.changes ?? {}) as { from?: string; to?: string; needs?: string[] };
+        // Schedulers hear of every change; a team hears only when the change said it holds the old number.
+        if (teams && teams !== "all" && !(c.needs ?? []).some((t) => teams.includes(t))) return;
+        out.push({ id: h.id, at: h.at, kind: "ct", title: place, line: c.from && c.to ? `${c.from} to ${c.to}` : "The enquiry contact changed", reqId: h.request_id, by: h.by_email ?? "" });
+        return;
+      }
       if (h.action === "Venue changed") {
         const c = (h.changes ?? {}) as { from?: string; to?: string };
         out.push({ id: h.id, at: h.at, kind: "vn", title: place, line: c.from && c.to ? `${c.from} to ${c.to}` : "The centre changed the venue", reqId: h.request_id, by: h.by_email ?? "" });
@@ -83,7 +90,7 @@ export default function Bell({ email, to, seenAt, startedOnly }: { email: string
     setEvs(evs);
     fetchedAt.current = Date.now();
     try { sessionStorage.setItem(CACHE, JSON.stringify({ t: fetchedAt.current, e: email, evs })); } catch { /* not cached */ }
-  }, [email, startedOnly]);
+  }, [email, startedOnly, teams]);
 
   useEffect(() => { load(); }, [load]);
 

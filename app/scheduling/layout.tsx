@@ -155,7 +155,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
           <div className="inr">
             <div className="brand"><Logo /><span>Kerala Programs</span></div>
             <div className="rtc">
-            {(isStaff(me) || me.roles.includes("communication") || isCreativeCoordinator(me)) && <Bell email={me.email} seenAt={me.bell_seen_at} startedOnly={!isStaff(me) && !me.roles.includes("communication")} to={isStaff(me) ? "/scheduling?open=" : me.roles.includes("communication") ? "/scheduling/communication" : "/scheduling/creatives"} />}
+            {(isStaff(me) || me.roles.includes("communication") || isCreativeCoordinator(me)) && <Bell email={me.email} seenAt={me.bell_seen_at} startedOnly={!isStaff(me) && !me.roles.includes("communication")} teams={me.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling") ? "all" : [...(me.roles.includes("web_update") ? ["web"] : []), ...(me.roles.includes("creative_coordinator") ? ["creative"] : []), ...(me.roles.includes("communication") ? ["comm"] : [])]} to={isStaff(me) ? "/scheduling?open=" : me.roles.includes("communication") ? "/scheduling/communication" : "/scheduling/creatives"} />}
             <div className="acct" ref={menuRef}>
               <button id="who" type="button" aria-haspopup="menu" aria-expanded={menu} aria-label="Account menu" title={me.full_name ?? me.email} onClick={() => setMenu(!menu)}>{(me.full_name ?? me.email).slice(0, 1).toUpperCase()}</button>
               {menu && (

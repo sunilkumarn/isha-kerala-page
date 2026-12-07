@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -9,6 +9,7 @@ import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { baseName } from "../RequestPanel";
 import VenueChange from "../VenueChange";
+import ContactChange from "../ContactChange";
 import Pager, { usePageSize } from "../Pager";
 import { creativeChip, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { persons, nums, waNum } from "../Contact";
@@ -230,7 +231,29 @@ export default function CommunicationPage() {
   const shareList = lists.share;
   const needle = q.trim().toLowerCase();
   const cur_list = (tab === "share" ? shareList : tab === "wait" ? lists.wait : tab === "shared" ? lists.shared : []).filter((r) => !needle || `${r.cities?.name ?? ""} ${r.program_name}`.toLowerCase().includes(needle));
-  useEffect(() => { setPage(0); setOpen(""); }, [tab, q]);
+  const pend = useRef("");
+  useEffect(() => { setPage(0); setOpen(pend.current); pend.current = ""; }, [tab, q]);
+  // A notification opens the request it is about (the id is handed over in this tab, so no extra address or call).
+  const [want, setWant] = useState("");
+  useEffect(() => {
+    try { const v = sessionStorage.getItem("sch.openreq"); if (v) setWant(v); } catch { /* none waiting */ }
+    const h = (e: Event) => { const v = (e as CustomEvent).detail; if (v) setWant(String(v)); };
+    window.addEventListener("sch:open", h);
+    return () => window.removeEventListener("sch:open", h);
+  }, []);
+  useEffect(() => {
+    if (!want || loading) return;
+    const r = rows.find((x) => x.id === want);
+    if (r) {
+      const gone = r.status === "Cancelled" || r.status === "Postponed";
+      pend.current = r.id; setOpen(r.id);
+      setTab(gone || r.message_delivered_at ? "shared" : lists.share.includes(r) ? "share" : "wait");
+      setQ(r.cities?.name ?? "");
+    }
+    try { sessionStorage.removeItem("sch.openreq"); } catch { /* nothing kept */ }
+    setWant("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want, loading, rows]);
   const shown = cur_list.slice(page * size, page * size + size);
 
   const unshare = async (id: string) => {
@@ -311,6 +334,7 @@ export default function CommunicationPage() {
           {chips(r)}
         </div>
         {r.status !== "Central" && <VenueChange r={r as unknown as RequestRow} canChange={false} needs={[]} onDone={() => { void load(); }} />}
+        {r.status !== "Central" && <ContactChange r={r as unknown as RequestRow} canChange={false} onDone={() => { void load(); }} />}
         {mode === "share" && isOpen && <ShareCard r={r} tpl={tplOf(r)} busy={busy} onShared={markShared} />}
       </div>
     );
