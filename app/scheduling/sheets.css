@@ -1388,3 +1388,18 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .tools button:focus-visible,.sch .tmenu button:focus-visible,.sch #who:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .sch .tools button.tcta{background:var(--gold);color:#0B2447}
 .sch .tools button.tcta:hover{background:color-mix(in srgb,var(--gold) 85%,#fff)}
+
+/* Theme accent = the product's own blue, not gold or orange.
+   Orange is Satsang and warnings, gold reads as "warning", green/teal/purple/rose are program colours;
+   blue is already the colour of links, selection and focus, so it is the one that adds no new meaning.
+   --hi is the light blue used on the dark bar; --ac is used on white. */
+.sch.sch{--hi:#7DB3FF}
+.sch .tools button.on::after{background:var(--hi)}
+.sch .tools button.tcta{background:var(--hi);color:#0B2447}
+.sch .tools button.tcta:hover{background:color-mix(in srgb,var(--hi) 85%,#fff)}
+.sch .tb.on{border-bottom-color:var(--ac)}
+.sch .mk{border-color:var(--hi);color:var(--hi)}
+.sch #who{background:var(--hi);color:#0B2447}
+.sch .kpi{border-left-color:var(--ac)}
+.sch .bi.on::before{background:var(--ac)}
+.sch .sp{border-top-color:var(--hi)}
