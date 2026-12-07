@@ -361,6 +361,7 @@ export default function CreativesPage() {
           {canWork(r) && r.creative_state === "Ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>{viaComm || r.status === "Central" ? "Mark delivered to communication team" : "Mark delivered to creative contact"}</button>}
           {r.creative_state === "Shared" && <span className="sub">{viaComm || r.status === "Central" ? "Delivered to the communication team." : "Delivered to the creative contact."}</span>}
         </div>
+        {err && open === r.id && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
         {chg === r.id && (
           <div className="cxp">
             <label htmlFor={`cn_${r.id}`}>What needs to change? (the person making it will see this)</label>
