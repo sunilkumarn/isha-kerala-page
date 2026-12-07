@@ -1215,3 +1215,13 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .igdr .x:hover{background:var(--chip);border-color:var(--ac)}
 .sch .igdr .x:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 @media (max-width:720px){.sch .igdr .x{width:44px;height:44px}}
+
+/* Date tile: let multi-day ranges (18-21, Mon-Thu) size the tile instead of being clipped */
+.sch .rqlist .rq.cmp .top{grid-template-columns:minmax(46px,max-content) minmax(0,1fr)}
+.sch .rqlist .rq.cmp .tile{min-width:46px;width:max-content;justify-self:start}
+.sch .rqlist .rq.cmp .tile .d{padding:3px 7px 0}
+.sch .rqlist .rq.cmp .tile .w{padding:0 7px 3px}
+.sch .rqlist .rq.cmp .tile b{padding:1px 7px}
+@media (min-width:561px){
+  .sch .rqlist .rq.cmp .top{grid-template-columns:minmax(46px,max-content) minmax(0,1fr) auto}
+}
