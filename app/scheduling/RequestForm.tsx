@@ -227,7 +227,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   };
   const pickVenue = (id: string) => {
     const v = venues.find((x) => x.id === id);
-    setS((p) => ({ ...p, venueId: id, pin: v?.pincode ?? p.pin, map: v?.google_maps_url ?? p.map }));
+    setS((p) => ({ ...p, venueId: id, pin: v?.pincode ?? "", map: v?.google_maps_url ?? "" }));
   };
   const toggleHatha = (name: string, on: boolean) =>
     setS((p) => ({ ...p, practices: { ...p.practices, [name]: { start: "", end: "", from: "", to: "", ...(p.practices[name] as Practice | undefined), on } } }));
