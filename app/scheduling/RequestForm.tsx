@@ -16,9 +16,9 @@ const OTHER = "__other";
 const YN = ["Yes", "No"];
 const TOP = ["Inner Engineering", "Monthly Satsang", "Guru Pooja", "Hatha Yoga"];
 const GROUPS: Record<string, string[]> = {
-  "Annual offerings": ["Isha Sangamam", "Samyama Satsang", "Bhairavi Sadhana", "Shivanga Sadhana"],
+  "Annual offerings": ["Bhairavi Sadhana", "Shivanga Sadhana"],
   "Live streaming": ["Guru Purnima", "Enlightenment Day", "Sadhguru Satsang"],
-  "Free offerings": ["Free Yoga", "Free Inner Engineering Intro", "Temple offerings", "Ananda Alai Meet", "Practice Correction Session"],
+  "Free offerings": ["Free Yoga", "Free Inner Engineering Intro", "Temple offerings", "Ananda Alai Meet", "Isha Sangamam", "Samyama Satsang", "Practice Correction Session"],
   Meetings: ["Volunteers Meet"],
 };
 const VISITS = ["Ashram Visit", "Temple visit", "Maha Shivaratri at Isha"];
@@ -137,7 +137,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       const [c, p, v, ins] = await Promise.all([
         supabase.from("cities").select("id, name").order("name"),
         supabase.from("program_setup").select("name, active, conducted_by, fee, assignment, centre_requestable, centre_specific, default_city_id, note, internal_portal").eq("active", true),
-        supabase.from("venues").select("id, name, city_id, google_maps_url, pincode").order("name"),
+        supabase.from("venues").select("id, name, city_id, google_maps_url, pincode").or(initial?.venue_id ? `active.is.null,active.eq.true,id.eq.${initial.venue_id}` : "active.is.null,active.eq.true").order("name"),   // removed venues (for example the temples moved to the Temples list) are not offered, except the one this request already has
         supabase.from("institutions").select("id, city_id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone").eq("active", true).order("name").limit(2000),
       ]);
       const err = c.error ?? p.error ?? v.error;
