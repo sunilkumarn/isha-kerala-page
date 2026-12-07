@@ -1,7 +1,7 @@
 /* Ported from the sheets scheduling app (Index.html) and scoped under .sch. Do not hand-edit: regenerate from the sheets CSS. */
-.sch{--wmax:1100px;color-scheme:light dark;--bg:#F2F5FA;--card:#fff;--ink:#0E1A2E;--mut:#56647A;--line:#D8E0EC;--ac:#1A4D9E;--on:#fff;--gold:#F07F1E;--chip:#E3EAF5;--warn:#B8400C;--bar:#0B2447;--bar-ink:#fff;--sel:#F6F8FC;--ok:#1B7F4B;--no:#B3261E;
+.sch{--wmax:1100px;color-scheme:light dark;--bg:#F2F5FA;--card:#fff;--ink:#0E1A2E;--mut:#56647A;--line:#D8E0EC;--ac:#1A4D9E;--on:#fff;--gold:#E5B94B;--chip:#E3EAF5;--warn:#B8400C;--bar:#0B2447;--bar-ink:#fff;--sel:#F6F8FC;--ok:#1B7F4B;--no:#B3261E;
 --ie-b:#DCE8FF;--ie-t:#1E3A8A;--st-b:#D3F0EA;--st-t:#0B5249;--gp-b:#E9DFFA;--gp-t:#54299A;--hy-b:#FBE8C3;--hy-t:#664000;--ok-b:#D7F0DE;--ok-t:#14532D;--in-b:#DCE8FF;--in-t:#1E3A8A;--mu-b:#E8EBE7;--mu-t:#4B554F}
-@media(prefers-color-scheme:dark){.sch{--bg:#08111F;--card:#0F1C31;--ink:#E6EDF8;--mut:#9AABC4;--line:#223552;--ac:#6EA8FF;--on:#06142B;--gold:#FF9A3D;--chip:#1A2B47;--warn:#FF9466;--bar:#050D1A;--bar-ink:#E6EDF8;--sel:#142540;--ok:#4CC38A;--no:#FF8A80;
+@media(prefers-color-scheme:dark){.sch{--bg:#08111F;--card:#0F1C31;--ink:#E6EDF8;--mut:#9AABC4;--line:#223552;--ac:#6EA8FF;--on:#06142B;--gold:#E5B94B;--chip:#1A2B47;--warn:#FF9466;--bar:#050D1A;--bar-ink:#E6EDF8;--sel:#142540;--ok:#4CC38A;--no:#FF8A80;
 --ie-b:#1F2E52;--ie-t:#BCD0FF;--st-b:#15403B;--st-t:#A5E6DB;--gp-b:#35255A;--gp-t:#D7C5FA;--hy-b:#4A3510;--hy-t:#F6D790;--ok-b:#173F2A;--ok-t:#A8E6BF;--in-b:#1F2E52;--in-t:#BCD0FF;--mu-b:#25302B;--mu-t:#A9B6AF}
 }
 .sch *{box-sizing:border-box}
@@ -601,7 +601,7 @@
 .sch .igt .dc em{display:table;margin-top:2px;font-style:normal;font-size:10.5px;font-weight:700;color:#17713A;background:#E3F5E9;border-radius:999px;padding:0 7px}
 .sch .igt .dc em.z{color:var(--mut);background:rgba(120,130,160,.12)}
 .sch .igt tr.we .dc, .sch .igt tr.we td.free{background:#EEF1F7}
-.sch .igt tr.today .dc{background:#FFF1B8;box-shadow:inset 4px 0 0 #F07F1E}
+.sch .igt tr.today .dc{background:#FFF1B8;box-shadow:inset 4px 0 0 var(--gold)}
 .sch .igt tr.today td.free{background:#FFF8DB}
 .sch .igt tr.mrow td{position:sticky;left:0;background:#27558F;color:#fff;font-weight:700;font-size:12.5px;padding:4px 10px}
 .sch .igtb{display:inline-block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#8A4A00;background:#FFD79A;border-radius:6px;padding:0 5px;margin-left:5px;font-style:normal}
@@ -613,7 +613,7 @@
 .sch .igt td.c{transition:box-shadow .8s ease,background-color .8s ease}
 .sch .igt td.jmp{box-shadow:inset 0 0 0 3px var(--ac);background:var(--chip)}
 .sch .igt td.flash{animation:igfl 1.6s ease-out 1}
-@keyframes igfl{0%,40%{box-shadow:inset 0 0 0 4px #F07F1E}100%{box-shadow:inset 0 0 0 0 transparent}}
+@keyframes igfl{0%,40%{box-shadow:inset 0 0 0 4px var(--gold)}100%{box-shadow:inset 0 0 0 0 transparent}}
 .sch .igt .ch{min-height:42px;border-radius:9px;background:var(--c);color:#14233B;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:3px 18px 3px 8px;position:relative;text-align:center}
 .sch .igt .ch b{display:block;font-size:11.5px;line-height:1.15;font-weight:700}
 .sch .igt .ch small{display:block;font-size:10.5px;line-height:1.2;margin-top:1px;opacity:.8}
@@ -1384,7 +1384,7 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .rq.pdp,.sch.mdp .rql #dtl .rq.pdp{border-top:3px solid var(--pc)!important}
 
 /* Soft gold replaces the strong orange everywhere the theme accent was used (button, tab underlines, avatar, ring) */
-.sch{--gold:#E5B94B}
+.sch.sch{--gold:#E5B94B}
 .sch .tools button:focus-visible,.sch .tmenu button:focus-visible,.sch #who:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .sch .tools button.tcta{background:var(--gold);color:#0B2447}
 .sch .tools button.tcta:hover{background:color-mix(in srgb,var(--gold) 85%,#fff)}
