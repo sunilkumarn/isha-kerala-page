@@ -1622,3 +1622,26 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Friendly empty text */
 .sch .card>.sub:only-child{padding:18px 0;text-align:center}
 @media(max-width:700px){.sch .spg .filt{grid-template-columns:1fr 1fr}}
+
+/* People: a two-way switch for the kind of person, then chips for the split inside it */
+.sch .pswitch{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}
+.sch .pso{display:flex;align-items:center;gap:12px;text-align:left;min-height:0;padding:12px 14px;border-radius:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);font:inherit;font-weight:400;box-shadow:none}
+.sch .pso:not(:disabled):hover{background:var(--sel);box-shadow:none}
+.sch .pso.on{border:2px solid var(--ac);padding:11px 13px;background:var(--card)}
+.sch .pso .ic{width:22px;height:22px;flex:none;color:var(--mut)}
+.sch .pso.on .ic{color:var(--ac)}
+.sch .pso b{display:block;font-size:15px;font-weight:600}
+.sch .pso small{display:block;font-size:12px;color:var(--mut);margin-top:1px}
+.sch .psub{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.sch .pst{font-size:12px;color:var(--mut);white-space:nowrap;display:inline-flex;align-items:center;gap:6px;flex:none}
+.sch .pst.yes{color:var(--ok)}
+.sch .pst.yes::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.sch .pgd .pc{flex-wrap:nowrap}
+@media(max-width:700px){.sch .pswitch{grid-template-columns:1fr}.sch .pgd .pc .pst{display:none}}
+
+/* People switch: make sure the text never touches the edges */
+.sch .pswitch .pso{box-sizing:border-box;min-height:68px!important;height:auto!important;padding:14px 18px!important;line-height:1.35;overflow:visible;align-items:center}
+.sch .pswitch .pso.on{padding:13px 17px!important}
+.sch .pswitch .pso>span{display:block;min-width:0}
+.sch .pswitch .pso b{line-height:1.3;margin-bottom:2px}
+.sch .pswitch .pso small{line-height:1.35}
