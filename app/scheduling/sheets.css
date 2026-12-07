@@ -1573,3 +1573,24 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Pipeline beside Needs action: stats two by two, equal card heights */
 .sch .ovrow{align-items:stretch}
+
+/* Settings > Centres: one card per district, one quiet row per centre */
+.sch .dgc{padding:6px 18px 8px;gap:0}
+.sch .dgc .dh{margin:0;padding:12px 0 8px;font-size:15px;font-weight:600}
+.sch .dgc .cg{display:flex;flex-direction:column;gap:0;grid-template-columns:none}
+.sch .dgc .cn{border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none}
+.sch .dgc .cn.off{opacity:.55}
+.sch .dgc .cn .ch{grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1.3fr) 20px;grid-template-areas:'nm sb em ic';gap:4px 16px;padding:11px 6px;border-radius:8px;transition:background .12s}
+.sch .dgc .cn .ch:hover{background:var(--sel)}
+.sch .dgc .cn .ch .nm b{font-size:15px;font-weight:600}
+.sch .dgc .cn .ch .sb{font-size:13px}
+.sch .dgc .cn .ch .sb.em2{word-break:normal;overflow-wrap:anywhere}
+.sch .dgc .cn .tg2{font-size:11px;font-weight:600;padding:1px 8px;background:var(--chip);color:var(--mut)}
+.sch .dgc .cn.t2 .tg2:not(.mu):not(.rd){background:color-mix(in srgb,var(--ac) 12%,var(--card));color:var(--ac)}
+.sch .dgc .cn .tg2.rd{background:transparent;color:var(--warn);padding-left:0}
+.sch .dgc .cn .tg2.rd::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--gold);margin-right:5px;vertical-align:1px}
+.sch .dgc .cn .cx{padding:4px 6px 14px;border-top:0}
+@media(max-width:760px){.sch .dgc .cn .ch{grid-template-columns:1fr 20px;grid-template-areas:'nm ic' 'sb ic' 'em ic';padding:12px 4px}}
+.sch .dgc .cg{align-items:stretch}
+.sch .dgc .cn{width:100%}
+.sch .dgc .cn .ch{display:grid}

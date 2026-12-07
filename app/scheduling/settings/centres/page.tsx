@@ -181,10 +181,9 @@ export default function CentresPage() {
         {q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear filters</a> : null}
         {ed && !form && <button onClick={() => setForm({ id: null, name: "", district: "", email: "", coord: "", phone: "", med: "", medPh: "", pot: "", potPh: "", tier: "3" })}>Add centre</button>}
       </div>
-      <div className="lg"><span className="a"><i />Tier 2</span><span className="b"><i />Tier 3</span><span className="c"><i />Fee override</span></div>
       {msg && <div className="sub" role="status">{msg}</div>}
       {groups.length === 0 ? <div className="card"><div className="sub">No centres match.</div></div> : groups.map(([d, list]) => (
-        <div key={d}>
+        <div key={d} className="card dgc">
           <div className="dh">{d}<small>{list.length} {list.length === 1 ? "centre" : "centres"}</small></div>
           <div className="cg">{list.map(card)}</div>
         </div>
