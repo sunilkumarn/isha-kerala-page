@@ -307,7 +307,7 @@ export default function IshangaScheduling() {
   return (
     <div className="igpage">
       <div className="igtop">
-        <div><h1>Ishanga Calendar</h1><div className="sub">Plan where each ishanga goes. Everyone’s availability is in one view, and requests the scheduler assigns appear here.</div></div>
+        <div className="pghd"><h1>Ishanga Calendar</h1><div className="sub">Plan where each ishanga goes. Everyone’s availability is in one view, and requests the scheduler assigns appear here.</div></div>
         {canPlan && <button className="igadd" onClick={() => openNew()}><Ic n="plus" />Add program</button>}
       </div>
       <div className="igtabs" role="tablist">

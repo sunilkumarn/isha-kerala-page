@@ -410,7 +410,7 @@ function Home() {
               <button className="o" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next</button>
             </div>
           </div>
-          <div className="rqlist">
+          <div className="rqlist nst">
             {shown.map((r, i) => (
               <Fragment key={r.id}>
                 {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}

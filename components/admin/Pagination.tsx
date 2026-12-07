@@ -67,14 +67,14 @@ export default function Pagination({
         className ?? ""
       }`}
     >
-      <p className="text-sm text-[#8C7A5B]">{label}</p>
+      <p className="text-sm text-[color:var(--mut)]">{label}</p>
 
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => onPageChange(safePage - 1)}
           disabled={!canPrev}
-          className="rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-xs font-medium text-[#2B2B2B] disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-xs font-medium text-[color:var(--ink)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           Prev
         </button>
@@ -87,16 +87,16 @@ export default function Pagination({
             return (
               <span key={pageNumber} className="flex items-center gap-1">
                 {showEllipsis ? (
-                  <span className="px-2 text-xs text-[#8C7A5B]">…</span>
+                  <span className="px-2 text-xs text-[color:var(--mut)]">…</span>
                 ) : null}
                 <button
                   type="button"
                   onClick={() => onPageChange(pageNumber)}
                   aria-current={pageNumber === safePage ? "page" : undefined}
-                  className={`min-w-9 rounded-md border px-3 py-2 text-xs font-medium ${
+                  className={`min-w-9 rounded-[10px] border px-3 py-2 text-xs font-medium ${
                     pageNumber === safePage
-                      ? "border-[#8C7A5B] bg-white text-[#2B2B2B]"
-                      : "border-[#E2DED3] bg-[#F6F4EF] text-[#2B2B2B] hover:bg-[#EAE6DC]"
+                      ? "border-[color:var(--mut)] bg-[color:var(--card)] text-[color:var(--ink)]"
+                      : "border-[color:var(--line)] bg-[color:var(--bg)] text-[color:var(--ink)] hover:bg-[color:var(--chip)]"
                   }`}
                 >
                   {pageNumber}
@@ -110,7 +110,7 @@ export default function Pagination({
           type="button"
           onClick={() => onPageChange(safePage + 1)}
           disabled={!canNext}
-          className="rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-xs font-medium text-[#2B2B2B] disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-xs font-medium text-[color:var(--ink)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           Next
         </button>

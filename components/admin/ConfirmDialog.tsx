@@ -29,9 +29,9 @@ export default function ConfirmDialog({
   return (
     <Modal open={open} title={title} onClose={onCancel}>
       <div className="space-y-5">
-        <p className="text-sm text-[#8C7A5B]">{message}</p>
+        <p className="text-sm text-[color:var(--mut)]">{message}</p>
         {errorMessage ? (
-          <p className="text-xs text-red-600">{errorMessage}</p>
+          <p className="text-xs text-[color:var(--no)]">{errorMessage}</p>
         ) : null}
         <div className="flex justify-end gap-3">
           <Button

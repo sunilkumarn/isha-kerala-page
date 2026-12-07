@@ -364,18 +364,18 @@ function SessionsPageInner() {
     <div className="space-y-8">
       <header className="flex flex-wrap items-start justify-between gap-6">
         <div>
-          <h1 className="text-2xl font-medium text-[#2B2B2B]">
+          <h1 className="text-2xl font-bold text-[color:var(--ink)]">
             {isPastView ? "Past Sessions" : "Current & Upcoming Sessions"}
           </h1>
 
-          <p className="mt-1 text-sm text-[#8C7A5B]">
+          <p className="mt-1 text-sm text-[color:var(--mut)]">
             Plan program sessions with dates, venues, and contacts.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <Link
             href={isPastView ? "/admin/sessions" : "/admin/sessions?view=past"}
-            className="text-sm font-medium text-[#8C7A5B] underline-offset-4 hover:text-[#2B2B2B] hover:underline"
+            className="text-sm font-medium text-[color:var(--mut)] underline-offset-4 hover:text-[color:var(--ink)] hover:underline"
           >
             {isPastView ? "View current & upcoming sessions" : "View past sessions"}
           </Link>
@@ -393,9 +393,9 @@ function SessionsPageInner() {
         
       </header>
 
-      <section className="rounded-xl border border-[#E2DED3] bg-white">
-        <div className="border-b border-[#E2DED3] px-6 py-5">
-          <div className="flex flex-wrap items-center gap-3 text-sm text-[#8C7A5B]">
+      <section className="rounded-xl border border-[color:var(--line)] bg-[color:var(--card)]">
+        <div className="border-b border-[color:var(--line)] px-6 py-5">
+          <div className="flex flex-wrap items-center gap-3 text-sm text-[color:var(--mut)]">
             <span className="text-xs uppercase tracking-[0.25em]">Sort</span>
             <button
               type="button"
@@ -405,7 +405,7 @@ function SessionsPageInner() {
                   sortKey === "program" && prev === "asc" ? "desc" : "asc"
                 );
               }}
-              className="inline-flex items-center gap-2 rounded-full border border-[#E2DED3] bg-[#F6F4EF] px-3 py-1"
+              className="inline-flex items-center gap-2 rounded-full border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-1"
             >
               Program
               <span className="text-xs">
@@ -424,7 +424,7 @@ function SessionsPageInner() {
                   sortKey === "city" && prev === "asc" ? "desc" : "asc"
                 );
               }}
-              className="inline-flex items-center gap-2 rounded-full border border-[#E2DED3] bg-[#F6F4EF] px-3 py-1"
+              className="inline-flex items-center gap-2 rounded-full border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-1"
             >
               City
               <span className="text-xs">
@@ -443,7 +443,7 @@ function SessionsPageInner() {
                   sortKey === "date" && prev === "asc" ? "desc" : "asc"
                 );
               }}
-              className="inline-flex items-center gap-2 rounded-full border border-[#E2DED3] bg-[#F6F4EF] px-3 py-1"
+              className="inline-flex items-center gap-2 rounded-full border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-1"
             >
               Dates
               <span className="text-xs">
@@ -458,14 +458,14 @@ function SessionsPageInner() {
         </div>
         <div className="px-6 py-6">
           {isLoading ? (
-            <p className="text-sm text-[#8C7A5B]">Loading sessions...</p>
+            <p className="text-sm text-[color:var(--mut)]">Loading sessions...</p>
           ) : sessions.length === 0 ? (
-            <p className="text-sm text-[#8C7A5B]">
+            <p className="text-sm text-[color:var(--mut)]">
               No sessions yet. Add the first one.
             </p>
           ) : (
             <div className="space-y-3">
-              <div className="hidden text-xs uppercase tracking-[0.2em] text-[#8C7A5B] lg:grid lg:grid-cols-[1.4fr_1.2fr_1fr_1.3fr_1fr_0.8fr_0.8fr] lg:gap-4 lg:px-2 lg:pb-2">
+              <div className="hidden text-xs font-semibold text-[color:var(--mut)] lg:grid lg:grid-cols-[1.4fr_1.2fr_1fr_1.3fr_1fr_0.8fr_0.8fr] lg:gap-4 lg:px-2 lg:pb-2">
                 <span>Program</span>
                 <span>Venue</span>
                 <span>City</span>
@@ -477,15 +477,15 @@ function SessionsPageInner() {
               {sortedSessions.map((session) => (
                 <div
                   key={session.id}
-                  className="rounded-lg border border-[#E2DED3] px-5 py-4"
+                  className="rounded-[14px] border border-[color:var(--line)] px-5 py-4"
                   style={{
                     backgroundColor: "#FDFBF7",
                   }}
                 >
-                  <div className="grid grid-cols-1 gap-4 text-sm text-[#2B2B2B] lg:grid-cols-[1.4fr_1.2fr_1fr_1.3fr_1fr_0.8fr_0.8fr] lg:items-center">
+                  <div className="grid grid-cols-1 gap-4 text-sm text-[color:var(--ink)] lg:grid-cols-[1.4fr_1.2fr_1fr_1.3fr_1fr_0.8fr_0.8fr] lg:items-center">
                     <div className="flex items-center gap-2 font-medium">
                       <span
-                        className="rounded-full border border-[#E2DED3] px-3 py-1 text-sm font-medium"
+                        className="rounded-full border border-[color:var(--line)] px-3 py-1 text-sm font-medium"
                         style={{
                           backgroundColor: "rgba(255, 255, 255, 0.65)",
                         }}
@@ -493,7 +493,7 @@ function SessionsPageInner() {
                         <span className="inline-flex items-center gap-2">
                           <span
                             aria-hidden="true"
-                            className="h-2 w-2 rounded-full border border-[#E2DED3]"
+                            className="h-2 w-2 rounded-full border border-[color:var(--line)]"
                             style={{
                               backgroundColor:
                                 session.programs?.colour ?? "transparent",
@@ -503,7 +503,7 @@ function SessionsPageInner() {
                         </span>
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 text-[#8C7A5B]">
+                    <div className="flex items-center gap-2 text-[color:var(--mut)]">
                       <span>{session.venues?.name ?? "—"}</span>
                       {session.venues?.google_maps_url ? (
                         <a
@@ -512,7 +512,7 @@ function SessionsPageInner() {
                           rel="noreferrer noopener"
                           aria-label={`Open ${session.venues?.name ?? "venue"} in Google Maps`}
                           title="Open in Google Maps"
-                          className="inline-flex items-center justify-center rounded-md border border-[#E2DED3] bg-[#F6F4EF] p-1 text-[#006400] hover:bg-[#EAE6DC] hover:text-[#004d00]"
+                          className="inline-flex items-center justify-center rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] p-1 text-[color:var(--ok)] hover:bg-[color:var(--chip)] hover:text-[color:var(--ok)]"
                         >
                           <svg
                             viewBox="0 0 24 24"
@@ -530,21 +530,21 @@ function SessionsPageInner() {
                         </a>
                       ) : null}
                     </div>
-                    <div className="text-[#8C7A5B]">
+                    <div className="text-[color:var(--mut)]">
                       {session.venues?.cities?.name ?? session.cities?.name ?? "—"}
                     </div>
-                    <div className="text-[#8C7A5B]">
+                    <div className="text-[color:var(--mut)]">
                       {formatSessionDates(session)}
                     </div>
-                    <div className="text-[#8C7A5B]">
+                    <div className="text-[color:var(--mut)]">
                       {session.contacts?.name ?? "—"}
                     </div>
                     <div>
                       <span
                         className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
                           session.is_published
-                            ? "bg-[#DDE9DC] text-[#2E5A3C]"
-                            : "bg-[#EAE6DC] text-[#8C7A5B]"
+                            ? "bg-[color:var(--ok-b)] text-[color:var(--ok-t)]"
+                            : "bg-[color:var(--chip)] text-[color:var(--mut)]"
                         }`}
                       >
                         {session.is_published ? "Published" : "Draft"}
@@ -554,14 +554,14 @@ function SessionsPageInner() {
                       <button
                         type="button"
                         onClick={() => handleEditSession(session)}
-                        className="text-[#6B5E4A] hover:text-[#2B2B2B]"
+                        className="text-[color:var(--ac)] hover:text-[color:var(--ink)]"
                       >
                         Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => handleRequestDelete(session)}
-                        className="text-[#8C7A5B] hover:text-[#2B2B2B]"
+                        className="text-[color:var(--mut)] hover:text-[color:var(--ink)]"
                       >
                         Delete
                       </button>
@@ -573,7 +573,7 @@ function SessionsPageInner() {
           )}
         </div>
         {totalPages > 1 ? (
-          <div className="border-t border-[#E2DED3] px-6 py-4">
+          <div className="border-t border-[color:var(--line)] px-6 py-4">
             <Pagination
               page={page}
               totalPages={totalPages}
@@ -615,7 +615,7 @@ function SessionsPageInner() {
 export default function SessionsPage() {
   return (
     <Suspense
-      fallback={<p className="text-sm text-[#8C7A5B]">Loading sessions...</p>}
+      fallback={<p className="text-sm text-[color:var(--mut)]">Loading sessions...</p>}
     >
       <SessionsPageInner />
     </Suspense>

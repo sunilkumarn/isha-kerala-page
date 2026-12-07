@@ -310,7 +310,7 @@ export default function EditRequestPage() {
   return (
     <div className="spg">
       <div className="pghd" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
-        <div>
+        <div className="pghd">
           <h1>{ro ? "Request changes" : "Edit request"}</h1>
           <div className="sub">{r.cities?.name} · {baseName(r.program_name)} · {dmy(r.start_date ?? "")}</div>
         </div>

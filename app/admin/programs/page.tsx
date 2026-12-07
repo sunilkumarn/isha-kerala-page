@@ -237,8 +237,8 @@ function ProgramsPageInner() {
     <div className="space-y-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-medium text-[#2B2B2B]">Programs</h1>
-          <p className="mt-1 text-sm text-[#8C7A5B]">
+          <h1 className="text-2xl font-bold text-[color:var(--ink)]">Programs</h1>
+          <p className="mt-1 text-sm text-[color:var(--mut)]">
             Organize programs with optional parent groupings and images.
           </p>
         </div>
@@ -253,15 +253,15 @@ function ProgramsPageInner() {
         </Button>
       </header>
 
-      <section className="rounded-lg border border-[#E2DED3] bg-white">
-        <div className="border-b border-[#E2DED3] px-6 py-4 text-sm font-medium text-[#8C7A5B]">
+      <section className="rounded-[14px] border border-[color:var(--line)] bg-[color:var(--card)]">
+        <div className="border-b border-[color:var(--line)] px-6 py-4 text-sm font-medium text-[color:var(--mut)]">
           Program List
         </div>
         <div className="px-6 py-5">
           {isLoading ? (
-            <p className="text-sm text-[#8C7A5B]">Loading programs...</p>
+            <p className="text-sm text-[color:var(--mut)]">Loading programs...</p>
           ) : programs.length === 0 ? (
-            <p className="text-sm text-[#8C7A5B]">
+            <p className="text-sm text-[color:var(--mut)]">
               No programs yet. Add the first one.
             </p>
           ) : (
@@ -275,7 +275,7 @@ function ProgramsPageInner() {
           )}
         </div>
         {totalPages > 1 ? (
-          <div className="border-t border-[#E2DED3] px-6 py-4">
+          <div className="border-t border-[color:var(--line)] px-6 py-4">
             <Pagination
               page={page}
               totalPages={totalPages}
@@ -318,7 +318,7 @@ function ProgramsPageInner() {
 export default function ProgramsPage() {
   return (
     <Suspense
-      fallback={<p className="text-sm text-[#8C7A5B]">Loading programs...</p>}
+      fallback={<p className="text-sm text-[color:var(--mut)]">Loading programs...</p>}
     >
       <ProgramsPageInner />
     </Suspense>

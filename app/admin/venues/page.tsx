@@ -269,8 +269,8 @@ function VenuesPageInner() {
     <div className="space-y-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-medium text-[#2B2B2B]">Venues</h1>
-          <p className="mt-1 text-sm text-[#8C7A5B]">
+          <h1 className="text-2xl font-bold text-[color:var(--ink)]">Venues</h1>
+          <p className="mt-1 text-sm text-[color:var(--mut)]">
             Store venue details, locations, and city references.
           </p>
         </div>
@@ -285,23 +285,23 @@ function VenuesPageInner() {
         </Button>
       </header>
 
-      <section className="rounded-lg border border-[#E2DED3] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2DED3] px-6 py-4">
-          <div className="text-sm font-medium text-[#8C7A5B]">Venue List</div>
+      <section className="rounded-[14px] border border-[color:var(--line)] bg-[color:var(--card)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--line)] px-6 py-4">
+          <div className="text-sm font-medium text-[color:var(--mut)]">Venue List</div>
           <input
             type="search"
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
             placeholder="Search by name or address"
             aria-label="Search venues by name or address"
-            className="w-full max-w-md rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+            className="w-full max-w-md rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
           />
         </div>
         <div className="px-6 py-5">
           {isLoading ? (
-            <p className="text-sm text-[#8C7A5B]">Loading venues...</p>
+            <p className="text-sm text-[color:var(--mut)]">Loading venues...</p>
           ) : venues.length === 0 ? (
-            <p className="text-sm text-[#8C7A5B]">
+            <p className="text-sm text-[color:var(--mut)]">
               {queryParam.trim()
                 ? `No venues found for "${queryParam.trim()}".`
                 : "No venues yet. Add the first one."}
@@ -309,7 +309,7 @@ function VenuesPageInner() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="border-b border-[#E2DED3] text-left text-xs uppercase tracking-[0.2em] text-[#8C7A5B]">
+                <thead className="border-b border-[color:var(--line)] text-left text-xs font-semibold text-[color:var(--mut)]">
                   <tr>
                     <th className="pb-3 pr-4 font-medium">Venue Name</th>
                     <th className="pb-3 pr-4 font-medium">City</th>
@@ -318,24 +318,24 @@ function VenuesPageInner() {
                     <th className="pb-3 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2DED3]">
+                <tbody className="divide-y divide-[color:var(--line)]">
                   {venues.map((venue) => (
-                    <tr key={venue.id} className="text-[#2B2B2B]">
-                      <td className="py-4 pr-4 font-medium">{venue.name}</td>
-                      <td className="py-4 pr-4 text-[#8C7A5B]">
+                    <tr key={venue.id} className="text-[color:var(--ink)]">
+                      <td className="py-2.5 pr-4 font-medium">{venue.name}</td>
+                      <td className="py-2.5 pr-4 text-[color:var(--mut)]">
                         {venue.cities?.name ?? "—"}
                       </td>
-                      <td className="py-4 pr-4 text-[#8C7A5B]">
+                      <td className="py-2.5 pr-4 text-[color:var(--mut)]">
                         {venue.address || "—"}
                       </td>
-                      <td className="py-4 pr-4 text-right">
+                      <td className="py-2.5 pr-4 text-right">
                         {venue.google_maps_url ? (
                           <a
                             href={venue.google_maps_url}
                             target="_blank"
                             rel="noreferrer noopener"
                             aria-label={`Open ${venue.name} in Google Maps`}
-                            className="inline-flex items-center justify-end rounded-md border border-[#E2DED3] px-2 py-1 text-xs font-medium text-[#008000] hover:bg-[#F6F4EF]"
+                            className="inline-flex items-center justify-end rounded-[10px] border border-[color:var(--line)] px-2 py-1 text-xs font-medium text-[color:var(--ok)] hover:bg-[color:var(--bg)]"
                           >
                             <svg
                               viewBox="0 0 24 24"
@@ -352,7 +352,7 @@ function VenuesPageInner() {
                             </svg>
                           </a>
                         ) : (
-                          <span className="text-xs text-[#8C7A5B]">—</span>
+                          <span className="text-xs text-[color:var(--mut)]">—</span>
                         )}
                       </td>
                       <td className="py-4 text-right">
@@ -360,14 +360,14 @@ function VenuesPageInner() {
                           <button
                             type="button"
                             onClick={() => handleEditVenue(venue)}
-                            className="text-[#6B5E4A] hover:text-[#2B2B2B]"
+                            className="text-[color:var(--ac)] hover:text-[color:var(--ink)]"
                           >
                             Edit
                           </button>
                           <button
                             type="button"
                             onClick={() => handleRequestDelete(venue)}
-                            className="text-[#8C7A5B] hover:text-[#2B2B2B]"
+                            className="text-[color:var(--mut)] hover:text-[color:var(--ink)]"
                           >
                             Delete
                           </button>
@@ -381,7 +381,7 @@ function VenuesPageInner() {
           )}
         </div>
         {totalPages > 1 ? (
-          <div className="border-t border-[#E2DED3] px-6 py-4">
+          <div className="border-t border-[color:var(--line)] px-6 py-4">
             <Pagination
               page={page}
               totalPages={totalPages}
@@ -422,7 +422,7 @@ function VenuesPageInner() {
 export default function VenuesPage() {
   return (
     <Suspense
-      fallback={<p className="text-sm text-[#8C7A5B]">Loading venues...</p>}
+      fallback={<p className="text-sm text-[color:var(--mut)]">Loading venues...</p>}
     >
       <VenuesPageInner />
     </Suspense>
