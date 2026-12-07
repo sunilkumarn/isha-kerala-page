@@ -366,8 +366,13 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       <div className="pdh">
         <div className="pdt"><b>{prog} · {r.cities?.name}</b>
           <div className="pdr">
-            {staff && sender ? <span>Sent by {sender}</span> : null}
-            {r.created_at ? <span>{(() => { const n = Math.floor((Date.now() - Date.parse(r.created_at)) / 864e5); const dt = new Date(r.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }); return `Requested ${n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`} · ${dt}`; })()}</span> : null}
+            {(() => {
+              if (!r.created_at) return staff && sender ? <span>Sent by {sender}</span> : null;
+              const n = Math.floor((Date.now() - Date.parse(r.created_at)) / 864e5);
+              const ago = n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`;
+              const exact = `Requested on ${new Date(r.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true })}`;
+              return <span title={exact}>{staff && sender ? <>Sent by {sender} · <span className="pdago">{ago}</span></> : <>Requested <span className="pdago">{ago}</span></>}</span>;
+            })()}
             {r.teachers?.name && status !== "Cancelled" && status !== "Postponed" && (staff || status === "Awaiting Web Update" || status === "Web updated")
               ? <span className="pdw">{hatha ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></span>
               : !r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <span className="pdw no">No Ishanga assigned</span> : null}
