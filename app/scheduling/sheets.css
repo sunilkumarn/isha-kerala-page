@@ -1410,3 +1410,11 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .tools button.tcta:hover{background:#E4ECFA}
 .sch #who{background:#FFFFFF;color:#0B2447}
 .sch .mk{border-color:#A9C8FF;color:#A9C8FF}
+
+/* Detail header: who sent it, when, and the assigned Ishanga, stacked on the right */
+.sch .pdh .pdt{align-items:flex-start}
+.sch .pdh .pdr{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right;flex:none;max-width:48%}
+.sch .pdh .pdr span{font-size:13px;color:var(--mut)}
+.sch .pdh .pdr .pdw{color:var(--ink)}
+.sch .pdh .pdr .pdw b{font-weight:700}
+.sch .pdh .pdr .pdw.no{color:var(--mut);font-style:italic}

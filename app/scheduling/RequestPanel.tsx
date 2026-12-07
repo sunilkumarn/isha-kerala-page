@@ -364,7 +364,14 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   return (
     <div className={`rq pdp ${PKEY[baseName(r.program_name)] ?? "IE"}`}>
       <div className="pdh">
-        <div className="pdt"><b>{prog} · {r.cities?.name}</b><span>{staff && sender ? `Sent by ${sender}` : ""}</span></div>
+        <div className="pdt"><b>{prog} · {r.cities?.name}</b>
+          <div className="pdr">
+            {staff && sender ? <span>Sent by {sender}</span> : null}
+            {r.created_at ? <span>{(() => { const n = Math.floor((Date.now() - Date.parse(r.created_at)) / 864e5); const dt = new Date(r.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }); return `Requested ${n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`} · ${dt}`; })()}</span> : null}
+            {r.teachers?.name && status !== "Cancelled" && status !== "Postponed" && (staff || status === "Awaiting Web Update" || status === "Web updated")
+              ? <span className="pdw">{hatha ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></span>
+              : !r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <span className="pdw no">No Ishanga assigned</span> : null}
+          </div></div>
         {meta && <div className="pdm">{meta}</div>}
       </div>
 
@@ -402,7 +409,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         {cre.map((p, i) => <div className="ln" key={`cd${i}`}><Ic n="phone" /><div><span className="xk">Creative delivery:</span> {p.name} {p.phones.map((n) => <span key={n}>{n}{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)}
         {sched && (inst?.ic || inst?.iv) && <div className="ln"><Ic n="user" /><div>{inst?.ic ? `Institution contact: ${inst.ic}${inst.iph ? ` · ${inst.iph}` : ""}` : ""}{inst?.ic && inst?.iv ? ", " : ""}{inst?.iv ? `volunteer: ${inst.iv}${inst.ivp ? ` · ${inst.ivp}` : ""}` : ""}</div></div>}
         {!creative && d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
-        {!r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <div className="ln"><Ic n="person" /><div><span className="sub">No Ishanga assigned</span></div></div> : null}
       </div>
 
       {!creative && (() => {
@@ -491,12 +497,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             </>
           )}
         </div></div></div>
-      )}
-      {r.teachers?.name && status !== "Submitted" && status !== "Cancelled" && status !== "Postponed" && (staff || status === "Awaiting Web Update" || status === "Web updated") && (
-        <div className="info"><div className="ln"><Ic n="person" /><div><span className="xk">{hatha ? "Hatha teacher:" : "Ishanga:"}</span> <b>{r.teachers.name}</b></div></div></div>
-      )}
-      {staff && r.teachers?.name && status === "Submitted" && (
-        <div className="info"><div className="ln"><Ic n="person" /><div><span className="xk">{hatha ? "Hatha teacher:" : "Ishanga:"}</span> <b>{r.teachers.name}</b></div></div></div>
       )}
       {!staff && !creative && (() => {
         const c = creativeForCentre(r);
