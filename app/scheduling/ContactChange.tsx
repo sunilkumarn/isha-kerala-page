@@ -35,7 +35,7 @@ export default function ContactChange({ r, canChange, onDone }: { r: RequestRow;
             <div className="vct"><Ic n="phone" /> <b>Enquiry contact changed on {dmy(cc.at)}</b></div>
             <div className="vcl"><span className="vco">{nums(cc.from1, cc.from2)}</span> <span aria-hidden="true">→</span> <b>{nums(cc.to1, cc.to2)}</b></div>
             {cc.reason ? <div className="sub">Reason: {cc.reason}</div> : null}
-            <ChangeActs id={r.id} kind="contact" needs={cc.needs} acks={cc.acks} onDone={onDone} />
+            <ChangeActs id={r.id} kind="contact" needs={(cc.needs ?? []).filter((t) => t !== "web" || r.status !== "Awaiting Web Update")} acks={cc.acks} onDone={onDone} />
           </div>
         </div>
       )}
