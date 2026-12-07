@@ -369,10 +369,6 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <CityOptions cities={chosen?.default_city_id && !staff ? cities : myCities} districts={districts} />
             </select>
           </Field>
-          <Field label="Place" hint="Only if this program should be shown under a place instead of the centre, including in creatives. Pick one or type a new name.">
-            <input list="place-list" maxLength={60} disabled={!s.cityId} placeholder={s.cityId ? "Leave empty to use the centre" : "Choose a centre first"} value={s.place} onChange={(e) => set("place", e.target.value)} autoComplete="off" />
-            <datalist id="place-list">{cityTowns.map((t) => <option key={t.name} value={t.name} />)}</datalist>
-          </Field>
           {who ? (
             <>
               <Field label="Name" req><input maxLength={60} value={s.sender} onChange={(e) => set("sender", e.target.value)} autoComplete="off" /></Field>
@@ -385,6 +381,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               {s.sender && s.sphone ? <>Raised by <b>{s.sender}</b> · {s.sphone}. This comes from your profile.</> : "Your name and mobile number are not in your profile yet. Ask the admin to add them under People."}
             </div>
           )}
+          <Field label="Place (optional)" hint="Shown instead of the centre, also in creatives. Pick one or type a new name.">
+            <input list="place-list" maxLength={60} disabled={!s.cityId} placeholder={s.cityId ? "Pick or type a place" : "Choose a centre first"} value={s.place} onChange={(e) => set("place", e.target.value)} autoComplete="off" />
+            <datalist id="place-list">{cityTowns.map((t) => <option key={t.name} value={t.name} />)}</datalist>
+          </Field>
         </div>
       </section>
 
