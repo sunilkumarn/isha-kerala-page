@@ -178,7 +178,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
             <div className="inr" role="tablist">
               {sets.map(([icon, label, href, grp], i) => (
                 <span key={label} className="tbw">
-                  {i === 0 || sets[i - 1][3] !== grp ? <span className="tbg">{grp}</span> : null}
+                  {i === 0 || sets[i - 1][3] !== grp ? <span className="tbg" role="separator" aria-hidden="true" /> : null}
                   <button className={`tb ${pathname.startsWith(href) ? "on" : ""}`} role="tab" aria-selected={pathname.startsWith(href)} onClick={() => router.push(href)}><Ic n={icon} />{label}</button>
                 </span>
               ))}
