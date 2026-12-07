@@ -56,6 +56,20 @@ export default function IshangaScheduling() {
   const [log, setLog] = useState<Log[]>([]);
   const [logPage, setLogPage] = useState(0);
   const [comp, setComp] = useState<Comp | null>(null);
+  const SW = ["#D9EAD3", "#FFD6A5", "#D9CCF5", "#D4F1F0", "#F5C6D0", "#FFE59A", "#C9D8F5", "#E8D5C4"];
+  const [pgrp, setPgrp] = useState<"c" | "r" | "o" | "x">("c");   // which group of programs the drawer shows; x = a custom program
+  const [custom, setCustom] = useState<{ name: string; kind: "c" | "r"; colour: string }>({ name: "", kind: "c", colour: SW[0] });
+  const [whoOpen, setWhoOpen] = useState(false);
+  const [whoQ, setWhoQ] = useState("");
+  const [freeOnly, setFreeOnly] = useState(false);
+  useEffect(() => {
+    if (!comp) return;
+    const l = labels.find((q) => q.name === comp.label);
+    setPgrp(l && (l.kind === "c" || l.kind === "r" || l.kind === "o") ? l.kind : "c");
+    setCustom({ name: "", kind: "c", colour: SW[0] });
+    setWhoOpen(false); setWhoQ(""); setFreeOnly(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!comp, comp?.mode, comp?.id]);
   const [sel, setSel] = useState<{ p: string; a: string; b: string } | null>(null);
   const [toast, setToast] = useState("");
   const [jump, setJump] = useState<{ a: string; b: string; t: string } | null>(null);
@@ -162,11 +176,23 @@ export default function IshangaScheduling() {
 
   const save = async () => {
     if (!comp) return;
-    if (!comp.label) return alert("Choose a program first.");
+    if (pgrp !== "x" && !comp.label) return alert("Choose a program first.");
     if (!comp.people.length) return alert("Choose at least one ishanga.");
     const blocked = comp.people.filter((n) => !okFor(teachers.find((x) => x.name === n)));
     if (blocked.length) return alert(`You are not set up to plan for ${blocked.join(", ")}. Full-time and Satsang ishangas are planned by specific people.`);
-    const lab = labels.find((l) => l.name === comp.label);
+    let lab: { id: string; name: string } | undefined;
+    if (pgrp === "x") {
+      // A program that is not in the list (a book launch, a one-off event): saved as a new label so it can be picked again later.
+      const nm = custom.name.trim();
+      if (!nm) return alert("Type a name for the program.");
+      const ex = labels.find((l) => l.name.toLowerCase() === nm.toLowerCase());
+      if (ex) lab = ex;
+      else {
+        const r = await supabase.from("plan_labels").insert({ label: nm, colour: custom.colour, kind: custom.kind, default_days: null }).select("id, label").single();
+        if (r.error) return alert(r.error.message);
+        lab = { id: r.data.id as string, name: r.data.label as string };
+      }
+    } else lab = labels.find((l) => l.name === comp.label);
     if (!lab) return alert("Choose the label from the list.");
     if (daysBetween(comp.start, comp.end) > 60) return alert("A plan longer than 60 days? Please check the dates.");
     // check everybody first, so nothing is half saved
@@ -245,24 +271,48 @@ export default function IshangaScheduling() {
         )}
         {warn && <div className="info warnb">{warn}</div>}
         <div><span className="lb">Program</span>
-          <div className="pg">
-            {([["c", "Centre programs (a centre asks for these)"], ["r", "Regional or central programs"], ["o", "Ishanga’s own time"]] as const).map(([k, t]) => (
-              <Fragment key={k}><h4>{t}</h4>
-                {labels.filter((l) => l.kind === k).map((l) => <button key={l.id} className="pc" disabled={ro || linked} style={{ ["--c" as string]: l.colour }} aria-pressed={comp.label === l.name} onClick={() => pick(l.name)}>{l.name}</button>)}
-              </Fragment>
+          <div className="igseg igprg" role="tablist">
+            {([["c", "Centre"], ["r", "Regional or central"], ["o", "Own time"], ["x", "Custom"]] as const).map(([k, t]) => (
+              <button key={k} role="tab" aria-pressed={pgrp === k} disabled={(ro || linked) && k === "x"} onClick={() => setPgrp(k)}>{t}</button>
             ))}
           </div>
+          {pgrp !== "x" ? (
+            <div className="pg">
+              {labels.filter((l) => l.kind === pgrp).map((l) => <button key={l.id} className="pc" disabled={ro || linked} style={{ ["--c" as string]: l.colour }} aria-pressed={comp.label === l.name} onClick={() => pick(l.name)}><i />{l.name}</button>)}
+              {!labels.some((l) => l.kind === pgrp) && <div className="mut">Nothing here yet.</div>}
+            </div>
+          ) : (
+            <div className="igcust">
+              <label className="lb" htmlFor="pl_cn">Name of the program</label>
+              <input id="pl_cn" maxLength={60} placeholder="For example, Death book launch" value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} />
+              <span className="lb">It belongs to</span>
+              <div className="igseg" role="group">
+                <button aria-pressed={custom.kind === "c"} onClick={() => setCustom({ ...custom, kind: "c" })}>A centre</button>
+                <button aria-pressed={custom.kind === "r"} onClick={() => setCustom({ ...custom, kind: "r" })}>Regional or central</button>
+              </div>
+              <span className="lb">Colour on the calendar</span>
+              <div className="igsw2">{SW.map((c) => <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={custom.colour === c} style={{ background: c }} onClick={() => setCustom({ ...custom, colour: c })} />)}</div>
+              <div className="mut">It is saved to the program list, so you can pick it again next time.</div>
+            </div>
+          )}
         </div>
-        <div><label className="lb" htmlFor="pl_pl">Place</label>
-          <select id="pl_pl" disabled={ro || linked} value={comp.place} onChange={(e) => setComp({ ...comp, place: e.target.value })}>
-            <option value="">No place</option>{places.map((p) => <option key={p}>{p}</option>)}
-          </select>
-          {linked && <div className="mut" style={{ marginTop: 6 }}>This entry comes from a centre request, so its place is the request&rsquo;s centre. Change it from the request.</div>}</div>
+        {(linked || pgrp !== "o") && (
+          <div><label className="lb" htmlFor="pl_pl">Place</label>
+            <select id="pl_pl" disabled={ro || linked} value={comp.place} onChange={(e) => setComp({ ...comp, place: e.target.value })}>
+              <option value="">No place</option>{places.map((p) => <option key={p}>{p}</option>)}
+            </select>
+            {linked && <div className="mut" style={{ marginTop: 6 }}>This entry comes from a centre request, so its place is the request&rsquo;s centre. Change it from the request.</div>}</div>
+        )}
         <div>
           <div className="two">
             <label>From<input type="date" value={comp.start} disabled={ro || linked} onChange={(e) => { const a = e.target.value; if (!a) return; const b = comp.end < a ? a : comp.end; setComp({ ...comp, start: a, end: b, touched: true }); if (comp.people[0]) setSel({ p: comp.people[0], a, b }); }} /></label>
             <label>To<input type="date" value={comp.end} disabled={ro || linked} onChange={(e) => { const b = e.target.value; if (!b) return; const a = b < comp.start ? b : comp.start; setComp({ ...comp, start: a, end: b < a ? a : b, touched: true }); }} /></label>
           </div>
+          {!ro && !linked && (
+            <div className="mini" style={{ marginTop: 8, marginBottom: 0 }}>
+              {[1, 3, 5, 7].map((n) => <button key={n} type="button" onClick={() => setComp({ ...comp, end: isoAddDays(comp.start, n - 1), touched: true })}>{n === 1 ? "1 day" : `${n} days`}</button>)}
+            </div>
+          )}
           <div className="mut" style={{ marginTop: 6 }}>{len}</div>
         </div>
         {!linked && !ro && (
@@ -273,29 +323,46 @@ export default function IshangaScheduling() {
             </div>
           </div>
         )}
-        {comp.mode === "new" && !ro && (
-          <div><span className="lb">Who <em>(free on these dates are shown first)</em></span>
-            <div className="mini">
-              <button onClick={() => setComp({ ...comp, people: teachers.filter((p) => okFor(p) && !busyFor(p.id, comp.start, comp.end).length).map((p) => p.name) })}>Select free only</button>
-              <button onClick={() => setComp({ ...comp, people: teachers.filter((p) => okFor(p)).map((p) => p.name) })}>Everyone</button>
-              <button onClick={() => setComp({ ...comp, people: [] })}>Clear</button>
+        {comp.mode === "new" && !ro && (() => {
+          const rows = teachers.slice().sort((x, y) => Number(busyFor(x.id, comp.start, comp.end).length > 0) - Number(busyFor(y.id, comp.start, comp.end).length > 0));
+          const q = whoQ.trim().toLowerCase();
+          const vis = rows.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!freeOnly || !busyFor(p.id, comp.start, comp.end).length));
+          const solo = comp.people.length === 1 && !whoOpen;
+          return (
+            <div><span className="lb">Who</span>
+              {solo ? (
+                <div className="igsolo"><span className="av">{ini(comp.people[0])}</span><b>{comp.people[0]}</b><button type="button" className="lk" onClick={() => setWhoOpen(true)}>Change or add people</button></div>
+              ) : (
+                <>
+                  <div className="mini">
+                    {teachers.length > 8 && <input type="search" aria-label="Search ishangas" placeholder="Search" value={whoQ} onChange={(e) => setWhoQ(e.target.value)} />}
+                    <button type="button" aria-pressed={freeOnly} className={freeOnly ? "on" : ""} onClick={() => setFreeOnly(!freeOnly)}>Free on these dates</button>
+                    <button type="button" onClick={() => setComp({ ...comp, people: vis.filter((p) => okFor(p) && !busyFor(p.id, comp.start, comp.end).length).map((p) => p.name) })}>Select all shown</button>
+                    <button type="button" onClick={() => setComp({ ...comp, people: [] })}>Clear</button>
+                  </div>
+                  <div className="who">
+                    {vis.map((p) => {
+                      const b = busyFor(p.id, comp.start, comp.end), on = comp.people.includes(p.name);
+                      return (
+                        <label key={p.id} className={`wr${on ? " on" : ""}`} style={okFor(p) ? undefined : { opacity: 0.55 }}>
+                          <input type="checkbox" checked={on} disabled={!okFor(p)} onChange={() => { const ppl = on ? comp.people.filter((x) => x !== p.name) : [...comp.people, p.name]; setComp({ ...comp, people: ppl }); setSel(ppl.length === 1 ? { p: ppl[0], a: comp.start, b: comp.end } : null); }} />
+                          <span className="av">{ini(p.name)}</span>
+                          <span className="nm"><b>{p.name}</b><small className={b.length ? "bz" : ""}>{!okFor(p) ? "Planned by someone else" : b.length ? `On ${txt(b[0])}${b.length > 1 ? ` +${b.length - 1} more` : ""}` : typeOf(p)}</small></span>
+                          {b.length > 0 && <span className="st b">Busy</span>}
+                        </label>
+                      );
+                    })}
+                    {!vis.length && <div className="mut">No one matches.</div>}
+                  </div>
+                </>
+              )}
             </div>
-            <div className="who">
-              {teachers.slice().sort((a, b) => Number(busyFor(a.id, comp.start, comp.end).length > 0) - Number(busyFor(b.id, comp.start, comp.end).length > 0)).map((p) => {
-                const b = busyFor(p.id, comp.start, comp.end), on = comp.people.includes(p.name);
-                return (
-                  <label key={p.id} className={`wr${on ? " on" : ""}`} style={okFor(p) ? undefined : { opacity: 0.55 }}>
-                    <input type="checkbox" checked={on} disabled={!okFor(p)} onChange={() => { const ppl = on ? comp.people.filter((x) => x !== p.name) : [...comp.people, p.name]; setComp({ ...comp, people: ppl }); setSel(ppl.length === 1 ? { p: ppl[0], a: comp.start, b: comp.end } : null); }} />
-                    <span className="av">{ini(p.name)}</span>
-                    <span className="nm"><b>{p.name}</b><small className={b.length ? "bz" : ""}>{!okFor(p) ? "Planned by someone else" : b.length ? `On ${txt(b[0])}${b.length > 1 ? ` +${b.length - 1} more` : ""}` : typeOf(p)}</small></span>
-                    <span className={`st ${b.length ? "b" : "f"}`}>{b.length ? "Busy" : "Free"}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
+      {canSave && !linked && (pgrp === "x" ? custom.name.trim() : comp.label) && comp.people.length > 0 && (
+        <div className="dsum"><b>{pgrp === "x" ? custom.name.trim() : comp.label}</b> · {comp.people.length > 2 ? `${comp.people.length} people` : comp.people.join(", ")} · {rng(comp.start, comp.end)} · {comp.status === "Confirmed" ? "Confirmed" : "Planned"}</div>
+      )}
       <div className="df">
         {canSave && !linked && <button className="pri" onClick={save}>{comp.mode === "edit" ? "Save changes" : "Add to calendar"}</button>}
         {comp.mode === "edit" && canSave && !linked && <button className="dng" onClick={remove}>Remove</button>}

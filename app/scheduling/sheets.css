@@ -1181,3 +1181,23 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .igdr .df .dng{order:0;margin-right:auto;background:transparent;border:0;color:var(--no);padding:0 4px;font-weight:600}
 .sch .igdr .df .o{order:1}
 .sch .igdr .df .pri{order:2;border:1.5px solid var(--ac)}
+
+/* ===== Add program drawer: grouped program picker, custom program, collapsed Who, summary line ===== */
+.sch .igdr .igprg{display:flex;width:100%;margin-bottom:10px}
+.sch .igdr .igprg button{flex:1 1 0;padding:0 6px;font-size:13px;min-height:34px;white-space:normal;line-height:1.15}
+.sch .igdr .pg .pc{background:var(--card);color:var(--ink);border:1px solid var(--line);display:inline-flex;align-items:center;gap:7px}
+.sch .igdr .pg .pc i{width:10px;height:10px;border-radius:50%;background:var(--c);border:1px solid rgba(0,0,0,.25);flex:none}
+.sch .igdr .pg .pc[aria-pressed="true"]{background:var(--c);color:#14233B;border-color:var(--ink);box-shadow:0 0 0 2px var(--ac)}
+.sch .igdr .pg .pc[aria-pressed="true"] i{border-color:#14233B}
+.sch .igdr .pg .pc:disabled{opacity:.6;cursor:default}
+.sch .igdr .igcust{display:flex;flex-direction:column;gap:8px}
+.sch .igdr .igcust input{width:100%}
+.sch .igdr .igsw2{display:flex;gap:8px;flex-wrap:wrap}
+.sch .igdr .igsw2 button{width:30px;height:30px;min-height:0;padding:0;border-radius:50%;border:1px solid rgba(0,0,0,.25);cursor:pointer}
+.sch .igdr .igsw2 button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--ac);border-color:var(--ink)}
+.sch .igdr .igsolo{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:8px 12px;min-height:46px}
+.sch .igdr .igsolo .lk{margin-left:auto;background:none;border:0;min-height:0;padding:0;color:var(--ac);font-size:13px;font-weight:600;cursor:pointer}
+.sch .igdr .mini input[type="search"]{flex:1 1 100%;min-height:36px}
+.sch .igdr .mini button.on,.sch .igdr .mini button[aria-pressed="true"]{background:var(--chip);border-color:var(--ac)}
+.sch .igdr .dsum{padding:10px 16px;border-top:1px solid var(--line);background:var(--sel);font-size:13px;color:var(--mut)}
+.sch .igdr .dsum b{color:var(--ink)}
