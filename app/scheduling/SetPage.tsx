@@ -16,5 +16,5 @@ export function SetPage({ title, sub, children }: { title: string; sub: string; 
 }
 
 export function CardH({ title, sub, act }: { title: React.ReactNode; sub?: string; act?: React.ReactNode }) {
-  return <div className="cardh"><h2>{title}</h2>{sub ? <span className="sub">{sub}</span> : null}{act}</div>;
+  return <div className="cardh">{title ? <h2>{title}</h2> : null}{sub ? <span className="sub">{sub}</span> : null}{act}</div>;
 }

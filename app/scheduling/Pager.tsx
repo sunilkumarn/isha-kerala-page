@@ -42,6 +42,8 @@ export default function Pager({ total, page, size, onPage, onSize, label }: { to
   const cur = Math.min(page, pages - 1);
   const from = total ? cur * size + 1 : 0;
   const to = Math.min(total, cur * size + size);
+  // A list that fits on one page needs no count, page size or Previous and Next: the tab or heading already says how many.
+  if (total > 0 && total <= Math.min(size, PAGE_SIZES[0])) return null;
   return (
     <div className="rqpg">
       <span className="sub">{total ? `Showing ${from} to ${to} of ${total} ${label}` : `No ${label}`}</span>
