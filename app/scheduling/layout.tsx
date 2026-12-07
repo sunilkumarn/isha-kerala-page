@@ -10,6 +10,7 @@ import { canTemplates, isAdmin, isCreative, isCreativeCoordinator, isStaff, type
 import { MeContext } from "./MeContext";
 import { Ic } from "./Icons";
 import { Logo } from "./Logo";
+import Bell from "./Bell";
 
 const hanken = Hanken_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-hanken", display: "swap" });
 
@@ -141,6 +142,8 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
         <header className="bar">
           <div className="inr">
             <div className="brand"><Logo /><span>Kerala Programs</span></div>
+            <div className="rtc">
+            {(isStaff(me) || me.roles.includes("communication") || isCreativeCoordinator(me)) && <Bell email={me.email} to={isStaff(me) ? "/scheduling?open=" : me.roles.includes("communication") ? "/scheduling/communication" : "/scheduling/creatives"} />}
             <div className="acct" ref={menuRef}>
               <button id="who" type="button" aria-haspopup="menu" aria-expanded={menu} aria-label="Account menu" title={me.full_name ?? me.email} onClick={() => setMenu(!menu)}>{(me.full_name ?? me.email).slice(0, 1).toUpperCase()}</button>
               {menu && (
@@ -150,6 +153,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
                   <button role="menuitem" onClick={async () => { setMenu(false); await supabase.auth.signOut(); router.push("/login"); }}><Ic n="logout" />Sign out</button>
                 </div>
               )}
+            </div>
             </div>
           </div>
           <div className="tools">
