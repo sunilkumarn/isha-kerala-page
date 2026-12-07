@@ -7,6 +7,7 @@ export type Me = {
   roles: Role[];
   centre_ids: string[];
   plans_for?: string[];
+  bell_seen_at?: string | null;
 };
 
 /** What a person can be allowed to plan on the Ishanga calendar. "full" is the Full time tag; the rest are capabilities. */
