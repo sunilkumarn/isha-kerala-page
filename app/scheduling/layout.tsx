@@ -21,6 +21,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   const [state, setState] = useState<"loading" | "ok" | "denied">("loading");
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [tm, setTm] = useState<{ k: string; x: number; y: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,6 +64,16 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
   }, [menu]);
 
+  // The Calendars and More menus close on a click elsewhere, Escape or a page change.
+  useEffect(() => { setTm(null); }, [pathname]);
+  useEffect(() => {
+    if (!tm) return;
+    const down = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".tmenu,.tmbtn")) setTm(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setTm(null); };
+    document.addEventListener("mousedown", down); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
+  }, [tm]);
+
   // Someone who is only on the creative or communication team starts on the Creatives page.
   useEffect(() => {
     if (state === "ok" && me && !isStaff(me) && !me.roles.includes("requester") && pathname === "/scheduling") {
@@ -90,9 +101,11 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     ["home", isStaff(me) ? "Home" : "My requests", "/scheduling", pathname === "/scheduling"],
   ];
   const newReq: [string, string, string, boolean] | null = creativeOnly ? null : ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"];
-  if (isStaff(me)) items.push(["calendar", "Ishanga Calendar", "/scheduling/ishangas", pathname.startsWith("/scheduling/ishangas")]);
-  if (isStaff(me)) items.push(["users", "Satsang Calendar", "/scheduling/satsang", pathname.startsWith("/scheduling/satsang")]);
-  if (isStaff(me)) items.push(["share", "Share programs", "/scheduling/share", pathname.startsWith("/scheduling/share")]);
+  const cal: [string, string, string, boolean][] = isStaff(me) ? [
+    ["calendar", "Ishanga Calendar", "/scheduling/ishangas", pathname.startsWith("/scheduling/ishangas")],
+    ["users", "Satsang Ishanga Calendar", "/scheduling/satsang", pathname.startsWith("/scheduling/satsang")],
+  ] : [];
+  const more: [string, string, string, boolean][] = isStaff(me) ? [["share", "Share upcoming programs", "/scheduling/share", pathname.startsWith("/scheduling/share")]] : [];
   // Work flows from the creative team to the communication team, so they sit in that order.
   if (isCreative(me) || me.roles.includes("communication")) items.push(["image", "Creatives", "/scheduling/creatives", pathname.startsWith("/scheduling/creatives")]);
   if (me.roles.includes("communication") || isAdmin(me)) items.push(["chat", "Communication", "/scheduling/communication", pathname.startsWith("/scheduling/communication")]);
@@ -110,6 +123,17 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   if (isCreativeCoordinator(me)) sets.push(["folder", "Source files", "/scheduling/settings/source-files", "Web"]);
   const inSettings = pathname.startsWith("/scheduling/settings") || pathname.startsWith("/scheduling/people");
   const gear: [string, string, string, boolean] | null = sets.length ? ["gear", "Settings", sets[0][2], inSettings] : null;
+
+  const menuBtn = (k: string, icon: string, label: string, list: [string, string, string, boolean][]) => {
+    const act = list.some((x) => x[3]);
+    return (
+      <button key={k} type="button" className={`tmbtn${act ? " on" : ""}`} aria-haspopup="menu" aria-expanded={tm?.k === k} aria-current={act ? "page" : undefined}
+        onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setTm(tm?.k === k ? null : { k, x: r.left, y: r.bottom }); }}>
+        {icon ? <Ic n={icon} /> : null}{label}<Ic n="down" />
+      </button>
+    );
+  };
+  const tmList = tm ? (tm.k === "cal" ? cal : more) : [];
 
   return (
     <MeContext.Provider value={me}>
@@ -129,14 +153,26 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
             </div>
           </div>
           <div className="tools">
-            {items.map(([icon, label, href, on]) => (
+            {items.slice(0, 1).map(([icon, label, href, on]) => (
               <button key={label} className={on ? "on" : ""} aria-current={on ? "page" : undefined} onClick={() => router.push(href)}><Ic n={icon} />{label}</button>
             ))}
+            {cal.length > 0 && menuBtn("cal", "calendar", "Calendars", cal)}
+            {items.slice(1).map(([icon, label, href, on]) => (
+              <button key={label} className={on ? "on" : ""} aria-current={on ? "page" : undefined} onClick={() => router.push(href)}><Ic n={icon} />{label}</button>
+            ))}
+            {more.length > 0 && menuBtn("more", "", "More", more)}
             <span className="tsp" aria-hidden="true" />
             {gear && <button className={gear[3] ? "on" : ""} aria-current={gear[3] ? "page" : undefined} onClick={() => router.push(gear[2])}><Ic n={gear[0]} />{gear[1]}</button>}
             {newReq && <button className={`tcta${newReq[3] ? " on" : ""}`} onClick={() => router.push(newReq[2])}><Ic n={newReq[0]} />{newReq[1]}</button>}
           </div>
         </header>
+        {tm && tmList.length > 0 && (
+          <div className="tmenu" role="menu" style={{ left: Math.max(8, Math.min(tm.x, (typeof window !== "undefined" ? window.innerWidth : 1200) - 250)), top: tm.y + 4 }}>
+            {tmList.map(([icon, label, href, on]) => (
+              <button key={label} role="menuitem" className={on ? "on" : ""} onClick={() => { setTm(null); router.push(href); }}><Ic n={icon} />{label}</button>
+            ))}
+          </div>
+        )}
         <div id="sch-tbar" className={`tbar${pathname === "/scheduling" ? " home" : ""}`}>
           {inSettings && (
             <div className="inr" role="tablist">

@@ -1366,3 +1366,12 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .tools button.tcta.on{background:#fff}
 @media(max-width:1000px){.sch .tools button:not(.tcta) .ic{display:none}}
 @media(max-width:719px){.sch .bar .tools button{min-height:44px}.sch .tools{padding:0 12px}.sch .tools .tsp{display:none}}
+
+/* Calendars and More menus (fixed so the scrolling tab row cannot clip them) */
+.sch .tools button.tmbtn .ic:last-child{width:13px;height:13px;margin:0 0 0 5px}
+.sch .tools button.tmbtn[aria-expanded="true"]{background:rgba(255,255,255,.1);color:#fff}
+.sch .tmenu{position:fixed;z-index:30;min-width:230px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(8,20,40,.28);padding:6px}
+.sch .tmenu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;color:var(--ink);border:0;border-radius:8px;min-height:40px;padding:0 12px;font-size:14px;font-weight:500;cursor:pointer}
+.sch .tmenu button:hover{background:var(--chip)}
+.sch .tmenu button.on{background:var(--sel);font-weight:700}
+.sch .tmenu .ic{width:16px;height:16px;color:var(--mut)}
