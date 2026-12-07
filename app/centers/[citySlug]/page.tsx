@@ -44,6 +44,7 @@ type Session = {
   venues: VenueJoin | VenueJoin[] | null;
   cities: { name: string | null; slug: string | null } | { name: string | null; slug: string | null }[] | null;
   contact_phone?: string | null;
+  place?: string | null;
   contacts: ContactJoin | ContactJoin[] | null;
 };
 
@@ -175,6 +176,7 @@ export default async function CentersCitySessionsPage({
         venues(name, google_maps_url, cities(name, slug)),
         cities(name, slug),
         contact_phone,
+        place,
         contacts(phone, whatsapp)
       `
     )
@@ -279,6 +281,7 @@ export default async function CentersCitySessionsPage({
                         <h3 className="text-xl text-slate-900">
                           {programInfo?.name ?? "Program"}
                         </h3>
+                        {session.place ? <p className="mt-0 text-sm font-medium text-slate-700">{session.place}</p> : null}
                         {programInfo?.sub_text ? (
                           <p className="mt-0 text-sm text-slate-600 line-clamp-2">
                             {programInfo.sub_text}

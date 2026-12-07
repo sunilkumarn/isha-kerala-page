@@ -39,7 +39,7 @@ const FACILITIES = ["Chairs", "Screen", "Audio video setup", "Generator", "Power
 
 type Practice = { on: boolean; start: string; end: string; from: string; to: string };
 type S = {
-  cityId: string; sender: string; sphone: string;
+  cityId: string; place: string; sender: string; sphone: string;
   pg: string; sp: string; vt: string; aud: string; language: string; days: string;
   start: string; end: string; batches: string[]; closingMorning: boolean; youth: string;
   practices: Record<string, Practice>;
@@ -49,7 +49,7 @@ type S = {
   c1: string; c2: string; games: string; mats: string; cn: string; cp: string; csame: boolean; note: string;
 };
 const EMPTY: S = {
-  cityId: "", sender: "", sphone: "", pg: "", sp: "", vt: "One day Ashram Visit", aud: "Public", language: "", days: "7",
+  cityId: "", place: "", sender: "", sphone: "", pg: "", sp: "", vt: "One day Ashram Visit", aud: "Public", language: "", days: "7",
   start: "", end: "", batches: [], closingMorning: false, youth: "No", practices: {},
   visit: {}, inst: {}, temple: {}, tof: [], tfa: [],
   hall: "", rent: "", reg: "", venueId: "", venueText: "", venueMl: "", pin: "", map: "", rl: "",
@@ -115,7 +115,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const [s, setS] = useState<S>(() => {
     const saved = (initial?.details as { form?: Partial<S> } | null)?.form;
     if (saved) return { ...EMPTY, ...saved };
-    if (initial) return { ...EMPTY, cityId: initial.city_id, start: initial.start_date ?? "", end: initial.end_date ?? "", language: initial.language ?? "", venueId: initial.venue_id ?? "" };
+    if (initial) return { ...EMPTY, cityId: initial.city_id, start: initial.start_date ?? "", end: initial.end_date ?? "", language: initial.language ?? "", venueId: initial.venue_id ?? "", place: typeof initial.details?.place === "string" ? initial.details.place : "" };
     return EMPTY;
   });
   const [error, setError] = useState<string | null>(null);
@@ -166,10 +166,12 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const program = base && s.aud === "Private institution" && canPrivate ? privName : base;
   const chosen = programs.find((p) => p.name === program);
   // The inquiry numbers start as the saved number for this centre and program type (for example "Kollam - Satsang"), and can be changed for this request.
-  const [ctcs, setCtcs] = useState<{ id: string; name: string; phone: string | null; city_id: string }[]>([]);
+  const [ctcs, setCtcs] = useState<{ id: string; name: string; phone: string | null; city_id: string; place: string | null }[]>([]);
+  const [towns, setTowns] = useState<{ city_id: string; name: string }[]>([]);
   const [uses, setUses] = useState<Record<string, number>>({});
   useEffect(() => {
-    supabase.from("contacts").select("id, name, phone, city_id").limit(3000).then(({ data }) => setCtcs((data ?? []) as typeof ctcs));
+    supabase.from("contacts").select("id, name, phone, city_id, place").limit(3000).then(({ data }) => setCtcs((data ?? []) as typeof ctcs));
+    supabase.from("centre_towns").select("city_id, name").order("sort").limit(5000).then(({ data }) => setTowns((data ?? []) as typeof towns));
     supabase.from("sessions").select("contact_id").not("contact_id", "is", null).limit(5000).then(({ data }) => {
       const n: Record<string, number> = {};
       for (const x of (data ?? []) as { contact_id: string }[]) n[x.contact_id] = (n[x.contact_id] ?? 0) + 1;
@@ -179,9 +181,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const ctype = contactTypeForProgram(base);
   const dc = useMemo(() => {
     if (!ctype || !s.cityId) return null;
+    const pl = s.place.trim().toLowerCase();
     const mine = ctcs.filter((c) => c.city_id === s.cityId && contactTypeOf(c.name) === ctype);
-    return mine.sort((a, b) => (uses[b.id] ?? 0) - (uses[a.id] ?? 0))[0] ?? null;
-  }, [ctcs, uses, s.cityId, ctype]);
+    const here = pl ? mine.filter((c) => (c.place ?? "").toLowerCase() === pl) : [];
+    const pool = here.length ? here : mine.filter((c) => !c.place);
+    return pool.sort((a, b) => (uses[b.id] ?? 0) - (uses[a.id] ?? 0))[0] ?? null;
+  }, [ctcs, uses, s.cityId, s.place, ctype]);
+  const cityTowns = towns.filter((t) => t.city_id === s.cityId);
   const [dc1, dc2] = splitPhones(dc?.phone);
   const prePh = useRef({ c1: "", c2: "" });
   useEffect(() => {
@@ -285,6 +291,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
     const details: Record<string, unknown> = {
       origin: staff ? "Scheduler" : open ? "Public form" : "Centre",
+      place: s.place.trim().replace(/\s+/g, " "),
       sender: s.sender.trim(), senderPhone: s.sphone.trim(),
       hallBooked: usesHall ? s.hall : "", hallRent: s.rent, regExpected: isVisit ? s.visit.ve : s.reg,
       venueText: !instSame && s.venueId === OTHER ? s.venueText.trim() : "", venueMl: !instSame && s.venueId === OTHER ? s.venueMl.trim() : "", pincode: s.pin, map: s.map,
@@ -357,10 +364,14 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         <h2>Who asked for this</h2>
         <div className="f">
           <Field label="Centre" req>
-            <select value={s.cityId} onChange={(e) => set("cityId", e.target.value)}>
+            <select value={s.cityId} onChange={(e) => setS((p) => ({ ...p, cityId: e.target.value, place: "" }))}>
               <option value="">Select the centre</option>
               <CityOptions cities={chosen?.default_city_id && !staff ? cities : myCities} districts={districts} />
             </select>
+          </Field>
+          <Field label="Place" hint="Only if this program should be shown under a place instead of the centre, including in creatives. Pick one or type a new name.">
+            <input list="place-list" maxLength={60} disabled={!s.cityId} placeholder={s.cityId ? "Leave empty to use the centre" : "Choose a centre first"} value={s.place} onChange={(e) => set("place", e.target.value)} autoComplete="off" />
+            <datalist id="place-list">{cityTowns.map((t) => <option key={t.name} value={t.name} />)}</datalist>
           </Field>
           {who ? (
             <>

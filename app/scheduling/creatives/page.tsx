@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
-import { cancelNoticeOf, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
+import { cancelNoticeOf, centreLabel, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import RequestPanel, { baseName } from "../RequestPanel";
@@ -149,7 +149,7 @@ export default function CreativesPage() {
         if (cc && (!(cc.tell ?? []).includes("creative") || (r.end_date ?? r.start_date ?? today) < today)) return;
         out.push({ r, tag: "cx", text: s(d.cxReason) ? `The creative is stopped. Reason: ${s(d.cxReason)}` : "The creative is stopped." }); return; }
       const vc = r.status !== "Central" ? venueChangeOf(r) : null;
-      if (vc && k !== "make") out.push({ r, tag: "venue", text: "Update the venue on the creative." });
+      if (vc && k !== "make" && !vc.acks?.creative) out.push({ r, tag: "venue", text: "Update the venue on the creative." });
       if (k === "assigned" && openChanges(r).length) out.push({ r, tag: "chg", text: `${openChanges(r).length} change${openChanges(r).length === 1 ? "" : "s"} requested` });
       if (k === "make" && r.start_date && r.start_date <= soon) out.push({ r, tag: "start", text: `Not started, begins ${r.start_date}` });
     });
@@ -269,7 +269,7 @@ export default function CreativesPage() {
           <div className="cardh"><h2>Needs attention</h2><span className="sub">{attn.length ? `${attn.length} to look at` : ""}</span></div>
           {attn.length === 0 ? <div className="sub">Nothing needs attention right now.</div> : attn.slice(0, 8).map((a, i) => {
             const sty = { boxShadow: `inset 3px 0 0 ${stripe[a.tag]}`, borderRadius: 0, paddingLeft: 12 };
-            const head = <span style={{ flex: 1, minWidth: 0 }}><b>{TAG[a.tag]}</b> · {baseName(a.r.program_name)}, {a.r.cities?.name ?? ""}<span className="sub" style={{ display: "block" }}>{a.text}</span></span>;
+            const head = <span style={{ flex: 1, minWidth: 0 }}><b>{TAG[a.tag]}</b> · {baseName(a.r.program_name)}, {centreLabel(a.r)}<span className="sub" style={{ display: "block" }}>{a.text}</span></span>;
             return a.tag === "cx"
               ? <div key={`${a.r.id}${a.tag}${i}`} className="ova" style={{ ...sty, cursor: "default" }}>{head}</div>
               : <button key={`${a.r.id}${a.tag}${i}`} type="button" className="ova" onClick={() => openRow(a.r)} style={sty}>{head}</button>;
@@ -407,7 +407,7 @@ export default function CreativesPage() {
                   onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
                   <Tile r={r} />
                   <div className="mid">
-                    <div className="cen">{r.status === "Central" ? s(r.details?.title) || "Central creative" : r.cities?.name}</div>
+                    <div className="cen">{r.status === "Central" ? s(r.details?.title) || "Central creative" : centreLabel(r)}</div>
                     <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {since && <span className="snc">{since}</span>}
@@ -421,7 +421,7 @@ export default function CreativesPage() {
                     {r.status !== "Central" && (() => { const c = reqChip(r.status, !!r.details?.webSubmittedAt); return <span className={`stc par ${c.tone}`}><Ic n={c.icon} />{c.label}</span>; })()}
                     {!gone(r) && k !== "assigned" && !(coord && filter === k && k !== "ready") && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
                     {openChanges(r).length > 0 && k === "assigned" ? <div className="vcn"><Ic n="alert" />Changes requested</div> : null}
-                    {!gone(r) && r.status !== "Central" && venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}
+                    {!gone(r) && r.status !== "Central" && venueChangeOf(r) && !venueChangeOf(r)?.acks?.creative ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}
                   </div>
                 </div>
                 {!wide && isOpen && detail(r)}

@@ -11,7 +11,7 @@ import { baseName } from "../RequestPanel";
 import VenueChange from "../VenueChange";
 import ContactChange from "../ContactChange";
 import Pager, { usePageSize } from "../Pager";
-import { cancelNoticeOf, creativeChip, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
+import { cancelNoticeOf, centreLabel, creativeChip, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { persons, nums, waNum } from "../Contact";
 
 type Link2 = { name: string; url: string };
@@ -56,7 +56,7 @@ function fill(r: Row, body: string): string {
   const time = prog === "Monthly Satsang" ? "7:30 am to 9:30 am" : Array.isArray(d.batches) ? (d.batches as unknown[]).map(String).join(", ") : s(d.time);
   const n = r.start_date && r.end_date ? Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1 : 1;
   const v: Record<string, string> = {
-    centre: r.cities?.name ?? "", program: prog, language: r.language ?? "", days: String(n),
+    centre: centreLabel(r), program: prog, language: r.language ?? "", days: String(n),
     date: r.start_date ? (r.start_date === (r.end_date ?? r.start_date) ? fmtLong(r.start_date) : `${fmtLong(r.start_date)} to ${fmtLong(r.end_date as string)}`) : "",
     venue: (ml ? r.venues?.name_ml || s(d.venueMl) : "") || r.venues?.name || s(d.venueText), map: s(d.map), pincode: s(d.pincode), contact: s(d.contact1),
     fee: prog === "Monthly Satsang" ? (ml ? "സൗജന്യം" : "Free") : s(d.fee), time, programs: "", schedule: "",
@@ -224,7 +224,8 @@ export default function CommunicationPage() {
           out.push({ r, tag: "cx", text: `Tell the centre and groups it is cancelled.${why ? ` Reason: ${why}` : ""}`, to: "shared" });
         return;
       }
-      if ((r.end_date ?? r.start_date ?? today) < today || !venueChangeOf(r as unknown as RequestRow)) return;
+      const vch = venueChangeOf(r as unknown as RequestRow);
+      if ((r.end_date ?? r.start_date ?? today) < today || !vch || vch.acks?.comm) return;
       out.push({ r, tag: "venue", text: r.message_delivered_at ? "The delivered message has the old venue. Send the new venue." : "Use the new venue in the message.", to: r.message_delivered_at ? "shared" : "share" });
     });
     return out.sort((a, b) => (a.tag === b.tag ? (a.r.start_date ?? "").localeCompare(b.r.start_date ?? "") : a.tag === "cx" ? -1 : 1));
@@ -324,7 +325,7 @@ export default function CommunicationPage() {
         <div className="top tg" role={mode === "share" ? "button" : undefined} tabIndex={mode === "share" ? 0 : undefined} onClick={() => mode === "share" && setOpen(isOpen ? "" : r.id)}>
           <Tile r={r} />
           <div className="mid">
-            <div className="cen">{r.cities?.name}</div>
+            <div className="cen">{centreLabel(r)}</div>
             <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
             <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
               {r.creative_assignee && mode !== "shared" && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
@@ -466,7 +467,7 @@ export default function CommunicationPage() {
             <div className="card" style={{ marginBottom: 12 }}>
               <div className="cardh"><h2>Needs attention</h2><span className="sub">{attn.length} to look at</span></div>
               {attn.slice(0, 6).map((a, i) => {
-                const head = <><b>{a.tag === "cx" ? "Cancelled" : "Venue changed"}</b> · {baseName(a.r.program_name)}, {a.r.cities?.name ?? ""}<span className="sub" style={{ display: "block" }}>{a.text}</span></>;
+                const head = <><b>{a.tag === "cx" ? "Cancelled" : "Venue changed"}</b> · {baseName(a.r.program_name)}, {centreLabel(a.r)}<span className="sub" style={{ display: "block" }}>{a.text}</span></>;
                 const rowStyle = { display: "block", width: "100%", textAlign: "left" as const, height: "auto", minHeight: 0, padding: "8px 0", border: 0, borderTop: "1px solid var(--line)", borderRadius: 0, background: "transparent", color: "inherit" };
                 // A cancellation is only a notice here: the request is no longer in the lists, so there is nothing to open.
                 return a.tag === "cx"

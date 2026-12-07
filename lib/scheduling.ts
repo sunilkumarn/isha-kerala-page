@@ -243,6 +243,12 @@ export function creativeChip(state: string | null | undefined, assignedLabel = "
 }
 
 
+/** The place a request is shown under: the place chosen on the request, or else the centre. */
+export function centreLabel(r: { details?: Record<string, unknown> | null; cities?: { name: string } | null }): string {
+  const p = typeof r.details?.place === "string" ? r.details.place.trim() : "";
+  return p || (r.cities?.name ?? "");
+}
+
 /** Public contact numbers are kept per centre and program type. A contact is named like "Kollam - Satsang"; this reads the type from the name. */
 export const CONTACT_TYPES = ["Inner Engineering", "Satsang", "Hatha Yoga", "Ashram Visit", "Free Yoga", "Guru Pooja and Poornima", "Isha Sangamam"] as const;
 export function contactTypeOf(name: string): string | null {
