@@ -1699,3 +1699,10 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .bellt small{display:block;font-size:12px;color:var(--mut);overflow-wrap:anywhere}
 .sch .bellp .belli{border-radius:0!important;padding:12px 14px!important;min-height:0!important}
 .sch .bellp .belll{border-radius:0!important;padding:0!important;font-size:12px!important}
+
+/* Quiet statuses: waiting and in-progress chips read as text with a coloured icon, so a long list is not a wall of colour. Alerts (red, outlined amber) stay filled. */
+.sch .stc.wa,.sch .stc.in{background:transparent!important;box-shadow:none!important;color:var(--mut)!important;padding-left:0;padding-right:2px;font-weight:600}
+.sch .stc.wa .ic{color:#B7791F}
+.sch .stc.in .ic{color:#2E5FB8}
+.sch .rql .rq.sel .stc.wa,.sch .rql .rq.sel .stc.in{background:transparent!important;box-shadow:none!important}
+@media(prefers-color-scheme:dark){.sch .stc.wa .ic{color:#FFC98A}.sch .stc.in .ic{color:#A9C8FF}}
