@@ -11,7 +11,7 @@ import { baseName } from "../RequestPanel";
 import VenueChange from "../VenueChange";
 import ContactChange from "../ContactChange";
 import Pager, { usePageSize } from "../Pager";
-import { creativeChip, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
+import { cancelNoticeOf, creativeChip, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { persons, nums, waNum } from "../Contact";
 
 type Link2 = { name: string; url: string };
@@ -218,6 +218,8 @@ export default function CommunicationPage() {
       const gone = r.status === "Cancelled" || r.status === "Postponed";
       const why = String((r.details ?? {}).cxReason ?? "").trim();
       if (gone) {
+        const cc = cancelNoticeOf(r);
+        if (cc) { if ((cc.tell ?? []).includes("comm") && (r.end_date ?? r.start_date ?? today) >= today) out.push({ r, tag: "cx", text: `The message was already delivered. Tell the centre and groups it is cancelled.${why ? ` Reason: ${why}` : ""}`, to: "shared" }); return; }
         if (r.message_delivered_at && (r.end_date ?? r.start_date ?? today) >= since)
           out.push({ r, tag: "cx", text: `Tell the centre and groups it is cancelled.${why ? ` Reason: ${why}` : ""}`, to: "shared" });
         return;
@@ -463,12 +465,14 @@ export default function CommunicationPage() {
           {attn.length > 0 && (
             <div className="card" style={{ marginBottom: 12 }}>
               <div className="cardh"><h2>Needs attention</h2><span className="sub">{attn.length} to look at</span></div>
-              {attn.slice(0, 6).map((a, i) => (
-                <button key={`${a.r.id}${a.tag}${i}`} type="button" onClick={() => { setTab(a.to); setQ(a.r.cities?.name ?? ""); }} style={{ display: "block", width: "100%", textAlign: "left", height: "auto", minHeight: 0, padding: "8px 0", border: 0, borderTop: "1px solid var(--line)", borderRadius: 0, background: "transparent", color: "inherit" }}>
-                  <b>{a.tag === "cx" ? "Cancelled" : "Venue changed"}</b> · {baseName(a.r.program_name)}, {a.r.cities?.name ?? ""}
-                  <span className="sub" style={{ display: "block" }}>{a.text}</span>
-                </button>
-              ))}
+              {attn.slice(0, 6).map((a, i) => {
+                const head = <><b>{a.tag === "cx" ? "Cancelled" : "Venue changed"}</b> · {baseName(a.r.program_name)}, {a.r.cities?.name ?? ""}<span className="sub" style={{ display: "block" }}>{a.text}</span></>;
+                const rowStyle = { display: "block", width: "100%", textAlign: "left" as const, height: "auto", minHeight: 0, padding: "8px 0", border: 0, borderTop: "1px solid var(--line)", borderRadius: 0, background: "transparent", color: "inherit" };
+                // A cancellation is only a notice here: the request is no longer in the lists, so there is nothing to open.
+                return a.tag === "cx"
+                  ? <div key={`${a.r.id}${a.tag}${i}`} style={{ ...rowStyle, cursor: "default" }}>{head}</div>
+                  : <button key={`${a.r.id}${a.tag}${i}`} type="button" onClick={() => { setTab(a.to); setQ(a.r.cities?.name ?? ""); }} style={rowStyle}>{head}</button>;
+              })}
               {attn.length > 6 && <div className="sub" style={{ marginTop: 8 }}>And {attn.length - 6} more.</div>}
             </div>
           )}
