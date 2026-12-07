@@ -363,28 +363,30 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       <section className="card">
         <h2>Who asked for this</h2>
         <div className="f">
-          <Field label="Centre" req>
-            <select value={s.cityId} onChange={(e) => setS((p) => ({ ...p, cityId: e.target.value, place: "" }))}>
-              <option value="">Select the centre</option>
-              <CityOptions cities={chosen?.default_city_id && !staff ? cities : myCities} districts={districts} />
-            </select>
-          </Field>
+          <div className="f two" style={{ gridColumn: "1 / -1" }}>
+            <Field label="Centre" req>
+              <select value={s.cityId} onChange={(e) => setS((p) => ({ ...p, cityId: e.target.value, place: "" }))}>
+                <option value="">Select the centre</option>
+                <CityOptions cities={chosen?.default_city_id && !staff ? cities : myCities} districts={districts} />
+              </select>
+            </Field>
+            <Field label="Place (optional)" hint="Select this only if you wish to show it instead of the centre in creatives.">
+              <input list="place-list" maxLength={60} disabled={!s.cityId} placeholder={s.cityId ? "Pick or type a place" : "Choose a centre first"} value={s.place} onChange={(e) => set("place", e.target.value)} autoComplete="off" />
+              <datalist id="place-list">{cityTowns.map((t) => <option key={t.name} value={t.name} />)}</datalist>
+            </Field>
+          </div>
           {who ? (
-            <>
+            <div className="f two" style={{ gridColumn: "1 / -1" }}>
               <Field label="Name" req><input maxLength={60} value={s.sender} onChange={(e) => set("sender", e.target.value)} autoComplete="off" /></Field>
               <Field label="Contact number" req hint="The person at the centre who asked for this program.">
                 <input inputMode="numeric" maxLength={10} value={s.sphone} onChange={(e) => set("sphone", e.target.value)} autoComplete="off" />
               </Field>
-            </>
+            </div>
           ) : (
             <div className="hint" style={{ gridColumn: "1 / -1" }}>
               {s.sender && s.sphone ? <>Raised by <b>{s.sender}</b> · {s.sphone}. This comes from your profile.</> : "Your name and mobile number are not in your profile yet. Ask the admin to add them under People."}
             </div>
           )}
-          <Field label="Place (optional)" hint="Select this only if you wish to show it instead of the centre in creatives.">
-            <input list="place-list" maxLength={60} disabled={!s.cityId} placeholder={s.cityId ? "Pick or type a place" : "Choose a centre first"} value={s.place} onChange={(e) => set("place", e.target.value)} autoComplete="off" />
-            <datalist id="place-list">{cityTowns.map((t) => <option key={t.name} value={t.name} />)}</datalist>
-          </Field>
         </div>
       </section>
 
