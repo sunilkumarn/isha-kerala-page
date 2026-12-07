@@ -1418,3 +1418,10 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pdh .pdr .pdw{color:var(--ink)}
 .sch .pdh .pdr .pdw b{font-weight:700}
 .sch .pdh .pdr .pdw.no{color:var(--mut);font-style:italic}
+
+/* Header: title never breaks; the right-hand stack drops under it when there is not enough room */
+.sch .pdh .pdt{flex-wrap:wrap;row-gap:4px}
+.sch .pdh .pdt b{white-space:nowrap;flex:0 0 auto}
+.sch .pdh .pdr{max-width:none;margin-left:auto}
+.sch .pdh .pdr span{white-space:nowrap}
+.sch .pdh .pdr .pdago{border-bottom:1px dotted var(--mut);cursor:help}
