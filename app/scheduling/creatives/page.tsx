@@ -146,7 +146,7 @@ export default function CreativesPage() {
       const d = (r.details ?? {}) as Record<string, unknown>;
       if (k === "cx") { out.push({ r, tag: "cx", text: s(d.cxReason) ? `Stop the creative. Reason: ${s(d.cxReason)}` : "Stop the creative." }); return; }
       const vc = r.status !== "Central" ? venueChangeOf(r) : null;
-      if (vc) out.push({ r, tag: "venue", text: "Update the venue on the creative." });
+      if (vc && k !== "make") out.push({ r, tag: "venue", text: "Update the venue on the creative." });
       if (k === "assigned" && openChanges(r).length) out.push({ r, tag: "chg", text: `${openChanges(r).length} change${openChanges(r).length === 1 ? "" : "s"} requested` });
       if (k === "make" && r.start_date && r.start_date <= soon) out.push({ r, tag: "start", text: `Not started, begins ${r.start_date}` });
     });
@@ -207,6 +207,22 @@ export default function CreativesPage() {
       </div>
     );
   };
+  // A notification opens the request it is about (the id is handed over in this tab, so no extra address or call).
+  const [want, setWant] = useState("");
+  useEffect(() => {
+    try { const v = sessionStorage.getItem("sch.openreq"); if (v) setWant(v); } catch { /* none waiting */ }
+    const h = (e: Event) => { const v = (e as CustomEvent).detail; if (v) setWant(String(v)); };
+    window.addEventListener("sch:open", h);
+    return () => window.removeEventListener("sch:open", h);
+  }, []);
+  useEffect(() => {
+    if (!want || loading) return;
+    const r = rows.find((x) => x.id === want);
+    if (r) openRow(r);
+    try { sessionStorage.removeItem("sch.openreq"); } catch { /* nothing kept */ }
+    setWant("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want, loading, rows]);
   const goList = (f: "all" | Key) => { setFilter(f); setView("list"); };
 
   useEffect(() => { if (coord) setView("dash"); }, [coord]);

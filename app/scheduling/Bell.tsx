@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { Ic } from "./Icons";
 
-type Hist = { id: number; at: string; by_email: string | null; action: string | null; changes: Record<string, unknown> | null; request_id: string; requests: { program_name: string; start_date: string | null; cities: { name: string } | null } | null };
+type Hist = { id: number; at: string; by_email: string | null; action: string | null; changes: Record<string, unknown> | null; request_id: string; requests: { program_name: string; start_date: string | null; creative_state: string | null; cities: { name: string } | null } | null };
 type Ev = { id: number; at: string; kind: "cx" | "vn"; title: string; line: string; reqId: string; by: string };
 
 const SEEN = "sch.bell.seen";
@@ -24,7 +24,7 @@ const base = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
 
 /** A very light notification bell. It reads the request history (cancelled with its reason, and venue changed) of the last two weeks,
  *  leaves out what the person did themselves, and remembers in this browser when they last looked. No extra tables, no polling. */
-export default function Bell({ email, to, seenAt }: { email: string; to: string; seenAt?: string | null }) {
+export default function Bell({ email, to, seenAt, startedOnly }: { email: string; to: string; seenAt?: string | null; startedOnly?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [evs, setEvs] = useState<Ev[]>([]);
@@ -60,7 +60,7 @@ export default function Bell({ email, to, seenAt }: { email: string; to: string;
     const since = new Date(Date.now() - DAYS * 864e5).toISOString();
     const { data, error } = await supabase
       .from("request_history")
-      .select("id, at, by_email, action, changes, request_id, requests(program_name, start_date, cities(name))")
+      .select("id, at, by_email, action, changes, request_id, requests(program_name, start_date, creative_state, cities(name))")
       .or("action.ilike.%Cancelled%,action.eq.Venue changed")
       .gte("at", since)
       .order("at", { ascending: false })
@@ -69,6 +69,8 @@ export default function Bell({ email, to, seenAt }: { email: string; to: string;
     const out: Ev[] = [];
     ((data ?? []) as unknown as Hist[]).forEach((h) => {
       if (!h.action || !h.requests || (h.by_email ?? "").toLowerCase() === email.toLowerCase()) return;
+      // The creative coordinator hears about a request only once its creative is under way (assigned or beyond), not while it is still to make.
+      if (startedOnly && !h.requests.creative_state) return;
       const place = `${base(h.requests.program_name)} · ${h.requests.cities?.name ?? ""}`;
       const st = /^Status: .*→ Cancelled(?: \((.*)\))?$/.exec(h.action);
       if (st) { out.push({ id: h.id, at: h.at, kind: "cx", title: place, line: st[1] ? `Reason: ${st[1]}` : "No reason given", reqId: h.request_id, by: h.by_email ?? "" }); return; }
@@ -81,7 +83,7 @@ export default function Bell({ email, to, seenAt }: { email: string; to: string;
     setEvs(evs);
     fetchedAt.current = Date.now();
     try { sessionStorage.setItem(CACHE, JSON.stringify({ t: fetchedAt.current, e: email, evs })); } catch { /* not cached */ }
-  }, [email]);
+  }, [email, startedOnly]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -110,7 +112,8 @@ export default function Bell({ email, to, seenAt }: { email: string; to: string;
         <div className="bellp" role="dialog" aria-label="Notifications">
           <div className="bellh"><b>Notifications</b>{unread > 0 && <button type="button" className="belll" onClick={markRead}>Mark all as read</button>}</div>
           {evs.length === 0 ? <div className="bellx">No cancellations or venue changes in the last {DAYS} days.</div> : evs.map((e) => (
-            <button key={e.id} type="button" className={`belli k-${e.kind}${seen !== null && Date.parse(e.at) > seen ? " new" : ""}`} onClick={() => { setOpen(false); markRead(); router.push(to.endsWith("=") ? `${to}${e.reqId}` : to); }}>
+            <button key={e.id} type="button" className={`belli k-${e.kind}${seen !== null && Date.parse(e.at) > seen ? " new" : ""}`} onClick={() => { setOpen(false); markRead(); if (to.endsWith("=")) router.push(`${to}${e.reqId}`);
+            else { try { sessionStorage.setItem("sch.openreq", e.reqId); } catch { /* the page still opens */ } router.push(to); window.dispatchEvent(new CustomEvent("sch:open", { detail: e.reqId })); } }}>
               <span className="belld" aria-hidden="true" />
               <span className="bellt"><b>{KIND[e.kind]}</b> {e.title}<small>{e.line}</small><small>{ago(e.at)}{e.by ? ` · ${e.by}` : ""}</small></span>
             </button>
