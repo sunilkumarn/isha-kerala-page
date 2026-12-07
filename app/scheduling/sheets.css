@@ -1715,3 +1715,24 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Creatives list: the request's own status (Web updated, Awaiting web update) is information for the creative team, so it is always plain muted text. Only the creative workflow status is highlighted. */
 .sch .rq.crv .stc.par,.sch .rqlist.nst .rq.crv.cmp.sel .rt2 .stc.par{background:transparent!important;box-shadow:none!important;color:var(--mut)!important;padding:0 2px 0 0!important;font-weight:600}
 .sch .rq.crv .stc.par .ic{color:var(--mut)!important}
+
+/* Source files: program list on the left, file cards on the right */
+.sch .sfg{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}
+.sch .sfs{padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+.sch .sfs input{margin:2px 4px 8px;width:calc(100% - 8px)}
+.sch .sfp{display:flex!important;justify-content:space-between;align-items:center;width:100%;min-height:0!important;height:auto!important;padding:8px 10px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:var(--ink)!important;font-size:14px;font-weight:500;text-align:left}
+.sch .sfp i{font-style:normal;color:var(--mut);font-size:12.5px;font-weight:600}
+.sch .sfp:hover{background:var(--chip)!important}
+.sch .sfp.on{background:var(--chip)!important;font-weight:700}
+.sch .sfsep{height:1px;background:var(--line);margin:6px 10px}
+.sch .sfmore{min-height:0!important;height:auto!important;border:0!important;background:transparent!important;color:var(--mut)!important;padding:6px 10px!important;font-size:13px;font-weight:600;text-align:left;border-radius:8px!important}
+.sch .sfm{display:grid;gap:10px;min-width:0}
+.sch .sfh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.sch .sfh h2{margin:0}
+.sch .sfc{padding:12px 16px}
+.sch .sfc1{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.sch .sfed{margin-top:10px}
+.sch .sfchips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+.sch .sfchip{min-height:0!important;height:auto!important;padding:6px 14px!important;border-radius:999px!important;border:1.5px solid var(--line)!important;background:transparent!important;color:var(--ink)!important;font-size:13px;font-weight:600}
+.sch .sfchip.on{background:var(--ink)!important;color:var(--card)!important;border-color:var(--ink)!important}
+@media(max-width:800px){.sch .sfg{grid-template-columns:1fr}}
