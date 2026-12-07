@@ -348,15 +348,15 @@ export default function CreativesPage() {
                     <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {since && <span className="snc">{since}</span>}
-                      {r.creative_assignee && k !== "ready" && k !== "cx" && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
-                      {(r.creative_links ?? []).length > 0 && <span className="stc mu">{(r.creative_links ?? []).length} link{(r.creative_links ?? []).length === 1 ? "" : "s"}</span>}
+                      {r.creative_assignee && k !== "ready" && k !== "cx" && <span className="snc"><Ic n="person" />{r.creative_assignee}</span>}
+                      {(r.creative_links ?? []).length > 0 && <span className="snc">{(r.creative_links ?? []).length} link{(r.creative_links ?? []).length === 1 ? "" : "s"}</span>}
                     </div>
                   </div>
                   <div className="rt2">
                     {!gone(r) && r.status !== "Central" && venueChangeOf(r) ? <span className="stc wn"><Ic n="alert" />Venue changed</span> : null}
                     {openChanges(r).length > 0 && k === "assigned" ? <span className="stc wa"><Ic n="alert" />Changes requested</span> : null}
                     {r.status !== "Central" && (() => { const c = reqChip(r.status, !!r.details?.webSubmittedAt); return <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span>; })()}
-                    {!gone(r) && !(k === "assigned" && r.creative_assignee) && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
+                    {!gone(r) && k !== "assigned" && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
                   </div>
                 </div>
                 {!wide && isOpen && detail(r)}

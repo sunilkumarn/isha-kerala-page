@@ -1309,3 +1309,8 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .vcb .vct{color:var(--ink)}
 .sch .vcb .vct .ic{color:var(--warn)}
 .sch .vcb .vcl{color:var(--ink)}
+
+/* Plain-text meta in rows (requested time, assignee, links): no pills */
+.sch .rq .snc{display:inline-flex;align-items:center;gap:5px}
+.sch .rq .snc .ic{width:14px;height:14px;color:var(--mut)}
+.sch .rq .cwho:has(.snc){gap:4px 14px!important}
