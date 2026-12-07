@@ -10,7 +10,7 @@ import { Ic } from "../Icons";
 import { baseName } from "../RequestPanel";
 import VenueChange from "../VenueChange";
 import Pager, { usePageSize } from "../Pager";
-import { creativeChip, reqChip, type RequestRow } from "@/lib/scheduling";
+import { creativeChip, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { persons, nums, waNum } from "../Contact";
 
 type Link2 = { name: string; url: string };
@@ -172,7 +172,7 @@ export default function CommunicationPage() {
     const [r, t, sr, c, mt] = await Promise.all([
       supabase.from("requests")
         .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, cities(name, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml)")
-        .in("status", ["Awaiting Web Update", "Web updated", "Central"]).order("start_date", { ascending: true }).limit(1500),
+        .in("status", ["Awaiting Web Update", "Web updated", "Central", "Cancelled", "Postponed"]).order("start_date", { ascending: true }).limit(1500),
       supabase.from("communication_templates").select("program, language, body").order("program").order("language"),
       supabase.from("central_series").select("id, title, program, note, send_to, send_phone, last_month").eq("active", true).order("title"),
       supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name").limit(500),
@@ -198,13 +198,33 @@ export default function CommunicationPage() {
   const tplOf = useCallback((r: Row) => tpls.find((t) => t.program === baseName(r.program_name) && t.language === (r.language || "English") && t.body.trim()), [tpls]);
   const lists = useMemo(() => {
     const upcoming = (r: Row) => (r.end_date ?? r.start_date ?? today) >= today;
-    const regular = rows.filter((r) => !isCentral(r));
+    const live = rows.filter((r) => r.status !== "Cancelled" && r.status !== "Postponed");
+    const regular = live.filter((r) => !isCentral(r));
     const confirmed = (r: Row) => r.creative_state === "Ready" || r.creative_state === "Shared";
     const share = regular.filter((r) => upcoming(r) && confirmed(r) && r.status === "Web updated" && !r.message_delivered_at);
     const wait = regular.filter((r) => upcoming(r) && !r.message_delivered_at && !(confirmed(r) && r.status === "Web updated"));
-    const shared = rows.filter((r) => !!r.message_delivered_at).sort((a, b) => (b.message_delivered_at ?? "").localeCompare(a.message_delivered_at ?? ""));
-    const central = rows.filter(isCentral);
+    const shared = live.filter((r) => !!r.message_delivered_at).sort((a, b) => (b.message_delivered_at ?? "").localeCompare(a.message_delivered_at ?? ""));
+    const central = live.filter(isCentral);
     return { share, wait, shared, central };
+  }, [rows, today]);
+
+  // What needs the coordinator's eye first: a cancellation or venue change after people were already told, or before the message goes out.
+  const attn = useMemo(() => {
+    const since = isoAddDays(today, -14);
+    const out: { r: Row; tag: "cx" | "venue"; text: string; to: Tab }[] = [];
+    rows.forEach((r) => {
+      if (isCentral(r)) return;
+      const gone = r.status === "Cancelled" || r.status === "Postponed";
+      const why = String((r.details ?? {}).cxReason ?? "").trim();
+      if (gone) {
+        if (r.message_delivered_at && (r.end_date ?? r.start_date ?? today) >= since)
+          out.push({ r, tag: "cx", text: `Tell the centre and groups it is cancelled.${why ? ` Reason: ${why}` : ""}`, to: "shared" });
+        return;
+      }
+      if ((r.end_date ?? r.start_date ?? today) < today || !venueChangeOf(r as unknown as RequestRow)) return;
+      out.push({ r, tag: "venue", text: r.message_delivered_at ? "The delivered message has the old venue. Send the new venue." : "Use the new venue in the message.", to: r.message_delivered_at ? "shared" : "share" });
+    });
+    return out.sort((a, b) => (a.tag === b.tag ? (a.r.start_date ?? "").localeCompare(b.r.start_date ?? "") : a.tag === "cx" ? -1 : 1));
   }, [rows, today]);
 
   const shareList = lists.share;
@@ -416,6 +436,18 @@ export default function CommunicationPage() {
             {kpi(lists.shared.length, "messages delivered", "sent to centres and groups", "shared", "checkc")}
             {kpi(lists.central.filter((r) => !r.message_delivered_at).length, "central creatives", "made by the team", "central", "image")}
           </div>
+          {attn.length > 0 && (
+            <div className="card" style={{ marginBottom: 12 }}>
+              <div className="cardh"><h2>Needs attention</h2><span className="sub">{attn.length} to look at</span></div>
+              {attn.slice(0, 6).map((a, i) => (
+                <button key={`${a.r.id}${a.tag}${i}`} type="button" onClick={() => { setTab(a.to); setQ(a.r.cities?.name ?? ""); }} style={{ display: "block", width: "100%", textAlign: "left", height: "auto", minHeight: 0, padding: "8px 0", border: 0, borderTop: "1px solid var(--line)", borderRadius: 0, background: "transparent", color: "inherit" }}>
+                  <b>{a.tag === "cx" ? "Cancelled" : "Venue changed"}</b> · {baseName(a.r.program_name)}, {a.r.cities?.name ?? ""}
+                  <span className="sub" style={{ display: "block" }}>{a.text}</span>
+                </button>
+              ))}
+              {attn.length > 6 && <div className="sub" style={{ marginTop: 8 }}>And {attn.length - 6} more.</div>}
+            </div>
+          )}
           <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
             {msgTabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}{n != null ? ` ${n}` : ""}</button>)}
           </div>
