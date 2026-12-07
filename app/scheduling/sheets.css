@@ -1548,3 +1548,6 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .ovtg.t-venue{background:#DCE8FF;color:#12356F}.sch .ovtg.t-cx{background:#FBE3E1;color:#8C1D18}.sch .ovtg.t-unas{background:var(--chip);color:var(--mut)}
 .sch .ovpl{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .sch .ovpl em{font-style:normal;font-size:11px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
+
+/* Program bar numbers: centred in the segment (the earlier font shorthand was invalid and the text sat low). */
+.sch .ovbar .ovseg{display:block!important;box-sizing:border-box;height:22px;min-height:22px;padding:0!important;margin:0;font-family:inherit;font-size:12px;font-weight:600;line-height:22px;text-align:center;white-space:nowrap;overflow:hidden}
