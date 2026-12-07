@@ -344,6 +344,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   };
   const free = useMemo(() => eligible.filter((t) => !busyReq.some((x) => x.teacher_id === t.id) && !plans.some((x) => x.teacher_id === t.id)), [eligible, busyReq, plans]);
   const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  const pastProg = !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today;
   const status = r.status;
   const nextOk = NEXT_STATUS[status] ?? [];
   const canStop = staff && (status === "Submitted" ? sched : (status === "Awaiting Web Update" || status === "Web updated"));
@@ -656,9 +657,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         </div>
       ) : (
         <div className="acts" style={{ marginTop: 12 }}>
-          {sched && status === "Submitted" && <button disabled={busy || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>}
+          {sched && status === "Submitted" && pastProg && <span className="sub">The program date has passed, so it cannot be confirmed. Cancel it if it did not run.</span>}
+          {sched && status === "Submitted" && !pastProg && <button disabled={busy || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>}
           {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none" }}>Edit request</Link>}
-          {staff && status === "Awaiting Web Update" && (askAshram
+          {staff && status === "Awaiting Web Update" && !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today && <span className="sub">The program date has passed, so it is no longer put on the website. Cancel it if it did not run.</span>}
+          {staff && status === "Awaiting Web Update" && !((r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today) && (askAshram
             ? <div className="rb" style={{ width: "100%" }}>
                 <div style={{ fontWeight: 600, marginBottom: 8 }}>Is this live in the Ashram portal?</div>
                 {slKind && (
