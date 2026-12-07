@@ -33,7 +33,7 @@ export default function TopBar() {
   };
 
   return (
-    <header className="sticky top-0 z-10 border-b-[3px] border-[color:var(--gold)] bg-[color:var(--bar)] text-[color:var(--bar-ink)]">
+    <header className="sticky top-0 z-10 border-b border-white/10 bg-[color:var(--bar)] text-[color:var(--bar-ink)]">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
         <span className="text-base font-bold tracking-wide">Isha Kerala Admin</span>
         <button
@@ -53,7 +53,7 @@ export default function TopBar() {
               key={href}
               href={href}
               className={`whitespace-nowrap rounded-[10px] px-3.5 py-2 text-sm font-semibold transition-colors ${
-                on ? "bg-white/15 text-white" : "text-white/70 hover:bg-white/10 hover:text-white"
+                on ? "bg-white/15 text-white shadow-[inset_0_-2px_0_#fff]" : "text-white/70 hover:bg-white/10 hover:text-white"
               }`}
             >
               {label}

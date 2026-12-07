@@ -128,7 +128,7 @@ function Home() {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [wide, setWide] = useState(false);
   const [ctx, setCtx] = useState<FeeCtx | null>(null);
-  useEffect(() => { loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, []);
+  useEffect(() => { if (tab === "dash" && staff) return; if (ctx) return; loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, [tab, staff, ctx]);
   const fsOf = (r: Row) => {
     if (!ctx || r.status !== "Submitted") return null;
     const h = hathaCheck(ctx, r);
@@ -138,20 +138,36 @@ function Home() {
     return null;
   };
 
+  // The staff Overview only needs a few columns, so it loads those. The lists load everything.
+  const slim = staff && tab === "dash";
+  const [full, setFull] = useState(false);
   const load = useCallback(async () => {
+    const cols = slim
+      ? "id, city_id, program_name, status, start_date, end_date, language, teacher_id, created_at, updated_at, sender:details->>sender, cities(name)"
+      : "id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, name_ml, address_ml, ml_source), teachers(name)";
     const { data, error } = await supabase
       .from("requests")
-      .select("id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, name_ml, address_ml, ml_source), teachers(name)")
+      .select(cols)
       .order("start_date", { ascending: true, nullsFirst: false })
       .limit(1000);
-    if (error) setError(error.message); else setRows((data ?? []) as unknown as Row[]);
-    { const ps = await supabase.from("program_setup").select("name, fee"); const m: Record<string, string> = {}; (ps.data ?? []).forEach((x: { name: string; fee: string | null }) => { if (x.fee) m[x.name] = x.fee; }); setFees(m); }
-    if (admin) {
-      const a = await supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(8);
+    if (error) setError(error.message);
+    else {
+      const list = (data ?? []) as unknown as (Row & { sender?: string | null })[];
+      setRows(slim ? list.map((x) => ({ ...x, details: x.sender ? { sender: x.sender } : null })) : list);
+      setFull(!slim);
+    }
+    if (!slim) {
+      const ps = await supabase.from("program_setup").select("name, fee");
+      const m: Record<string, string> = {};
+      (ps.data ?? []).forEach((x: { name: string; fee: string | null }) => { if (x.fee) m[x.name] = x.fee; });
+      setFees(m);
+    }
+    if (admin && slim) {
+      const a = await supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(6);
       setActs((a.data ?? []) as Act[]);
     }
     setLoading(false);
-  }, [admin]);
+  }, [admin, slim]);
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
@@ -257,95 +273,83 @@ function Home() {
   const dash = () => {
     const R = inStage("req"), C = inStage("conf"), L = inStage("live"), X = inStage("cx");
     const toAssign = R.filter((r) => !r.teacher_id).length;
-    const tile = (n: number, t: string, sub: string, k: Exclude<Tab, "dash">, icon: string) => (
-      <button className={`kpi cl${n ? "" : " zero"}`} onClick={() => go(k)}><Ic n={icon} /><b>{n}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
+    const total = R.length + C.length + L.length;
+    const pct = (n: number) => (total ? (n / total) * 100 : 0);
+    const stat = (n: number, t: string, sub: string, k: Exclude<Tab, "dash">, c: string) => (
+      <button className={`ovs ${c}${n ? "" : " zero"}`} onClick={() => go(k)}><span className="ovn">{n}</span><span className="ovl">{t}</span><span className="ovsb">{sub}</span></button>
     );
     const old = R.concat(C).filter((r) => waitDays(r) > 3).sort((a, b) => waitDays(b) - waitDays(a));
-    const mx = Math.max(1, R.length, C.length);
     const SEP = ["Inner Engineering", "Hatha Yoga", "Monthly Satsang", "Ashram Visit"];
     const progs = names.slice();
     const inP = (ns: string[], s: Exclude<Tab, "dash">) => inStage(s).filter((r) => ns.includes(baseName(r.program_name))).length;
-    const trow = (ns: string[], label: React.ReactNode, cls: string, key: string) => (
-      <tr key={key} className={cls}>
-        <td>{label}</td>
-        {stages.map((s) => { const n = inP(ns, s); return <td key={s}><button className={`o${n ? "" : " z"}`} onClick={() => go(s, { fp: ns })}>{n}</button></td>; })}
-        <td><b>{stages.reduce((a, s) => a + inP(ns, s), 0)}</b></td>
-      </tr>
-    );
     const prow: React.ReactNode[] = [];
-    SEP.forEach((p) => { if (progs.includes(p)) prow.push(trow([p], p, "gpc", p)); });
+    const prog = (ns: string[], label: React.ReactNode, cls: string, key: string) => {
+      const c = stages.map((s) => inP(ns, s));
+      const t = c.reduce((a, b) => a + b, 0);
+      prow.push(
+        <div key={key} className="ovp">
+          <span className="ovpn"><i className={`ovdot ${cls}`} />{label}</span>
+          <span className="ovbar">
+            {stages.map((s, i) => c[i] > 0 && <button key={s} className={`ovseg s${i + 1}`} style={{ width: `${(c[i] / t) * 100}%` }} title={`${STL[s]}: ${c[i]}`} aria-label={`${STL[s]}: ${c[i]}`} onClick={() => go(s, { fp: ns })} />)}
+          </span>
+          <b className="ovt">{t}</b>
+        </div>
+      );
+    };
+    const CLS: Record<string, string> = { "Inner Engineering": "IE", "Hatha Yoga": "HY", "Monthly Satsang": "SA", "Ashram Visit": "AV" };
+    SEP.forEach((p) => { if (progs.includes(p)) prog([p], p, CLS[p], p); });
     PGROUPS.forEach((g, gi) => {
       const ns = progs.filter((p) => pgOf(p) === gi && !SEP.includes(p));
       if (!ns.length) return;
-      prow.push(trow(ns, <span className="gx2">{gi === 0 ? "Other regular programs" : gi === 5 ? "Other programs" : g}<span className="gn">{ns.length} program{ns.length === 1 ? "" : "s"}</span></span>, "gpr", g));
+      prog(ns, <span className="gx2">{gi === 0 ? "Other regular programs" : gi === 5 ? "Other programs" : g}<span className="gn">{ns.length} program{ns.length === 1 ? "" : "s"}</span></span>, "GP", g);
     });
-    const sat: Record<string, Row[]> = {};
-    R.concat(C).filter((r) => baseName(r.program_name) === "Monthly Satsang" && r.start_date).forEach((r) => { (sat[r.start_date!] = sat[r.start_date!] || []).push(r); });
-    const bc: Record<string, number> = {}, bm: Record<string, number> = {};
-    R.forEach((r) => { const c = r.cities?.name ?? ""; bc[c] = (bc[c] || 0) + 1; bm[monthOf(r)] = (bm[monthOf(r)] || 0) + 1; });
-    const bars = (o: Record<string, number>, lbl: (k: string) => string, key: "centre" | "month") => {
-      const m = Math.max(1, ...Object.values(o));
-      const ks = Object.keys(o).sort((x, y) => (key === "month" ? x.localeCompare(y) : o[y] - o[x] || x.localeCompare(y))).slice(0, 10);
-      return ks.length ? ks.map((k) => (
-        <button key={k} className="lg" onClick={() => go("req", key === "centre" ? { centre: k } : { month: k })}><span>{lbl(k)}</span><span className="bar2"><i style={{ width: `${Math.round(100 * o[k] / m)}%` }} /></span><b>{o[k]}</b></button>
-      )) : <div className="sub">None.</div>;
-    };
     const hour = new Date(Date.now() + 19800000).getUTCHours();
     const first = (me?.full_name ?? "").split(" ")[0];
+    const lg = (c: string, t: string) => <span className="ovlg"><i className={`ovdot ${c}`} />{t}</span>;
     return (
       <>
         <div className="pghd"><h1>{admin ? "Overview" : `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}${first ? `, ${first}` : ""}`}</h1>
           <div className="sub">{admin ? "Everything that is moving and who is holding it. " : ""}Select any number to see that list.</div></div>
-        <div className="kpis">
-          {tile(R.length, "new requests", staff ? `${toAssign} to assign and confirm · ${R.length - toAssign} to confirm` : "waiting for Scheduling", "req", "inbox")}
-          {tile(C.length, "confirmed", "waiting for web update", "conf", "checkc")}
-          {tile(L.length, "web updated", "live on the website", "live", "globe")}
-          {tile(X.length, "cancelled", "reason kept with each", "cx", "xc")}
-        </div>
-        {admin && (
-          <>
-            <div className="card"><div className="cardh"><h2>Waiting more than 3 days</h2><span className="sub">Who is holding each one. Select one to open it.</span></div>
-              {old.slice(0, 6).map((r) => {
-                const d = (r.details ?? {}) as Record<string, unknown>;
-                const k = r.status === "Awaiting Web Update" ? "conf" : "req";
-                return (
-                  <button key={r.id} className="q" onClick={() => go(k, { q: r.cities?.name ?? "" })}>
-                    <span><span className="t">{baseName(r.program_name)} · {r.cities?.name}</span><span className="m">{d.sender ? `Sent by ${String(d.sender)} · ` : ""}{shortWhen(r.start_date)}</span></span>
-                    <span className="hold">{k === "conf" ? "Web update" : "Program Scheduling"}<em>{waitDays(r)} days</em></span>
-                  </button>
-                );
-              })}
-              {!old.length && <div className="sub">Nothing has waited more than 3 days.</div>}
-              {old.length > 6 && <div className="sub">and {old.length - 6} more. Open Requests or Awaiting web update to see them all.</div>}
-            </div>
-            <div className="card"><div className="cardh"><h2>Waiting on each role</h2><span className="sub">Open items right now. Select a row to see the list.</span></div>
-              {([["Program Scheduling", R.length, "req"], ["Web update", C.length, "conf"]] as [string, number, Exclude<Tab, "dash">][]).map(([l, n, k]) => (
-                <button key={l} className="lg" onClick={() => go(k)}><span>{l}</span><span className="bar2"><i style={{ width: `${Math.round(100 * n / mx)}%` }} /></span><b>{n}</b></button>
-              ))}
-            </div>
-          </>
-        )}
-        <div className="card"><div className="cardh"><h2>Programs</h2><span className="sub">Select a number to see those requests. Smaller programs are grouped by type.</span></div>
-          <div style={{ overflowX: "auto" }}>
-            <table className="ptb"><thead><tr><th>Program</th><th>Requests</th><th>Awaiting web update</th><th>Web updated</th><th>Cancelled</th><th>Total</th></tr></thead>
-              <tbody>{prow.length ? prow : <tr><td colSpan={6} className="sub">No requests yet.</td></tr>}</tbody></table>
+        <div className="card ovc">
+          <div className="cardh"><h2>Pipeline</h2><span className="sub">{R.length ? `${toAssign} to assign and confirm · ${R.length - toAssign} to confirm` : "Nothing waiting for Scheduling"}</span></div>
+          <div className="ovst">
+            {stat(R.length, "New requests", "waiting for Scheduling", "req", "s1")}
+            {stat(C.length, "Awaiting web update", "confirmed by Scheduling", "conf", "s2")}
+            {stat(L.length, "Web updated", "live on the website", "live", "s3")}
+            {stat(X.length, "Cancelled", "reason kept with each", "cx", "s4")}
           </div>
+          {total > 0 && <div className="ovseg3" role="img" aria-label={`${R.length} new, ${C.length} awaiting web update, ${L.length} web updated`}>
+            <i className="s1" style={{ width: `${pct(R.length)}%` }} /><i className="s2" style={{ width: `${pct(C.length)}%` }} /><i className="s3" style={{ width: `${pct(L.length)}%` }} />
+          </div>}
+          <div className="ovleg">{lg("s1", "New requests")}{lg("s2", "Awaiting web update")}{lg("s3", "Web updated")}</div>
         </div>
-        {Object.keys(sat).length > 0 && (
-          <div className="card"><div className="cardh"><h2>Satsang by date</h2><span className="sub">Monthly Satsang requests, grouped by date.</span></div>
-            {Object.keys(sat).sort().map((dt) => {
-              const a = sat[dt], web = a.filter((r) => r.status === "Awaiting Web Update").length, asg = a.filter((r) => r.teacher_id).length;
-              return <button key={dt} className="q" onClick={() => go("req", { fp: ["Monthly Satsang"], q: fmt(dt) })}><span><span className="t">{fmt(dt)}</span><span className="m">{a.length} centre{a.length === 1 ? "" : "s"} · {asg} with a person assigned · {web} confirmed</span></span><span className="hold">Open this date</span></button>;
+        {admin && old.length > 0 && (
+          <div className="card ovc"><div className="cardh"><h2>Needs attention</h2><span className="sub">Waiting more than 3 days. Select one to open it.</span></div>
+            {old.slice(0, 6).map((r) => {
+              const d = (r.details ?? {}) as Record<string, unknown>;
+              const k = r.status === "Awaiting Web Update" ? "conf" : "req";
+              return (
+                <button key={r.id} className="ova" onClick={() => go(k, { q: r.cities?.name ?? "" })}>
+                  <span className="ovat"><b>{baseName(r.program_name)} · {r.cities?.name}</b><small>{d.sender ? `Sent by ${String(d.sender)} · ` : ""}{shortWhen(r.start_date)}</small></span>
+                  <span className="ovh">{k === "conf" ? "Web update" : "Program Scheduling"}</span>
+                  <span className="ovage">{waitDays(r)} days</span>
+                </button>
+              );
             })}
+            {old.length > 6 && <div className="sub">and {old.length - 6} more. Open Requests or Awaiting web update to see them all.</div>}
           </div>
         )}
-        <div className="two">
-          <div className="card"><div className="cardh"><h2>New requests by centre</h2></div>{bars(bc, (x) => x, "centre")}</div>
-          <div className="card"><div className="cardh"><h2>New requests by month</h2></div>{bars(bm, (x) => (x ? monthLbl(x) : "Date to be decided"), "month")}</div>
+        <div className="card ovc"><div className="cardh"><h2>Programs</h2><span className="sub">Requests by stage. Select a colour to open those requests.</span></div>
+          {prow.length ? <>{prow}<div className="ovleg ovleg2">{lg("s1", "New")}{lg("s2", "Awaiting web update")}{lg("s3", "Web updated")}{lg("s4", "Cancelled")}</div></> : <div className="sub">No requests yet.</div>}
         </div>
         {admin && (
-          <div className="card"><div className="cardh"><h2>Recent activity</h2><span className="sub">Who did what</span></div>
-            {acts.map((a) => <div className="actr" key={a.id}><span className="when">{ago(a.at)}</span><span><b>{a.by_email}</b> {a.action}</span></div>)}
+          <div className="card ovc"><div className="cardh"><h2>Recent activity</h2><span className="sub">Who did what</span></div>
+            {acts.map((a) => (
+              <div className="ovtl" key={a.id}>
+                <span className="ovav" aria-hidden="true">{(a.by_email ?? "?").charAt(0).toUpperCase()}</span>
+                <span><b>{a.by_email}</b> {a.action}<small>{ago(a.at)}</small></span>
+              </div>
+            ))}
             {!acts.length && <div className="sub">Nothing yet. Confirming, cancelling and web updating will show here.</div>}
           </div>
         )}
@@ -467,7 +471,7 @@ function Home() {
   return (
     <>
       {slot && createPortal(tabBar, slot)}
-      {loading && !rows.length ? <p className="sub">Loading…</p> : tab === "dash" ? (staff ? dash() : reqDash()) : stageView(tab)}
+      {(loading && !rows.length) || (staff && tab !== "dash" && !full) ? <p className="sub">Loading…</p> : tab === "dash" ? (staff ? dash() : reqDash()) : stageView(tab)}
     </>
   );
 }
