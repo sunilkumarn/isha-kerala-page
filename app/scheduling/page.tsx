@@ -23,7 +23,7 @@ const TABI: Record<Tab, string> = { dash: "chart", req: "inbox", conf: "checkc",
 const PGROUPS = ["Programs", "Annual offerings", "Live streaming", "Free offerings", "Visits", "Other"];
 const PGTYPE: Record<string, number> = {
   "Inner Engineering": 0, "Monthly Satsang": 0, "Guru Pooja": 0, "Hatha Yoga": 0,
-  "Isha Sangamam": 1, "Samyama Satsang": 1, "Bhairavi Sadhana": 1, "Shivanga Sadhana": 1,
+  "Isha Sangamam": 3, "Samyama Satsang": 3, "Bhairavi Sadhana": 1, "Shivanga Sadhana": 1,
   "Guru Purnima": 2, "Enlightenment Day": 2, "Sadhguru Satsang": 2,
   "Free Yoga": 3, "Free Inner Engineering Intro": 3, "Temple offerings": 3, "Ananda Alai Meet": 3, "Practice Correction Session": 3,
   "Ashram Visit": 4, "Temple visit": 4, "Maha Shivaratri at Isha": 4,
