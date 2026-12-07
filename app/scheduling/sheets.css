@@ -1289,3 +1289,6 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .fb2 .fchs .fcn{background:var(--ac);color:var(--on);border-radius:999px;font-size:11px;height:18px;line-height:18px;padding:0 5px;min-width:18px;text-align:center}
 .sch .ftool .fx{margin:0;flex:0 0 0;min-width:0}
 @media(max-width:720px){.sch .fb2 .fchs{border-left:0;padding-left:0;margin-left:0;flex:1 1 100%}.sch .fb2 .fsrch{flex:1 1 100%}.sch .fb2 .fsrch input{width:100%!important}}
+
+/* Detail-line icons: centre the icon on the first line of text (it sat a few px high) */
+.sch .rq .ln>.ic,.sch .pdp .ln>.ic,.sch .pdp .info .ln>.ic{margin-top:3px;width:16px;height:16px;flex:none}
