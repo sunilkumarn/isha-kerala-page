@@ -14,14 +14,14 @@ type T = { id: string; name: string; capabilities: string[]; full_time: boolean;
 
 const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["admin", "Admin"]];
 const PERM_HELP: Record<string, string> = {
-  scheduling: "Confirms Inner Engineering, Guru Pooja, Monthly Satsang and other Ashram programs, and assigns ishangas.",
-  hatha_scheduling: "Schedules private Hatha Yoga programs.",
-  web_update: "Updates confirmed programs on the website and can publish or unpublish them.",
-  communication: "Sends the program messages and marks them as delivered.",
-  creative_coordinator: "Assigns creatives to volunteers and approves them.",
-  creative_volunteer: "Makes the creatives assigned to them.",
-  requester: "Raises requests for the centres chosen below.",
-  admin: "Everything above, plus People, Settings and all centres.",
+  scheduling: "Confirms requests for every program type, edits or cancels them, and assigns ishangas. Plans on the Ishanga and Satsang calendars for the groups ticked under Can plan. Can raise requests for any centre, manage private institutions and share the upcoming programs list.",
+  hatha_scheduling: "Confirms, edits or cancels requests of any program type and assigns ishangas, as Program Scheduling does. Can see the whole Ishanga Calendar and manage private institutions.",
+  web_update: "Updates confirmed programs on the website, publishes or unpublishes them, and adds the registration link and the venue in Malayalam. Can see all requests and the Ishanga Calendar.",
+  communication: "Sends the program messages, marks them as delivered, and edits the message templates.",
+  creative_coordinator: "Assigns creatives to volunteers, approves them, delivers them to the centre or the communication team, and manages the source files.",
+  creative_volunteer: "Sees and makes the creatives assigned to them, and sends them for approval.",
+  requester: "Raises requests for the centres chosen below and follows their status. Sees only those centres.",
+  admin: "Everything above, plus People, Centres, Venues, Fees, Plan labels and Program setup, and all centres.",
 };
 const CAPS = ["IE", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
