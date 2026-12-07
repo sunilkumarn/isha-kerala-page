@@ -26,6 +26,7 @@ type SessionRow = {
   language?: string | null;
   is_published?: boolean | null;
   registration_link?: string | null;
+  place?: string | null;
 };
 
 type VenueRow = {
@@ -95,7 +96,7 @@ export default function FirstSevenDaysSlideshow({
         const { data: sessionsData, error: sessionsError } = await supabase
           .from("sessions")
           .select(
-            "id, program_id, venue_id, city_id, start_date, end_date, language, is_published, registration_link"
+            "id, program_id, venue_id, city_id, start_date, end_date, language, is_published, registration_link, place"
           )
           .eq("is_published", true)
           .gte("start_date", todayStr)
@@ -199,6 +200,7 @@ export default function FirstSevenDaysSlideshow({
             if (!baseProgram) continue;
 
             const centerName =
+              session.place?.trim() ||
               (session.venue_id ? venueToCityNameMap.get(String(session.venue_id)) : undefined) ||
               (session.city_id ? sessionCityNames.get(String(session.city_id)) : undefined) ||
               null;

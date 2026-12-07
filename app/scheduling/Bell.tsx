@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { Ic } from "./Icons";
 
-type Hist = { id: number; at: string; by_email: string | null; action: string | null; changes: Record<string, unknown> | null; request_id: string; requests: { program_name: string; start_date: string | null; creative_state: string | null; cities: { name: string } | null } | null };
+type Hist = { id: number; at: string; by_email: string | null; action: string | null; changes: Record<string, unknown> | null; request_id: string; requests: { program_name: string; start_date: string | null; creative_state: string | null; place: string | null; cities: { name: string } | null } | null };
 type Ev = { id: number; at: string; kind: "cx" | "vn" | "ct"; title: string; line: string; reqId: string; by: string };
 
 const SEEN = "sch.bell.seen";
@@ -60,7 +60,7 @@ export default function Bell({ email, to, seenAt, startedOnly, teams }: { email:
     const since = new Date(Date.now() - DAYS * 864e5).toISOString();
     const { data, error } = await supabase
       .from("request_history")
-      .select("id, at, by_email, action, changes, request_id, requests(program_name, start_date, creative_state, cities(name))")
+      .select("id, at, by_email, action, changes, request_id, requests(program_name, start_date, creative_state, place:details->>place, cities(name))")
       .or("action.ilike.%Cancelled%,action.eq.Venue changed,action.eq.Contact changed")
       .gte("at", since)
       .order("at", { ascending: false })
@@ -71,7 +71,7 @@ export default function Bell({ email, to, seenAt, startedOnly, teams }: { email:
       if (!h.action || !h.requests || (h.by_email ?? "").toLowerCase() === email.toLowerCase()) return;
       // The creative coordinator hears about a request only once its creative is under way (assigned or beyond), not while it is still to make.
       if (startedOnly && !h.requests.creative_state) return;
-      const place = `${base(h.requests.program_name)} · ${h.requests.cities?.name ?? ""}`;
+      const place = `${base(h.requests.program_name)} · ${h.requests.place?.trim() || h.requests.cities?.name || ""}`;
       const st = /^Status: .*→ Cancelled(?: \((.*)\))?$/.exec(h.action);
       if (st) {
         const need = (h.changes ?? {}) as { needs?: string[] };

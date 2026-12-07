@@ -11,7 +11,7 @@ import { Ic } from "../Icons";
 type Teacher = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
 type Label = { id: string; name: string; colour: string; kind: string; days: number; program: string; progDays: number; language: string };
 type Plan = { id: string; teacher_id: string; label_id: string | null; start_date: string; end_date: string | null; place: string | null; status: "Planned" | "Confirmed" };
-type Req = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; teacher_id: string | null; cities: { name: string } | null };
+type Req = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; teacher_id: string | null; place?: string | null; cities: { name: string } | null };
 type Log = { id: number; at: string; by_email: string | null; kind: string; text: string };
 type Entry = { key: string; plan?: Plan; req?: Req; label: string; place: string; colour: string; status: "Planned" | "Confirmed"; noRequest: boolean; start: string; end: string };
 type Comp = { mode: "new" | "edit"; id: string; label: string; place: string; start: string; end: string; touched: boolean; status: "Planned" | "Confirmed"; people: string[]; req?: Req; noRequest?: boolean };
@@ -95,7 +95,7 @@ export default function IshangaScheduling() {
       supabase.from("teachers").select("id, name, capabilities, full_time, tags").eq("active", true).order("name"),
       supabase.from("plan_labels").select("id, label, colour, kind, default_days, program_name, days, language").order("label"),
       supabase.from("teacher_plans").select("id, teacher_id, label_id, start_date, end_date, place, status").lte("start_date", last),
-      supabase.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, cities(name)").not("teacher_id", "is", null).in("status", ACTIVE_STATUSES).lte("start_date", last).limit(2000),
+      supabase.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, place:details->>place, cities(name)").not("teacher_id", "is", null).in("status", ACTIVE_STATUSES).lte("start_date", last).limit(2000),
       supabase.from("cities").select("name").order("name"),
       supabase.from("plan_log").select("id, at, by_email, kind, text").order("at", { ascending: false }).limit(200),
     ]);
@@ -127,7 +127,7 @@ export default function IshangaScheduling() {
     for (const r of reqs) {
       const lab = labelForRequest(r, labels);
       const end = endOf(r.start_date!, r.end_date);
-      put(r.teacher_id!, r.start_date!, end, { key: `r${r.id}`, req: r, label: lab?.name ?? base(r.program_name), place: r.cities?.name ?? "", colour: lab?.colour ?? "#E6E6E6", status: "Confirmed", noRequest: false, start: r.start_date!, end });
+      put(r.teacher_id!, r.start_date!, end, { key: `r${r.id}`, req: r, label: lab?.name ?? base(r.program_name), place: [r.place?.trim(), r.cities?.name].filter(Boolean).join(", "), colour: lab?.colour ?? "#E6E6E6", status: "Confirmed", noRequest: false, start: r.start_date!, end });
     }
     return map;
   }, [plans, reqs, labels, labelById, today, last]);
@@ -261,7 +261,7 @@ export default function IshangaScheduling() {
             <div className="info"><b>{comp.people[0]}</b> · {typeOf(teachers.find((p) => p.name === comp.people[0]) ?? ({ capabilities: [], tags: [], full_time: false } as unknown as Teacher))}</div>
             {linked ? (
               <div className="info" style={{ justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                <div>Centre request <b>{comp.req!.id.slice(0, 8)}</b><br />{comp.req!.program_name} · {comp.req!.cities?.name}<br /><span className="mut">Change the person or dates from the request.</span></div>
+                <div>Centre request <b>{comp.req!.id.slice(0, 8)}</b><br />{comp.req!.program_name} · {[comp.req!.place?.trim(), comp.req!.cities?.name].filter(Boolean).join(", ")}<br /><span className="mut">Change the person or dates from the request.</span></div>
                 <Link href={`/scheduling/${comp.req!.id}`} className="o" style={{ textDecoration: "none", padding: "9px 14px", border: "1.5px solid var(--line)", borderRadius: 10, fontWeight: 600 }}>Open request</Link>
               </div>
             ) : <div className="mut">Not linked to a centre request.</div>}

@@ -256,7 +256,7 @@ function Home() {
       if (older && waitDays(r) <= older) return false;
       if (!needle) return true;
       const d = (r.details ?? {}) as Record<string, unknown>;
-      return [r.id, r.cities?.name, r.program_name, r.teachers?.name, r.language, d.sender, r.start_date ? fmt(r.start_date) : "", r.end_date ? fmt(r.end_date) : ""].join(" ").toLowerCase().includes(needle);
+      return [r.id, r.cities?.name, d.place, r.program_name, r.teachers?.name, r.language, d.sender, r.start_date ? fmt(r.start_date) : "", r.end_date ? fmt(r.end_date) : ""].join(" ").toLowerCase().includes(needle);
     });
     rs = rs.slice();
     // Each choice sorts on its own field, with the raised time as the tie-break so the order never jumps.
