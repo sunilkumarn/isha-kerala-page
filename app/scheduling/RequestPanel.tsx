@@ -576,9 +576,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                 {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
                 {r.teacher_id && !eligible.some((t) => t.id === r.teacher_id) && <option value={r.teacher_id}>{teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned"}</option>}
               </select>
-              <button disabled={busy || pick === (r.teacher_id ?? "")} onClick={() => assignOnly()}>Reassign</button>
+              <button disabled={busy || pick === (r.teacher_id ?? "")} onClick={() => assignOnly()}>{r.teacher_id ? "Reassign" : "Assign"}</button>
             </div>
-            <div className="why opt">Reassign anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Awaiting web update"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
+            <div className="why opt">{r.teacher_id ? "Reassign" : "Assign"} anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Awaiting web update"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
           </div>
         </div>
       )}
