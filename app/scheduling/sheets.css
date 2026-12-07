@@ -1711,3 +1711,7 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .rq.crv .stc.ok,.sch .rqlist.nst .rq.crv.cmp.sel .rt2 .stc.ok{background:#D6F0E1!important;color:#14633A!important;padding:3px 10px!important;box-shadow:none!important}
 .sch .rq.crv .stc.ok .ic{color:#14633A!important}
 @media(prefers-color-scheme:dark){.sch .rq.crv .stc.ok,.sch .rqlist.nst .rq.crv.cmp.sel .rt2 .stc.ok{background:#14402B!important;color:#8FE0B5!important}.sch .rq.crv .stc.ok .ic{color:#8FE0B5!important}}
+
+/* Creatives list: the request's own status (Web updated, Awaiting web update) is information for the creative team, so it is always plain muted text. Only the creative workflow status is highlighted. */
+.sch .rq.crv .stc.par,.sch .rqlist.nst .rq.crv.cmp.sel .rt2 .stc.par{background:transparent!important;box-shadow:none!important;color:var(--mut)!important;padding:0 2px 0 0!important;font-weight:600}
+.sch .rq.crv .stc.par .ic{color:var(--mut)!important}
