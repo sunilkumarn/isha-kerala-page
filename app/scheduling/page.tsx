@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { creativeForCentre, isAdmin, isStaff, reqChip, venueChangeOf, webSubmitted, type RequestRow } from "@/lib/scheduling";
+import { creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, webSubmitted, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
@@ -92,7 +92,19 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; 
 }
 
 export default function HomePage() {
-  return <Suspense fallback={<p className="sub">Loading…</p>}><Home /></Suspense>;
+  return <Suspense fallback={<p className="sub">Loading…</p>}><Gate /></Suspense>;
+}
+
+// Creative and communication team logins never see the request pipelines: they go straight to their own page,
+// and this page renders nothing for them (not even for a moment) so the pipelines are never loaded.
+function Gate() {
+  const me = useMe();
+  const router = useRouter();
+  const team = !!me && !isStaff(me) && (isCreative(me) || me.roles.includes("communication")) && !me.roles.includes("requester");
+  const to = me?.roles.includes("communication") ? "/scheduling/communication" : "/scheduling/creatives";
+  useEffect(() => { if (team) router.replace(to); }, [team, to, router]);
+  if (team) return <p className="sub">Loading…</p>;
+  return <Home />;
 }
 
 function Home() {

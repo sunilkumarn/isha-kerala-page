@@ -137,6 +137,25 @@ export default function CreativesPage() {
     return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [mine]);
 
+  // What needs the team's eye first: cancellations, venue changes, changes asked for, and programs about to start with no creative begun.
+  const attn = useMemo(() => {
+    const soon = isoAddDays(today, 7);
+    const out: { r: Row; tag: "cx" | "venue" | "chg" | "start"; text: string }[] = [];
+    mine.forEach((r) => {
+      const k = keyOf(r);
+      const d = (r.details ?? {}) as Record<string, unknown>;
+      if (k === "cx") { out.push({ r, tag: "cx", text: s(d.cxReason) ? `Stop the creative. Reason: ${s(d.cxReason)}` : "Stop the creative." }); return; }
+      const vc = r.status !== "Central" ? venueChangeOf(r) : null;
+      if (vc) out.push({ r, tag: "venue", text: "Update the venue on the creative." });
+      if (k === "assigned" && openChanges(r).length) out.push({ r, tag: "chg", text: `${openChanges(r).length} change${openChanges(r).length === 1 ? "" : "s"} requested` });
+      if (k === "make" && r.start_date && r.start_date <= soon) out.push({ r, tag: "start", text: `Not started, begins ${r.start_date}` });
+    });
+    const rank = { cx: 0, venue: 1, chg: 2, start: 3 } as const;
+    return out.sort((x, y) => rank[x.tag] - rank[y.tag] || (x.r.start_date ?? "").localeCompare(y.r.start_date ?? ""));
+  }, [mine, today]);
+  const TAG = { cx: "Cancelled", venue: "Venue changed", chg: "Changes requested", start: "Starting soon" } as const;
+  const openRow = (r: Row) => { setFilter("all"); setQ(r.program_name); setOpen(r.id); setView("list"); };
+
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return mine.filter((r) => (filter === "all" || keyOf(r) === filter) && (!needle || `${r.cities?.name ?? ""} ${r.program_name}`.toLowerCase().includes(needle)));
@@ -160,7 +179,7 @@ export default function CreativesPage() {
   };
   const selRow = list.find((x) => x.id === open) ?? null;
   const detail = (r: Row) => r.status === "Central" ? (
-    <div className="rq pdp" style={{ display: "grid", gap: 10 }}>
+    <div className={`rq pdp ${PK[baseName(r.program_name)] ?? "IE"}`} style={{ display: "grid", gap: 10 }}>
       <div><h2 style={{ margin: 0 }}>{s(r.details?.title) || "Central creative"}</h2>
         <div className="sub">{[s(r.details?.program), r.start_date ? `${MON[ymd(r.start_date)[1] - 1]} ${ymd(r.start_date)[0]}` : ""].filter(Boolean).join(" · ")}</div></div>
       {s(r.details?.note) && <div className="ln"><Ic n="info" /><div>{s(r.details?.note)}</div></div>}
@@ -215,6 +234,16 @@ export default function CreativesPage() {
         {tile(counts.review, "under review", "waiting for approval", "review", "info")}
         {tile(counts.ready, "confirmed", "approved, ready for use", "ready", "checkc")}
         {tile(counts.cx, "cancelled", "that you had started", "cx", "xc")}
+      </div>
+      <div className="card">
+        <div className="cardh"><h2>Needs attention</h2><span className="sub">{attn.length ? `${attn.length} to look at` : ""}</span></div>
+        {attn.length === 0 ? <div className="sub">Nothing needs attention right now.</div> : attn.slice(0, 8).map((a, i) => (
+          <button key={`${a.r.id}${a.tag}${i}`} type="button" className="o" onClick={() => openRow(a.r)} style={{ display: "block", width: "100%", textAlign: "left", height: "auto", padding: "8px 0", border: 0, borderTop: "1px solid var(--line)", borderRadius: 0, background: "transparent", color: "inherit" }}>
+            <b>{TAG[a.tag]}</b> · {baseName(a.r.program_name)}, {a.r.cities?.name ?? ""}
+            <span className="sub" style={{ display: "block" }}>{a.text}</span>
+          </button>
+        ))}
+        {attn.length > 8 && <div className="sub" style={{ marginTop: 8 }}>And {attn.length - 8} more in the Creatives list.</div>}
       </div>
       <div className="card">
         <div className="cardh"><h2>Assigned to</h2><span className="sub">Creatives by the person making them.</span></div>
