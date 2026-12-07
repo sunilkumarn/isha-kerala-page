@@ -191,15 +191,18 @@ export const kindLabel = (k: string) => (k === "Malayalam" || k === "English" ? 
 
 /** A venue change made after the request was confirmed. Stays open until every team that has to act has marked its part done. */
 export type VenueChange = { fromName: string; toName: string; at: string; by?: string; reason?: string; needs?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
-export const venueChangeOf = (r: { details?: Record<string, unknown> | null }): VenueChange | null => {
+export const venueChangeOf = (r: { status?: string; details?: Record<string, unknown> | null }): VenueChange | null => {
   const v = r.details?.venueChange as VenueChange | undefined;
+  // A cancelled, postponed or archived program has nothing left to change.
+  if (r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived") return null;
   // A warning, not a task: it shows for two weeks after the change.
   return v && !v.closedAt && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
 };
 /** An enquiry contact change made after the request was confirmed. Which teams must act is worked out when it is saved. */
 export type ContactChange = { from1?: string; from2?: string; to1: string; to2?: string; at: string; by?: string; reason?: string; needs?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
-export const contactChangeOf = (r: { details?: Record<string, unknown> | null }): ContactChange | null => {
+export const contactChangeOf = (r: { status?: string; details?: Record<string, unknown> | null }): ContactChange | null => {
   const v = r.details?.contactChange as ContactChange | undefined;
+  if (r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived") return null;
   return v && !v.closedAt && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
 };
 /** A cancellation after which some teams still have a part to do (update the portal, stop the creative, tell the groups). Which teams is worked out when it is saved. */
