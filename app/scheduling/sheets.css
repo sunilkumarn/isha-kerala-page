@@ -1271,3 +1271,21 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .rq.cmp .fsm.y .ic{color:var(--ok)}
 .sch .rq.cmp .fsm.n .ic{color:var(--no)}
 .sch .rq.cmp .fsm .ic{width:14px;height:14px}
+
+/* Requests top area, tighter: title + sort share one line; search, centre and program types share one row */
+.sch .pghd.pgrow{flex-direction:row;align-items:flex-end;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-bottom:10px}
+.sch .pghd.pgrow .pgt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 320px}
+.sch .pghd.pgrow .sub{max-width:none}
+.sch .pghd.pgrow .fsort{height:36px;flex:none}
+.sch .pghd.pgrow .fsort select{height:32px!important}
+.sch .ftool{margin:0 0 10px;gap:8px 0}
+.sch .fb2 .fsrch{height:36px}
+.sch .fb2 .fsrch input{height:32px;width:190px!important}
+.sch .fb2 .fsel{height:36px}
+.sch .fb2 .fsel select{height:32px!important}
+.sch .fb2 .fchs{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:4px;padding-left:12px;border-left:1px solid var(--line)}
+.sch .fb2 .fchs .fch{font-size:13px;font-weight:500;padding:0 12px;min-height:32px;color:var(--ink);border-color:var(--line)}
+.sch .fb2 .fchs .fch.act,.sch .fb2 .fchs .fch.on{background:var(--chip);border-color:var(--ac)}
+.sch .fb2 .fchs .fcn{background:var(--ac);color:var(--on);border-radius:999px;font-size:11px;height:18px;line-height:18px;padding:0 5px;min-width:18px;text-align:center}
+.sch .ftool .fx{margin:0;flex:0 0 0;min-width:0}
+@media(max-width:720px){.sch .fb2 .fchs{border-left:0;padding-left:0;margin-left:0;flex:1 1 100%}.sch .fb2 .fsrch{flex:1 1 100%}.sch .fb2 .fsrch input{width:100%!important}}
