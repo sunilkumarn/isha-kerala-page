@@ -141,9 +141,11 @@ function Home() {
   // The staff Overview only needs a few columns, so it loads those. The lists load everything.
   const slim = staff && tab === "dash";
   const [full, setFull] = useState(false);
+  const [assign, setAssign] = useState<Record<string, string>>({});
+  const [adf, setAdf] = useState("all");
   const load = useCallback(async () => {
     const cols = slim
-      ? "id, city_id, program_name, status, start_date, end_date, language, teacher_id, created_at, updated_at, sender:details->>sender, cities(name)"
+      ? "id, city_id, program_name, status, start_date, end_date, language, teacher_id, created_at, updated_at, sender:details->>sender, vc:details->venueChange, cxr:details->>cxReason, cities(name)"
       : "id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, name_ml, address_ml, ml_source), teachers(name)";
     const { data, error } = await supabase
       .from("requests")
@@ -152,8 +154,8 @@ function Home() {
       .limit(1000);
     if (error) setError(error.message);
     else {
-      const list = (data ?? []) as unknown as (Row & { sender?: string | null })[];
-      setRows(slim ? list.map((x) => ({ ...x, details: x.sender ? { sender: x.sender } : null })) : list);
+      const list = (data ?? []) as unknown as (Row & { sender?: string | null; vc?: unknown; cxr?: string | null })[];
+      setRows(slim ? list.map((x) => ({ ...x, details: { ...(x.sender ? { sender: x.sender } : {}), ...(x.vc ? { venueChange: x.vc } : {}), ...(x.cxr ? { cxReason: x.cxr } : {}) } })) : list);
       setFull(!slim);
     }
     if (!slim) {
@@ -163,6 +165,10 @@ function Home() {
       setFees(m);
     }
     if (admin && slim) {
+      const pa = await supabase.from("program_setup").select("name, assignment");
+      const am: Record<string, string> = {};
+      (pa.data ?? []).forEach((x: { name: string; assignment: string | null }) => { am[x.name] = x.assignment ?? "Optional"; });
+      setAssign(am);
       const a = await supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(6);
       setActs((a.data ?? []) as Act[]);
     }
@@ -278,7 +284,39 @@ function Home() {
     const stat = (n: number, t: string, sub: string, k: Exclude<Tab, "dash">, c: string) => (
       <button className={`ovs ${c}${n ? "" : " zero"}`} onClick={() => go(k)}><span className="ovn">{n}</span><span className="ovl">{t}</span><span className="ovsb">{sub}</span></button>
     );
-    const old = R.concat(C).filter((r) => waitDays(r) > 3).sort((a, b) => waitDays(b) - waitDays(a));
+    // Needs action: one row per request, in the order a person should deal with them.
+    type Ai = { r: Row; k: "venue" | "cx" | "soon" | "wait" | "unas"; tag: string; line: string; holder: string; pend?: string[] };
+    const dTo = (r: Row) => (r.start_date ? Math.round((Date.parse(r.start_date) - Date.parse(todayK)) / 864e5) : null);
+    const passed = (r: Row) => (r.end_date ?? r.start_date ?? todayK) < todayK;
+    const TEAM: Record<string, string> = { web: "Web update", creative: "Creative", comm: "Communication" };
+    const ai: Ai[] = [];
+    if (admin) {
+      live.forEach((r) => {
+        if (r.status === "Archived" || passed(r)) return;
+        const d = (r.details ?? {}) as Record<string, unknown>;
+        const city = r.cities?.name ?? "";
+        const n = dTo(r);
+        const vc = venueChangeOf(r);
+        if (vc) {
+          const pend = (vc.needs ?? []).filter((t) => !vc.acks?.[t]).map((t) => TEAM[t] ?? t);
+          if (pend.length || !(vc.needs ?? []).length) { ai.push({ r, k: "venue", tag: "Venue changed", line: `${city} centre changed the venue · ${shortWhen(vc.at.slice(0, 10))}`, holder: pend.join(", ") || "Web update", pend }); return; }
+        }
+        if (r.status === "Cancelled") {
+          if (waitDays(r) <= 7) ai.push({ r, k: "cx", tag: "Cancelled", line: `Cancelled ${waitDays(r) <= 0 ? "today" : waitDays(r) === 1 ? "yesterday" : `${waitDays(r)} days ago`}${d.cxReason ? ` · "${String(d.cxReason)}"` : ""}`, holder: "Scheduling" });
+          return;
+        }
+        const open = r.status === "Submitted" || r.status === "Awaiting Web Update";
+        const holder = r.status === "Awaiting Web Update" ? "Web update" : "Program Scheduling";
+        if (open && n !== null && n <= 7) { ai.push({ r, k: "soon", tag: n <= 0 ? "Starts today" : `Starts in ${n} day${n === 1 ? "" : "s"}`, line: `${d.sender ? `Sent by ${String(d.sender)} · ` : ""}not web updated yet`, holder }); return; }
+        if (open && waitDays(r) > 3) { ai.push({ r, k: "wait", tag: `${waitDays(r)} days`, line: `${d.sender ? `Sent by ${String(d.sender)} · ` : ""}${shortWhen(r.start_date)}`, holder }); return; }
+        // Only where the program's Assignment is Required. Hatha and optional programs never need one.
+        if (open && !r.teacher_id && n !== null && n <= 14 && assign[r.program_name] === "Required" && !/hatha/i.test(baseName(r.program_name))) ai.push({ r, k: "unas", tag: "Unassigned", line: `Starts in ${n <= 0 ? 0 : n} days · no Ishanga assigned`, holder: "Program Scheduling" });
+      });
+    }
+    const ORD = ["venue", "cx", "soon", "wait", "unas"];
+    ai.sort((a, b) => ORD.indexOf(a.k) - ORD.indexOf(b.k) || (a.r.start_date ?? "9").localeCompare(b.r.start_date ?? "9"));
+    const aiN = (k: string) => ai.filter((x) => k === "all" || x.k === k).length;
+    const aiShown = ai.filter((x) => adf === "all" || x.k === adf);
     const SEP = ["Inner Engineering", "Hatha Yoga", "Monthly Satsang", "Ashram Visit"];
     const progs = names.slice();
     const inP = (ns: string[], s: Exclude<Tab, "dash">) => inStage(s).filter((r) => ns.includes(baseName(r.program_name))).length;
@@ -290,7 +328,7 @@ function Home() {
         <div key={key} className="ovp">
           <span className="ovpn"><i className={`ovdot ${cls}`} />{label}</span>
           <span className="ovbar">
-            {stages.map((s, i) => c[i] > 0 && <button key={s} className={`ovseg s${i + 1}`} style={{ width: `${(c[i] / t) * 100}%` }} title={`${STL[s]}: ${c[i]}`} aria-label={`${STL[s]}: ${c[i]}`} onClick={() => go(s, { fp: ns })} />)}
+            {stages.map((s, i) => c[i] > 0 && <button key={s} className={`ovseg s${i + 1}`} style={{ width: `${(c[i] / t) * 100}%` }} title={`${STL[s]}: ${c[i]}`} aria-label={`${STL[s]}: ${c[i]}`} onClick={() => go(s, { fp: ns })}>{c[i] / t >= 0.1 ? c[i] : null}</button>)}
           </span>
           <b className="ovt">{t}</b>
         </div>
@@ -323,20 +361,22 @@ function Home() {
           </div>}
           <div className="ovleg">{lg("s1", "New requests")}{lg("s2", "Awaiting web update")}{lg("s3", "Web updated")}</div>
         </div>
-        {admin && old.length > 0 && (
-          <div className="card ovc"><div className="cardh"><h2>Needs attention</h2><span className="sub">Waiting more than 3 days. Select one to open it.</span></div>
-            {old.slice(0, 6).map((r) => {
-              const d = (r.details ?? {}) as Record<string, unknown>;
-              const k = r.status === "Awaiting Web Update" ? "conf" : "req";
-              return (
-                <button key={r.id} className="ova" onClick={() => go(k, { q: r.cities?.name ?? "" })}>
-                  <span className="ovat"><b>{baseName(r.program_name)} · {r.cities?.name}</b><small>{d.sender ? `Sent by ${String(d.sender)} · ` : ""}{shortWhen(r.start_date)}</small></span>
-                  <span className="ovh">{k === "conf" ? "Web update" : "Program Scheduling"}</span>
-                  <span className="ovage">{waitDays(r)} days</span>
-                </button>
-              );
-            })}
-            {old.length > 6 && <div className="sub">and {old.length - 6} more. Open Requests or Awaiting web update to see them all.</div>}
+        {admin && ai.length > 0 && (
+          <div className="card ovc"><div className="cardh"><h2>Needs action</h2><span className="sub">Select one to open it</span></div>
+            <div className="ovf">
+              {([["all", "All"], ["venue", "Venue changed"], ["cx", "Cancelled"], ["soon", "Starting soon"], ["wait", "Waiting"], ["unas", "Unassigned"]] as [string, string][]).filter(([k]) => k === "all" || aiN(k) > 0).map(([k, l]) => (
+                <button key={k} type="button" className={`ovfc${adf === k ? " on" : ""}`} aria-pressed={adf === k} onClick={() => setAdf(k)}>{l} {aiN(k)}</button>
+              ))}
+            </div>
+            {aiShown.slice(0, 8).map((x) => (
+              <button key={x.r.id} className={`ova k-${x.k}`} onClick={() => go(x.r.status === "Cancelled" ? "cx" : x.r.status === "Awaiting Web Update" ? "conf" : x.r.status === "Web updated" ? "live" : "req", { q: x.r.id })}>
+                <span className="ovat"><b>{baseName(x.r.program_name)} · {x.r.cities?.name}</b><small>{x.line}</small>
+                  {x.pend && x.pend.length > 0 && <span className="ovpl">{x.pend.map((t) => <em key={t}>{t} pending</em>)}</span>}</span>
+                <span className="ovh">{x.holder}</span>
+                <span className={`ovtg t-${x.k}`}>{x.tag}</span>
+              </button>
+            ))}
+            {aiShown.length > 8 && <div className="sub">and {aiShown.length - 8} more.</div>}
           </div>
         )}
         <div className="card ovc"><div className="cardh"><h2>Programs</h2><span className="sub">Requests by stage. Select a colour to open those requests.</span></div>

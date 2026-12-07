@@ -1456,7 +1456,7 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pdh .pdr .pdw .ic{position:relative;top:1px}
 
 /* Overview: pipeline, attention list, program stage rows, activity timeline */
-.sch{--s1:#1A4D9E;--s2:#6EA8FF;--s3:#2FA36B;--s4:#C9D1DE}
+.sch{--s1:#1A4D9E;--s2:#6EA8FF;--s3:#1F8A57;--s4:#C9D1DE}
 .sch .ovc{padding:16px 18px}
 .sch .ovst{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .sch .ovs{display:flex;flex-direction:column;gap:2px;text-align:left;font:inherit;color:inherit;background:transparent;border:0;border-radius:10px;padding:8px 10px;cursor:pointer;min-height:0}
@@ -1530,3 +1530,21 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .ovbar .ovseg.s3{background:var(--s3)}
 .sch .ovbar .ovseg.s4{background:var(--s4)}
 .sch .ovbar .ovseg:hover{box-shadow:none;filter:brightness(.92)}
+
+/* Program bars: taller, numbers inside each segment. */
+.sch .ovbar{height:22px;border-radius:8px}
+.sch .ovbar .ovseg{height:22px;display:flex;align-items:center;justify-content:center;font:600 12px/1 inherit;font-family:inherit;color:#fff;line-height:1;overflow:hidden}
+.sch .ovbar .ovseg.s2,.sch .ovbar .ovseg.s4{color:#0E1A2E}
+
+/* Needs action */
+.sch .ovf{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
+.sch .ovfc{min-height:0;padding:3px 12px;border-radius:99px;border:0;background:var(--chip);color:var(--mut);font:500 12px inherit;font-family:inherit;box-shadow:none}
+.sch .ovfc.on{background:var(--ac);color:var(--on)}
+.sch .ovfc:not(:disabled):hover{box-shadow:none;background:var(--sel)}
+.sch .ovfc.on:hover{background:var(--ac)}
+.sch .ova{border-left:3px solid var(--kc,var(--line));padding-left:12px;border-radius:0}
+.sch .ova.k-venue{--kc:#2F6FD0}.sch .ova.k-cx{--kc:#B3261E}.sch .ova.k-soon,.sch .ova.k-wait{--kc:#C98A00}.sch .ova.k-unas{--kc:#7A8599}
+.sch .ovtg{font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px;white-space:nowrap;background:#FFF1D6;color:#8A5A00}
+.sch .ovtg.t-venue{background:#DCE8FF;color:#12356F}.sch .ovtg.t-cx{background:#FBE3E1;color:#8C1D18}.sch .ovtg.t-unas{background:var(--chip);color:var(--mut)}
+.sch .ovpl{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.sch .ovpl em{font-style:normal;font-size:11px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
