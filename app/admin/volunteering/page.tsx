@@ -190,7 +190,7 @@ export default function AdminVolunteeringPage() {
               type="button"
               onClick={exportCsv}
               disabled={filteredRecords.length === 0}
-              className="rounded-full bg-[color:var(--gold)] px-5 py-2 text-sm font-semibold text-[#1a1a1a] shadow-xs transition hover:brightness-95 disabled:opacity-50"
+              className="rounded-full bg-[color:var(--ac)] px-5 py-2 text-sm font-semibold text-[color:var(--on)] shadow-xs transition hover:brightness-95 disabled:opacity-50"
             >
               Export CSV
             </button>
