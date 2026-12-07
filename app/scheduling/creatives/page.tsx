@@ -351,9 +351,10 @@ export default function CreativesPage() {
                       {r.creative_assignee && k !== "ready" && k !== "cx" && <span className="snc"><Ic n="person" />{r.creative_assignee}</span>}
                       {(r.creative_links ?? []).length > 0 && <span className="snc">{(r.creative_links ?? []).length} link{(r.creative_links ?? []).length === 1 ? "" : "s"}</span>}
                     </div>
+                    {!gone(r) && r.status !== "Central" && venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}
                   </div>
                   <div className="rt2">
-                    {!gone(r) && r.status !== "Central" && venueChangeOf(r) ? <span className="stc wn"><Ic n="alert" />Venue changed</span> : null}
+                    
                     {openChanges(r).length > 0 && k === "assigned" ? <span className="stc wa"><Ic n="alert" />Changes requested</span> : null}
                     {r.status !== "Central" && (() => { const c = reqChip(r.status, !!r.details?.webSubmittedAt); return <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span>; })()}
                     {!gone(r) && k !== "assigned" && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
