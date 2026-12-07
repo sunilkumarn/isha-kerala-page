@@ -20,6 +20,11 @@ type Busy = { teacher_id: string | null; program_name: string; start_date: strin
 type Plan = { teacher_id: string; start_date: string; end_date: string | null; place?: string | null; label_id?: string | null };
 type PlanLabel = { id: string; label: string; program_name: string | null; days?: number | null; language?: string | null };
 
+const PKEY: Record<string, string> = {
+  "Inner Engineering": "IE", "Monthly Satsang": "SA", "Isha Sangamam": "SA", "Guru Pooja": "GP", "Hatha Yoga": "HY", "Free Yoga": "FY", "Ashram Visit": "AV",
+  "Samyama Satsang": "SA", "Bhairavi Sadhana": "SA", "Shivanga Sadhana": "SA", "Guru Purnima": "SA", "Enlightenment Day": "SA", "Sadhguru Satsang": "SA",
+  "Free Inner Engineering Intro": "FY", "Temple offerings": "AV", "Temple visit": "AV", "Maha Shivaratri at Isha": "AV", Other: "FY",
+};
 export const baseName = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -357,7 +362,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const lookup = (tid: string) => teachers.find((t) => t.id === tid)?.name;
 
   return (
-    <div className="rq pdp">
+    <div className={`rq pdp ${PKEY[baseName(r.program_name)] ?? "IE"}`}>
       <div className="pdh">
         <div className="pdt"><b>{prog} · {r.cities?.name}</b><span>{staff && sender ? `Sent by ${sender}` : ""}</span></div>
         {meta && <div className="pdm">{meta}</div>}
