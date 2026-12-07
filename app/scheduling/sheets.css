@@ -1349,3 +1349,20 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Selected row: neutral status chips turn white so they do not melt into the row's blue */
 .sch .rqlist.nst .rq.cmp.sel .rt2 .stc:not(.wn):not(.rd){background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+
+/* Top bar as tabs: plain labels, orange underline on the current page, New request as the one filled button */
+.sch .bar{border-bottom:1px solid rgba(255,255,255,.16)}
+.sch .bar>.tools,.sch .tools{align-items:stretch;gap:2px;padding:0 20px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.sch .tools::-webkit-scrollbar{display:none}
+.sch .tools .tsp{flex:1 1 auto;min-width:8px}
+.sch .tools button{border:0;border-radius:0;background:transparent;color:#B9C6DC;font-weight:500;font-size:13.5px;min-height:46px;padding:0 13px;position:relative;box-shadow:none}
+.sch .tools button:hover{background:rgba(255,255,255,.07);color:#fff}
+.sch .tools button.on{background:transparent;color:#fff;font-weight:600;border:0}
+.sch .tools button.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;background:var(--gold);border-radius:3px 3px 0 0}
+.sch .tools button .ic{margin-right:7px}
+.sch .tools button.tcta{align-self:center;min-height:34px;margin:0 0 0 10px;padding:0 14px;border-radius:8px;background:var(--gold);color:#0B2447;font-weight:700}
+.sch .tools button.tcta:hover{background:color-mix(in srgb,var(--gold) 88%,#fff)}
+.sch .tools button.tcta.on::after{display:none}
+.sch .tools button.tcta.on{background:#fff}
+@media(max-width:1000px){.sch .tools button:not(.tcta) .ic{display:none}}
+@media(max-width:719px){.sch .bar .tools button{min-height:44px}.sch .tools{padding:0 12px}.sch .tools .tsp{display:none}}
