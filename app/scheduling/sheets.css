@@ -1314,3 +1314,11 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .rq .snc{display:inline-flex;align-items:center;gap:5px}
 .sch .rq .snc .ic{width:14px;height:14px;color:var(--mut)}
 .sch .rq .cwho:has(.snc){gap:4px 14px!important}
+
+/* Narrow list (next to the detail pane): chips drop under the details instead of crowding the text */
+.sch .rqlist{container-type:inline-size}
+@container (max-width:700px){
+  .sch .rqlist .rq.cmp .top{grid-template-columns:84px minmax(0,1fr)}
+  .sch .rqlist .rq.cmp .tile{grid-row:1 / span 2}
+  .sch .rqlist .rq.cmp .rt2{grid-column:2;grid-row:2;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;text-align:left;margin-top:2px}
+}
