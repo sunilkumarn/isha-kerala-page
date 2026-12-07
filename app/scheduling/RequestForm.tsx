@@ -381,7 +381,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               {s.sender && s.sphone ? <>Raised by <b>{s.sender}</b> · {s.sphone}. This comes from your profile.</> : "Your name and mobile number are not in your profile yet. Ask the admin to add them under People."}
             </div>
           )}
-          <Field label="Place (optional)" hint="Shown instead of the centre, also in creatives. Pick one or type a new name.">
+          <Field label="Place (optional)" hint="Select this only if you wish to show it instead of the centre in creatives.">
             <input list="place-list" maxLength={60} disabled={!s.cityId} placeholder={s.cityId ? "Pick or type a place" : "Choose a centre first"} value={s.place} onChange={(e) => set("place", e.target.value)} autoComplete="off" />
             <datalist id="place-list">{cityTowns.map((t) => <option key={t.name} value={t.name} />)}</datalist>
           </Field>
