@@ -1127,3 +1127,30 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch table.stt th,.sch table.mx th{font-size:12px;font-weight:600;color:var(--mut);padding:8px 12px}
 .sch table.stt td{padding:9px 12px;border-top:1px solid var(--line)}
 .sch table.stt tbody tr:hover{background:color-mix(in srgb,var(--ac) 5%,var(--card))}
+
+/* ===== Ishanga Calendar and Satsang Ishanga Calendar: shared colours, so they follow light and dark like every other page ===== */
+.sch .iggrid{border-radius:14px}
+.sch .igt thead th{background:var(--bar);color:var(--bar-ink)}
+.sch .igt tr.mrow td{background:var(--ac);color:var(--on)}
+.sch .igt tr.we .dc,.sch .igt tr.we td.free{background:color-mix(in srgb,var(--ink) 4%,var(--card))}
+.sch .igt tr.today .dc{background:color-mix(in srgb,var(--gold) 20%,var(--card));box-shadow:inset 4px 0 0 var(--gold)}
+.sch .igt tr.today td.free{background:color-mix(in srgb,var(--gold) 10%,var(--card))}
+.sch .igt td.free:hover{background:color-mix(in srgb,var(--ac) 7%,var(--card))}
+.sch .igt .dc em{color:var(--mut);background:var(--chip);font-weight:600}
+.sch .igt .dc em.z{color:var(--mut);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.sch .igtb{color:var(--warn);background:color-mix(in srgb,var(--gold) 22%,var(--card))}
+.sch .igchip{color:var(--ink);background:var(--card);border-color:var(--line)}
+.sch .igchip:hover{background:color-mix(in srgb,var(--ac) 5%,var(--card))}
+.sch .igchip[aria-pressed="true"]{background:var(--chip)}
+.sch .iglog .icn{background:var(--chip);color:var(--ac)}
+.sch .iglog .icn.a{background:var(--ok-b);color:var(--ok-t)}
+.sch .iglog .icn.r{background:color-mix(in srgb,var(--no) 14%,var(--card));color:var(--no)}
+.sch .iglog .icn.p{background:color-mix(in srgb,var(--gold) 20%,var(--card));color:var(--warn)}
+.sch .igdr .df .pri{background:var(--ac);color:var(--on)}
+.sch .igdr .df .dng{border-color:var(--no);color:var(--no)}
+.sch .sdbar i{background:var(--ok)}
+.sch .sdchip.on,.sch .sdic.on{color:var(--on)}
+.sch .sdic.on .sdia{color:var(--on)}
+.sch .sdav.ok,.sch .sdslot.conf{background:var(--ok-b);color:var(--ok-t)}
+.sch .sdslot.plan{background:color-mix(in srgb,var(--gold) 22%,var(--card));color:var(--warn)}
+.sch .sdk.ok{border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
