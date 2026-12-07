@@ -581,7 +581,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         ]}
       />
 
-      <ContactChange r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst} />
+      <ContactChange r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)} />
 
       {boardStage && needBoardMl && (
         <div className="rb"><BoardingMl r={r as unknown as { id: string; details: Record<string, unknown> | null }} canEdit required={needBoardMl} onSaved={() => { void done(); }} /></div>
