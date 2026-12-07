@@ -361,6 +361,10 @@ function Home() {
           </div>}
           <div className="ovleg">{lg("s1", "New requests")}{lg("s2", "Awaiting web update")}{lg("s3", "Web updated")}</div>
         </div>
+        <div className={`ovrow${admin && ai.length > 0 ? "" : " one"}`}>
+        <div className="card ovc"><div className="cardh"><h2>Programs</h2><span className="sub">Requests by stage. Select a colour to open those requests.</span></div>
+          {prow.length ? <>{prow}<div className="ovleg ovleg2">{lg("s1", "New")}{lg("s2", "Awaiting web update")}{lg("s3", "Web updated")}{lg("s4", "Cancelled")}</div></> : <div className="sub">No requests yet.</div>}
+        </div>
         {admin && ai.length > 0 && (
           <div className="card ovc"><div className="cardh"><h2>Needs action</h2><span className="sub">Select one to open it</span></div>
             <div className="ovf">
@@ -379,8 +383,6 @@ function Home() {
             {aiShown.length > 8 && <div className="sub">and {aiShown.length - 8} more.</div>}
           </div>
         )}
-        <div className="card ovc"><div className="cardh"><h2>Programs</h2><span className="sub">Requests by stage. Select a colour to open those requests.</span></div>
-          {prow.length ? <>{prow}<div className="ovleg ovleg2">{lg("s1", "New")}{lg("s2", "Awaiting web update")}{lg("s3", "Web updated")}{lg("s4", "Cancelled")}</div></> : <div className="sub">No requests yet.</div>}
         </div>
         {admin && (
           <div className="card ovc"><div className="cardh"><h2>Recent activity</h2><span className="sub">Who did what</span></div>
