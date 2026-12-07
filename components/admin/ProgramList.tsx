@@ -99,7 +99,7 @@ function ProgramRow({
 
   return (
     <div
-      className={`flex items-center justify-between gap-4 rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-4 py-3 ${
+      className={`flex items-center justify-between gap-4 rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-4 py-3 ${
         indent ? "ml-8" : ""
       }`}
     >
@@ -108,33 +108,33 @@ function ProgramRow({
           <img
             src={cacheBustedImageUrl}
             alt={program.name}
-            className="h-10 w-10 rounded-md border border-[#E2DED3] object-cover"
+            className="h-10 w-10 rounded-[10px] border border-[color:var(--line)] object-cover"
           />
         ) : (
-          <div className="flex h-10 w-10 items-center justify-center rounded-md border border-[#E2DED3] bg-white text-xs font-medium text-[#8C7A5B]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-[color:var(--line)] bg-[color:var(--card)] text-xs font-medium text-[color:var(--mut)]">
             {program.name.slice(0, 2).toUpperCase()}
           </div>
         )}
         <div>
           <div className="flex items-center gap-2">
             <span
-              className="h-3 w-3 rounded-full border border-[#E2DED3]"
+              className="h-3 w-3 rounded-full border border-[color:var(--line)]"
               style={{ backgroundColor: program.colour ?? "#EAE6DC" }}
             />
-            <p className="text-sm font-medium text-[#2B2B2B]">
+            <p className="text-sm font-medium text-[color:var(--ink)]">
               {program.name}
             </p>
             {program.details_external ? (
-              <span className="rounded-full border border-[#E2DED3] bg-white px-2 py-0.5 text-[11px] font-medium text-[#6B5E4A]">
+              <span className="rounded-full border border-[color:var(--line)] bg-[color:var(--card)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--ac)]">
                 External
               </span>
             ) : null}
           </div>
           {program.sub_text ? (
-            <p className="mt-1 text-xs text-slate-500">{program.sub_text}</p>
+            <p className="mt-1 text-xs text-[color:var(--mut)]">{program.sub_text}</p>
           ) : null}
           {indent ? (
-            <p className="text-xs text-[#8C7A5B]">Child Program</p>
+            <p className="text-xs text-[color:var(--mut)]">Child Program</p>
           ) : null}
         </div>
       </div>
@@ -142,14 +142,14 @@ function ProgramRow({
         <button
           type="button"
           onClick={() => onEdit(program)}
-          className="text-[#6B5E4A] hover:text-[#2B2B2B]"
+          className="text-[color:var(--ac)] hover:text-[color:var(--ink)]"
         >
           Edit
         </button>
         <button
           type="button"
           onClick={() => onDelete(program)}
-          className="text-[#8C7A5B] hover:text-[#2B2B2B]"
+          className="text-[color:var(--mut)] hover:text-[color:var(--ink)]"
         >
           Delete
         </button>

@@ -81,7 +81,7 @@ export default function ContactModal({
     >
       <div className="space-y-5">
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">
+          <label className="text-sm font-medium text-[color:var(--ink)]">
             Full Name
           </label>
           <input
@@ -89,12 +89,12 @@ export default function ContactModal({
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="e.g., Radhika Iyer"
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
           />
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">
+          <label className="text-sm font-medium text-[color:var(--ink)]">
             Email (Optional)
           </label>
           <input
@@ -102,23 +102,23 @@ export default function ContactModal({
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="email@example.com"
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
           />
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">Phone</label>
+          <label className="text-sm font-medium text-[color:var(--ink)]">Phone</label>
           <input
             type="tel"
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
             placeholder="+91 00000 00000"
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
           />
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">
+          <label className="text-sm font-medium text-[color:var(--ink)]">
             WhatsApp (Optional)
           </label>
           <input
@@ -126,18 +126,18 @@ export default function ContactModal({
             value={whatsapp}
             onChange={(event) => setWhatsapp(event.target.value)}
             placeholder="+91 00000 00000"
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
           />
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">City</label>
+          <label className="text-sm font-medium text-[color:var(--ink)]">City</label>
           <select
             value={cityId ?? ""}
             onChange={(event) =>
               setCityId(event.target.value ? event.target.value : null)
             }
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)]"
           >
             <option value="">Select City</option>
             {sortedCities.map((city) => (
@@ -149,7 +149,7 @@ export default function ContactModal({
         </div>
 
         {errorMessage ? (
-          <p className="text-sm text-[#8C7A5B]">{errorMessage}</p>
+          <p className="text-sm text-[color:var(--mut)]">{errorMessage}</p>
         ) : null}
 
         <div className="flex justify-end gap-3">

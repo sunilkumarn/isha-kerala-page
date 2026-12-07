@@ -1,4 +1,8 @@
-import Sidebar from "@/components/admin/Sidebar";
+import { Hanken_Grotesk } from "next/font/google";
+import TopBar from "@/components/admin/TopBar";
+import "./admin.css";
+
+const hanken = Hanken_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-hanken", display: "swap" });
 
 export default function AdminLayout({
   children,
@@ -6,12 +10,11 @@ export default function AdminLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="min-h-screen bg-[#F6F4EF] text-[#2B2B2B]">
-      <Sidebar />
-      <main className="min-h-screen px-12 py-10 pl-72">
+    <div className={`adm ${hanken.variable} min-h-screen`}>
+      <TopBar />
+      <main className="px-4 py-6 md:px-8">
         <div className="mx-auto w-full max-w-6xl">{children}</div>
       </main>
     </div>
   );
 }
-

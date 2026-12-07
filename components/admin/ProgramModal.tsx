@@ -90,7 +90,7 @@ export default function ProgramModal({
     >
       <div className="space-y-5">
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">
+          <label className="text-sm font-medium text-[color:var(--ink)]">
             Program Name
           </label>
           <input
@@ -98,12 +98,12 @@ export default function ProgramModal({
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="e.g., Weekend Yoga Retreat"
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
           />
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">
+          <label className="text-sm font-medium text-[color:var(--ink)]">
             Sub text (optional)
           </label>
           <textarea
@@ -112,12 +112,12 @@ export default function ProgramModal({
             maxLength={160}
             placeholder="Short description shown on program card"
             rows={3}
-            className="w-full resize-none rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+            className="w-full resize-none rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
           />
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">
+          <label className="text-sm font-medium text-[color:var(--ink)]">
             Parent Program (Optional)
           </label>
           <select
@@ -125,7 +125,7 @@ export default function ProgramModal({
             onChange={(event) =>
               setParentId(event.target.value ? event.target.value : null)
             }
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)]"
           >
             <option value="">No Parent</option>
             {sortedPrograms.map((program) => (
@@ -137,30 +137,30 @@ export default function ProgramModal({
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">
+          <label className="text-sm font-medium text-[color:var(--ink)]">
             Program Image (Optional)
           </label>
           <input
             type="file"
             accept="image/*"
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            className="block w-full text-sm text-[#8C7A5B] file:mr-4 file:rounded-md file:border-0 file:bg-[#EAE6DC] file:px-3 file:py-2 file:text-sm file:font-medium file:text-[#2B2B2B] hover:file:bg-[#E2DED3]"
+            className="block w-full text-sm text-[color:var(--mut)] file:mr-4 file:rounded-[10px] file:border-0 file:bg-[color:var(--chip)] file:px-3 file:py-2 file:text-sm file:font-medium file:text-[color:var(--ink)] hover:file:bg-[color:var(--line)]"
           />
         </div>
 
-        <label className="flex items-center justify-between rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B]">
+        <label className="flex items-center justify-between rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)]">
           External Details Page
           <input
             type="checkbox"
             checked={detailsExternal}
             onChange={(event) => setDetailsExternal(event.target.checked)}
-            className="h-4 w-4 rounded border-[#E2DED3] text-[#6B5E4A] focus:ring-[#8C7A5B]"
+            className="h-4 w-4 rounded border-[color:var(--line)] text-[color:var(--ac)] focus:ring-[color:var(--mut)]"
           />
         </label>
 
         {detailsExternal ? (
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#2B2B2B]">
+            <label className="text-sm font-medium text-[color:var(--ink)]">
               External Link
             </label>
             <input
@@ -168,13 +168,13 @@ export default function ProgramModal({
               value={externalLink}
               onChange={(event) => setExternalLink(event.target.value)}
               placeholder="https://..."
-              className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+              className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
             />
           </div>
         ) : null}
 
         {errorMessage ? (
-          <p className="text-sm text-[#8C7A5B]">{errorMessage}</p>
+          <p className="text-sm text-[color:var(--mut)]">{errorMessage}</p>
         ) : null}
 
         <div className="flex justify-end gap-3">

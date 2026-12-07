@@ -11,7 +11,7 @@ export default function AdminPage() {
   }, [router]);
 
   return (
-    <main className="rounded-lg border border-[#E2DED3] bg-white p-6 text-sm text-[#8C7A5B]">
+    <main className="rounded-[14px] border border-[color:var(--line)] bg-[color:var(--card)] p-6 text-sm text-[color:var(--mut)]">
       Redirecting to sessions...
     </main>
   );

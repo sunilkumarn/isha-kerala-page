@@ -322,7 +322,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
   return (
     <form onSubmit={submit} className="sch-form">
-      <div>
+      <div className="pghd">
         <h1>{initial ? "Edit request" : "Kerala Program Request"}</h1>
         <div className="sub">Fill this in once with everything about the program. The scheduler takes it from here.</div>
       </div>

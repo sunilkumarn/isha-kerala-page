@@ -238,8 +238,8 @@ function CitiesPageInner() {
     <div className="space-y-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-medium text-[#2B2B2B]">Cities</h1>
-          <p className="mt-1 text-sm text-[#8C7A5B]">
+          <h1 className="text-2xl font-bold text-[color:var(--ink)]">Cities</h1>
+          <p className="mt-1 text-sm text-[color:var(--mut)]">
             Manage the cities available for sessions and venues.
           </p>
         </div>
@@ -256,15 +256,15 @@ function CitiesPageInner() {
         </Button>
       </header>
 
-      <section className="rounded-lg border border-[#E2DED3] bg-white">
-        <div className="border-b border-[#E2DED3] px-6 py-4 text-sm font-medium text-[#8C7A5B]">
+      <section className="rounded-[14px] border border-[color:var(--line)] bg-[color:var(--card)]">
+        <div className="border-b border-[color:var(--line)] px-6 py-4 text-sm font-medium text-[color:var(--mut)]">
           City List
         </div>
         <div className="px-6 py-5">
           {isLoading ? (
-            <p className="text-sm text-[#8C7A5B]">Loading cities...</p>
+            <p className="text-sm text-[color:var(--mut)]">Loading cities...</p>
           ) : cities.length === 0 ? (
-            <p className="text-sm text-[#8C7A5B]">
+            <p className="text-sm text-[color:var(--mut)]">
               No cities yet. Add the first one.
             </p>
           ) : (
@@ -272,7 +272,7 @@ function CitiesPageInner() {
               {cities.map((city) => (
                 <li
                   key={city.id}
-                  className="flex items-center justify-between rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-4 py-3 text-sm"
+                  className="flex items-center justify-between rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-4 py-3 text-sm"
                 >
                   <div className="flex items-center gap-4">
                     {city.image_url ? (
@@ -281,10 +281,10 @@ function CitiesPageInner() {
                           city.image_url.includes("?") ? "&" : "?"
                         }v=${encodeURIComponent(city.updated_at ?? "")}`}
                         alt={city.name}
-                        className="h-10 w-10 rounded-md border border-[#E2DED3] object-cover"
+                        className="h-10 w-10 rounded-[10px] border border-[color:var(--line)] object-cover"
                       />
                     ) : null}
-                    <span className="font-medium text-[#2B2B2B]">
+                    <span className="font-medium text-[color:var(--ink)]">
                       {city.name}
                     </span>
                   </div>
@@ -292,14 +292,14 @@ function CitiesPageInner() {
                     <button
                       type="button"
                       onClick={() => handleEditCity(city)}
-                      className="text-[#6B5E4A] hover:text-[#2B2B2B]"
+                      className="text-[color:var(--ac)] hover:text-[color:var(--ink)]"
                     >
                       Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRequestDelete(city)}
-                      className="text-[#8C7A5B] hover:text-[#2B2B2B]"
+                      className="text-[color:var(--mut)] hover:text-[color:var(--ink)]"
                     >
                       Delete
                     </button>
@@ -310,7 +310,7 @@ function CitiesPageInner() {
           )}
         </div>
         {totalPages > 1 ? (
-          <div className="border-t border-[#E2DED3] px-6 py-4">
+          <div className="border-t border-[color:var(--line)] px-6 py-4">
             <Pagination
               page={page}
               totalPages={totalPages}
@@ -329,7 +329,7 @@ function CitiesPageInner() {
       >
         <div className="space-y-5">
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#2B2B2B]">
+            <label className="text-sm font-medium text-[color:var(--ink)]">
               City Name
             </label>
             <input
@@ -337,12 +337,12 @@ function CitiesPageInner() {
               value={cityName}
               onChange={(event) => setCityName(event.target.value)}
               placeholder="e.g., San Francisco"
-              className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+              className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
             />
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#2B2B2B]">
+            <label className="text-sm font-medium text-[color:var(--ink)]">
               City Image
             </label>
             <input
@@ -352,15 +352,15 @@ function CitiesPageInner() {
                 const file = event.target.files?.[0] ?? null;
                 setCityImageFile(file);
               }}
-              className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[#2B2B2B]"
+              className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] file:mr-3 file:rounded-[10px] file:border-0 file:bg-[color:var(--card)] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[color:var(--ink)]"
             />
-            <p className="text-xs text-[#8C7A5B]">
+            <p className="text-xs text-[color:var(--mut)]">
               Upload an image here. 
             </p>
           </div>
 
           {errorMessage ? (
-            <p className="text-xs text-red-600">{errorMessage}</p>
+            <p className="text-xs text-[color:var(--no)]">{errorMessage}</p>
           ) : null}
 
           <div className="flex justify-end gap-3">
@@ -399,7 +399,7 @@ function CitiesPageInner() {
 export default function CitiesPage() {
   return (
     <Suspense
-      fallback={<p className="text-sm text-[#8C7A5B]">Loading cities...</p>}
+      fallback={<p className="text-sm text-[color:var(--mut)]">Loading cities...</p>}
     >
       <CitiesPageInner />
     </Suspense>

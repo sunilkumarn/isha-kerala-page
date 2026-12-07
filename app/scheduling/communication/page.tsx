@@ -275,7 +275,7 @@ export default function CommunicationPage() {
     const pm = [r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : ""].filter(Boolean).join(" · ");
     const dt = r.message_delivered_at ? new Date(r.message_delivered_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
     return (
-      <div key={r.id} className={`rq ${prog === "Monthly Satsang" ? "SA" : "IE"}`}>
+      <div key={r.id} className={`rq ${prog === "Monthly Satsang" ? "SA" : "IE"} cmp${isOpen ? " sel" : ""}`}>
         <div className="top tg" role={mode === "share" ? "button" : undefined} tabIndex={mode === "share" ? 0 : undefined} onClick={() => mode === "share" && setOpen(isOpen ? "" : r.id)}>
           <Tile r={r} />
           <div className="mid">
@@ -343,7 +343,7 @@ export default function CommunicationPage() {
           {lists.central.filter((r) => !r.message_delivered_at).map((r) => {
             const isOpen = open === r.id;
             return (
-              <div key={r.id} className="rq IE">
+              <div key={r.id} className={`rq IE cmp${isOpen ? " sel" : ""}`}>
                 <div className="top tg" role="button" tabIndex={0} onClick={() => setOpen(isOpen ? "" : r.id)}>
                   <Tile r={r} />
                   <div className="mid">

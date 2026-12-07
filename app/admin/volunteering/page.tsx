@@ -29,7 +29,7 @@ const STATUS_BADGE_STYLES: Record<VolunteeringInterest["status"], string> = {
   New: "bg-amber-100 text-amber-900 border-amber-200",
   Contacted: "bg-blue-100 text-blue-900 border-blue-200",
   Active: "bg-emerald-100 text-emerald-900 border-emerald-200",
-  Archived: "bg-slate-100 text-slate-700 border-slate-200",
+  Archived: "bg-[color:var(--chip)] text-[color:var(--ink)] border-[color:var(--line)]",
 };
 
 export default function AdminVolunteeringPage() {
@@ -163,17 +163,17 @@ export default function AdminVolunteeringPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F6F2] px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
+    <div>
       <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[color:var(--line)] bg-[color:var(--card)] p-6 shadow-xs sm:flex-row sm:items-center">
           <div>
-            <span className="inline-block rounded-full bg-[#1F2A63]/10 px-3.5 py-1 text-xs font-semibold text-[#1F2A63]">
+            <span className="inline-block rounded-full bg-[color:color-mix(in_srgb,var(--ac)_10%,transparent)] px-3.5 py-1 text-xs font-semibold text-[color:var(--ac)]">
               Kerala Volunteering
             </span>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="mt-2 text-2xl font-bold tracking-tight text-[color:var(--ink)]">
               Volunteering Interest Submissions
             </h1>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 text-sm text-[color:var(--mut)]">
               Showing {filteredRecords.length} of {records.length} submissions
             </p>
           </div>
@@ -182,7 +182,7 @@ export default function AdminVolunteeringPage() {
             <button
               type="button"
               onClick={loadData}
-              className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              className="rounded-full border border-[color:var(--line)] bg-[color:var(--card)] px-4 py-2 text-sm font-medium text-[color:var(--ink)] transition hover:bg-slate-50"
             >
               Refresh
             </button>
@@ -190,7 +190,7 @@ export default function AdminVolunteeringPage() {
               type="button"
               onClick={exportCsv}
               disabled={filteredRecords.length === 0}
-              className="rounded-full bg-[#F28C18] px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:brightness-95 disabled:opacity-50"
+              className="rounded-full bg-[color:var(--gold)] px-5 py-2 text-sm font-semibold text-[#1a1a1a] shadow-xs transition hover:brightness-95 disabled:opacity-50"
             >
               Export CSV
             </button>
@@ -198,9 +198,9 @@ export default function AdminVolunteeringPage() {
         </div>
 
         {/* Filter Bar */}
-        <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-3">
+        <div className="grid gap-4 rounded-2xl border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-xs sm:grid-cols-3">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[color:var(--mut)]">
               Search
             </label>
             <input
@@ -208,18 +208,18 @@ export default function AdminVolunteeringPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Name, 10-digit mobile, center..."
-              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-[#1F2A63] focus:outline-none focus:ring-2 focus:ring-[#1F2A63]/15"
+              className="mt-1.5 w-full rounded-xl border border-[color:var(--line)] px-3.5 py-2 text-sm focus:border-[color:var(--ac)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--ac)_15%,transparent)]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[color:var(--mut)]">
               Local Center
             </label>
             <select
               value={selectedCenter}
               onChange={(e) => setSelectedCenter(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-[#1F2A63] focus:outline-none focus:ring-2 focus:ring-[#1F2A63]/15"
+              className="mt-1.5 w-full rounded-xl border border-[color:var(--line)] bg-[color:var(--card)] px-3.5 py-2 text-sm focus:border-[color:var(--ac)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--ac)_15%,transparent)]"
             >
               <option value="All">All Centers</option>
               {centers.map((c) => (
@@ -231,7 +231,7 @@ export default function AdminVolunteeringPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[color:var(--mut)]">
               Status
             </label>
             <select
@@ -241,7 +241,7 @@ export default function AdminVolunteeringPage() {
                   e.target.value as (typeof STATUS_OPTIONS)[number]
                 )
               }
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-[#1F2A63] focus:outline-none focus:ring-2 focus:ring-[#1F2A63]/15"
+              className="mt-1.5 w-full rounded-xl border border-[color:var(--line)] bg-[color:var(--card)] px-3.5 py-2 text-sm focus:border-[color:var(--ac)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--ac)_15%,transparent)]"
             >
               {STATUS_OPTIONS.map((s) => (
                 <option key={s} value={s}>
@@ -253,16 +253,16 @@ export default function AdminVolunteeringPage() {
         </div>
 
         {errorMsg && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="rounded-xl border border-[color:color-mix(in_srgb,var(--no)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--no)_10%,var(--card))] px-4 py-3 text-sm text-[color:var(--no)]">
             {errorMsg}
           </div>
         )}
 
         {/* Data Table */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+        <div className="overflow-hidden rounded-2xl border border-[color:var(--line)] bg-[color:var(--card)] shadow-xs">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+            <table className="min-w-full divide-y divide-[color:var(--line)] text-left text-sm">
+              <thead className="bg-[color:var(--sel)] text-xs font-semibold uppercase tracking-wider text-[color:var(--mut)]">
                 <tr>
                   <th className="px-4 py-3.5">Volunteer</th>
                   <th className="px-4 py-3.5">Contact</th>
@@ -271,12 +271,12 @@ export default function AdminVolunteeringPage() {
                   <th className="px-4 py-3.5">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[color:var(--line)]">
                 {loading ? (
                   <tr>
                     <td
                       colSpan={5}
-                      className="px-4 py-10 text-center text-slate-500"
+                      className="px-4 py-10 text-center text-[color:var(--mut)]"
                     >
                       Loading submissions...
                     </td>
@@ -285,19 +285,19 @@ export default function AdminVolunteeringPage() {
                   <tr>
                     <td
                       colSpan={5}
-                      className="px-4 py-10 text-center text-slate-500"
+                      className="px-4 py-10 text-center text-[color:var(--mut)]"
                     >
                       No volunteering submissions match the current filters.
                     </td>
                   </tr>
                 ) : (
                   filteredRecords.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/70">
+                    <tr key={item.id} className="hover:bg-[color:var(--chip)]">
                       <td className="px-4 py-4 align-top">
-                        <div className="font-semibold text-slate-900">
+                        <div className="font-semibold text-[color:var(--ink)]">
                           {item.full_name}
                         </div>
-                        <div className="mt-0.5 text-xs text-slate-500">
+                        <div className="mt-0.5 text-xs text-[color:var(--mut)]">
                           {new Date(item.created_at).toLocaleDateString("en-IN", {
                             day: "2-digit",
                             month: "short",
@@ -307,24 +307,24 @@ export default function AdminVolunteeringPage() {
                       </td>
 
                       <td className="px-4 py-4 align-top">
-                        <div className="font-medium text-slate-800">
+                        <div className="font-medium text-[color:var(--ink)]">
                           {item.mobile_number}
                         </div>
                         {item.whatsapp_number &&
                           item.whatsapp_number !== item.mobile_number && (
-                            <div className="text-xs text-slate-500">
+                            <div className="text-xs text-[color:var(--mut)]">
                               WA: {item.whatsapp_number}
                             </div>
                           )}
                         {item.email && (
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-[color:var(--mut)]">
                             {item.email}
                           </div>
                         )}
                       </td>
 
                       <td className="px-4 py-4 align-top">
-                        <span className="inline-flex items-center rounded-full bg-[#1F2A63]/10 px-3 py-1 text-xs font-semibold text-[#1F2A63]">
+                        <span className="inline-flex items-center rounded-full bg-[color:color-mix(in_srgb,var(--ac)_10%,transparent)] px-3 py-1 text-xs font-semibold text-[color:var(--ac)]">
                           {item.local_center}
                         </span>
                       </td>
@@ -335,19 +335,19 @@ export default function AdminVolunteeringPage() {
                             {item.areas_of_interest.map((area) => (
                               <span
                                 key={area}
-                                className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700"
+                                className="rounded-[10px] bg-[color:var(--chip)] px-2 py-0.5 text-xs text-[color:var(--ink)]"
                               >
                                 {area}
                               </span>
                             ))}
                           </div>
                         ) : (
-                          <span className="text-xs text-slate-400">
+                          <span className="text-xs text-[color:var(--mut)]">
                             Not specified
                           </span>
                         )}
                         {item.availability && (
-                          <div className="mt-1.5 text-xs text-slate-600">
+                          <div className="mt-1.5 text-xs text-[color:var(--mut)]">
                             Availability: {item.availability}
                           </div>
                         )}

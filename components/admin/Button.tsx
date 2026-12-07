@@ -7,12 +7,12 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const baseStyles =
-  "inline-flex cursor-pointer items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex cursor-pointer items-center justify-center rounded-[10px] px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60";
 
 const variantStyles: Record<NonNullable<ButtonProps["variant"]>, string> = {
-  primary: "bg-[#6B5E4A] text-white hover:bg-[#5A4E3D]",
+  primary: "bg-[color:var(--ac)] text-[color:var(--on)] hover:bg-[color:color-mix(in_srgb,var(--ac)_85%,black)]",
   secondary:
-    "border border-[#E2DED3] bg-white text-[#2B2B2B] hover:bg-[#F6F4EF]",
+    "border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink)] hover:bg-[color:var(--bg)]",
 };
 
 export default function Button({

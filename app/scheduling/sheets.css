@@ -1074,32 +1074,61 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .fb2 .fsort>span::before{content:"\2195";margin-right:6px}
 
 /* Requests list: compact rows. Date, centre, program and language on one line each; the full card opens beside (desktop) or under (mobile) the row. */
-.sch .rql .rqlist{border-top:1px solid var(--line)}
-.sch .rql .rq.cmp{margin:0;padding:9px 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--card);box-shadow:inset 3px 0 0 var(--pc)}
-.sch .rql .rq.cmp:hover{background:var(--chip)}
-.sch .rql .rq.cmp.sel{border:0;border-bottom:1px solid var(--line);background:var(--pt);box-shadow:inset 4px 0 0 var(--pc)}
-.sch .rql .rq.cmp .top{display:grid;grid-template-columns:46px minmax(0,1fr);column-gap:10px;row-gap:4px;align-items:start}
-.sch .rql .rq.cmp .tile{grid-row:1 / span 2;min-width:46px;border-width:1px;border-radius:9px}
-.sch .rql .rq.cmp .tile b{font-size:10px;padding:1px 4px;letter-spacing:.03em}
-.sch .rql .rq.cmp .tile .d{font-size:15px;padding:3px 4px 0}
-.sch .rql .rq.cmp .tile .w{font-size:10px;padding-bottom:3px}
-.sch .rql .rq.cmp .mid{grid-column:2;grid-row:1}
-.sch .rql .rq.cmp .cen{font-size:15px;font-weight:700}
-.sch .rql .rq.cmp .prog{display:block;margin-top:1px;line-height:1.35}
-.sch .rql .rq.cmp .pb{display:inline;margin:0;font-size:13.5px;font-weight:700}
-.sch .rql .rq.cmp .pb i{width:8px;height:8px;margin-right:6px;vertical-align:baseline}
-.sch .rql .rq.cmp .pm{display:inline;font-size:13px}
-.sch .rql .rq.cmp .pm::before{content:" · "}
-.sch .rql .rq.cmp .cwho{margin-top:3px;font-size:12.5px}
-.sch .rql .rq.cmp .rt2{grid-column:2;grid-row:2;width:auto;order:0;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:6px;text-align:left}
-.sch .rql .rq.cmp .rt2 .stc{padding:2px 9px;font-size:11.5px;font-weight:600}
+.sch .rqlist{border-top:1px solid var(--line)}
+.sch .rqlist .rq.cmp{margin:0;padding:9px 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--card);box-shadow:inset 3px 0 0 var(--pc)}
+.sch .rqlist .rq.cmp:hover{background:var(--chip)}
+.sch .rqlist .rq.cmp.sel{border:0;border-bottom:1px solid var(--line);background:var(--pt);box-shadow:inset 4px 0 0 var(--pc)}
+.sch .rqlist .rq.cmp .top{display:grid;grid-template-columns:46px minmax(0,1fr);column-gap:10px;row-gap:4px;align-items:start}
+.sch .rqlist .rq.cmp .tile{grid-row:1 / span 2;min-width:46px;border-width:1px;border-radius:9px}
+.sch .rqlist .rq.cmp .tile b{font-size:10px;padding:1px 4px;letter-spacing:.03em}
+.sch .rqlist .rq.cmp .tile .d{font-size:15px;padding:3px 4px 0}
+.sch .rqlist .rq.cmp .tile .w{font-size:10px;padding-bottom:3px}
+.sch .rqlist .rq.cmp .mid{grid-column:2;grid-row:1}
+.sch .rqlist .rq.cmp .cen{font-size:15px;font-weight:700}
+.sch .rqlist .rq.cmp .prog{display:block;margin-top:1px;line-height:1.35}
+.sch .rqlist .rq.cmp .pb{display:inline;margin:0;font-size:13.5px;font-weight:700}
+.sch .rqlist .rq.cmp .pb i{width:8px;height:8px;margin-right:6px;vertical-align:baseline}
+.sch .rqlist .rq.cmp .pm{display:inline;font-size:13px}
+.sch .rqlist .rq.cmp .pm::before{content:" · "}
+.sch .rqlist .rq.cmp .cwho{margin-top:3px;font-size:12.5px}
+.sch .rqlist .rq.cmp .rt2{grid-column:2;grid-row:2;width:auto;order:0;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:6px;text-align:left}
+.sch .rqlist .rq.cmp .rt2 .stc{padding:2px 9px;font-size:11.5px;font-weight:600}
 /* The status word is neutral; colour is kept for things that need action (venue changed, red). */
-.sch .rql .rq.cmp .rt2 .stc:not(.wn):not(.rd){background:var(--chip);color:var(--mut)}
-.sch .rql .rq.cmp .fsm{margin:4px 0 0 56px}
+.sch .rqlist.nst .rq.cmp .rt2 .stc:not(.wn):not(.rd){background:var(--chip);color:var(--mut)}
+.sch .rqlist .rq.cmp .fsm{margin:4px 0 0 56px}
 @media(min-width:561px){
-  .sch .rql .rq.cmp .top{grid-template-columns:46px minmax(0,1fr) auto;align-items:center}
-  .sch .rql .rq.cmp .tile{grid-row:1}
-  .sch .rql .rq.cmp .rt2{grid-column:3;grid-row:1;justify-content:flex-end}
-  .sch .rql .rq.cmp .rup{position:static;margin:0}
+  .sch .rqlist .rq.cmp .top{grid-template-columns:46px minmax(0,1fr) auto;align-items:center}
+  .sch .rqlist .rq.cmp .tile{grid-row:1}
+  .sch .rqlist .rq.cmp .rt2{grid-column:3;grid-row:1;justify-content:flex-end}
+  .sch .rqlist .rq.cmp .rup{position:static;margin:0}
 }
-.sch .rql .mh{font-size:12px;font-weight:700;color:var(--mut);padding:10px 12px 6px;background:var(--bg);border-bottom:1px solid var(--line)}
+.sch .rqlist .mh{font-size:12px;font-weight:700;color:var(--mut);padding:10px 12px 6px;background:var(--bg);border-bottom:1px solid var(--line)}
+
+/* ===== One look across every page ===== */
+/* Page header: same title size, subtitle and spacing everywhere. */
+.sch .pghd,.sch .igtop .pghd{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sch .pghd h1,.sch .igtop h1,.sch .sch-form h1,.sch .spg h1{margin:0;font-size:24px;line-height:1.2;font-weight:700}
+.sch .pghd .sub{font-size:13px;max-width:640px;margin:0}
+.sch .igtop,.sch .spg>.pghd,.sch .sch-form>.pghd{margin-bottom:14px}
+@media(max-width:560px){.sch .pghd h1,.sch .igtop h1,.sch .sch-form h1,.sch .spg h1{font-size:20px}}
+/* In-page tabs: the grey tray with a white active tab, whichever component draws them. */
+.sch .seg,.sch .igtabs{display:inline-flex;flex-wrap:nowrap;gap:4px;padding:4px;background:var(--chip);border:0;border-radius:12px;max-width:100%;overflow-x:auto}
+.sch .seg button,.sch .igtabs button{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;min-height:38px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--mut);font-weight:600;font-size:14px;white-space:nowrap;box-shadow:none}
+.sch .seg button.on,.sch .seg button[aria-selected="true"],.sch .igtabs button[aria-selected="true"]{background:var(--card);color:var(--ink);border:0;box-shadow:0 0 0 1px var(--line)}
+.sch.sch .seg button{min-height:38px!important;padding:0 14px!important;border-radius:9px!important}
+.sch .igtabs{width:max-content;margin:10px 0 14px}
+/* The Add program button is a normal primary button. */
+.sch .igadd{border-radius:10px;font-size:15px;font-weight:600;padding:0 16px;min-height:44px;border:1.5px solid var(--ac)}
+
+/* People, and every other list of people or records, use the same rows. */
+.sch .pgd{display:block;margin-top:10px;border-top:1px solid var(--line)}
+.sch .pgd .pc{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 12px;background:var(--card);box-shadow:none;align-items:center;gap:12px}
+.sch .pgd .pc:hover{background:var(--chip);border-color:var(--line);box-shadow:none}
+.sch .pgd .pc .av{width:36px;height:36px;font-size:13px}
+.sch .pgd .pc .pb b{font-size:15px}
+.sch .pgd .pc .chs{margin-top:5px}
+.sch .pgd .pc .chip{background:var(--chip);color:var(--mut);font-weight:600}
+/* Tables (settings, fees, institutions, short links): same hairlines, padding and hover as the rows. */
+.sch table.stt th,.sch table.mx th{font-size:12px;font-weight:600;color:var(--mut);padding:8px 12px}
+.sch table.stt td{padding:9px 12px;border-top:1px solid var(--line)}
+.sch table.stt tbody tr:hover{background:var(--chip)}

@@ -13,7 +13,7 @@ export default function SatsangIshangaCalendar() {
   return (
     <div className="igpage">
       <div className="igtop">
-        <div><h1>Satsang Ishanga Calendar</h1><div className="sub">Mark the centres that have Satsang each Sunday, then drag an ishanga onto each.</div></div>
+        <div className="pghd"><h1>Satsang Ishanga Calendar</h1><div className="sub">Mark the centres that have Satsang each Sunday, then drag an ishanga onto each.</div></div>
       </div>
       <SatsangPlan okFor={(t) => canPlan && canPlanFor(me, t)} canPlan={canPlan} canSlots={canSlots} email={me?.email} initialDate={q?.get("date") ?? undefined} initialCentre={q?.get("centre") ?? undefined} />
     </div>

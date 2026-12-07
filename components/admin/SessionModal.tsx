@@ -181,7 +181,7 @@ export default function SessionModal({
     >
       <div className="space-y-5">
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">Program</label>
+          <label className="text-sm font-medium text-[color:var(--ink)]">Program</label>
           <select
             value={programId ?? ""}
             onChange={(event) => {
@@ -192,7 +192,7 @@ export default function SessionModal({
               }
               setProgramId(value ? value : null);
             }}
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)]"
           >
             <option value="">Select Program</option>
             {sortedPrograms.map((program) => (
@@ -205,7 +205,7 @@ export default function SessionModal({
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">City</label>
+          <label className="text-sm font-medium text-[color:var(--ink)]">City</label>
           <select
             value={cityId ?? ""}
             onChange={(event) => {
@@ -217,7 +217,7 @@ export default function SessionModal({
               setCityId(value ? value : null);
               setVenueId(null);
             }}
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)]"
           >
             <option value="">Select City</option>
             {cities.map((city) => (
@@ -230,7 +230,7 @@ export default function SessionModal({
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">Venue</label>
+          <label className="text-sm font-medium text-[color:var(--ink)]">Venue</label>
           <select
             value={venueId ?? ""}
             onChange={(event) => {
@@ -241,7 +241,7 @@ export default function SessionModal({
               }
               setVenueId(value ? value : null);
             }}
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)]"
           >
             <option value="">Select Venue</option>
             {filteredVenues.map((venue) => (
@@ -254,7 +254,7 @@ export default function SessionModal({
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">Contact</label>
+          <label className="text-sm font-medium text-[color:var(--ink)]">Contact</label>
           <select
             value={contactId ?? ""}
             onChange={(event) => {
@@ -265,7 +265,7 @@ export default function SessionModal({
               }
               setContactId(value ? value : null);
             }}
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)]"
           >
             <option value="">Select Contact</option>
             {sortedContacts.map((contact) => (
@@ -279,64 +279,64 @@ export default function SessionModal({
 
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#2B2B2B]">
+            <label className="text-sm font-medium text-[color:var(--ink)]">
               Start Date
             </label>
             <input
               type="date"
               value={startDate}
               onChange={(event) => setStartDate(event.target.value)}
-              className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+              className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
             />
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#2B2B2B]">
+            <label className="text-sm font-medium text-[color:var(--ink)]">
               End Date (Optional)
             </label>
             <input
               type="date"
               value={endDate}
               onChange={(event) => setEndDate(event.target.value)}
-              className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+              className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
             />
           </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#2B2B2B]">
+            <label className="text-sm font-medium text-[color:var(--ink)]">
               Start Time (Optional)
             </label>
             <input
               type="time"
               value={startTime}
               onChange={(event) => setStartTime(event.target.value)}
-              className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+              className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
             />
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#2B2B2B]">
+            <label className="text-sm font-medium text-[color:var(--ink)]">
               End Time (Optional)
             </label>
             <input
               type="time"
               value={endTime}
               onChange={(event) => setEndTime(event.target.value)}
-              className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+              className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
             />
           </div>
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium text-[#2B2B2B]">
+          <label className="text-sm font-medium text-[color:var(--ink)]">
             Language
           </label>
           <select
             value={language}
             onChange={(event) => setLanguage(event.target.value)}
-            className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B]"
+            className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)]"
           >
             <option value="">Select language (optional)</option>
             <option value="English">English</option>
@@ -344,19 +344,19 @@ export default function SessionModal({
           </select>
         </div>
 
-        <label className="flex items-center justify-between rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B]">
+        <label className="flex items-center justify-between rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)]">
           Registrations Open?
           <input
             type="checkbox"
             checked={registrationsAllowed}
             onChange={(event) => setRegistrationsAllowed(event.target.checked)}
-            className="h-4 w-4 rounded border-[#E2DED3] text-[#6B5E4A] focus:ring-[#8C7A5B]"
+            className="h-4 w-4 rounded border-[color:var(--line)] text-[color:var(--ac)] focus:ring-[color:var(--mut)]"
           />
         </label>
 
         {registrationsAllowed ? (
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#2B2B2B]">
+            <label className="text-sm font-medium text-[color:var(--ink)]">
               Registration Link
             </label>
             <input
@@ -364,33 +364,33 @@ export default function SessionModal({
               value={registrationLink}
               onChange={(event) => setRegistrationLink(event.target.value)}
               placeholder="https://..."
-              className="w-full rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B] outline-none focus:border-[#8C7A5B]"
+              className="w-full rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--mut)]"
             />
           </div>
         ) : null}
 
-        <label className="flex items-center justify-between rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B]">
+        <label className="flex items-center justify-between rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)]">
           Open without Registration (Walk-in allowed)
           <input
             type="checkbox"
             checked={openWithoutRegistration}
             onChange={(event) => setOpenWithoutRegistration(event.target.checked)}
-            className="h-4 w-4 rounded border-[#E2DED3] text-[#6B5E4A] focus:ring-[#8C7A5B]"
+            className="h-4 w-4 rounded border-[color:var(--line)] text-[color:var(--ac)] focus:ring-[color:var(--mut)]"
           />
         </label>
 
-        <label className="flex items-center justify-between rounded-md border border-[#E2DED3] bg-[#F6F4EF] px-3 py-2 text-sm text-[#2B2B2B]">
+        <label className="flex items-center justify-between rounded-[10px] border border-[color:var(--line)] bg-[color:var(--bg)] px-3 py-2 text-sm text-[color:var(--ink)]">
           Publish this session
           <input
             type="checkbox"
             checked={isPublished}
             onChange={(event) => setIsPublished(event.target.checked)}
-            className="h-4 w-4 rounded border-[#E2DED3] text-[#6B5E4A] focus:ring-[#8C7A5B]"
+            className="h-4 w-4 rounded border-[color:var(--line)] text-[color:var(--ac)] focus:ring-[color:var(--mut)]"
           />
         </label>
 
         {errorMessage ? (
-          <p className="text-sm text-[#8C7A5B]">{errorMessage}</p>
+          <p className="text-sm text-[color:var(--mut)]">{errorMessage}</p>
         ) : null}
 
         <div className="flex justify-end gap-3">
