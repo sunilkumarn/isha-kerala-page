@@ -1736,3 +1736,7 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .sfchip{min-height:0!important;height:auto!important;padding:6px 14px!important;border-radius:999px!important;border:1.5px solid var(--line)!important;background:transparent!important;color:var(--ink)!important;font-size:13px;font-weight:600}
 .sch .sfchip.on{background:var(--ink)!important;color:var(--card)!important;border-color:var(--ink)!important}
 @media(max-width:800px){.sch .sfg{grid-template-columns:1fr}}
+.sch .sfl{max-height:min(56vh,480px);overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-right:2px;scrollbar-width:thin}
+@media(max-width:800px){.sch .sfl{max-height:260px}}
+.sch .belli.k-ct .belld{background:#C98A00}
+.sch .ova.k-contact{--kc:#C98A00}

@@ -196,6 +196,12 @@ export const venueChangeOf = (r: { details?: Record<string, unknown> | null }): 
   // A warning, not a task: it shows for two weeks after the change.
   return v && !v.closedAt && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
 };
+/** An enquiry contact change made after the request was confirmed. Which teams must act is worked out when it is saved. */
+export type ContactChange = { from1?: string; from2?: string; to1: string; to2?: string; at: string; by?: string; reason?: string; needs?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
+export const contactChangeOf = (r: { details?: Record<string, unknown> | null }): ContactChange | null => {
+  const v = r.details?.contactChange as ContactChange | undefined;
+  return v && !v.closedAt && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
+};
 export const VC_TEAMS: Record<string, string> = { web: "Web update (Ashram portal)", creative: "Creative (poster)", comm: "Communication (message)" };
 export const VC_DONE: Record<string, string> = { web: "Portal updated", creative: "Poster updated", comm: "Message resent" };
 

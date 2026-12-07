@@ -11,6 +11,7 @@ import { suggestForNewVenue } from "@/lib/venueMl";
 import VenueMl, { type VenueMlRow } from "./VenueMl";
 import BoardingMl from "./BoardingMl";
 import VenueChange from "./VenueChange";
+import ContactChange from "./ContactChange";
 import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Hist = { id: number; at: string; by_email: string | null; action: string | null };
@@ -567,6 +568,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           ...(["Inner Engineering", "Monthly Satsang"].includes(baseName(r.program_name)) && (r.creative_state || r.message_delivered_at) ? ["comm"] : []),
         ]}
       />
+
+      <ContactChange r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst} />
 
       {boardStage && needBoardMl && (
         <div className="rb"><BoardingMl r={r as unknown as { id: string; details: Record<string, unknown> | null }} canEdit required={needBoardMl} onSaved={() => { void done(); }} /></div>

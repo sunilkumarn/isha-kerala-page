@@ -5,7 +5,7 @@ import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "r
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, webSubmitted, type RequestRow } from "@/lib/scheduling";
+import { creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
@@ -157,7 +157,7 @@ function Home() {
   const [adf, setAdf] = useState("all");
   const load = useCallback(async () => {
     const cols = slim
-      ? "id, city_id, program_name, status, start_date, end_date, language, teacher_id, created_at, updated_at, sender:details->>sender, vc:details->venueChange, cxr:details->>cxReason, cities(name)"
+      ? "id, city_id, program_name, status, start_date, end_date, language, teacher_id, created_at, updated_at, sender:details->>sender, vc:details->venueChange, cc:details->contactChange, cxr:details->>cxReason, cities(name)"
       : "id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, name_ml, address_ml, ml_source), teachers(name)";
     const { data, error } = await supabase
       .from("requests")
@@ -166,8 +166,8 @@ function Home() {
       .limit(1000);
     if (error) setError(error.message);
     else {
-      const list = (data ?? []) as unknown as (Row & { sender?: string | null; vc?: unknown; cxr?: string | null })[];
-      setRows(slim ? list.map((x) => ({ ...x, details: { ...(x.sender ? { sender: x.sender } : {}), ...(x.vc ? { venueChange: x.vc } : {}), ...(x.cxr ? { cxReason: x.cxr } : {}) } })) : list);
+      const list = (data ?? []) as unknown as (Row & { sender?: string | null; vc?: unknown; cc?: unknown; cxr?: string | null })[];
+      setRows(slim ? list.map((x) => ({ ...x, details: { ...(x.sender ? { sender: x.sender } : {}), ...(x.vc ? { venueChange: x.vc } : {}), ...(x.cc ? { contactChange: x.cc } : {}), ...(x.cxr ? { cxReason: x.cxr } : {}) } })) : list);
       setFull(!slim);
     }
     if (!slim) {
@@ -297,7 +297,7 @@ function Home() {
       <button className={`ovs ${c}${n ? "" : " zero"}`} onClick={() => go(k)}><span className="ovn">{n}</span><span className="ovl">{t}</span><span className="ovsb">{sub}</span></button>
     );
     // Needs action: one row per request, in the order a person should deal with them.
-    type Ai = { r: Row; k: "venue" | "cx" | "soon" | "wait" | "unas"; tag: string; line: string; holder: string; pend?: string[] };
+    type Ai = { r: Row; k: "venue" | "contact" | "cx" | "soon" | "wait" | "unas"; tag: string; line: string; holder: string; pend?: string[] };
     const dTo = (r: Row) => (r.start_date ? Math.round((Date.parse(r.start_date) - Date.parse(todayK)) / 864e5) : null);
     const passed = (r: Row) => (r.end_date ?? r.start_date ?? todayK) < todayK;
     const TEAM: Record<string, string> = { web: "Web update", creative: "Creative", comm: "Communication" };
@@ -313,6 +313,11 @@ function Home() {
           const pend = (vc.needs ?? []).filter((t) => !vc.acks?.[t]).map((t) => TEAM[t] ?? t);
           if (pend.length || !(vc.needs ?? []).length) { ai.push({ r, k: "venue", tag: "Venue changed", line: `${city} centre changed the venue · ${shortWhen(vc.at.slice(0, 10))}`, holder: pend.join(", ") || "Web update", pend }); return; }
         }
+        const ccg = contactChangeOf(r);
+        if (ccg) {
+          const pend = (ccg.needs ?? []).filter((t) => !ccg.acks?.[t]).map((t) => TEAM[t] ?? t);
+          if (pend.length) { ai.push({ r, k: "contact", tag: "Contact changed", line: `${city} · ${ccg.from1 || "none"} to ${ccg.to1} · ${shortWhen(ccg.at.slice(0, 10))}`, holder: pend.join(", "), pend }); return; }
+        }
         if (r.status === "Cancelled") {
           if (waitDays(r) <= 7) ai.push({ r, k: "cx", tag: "Cancelled", line: `Cancelled ${waitDays(r) <= 0 ? "today" : waitDays(r) === 1 ? "yesterday" : `${waitDays(r)} days ago`}${d.cxReason ? ` · "${String(d.cxReason)}"` : ""}`, holder: "Scheduling" });
           return;
@@ -325,7 +330,7 @@ function Home() {
         if (open && !r.teacher_id && n !== null && n <= 14 && assign[r.program_name] === "Required" && !/hatha/i.test(baseName(r.program_name))) ai.push({ r, k: "unas", tag: "Unassigned", line: `Starts in ${n <= 0 ? 0 : n} days · no Ishanga assigned`, holder: "Program Scheduling" });
       });
     }
-    const ORD = ["venue", "cx", "soon", "wait", "unas"];
+    const ORD = ["venue", "contact", "cx", "soon", "wait", "unas"];
     ai.sort((a, b) => ORD.indexOf(a.k) - ORD.indexOf(b.k) || (a.r.start_date ?? "9").localeCompare(b.r.start_date ?? "9"));
     const aiN = (k: string) => ai.filter((x) => k === "all" || x.k === k).length;
     const aiShown = ai.filter((x) => adf === "all" || x.k === adf);
@@ -380,7 +385,7 @@ function Home() {
         {admin && ai.length > 0 && (
           <div className="card ovc"><div className="cardh"><h2>Needs action</h2><span className="sub">Select one to open it</span></div>
             <div className="ovf">
-              {([["all", "All"], ["venue", "Venue changed"], ["cx", "Cancelled"], ["soon", "Starting soon"], ["wait", "Waiting"], ["unas", "Unassigned"]] as [string, string][]).filter(([k]) => k === "all" || aiN(k) > 0).map(([k, l]) => (
+              {([["all", "All"], ["venue", "Venue changed"], ["contact", "Contact changed"], ["cx", "Cancelled"], ["soon", "Starting soon"], ["wait", "Waiting"], ["unas", "Unassigned"]] as [string, string][]).filter(([k]) => k === "all" || aiN(k) > 0).map(([k, l]) => (
                 <button key={k} type="button" className={`ovfc${adf === k ? " on" : ""}`} aria-pressed={adf === k} onClick={() => setAdf(k)}>{l} {aiN(k)}</button>
               ))}
             </div>
