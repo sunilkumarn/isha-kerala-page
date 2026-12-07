@@ -154,7 +154,7 @@ export default function CreativesPage() {
     return out.sort((x, y) => rank[x.tag] - rank[y.tag] || (x.r.start_date ?? "").localeCompare(y.r.start_date ?? ""));
   }, [mine, today]);
   const TAG = { cx: "Cancelled", venue: "Venue changed", chg: "Changes requested", start: "Starting soon" } as const;
-  const openRow = (r: Row) => { setFilter("all"); setQ(r.program_name); setOpen(r.id); setView("list"); };
+  const openRow = (r: Row) => { setFilter(coord ? keyOf(r) : "all"); setQ(r.program_name); setOpen(r.id); setView("list"); };
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -229,7 +229,7 @@ export default function CreativesPage() {
   const tabBar = (
     <div className="inr" role="tablist">
       <button className={`tb${view === "dash" ? " on" : ""}`} role="tab" aria-selected={view === "dash"} onClick={() => setView("dash")}><Ic n="chart" />Dashboard</button>
-      {([...KEYS.map((k) => [k, LABEL[k], counts[k]]), ["all", "All", mine.length]] as [string, string, number][]).map(([k, label, n]) => (
+      {(KEYS.map((k) => [k, LABEL[k], counts[k]]) as [string, string, number][]).map(([k, label, n]) => (
         <button key={k} className={`tb${view === "list" && filter === k ? " on" : ""}`} role="tab" aria-selected={view === "list" && filter === k} onClick={() => { setFilter(k as "all" | Key); setView("list"); }}>{label}{n ? <i>{n}</i> : null}</button>
       ))}
     </div>
