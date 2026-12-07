@@ -56,8 +56,8 @@ const openChanges = (r: Row) => (r.creative_changes ?? []).filter((x) => !x.done
 function Tile({ r }: { r: Row }) {
   if (!r.start_date) return <div className="tile"><b>TBD</b><div className="d">–</div><div className="w">&nbsp;</div></div>;
   const e = r.end_date ?? r.start_date, a = ymd(r.start_date), b = ymd(e), same = r.start_date === e;
-  const mm = MON[a[1] - 1] + (a[1] === b[1] ? "" : `–${MON[b[1] - 1]}`);
-  return <div className="tile"><b>{mm}</b><div className="d">{same ? a[2] : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
+  const mm = a[1] === b[1] ? MON[a[1] - 1] : `${b[2]} ${MON[b[1] - 1]}`;
+  return <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
 }
 
 export default function CreativesPage() {
@@ -347,16 +347,16 @@ export default function CreativesPage() {
                     <div className="cen">{r.status === "Central" ? s(r.details?.title) || "Central creative" : r.cities?.name}</div>
                     <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-                      {since && <span className="stc mu"><Ic n="clock" />{since}</span>}
+                      {since && <span className="snc">{since}</span>}
                       {r.creative_assignee && k !== "ready" && k !== "cx" && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
                       {(r.creative_links ?? []).length > 0 && <span className="stc mu">{(r.creative_links ?? []).length} link{(r.creative_links ?? []).length === 1 ? "" : "s"}</span>}
-                      {openChanges(r).length > 0 && k === "assigned" && <span className="stc wa"><Ic n="alert" />Changes requested</span>}
                     </div>
                   </div>
                   <div className="rt2">
                     {!gone(r) && r.status !== "Central" && venueChangeOf(r) ? <span className="stc wn"><Ic n="alert" />Venue changed</span> : null}
+                    {openChanges(r).length > 0 && k === "assigned" ? <span className="stc wa"><Ic n="alert" />Changes requested</span> : null}
                     {r.status !== "Central" && (() => { const c = reqChip(r.status, !!r.details?.webSubmittedAt); return <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span>; })()}
-                    {!gone(r) && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
+                    {!gone(r) && !(k === "assigned" && r.creative_assignee) && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
                   </div>
                 </div>
                 {!wide && isOpen && detail(r)}

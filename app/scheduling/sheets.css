@@ -1297,3 +1297,15 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .rq .ln:has(.cpi),.sch .pdp .ln:has(.cpi),.sch .pdp .info .ln:has(.cpi){align-items:center}
 .sch .rq .ln:has(.cpi)>.ic,.sch .pdp .ln:has(.cpi)>.ic,.sch .pdp .info .ln:has(.cpi)>.ic{margin-top:0}
 .sch .rq .ln .cpi,.sch .pdp .ln .cpi,.sch .pdp .info .ln .cpi{vertical-align:middle;margin-top:-6px;margin-bottom:-6px}
+
+/* Creatives rows: quieter meta, cross-month dates, no dangling separators */
+.sch .rq .snc{font-size:12.5px;color:var(--mut)}
+.sch .rqlist .rq.cmp .tile .d.x{flex:1 0 100%}
+.sch .rqlist .rq.cmp .pm{white-space:nowrap}
+/* Info flags (games ground, class materials) are facts, not statuses: neutral */
+.sch .rq .fg.v{background:var(--card);border-color:var(--line);color:var(--ink)}
+/* Venue-changed notice: calm card, colour only on the pin and a thin edge */
+.sch .vcb{background:var(--card)!important;border:1px solid var(--line)!important;border-left:3px solid var(--warn)!important;border-radius:10px!important}
+.sch .vcb .vct{color:var(--ink)}
+.sch .vcb .vct .ic{color:var(--warn)}
+.sch .vcb .vcl{color:var(--ink)}

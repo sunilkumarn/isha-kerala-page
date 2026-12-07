@@ -6,7 +6,7 @@ import { VC_TEAMS, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { Ic } from "./Icons";
 
 type V = { id: string; name: string; name_ml: string | null };
-const dmy = (s?: string) => (s ? new Date(s).toLocaleDateString("en-GB") : "");
+const dmy = (s?: string) => (s ? new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 
 /** After a program is confirmed only its venue may change. This shows the open change to everyone and lets each team mark its part done. */
 export default function VenueChange({ r, canChange, needs, onDone }: { r: RequestRow; canChange: boolean; needs: string[]; onDone: () => void }) {

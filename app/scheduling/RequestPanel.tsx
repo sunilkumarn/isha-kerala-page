@@ -418,8 +418,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             if (!i.ok) lnk = edit;
           }
         }
-        if (d.gamesGround && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="gg" className={`fg ${d.gamesGround === "Yes" ? "y" : "n"}`} title={d.gamesGround === "Yes" ? "Games ground available" : "No games ground"}><Ic n="ball" />Games ground</span>);
-        if (d.classMaterials && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="cm" className={`fg ${d.classMaterials === "Yes" ? "y" : "n"}`} title={d.classMaterials === "Yes" ? "Class materials arranged" : "Class materials not arranged"}><Ic n="folder" />Class materials</span>);
+        if (d.gamesGround && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="gg" className={`fg ${d.gamesGround === "Yes" ? "v" : "n"}`} title={d.gamesGround === "Yes" ? "Games ground available" : "No games ground"}><Ic n="ball" />Games ground</span>);
+        if (d.classMaterials && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="cm" className={`fg ${d.classMaterials === "Yes" ? "v" : "n"}`} title={d.classMaterials === "Yes" ? "Class materials arranged" : "Class materials not arranged"}><Ic n="folder" />Class materials</span>);
         if (d.closingMorning === true || d.closingMorning === "Yes") chips.push(<span key="cl" className="fg v"><Ic n="clock" />Closing day: morning only</span>);
         if (hatha) chips.push(<span key="rh" className="fg v"><Ic n="users" />Registration by centre</span>);
         return chips.length ? <div className="flags" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>{chips}{lnk}</div> : null;
