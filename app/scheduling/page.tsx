@@ -80,8 +80,9 @@ function RowCard({ r, sel, open, onPick, staff, fs, children }: { r: Row; sel: b
           <div className="cen">{r.cities?.name}</div>
           <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
+          {venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}
         </div>
-        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} />{venueChangeOf(r) ? <span className="stc wn"><Ic n="alert" />Venue changed</span> : null}{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
+        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{paid && <span className="rup" title="Paid" aria-label="Paid"><Ic n="rupee" /></span>}</div>
       </div>
       {fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}
       {children}
