@@ -1469,10 +1469,10 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .ovsb{font-size:12px;color:var(--mut)}
 .sch .ovseg3{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--chip);margin:14px 0 8px}
 .sch .ovseg3 i{display:block;height:100%}
-.sch .ovseg3 .s1,.sch .ovseg .s1,.sch .ovdot.s1{background:var(--s1)}
-.sch .ovseg3 .s2,.sch .ovseg .s2,.sch .ovdot.s2{background:var(--s2)}
-.sch .ovseg3 .s3,.sch .ovseg .s3,.sch .ovdot.s3{background:var(--s3)}
-.sch .ovseg .s4,.sch .ovdot.s4{background:var(--s4)}
+.sch .ovseg3 .s1,.sch .ovdot.s1{background:var(--s1)}
+.sch .ovseg3 .s2,.sch .ovdot.s2{background:var(--s2)}
+.sch .ovseg3 .s3,.sch .ovdot.s3{background:var(--s3)}
+.sch .ovdot.s4{background:var(--s4)}
 .sch .ovleg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--mut)}
 .sch .ovleg2{margin-top:10px}
 .sch .ovlg{display:inline-flex;align-items:center;gap:6px}
@@ -1521,3 +1521,12 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .tb{transition:color .15s,border-color .15s}
 .sch .tb:hover{color:var(--ink)}
 @media(prefers-reduced-motion:reduce){.sch *,.adm *{transition:none!important}}
+
+/* Program stage bar segments are buttons: set colour and square edges above the generic button rules. */
+.sch .ovbar .ovseg{border:0;border-radius:0;padding:0;min-height:0;box-shadow:none;border-right:2px solid var(--card)}
+.sch .ovbar .ovseg:last-child{border-right:0}
+.sch .ovbar .ovseg.s1{background:var(--s1)}
+.sch .ovbar .ovseg.s2{background:var(--s2)}
+.sch .ovbar .ovseg.s3{background:var(--s3)}
+.sch .ovbar .ovseg.s4{background:var(--s4)}
+.sch .ovbar .ovseg:hover{box-shadow:none;filter:brightness(.92)}
