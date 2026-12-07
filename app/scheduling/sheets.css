@@ -1403,3 +1403,10 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .kpi{border-left-color:var(--ac)}
 .sch .bi.on::before{background:var(--ac)}
 .sch .sp{border-top-color:var(--hi)}
+
+/* Top bar stays navy and white: white button, white underline, white avatar */
+.sch.sch{--hi:#FFFFFF}
+.sch .tools button.tcta{background:#FFFFFF;color:#0B2447}
+.sch .tools button.tcta:hover{background:#E4ECFA}
+.sch #who{background:#FFFFFF;color:#0B2447}
+.sch .mk{border-color:#A9C8FF;color:#A9C8FF}
