@@ -369,7 +369,7 @@ export default function CreativesPage() {
             const sc = cc.tone;
             const since = sinceText(r);
             return (
-              <div key={r.id} className={`rq ${PK[prog] ?? "IE"}${gone(r) ? " cx" : ""} cmp${isOpen ? " sel" : ""}`}>
+              <div key={r.id} className={`rq ${PK[prog] ?? "IE"}${gone(r) ? " cx" : ""} crv cmp${isOpen ? " sel" : ""}`}>
                 <div className="top tg" role="button" tabIndex={0} title={isOpen ? "Tap to close" : "Tap for details"}
                   onClick={() => { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setErr(null); setChg(null); }}
                   onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>

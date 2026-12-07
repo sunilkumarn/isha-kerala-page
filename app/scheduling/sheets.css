@@ -1706,3 +1706,8 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .stc.in .ic{color:#2E5FB8}
 .sch .rql .rq.sel .stc.wa,.sch .rql .rq.sel .stc.in{background:transparent!important;box-shadow:none!important}
 @media(prefers-color-scheme:dark){.sch .stc.wa .ic{color:#FFC98A}.sch .stc.in .ic{color:#A9C8FF}}
+
+/* Creatives list: the two finished outcomes (Approved, Delivered) stay as green pills so they stand out from the quiet in-progress statuses. */
+.sch .rq.crv .stc.ok,.sch .rqlist.nst .rq.crv.cmp.sel .rt2 .stc.ok{background:#D6F0E1!important;color:#14633A!important;padding:3px 10px!important;box-shadow:none!important}
+.sch .rq.crv .stc.ok .ic{color:#14633A!important}
+@media(prefers-color-scheme:dark){.sch .rq.crv .stc.ok,.sch .rqlist.nst .rq.crv.cmp.sel .rt2 .stc.ok{background:#14402B!important;color:#8FE0B5!important}.sch .rq.crv .stc.ok .ic{color:#8FE0B5!important}}
