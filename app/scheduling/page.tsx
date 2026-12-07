@@ -310,12 +310,12 @@ function Home() {
         const n = dTo(r);
         const vc = venueChangeOf(r);
         if (vc) {
-          const pend = (vc.needs ?? []).filter((t) => !vc.acks?.[t]).map((t) => TEAM[t] ?? t);
+          const pend = (vc.needs ?? []).filter((t) => !vc.acks?.[t] && (t !== "web" || r.status === "Web updated")).map((t) => TEAM[t] ?? t);
           if (pend.length || !(vc.needs ?? []).length) { ai.push({ r, k: "venue", tag: "Venue changed", line: `${city} centre changed the venue · ${shortWhen(vc.at.slice(0, 10))}`, holder: pend.join(", ") || "Web update", pend }); return; }
         }
         const ccg = contactChangeOf(r);
         if (ccg) {
-          const pend = (ccg.needs ?? []).filter((t) => !ccg.acks?.[t]).map((t) => TEAM[t] ?? t);
+          const pend = (ccg.needs ?? []).filter((t) => !ccg.acks?.[t] && (t !== "web" || r.status === "Web updated")).map((t) => TEAM[t] ?? t);
           if (pend.length) { ai.push({ r, k: "contact", tag: "Contact changed", line: `${city} · ${ccg.from1 || "none"} to ${ccg.to1} · ${shortWhen(ccg.at.slice(0, 10))}`, holder: pend.join(", "), pend }); return; }
         }
         if (r.status === "Cancelled") {
