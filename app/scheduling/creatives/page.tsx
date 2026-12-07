@@ -386,7 +386,7 @@ export default function CreativesPage() {
                   <div className="rt2">
                     
                     
-                    {r.status !== "Central" && (() => { const c = reqChip(r.status, !!r.details?.webSubmittedAt); return <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span>; })()}
+                    {r.status !== "Central" && (() => { const c = reqChip(r.status, !!r.details?.webSubmittedAt); return <span className={`stc par ${c.tone}`}><Ic n={c.icon} />{c.label}</span>; })()}
                     {!gone(r) && k !== "assigned" && !(coord && filter === k && k !== "ready") && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
                     {openChanges(r).length > 0 && k === "assigned" ? <div className="vcn"><Ic n="alert" />Changes requested</div> : null}
                     {!gone(r) && r.status !== "Central" && venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}
