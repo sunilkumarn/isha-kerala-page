@@ -328,7 +328,7 @@ function Home() {
         <div key={key} className="ovp">
           <span className="ovpn"><i className={`ovdot ${cls}`} />{label}</span>
           <span className="ovbar">
-            {stages.map((s, i) => c[i] > 0 && <button key={s} className={`ovseg s${i + 1}`} style={{ width: `${(c[i] / t) * 100}%` }} title={`${STL[s]}: ${c[i]}`} aria-label={`${STL[s]}: ${c[i]}`} onClick={() => go(s, { fp: ns })}>{c[i] / t >= 0.1 ? c[i] : null}</button>)}
+            {stages.map((s, i) => c[i] > 0 && <button key={s} className={`ovseg s${i + 1}`} style={{ width: `${(c[i] / t) * 100}%` }} title={`${STL[s]}: ${c[i]}`} aria-label={`${STL[s]}: ${c[i]}`} onClick={() => go(s, { fp: ns })}>{c[i] / t >= 0.1 ? <span className="ovsn">{c[i]}</span> : null}</button>)}
           </span>
           <b className="ovt">{t}</b>
         </div>
