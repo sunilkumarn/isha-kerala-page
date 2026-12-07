@@ -91,13 +91,15 @@ export default function PeoplePage() {
     if (uf.roles.includes("requester") && uf.centres.length === 0) return setMsg("Choose at least one centre for the centre coordinator.");
     if (uf.roles.includes("requester") && (!uf.name.trim() || uf.phone.replace(/\D/g, "").length < 10)) return setMsg("A centre coordinator needs a name and a 10 digit mobile number. They are filled in on every request they raise.");
     const body = { email: uf.email.trim().toLowerCase(), full_name: uf.name.trim() || null, phone: uf.phone.replace(/\D/g, "").slice(-10) || null, active: uf.active, roles: uf.roles, centre_ids: uf.roles.includes("requester") ? uf.centres : ([] as string[]), plans_for: uf.roles.some((r) => r === "scheduling") ? uf.plans : ([] as string[]) };
-    const res = uf.orig ? await supabase.from("app_users").update({ full_name: body.full_name, phone: body.phone, active: body.active, roles: body.roles, plans_for: body.plans_for, ...(uf.roles.includes("requester") || uf.hadReq ? { centre_ids: body.centre_ids } : {}) }).eq("email", uf.orig) : await supabase.from("app_users").insert(body);
+    // Already on the list (for example saved earlier, when the sign-in step failed): update that person instead of adding a second row.
+    const orig = uf.orig ?? users.find((x) => x.email.toLowerCase() === body.email)?.email ?? null;
+    const res = orig ? await supabase.from("app_users").update({ full_name: body.full_name, phone: body.phone, active: body.active, roles: body.roles, plans_for: body.plans_for, ...(uf.roles.includes("requester") || uf.hadReq ? { centre_ids: body.centre_ids } : {}) }).eq("email", orig) : await supabase.from("app_users").insert(body);
     if (res.error) return setMsg(res.error.message);
-    let note: string | null = uf.orig ? null : "Added. They have no sign-in yet: set a password when you edit them.";
+    let note: string | null = uf.orig ? null : orig ? "That person was already on the list, so their details were updated." : "Added. They have no sign-in yet: set a password when you edit them.";
     if (pw) {
       const r = await fetch("/api/admin/people-login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: body.email, password: pw }) });
       const j = (await r.json().catch(() => ({}))) as { error?: string; created?: boolean };
-      if (!r.ok) return setMsg(`Saved, but the sign-in was not set: ${j.error ?? "try again"}`);
+      if (!r.ok) return setMsg(`Saved, but the sign-in was not set: ${j.error ?? `the server answered ${r.status}. Open the browser console or the hosting logs for the reason`}`);
       note = j.created ? "Added with a sign-in. Give them the email and the password you set. They can change it from the account menu." : "Password changed. Give them the new one. They can change it from the account menu.";
     }
     setUf(null); setPw(""); setMsg(note); load();
