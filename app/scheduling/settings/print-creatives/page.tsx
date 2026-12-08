@@ -8,7 +8,7 @@ import { CardH, SetPage } from "../../SetPage";
 
 type Item = { id: string; name: string; sort_order: number; active: boolean };
 
-/** What can be requested as a print creative. The creative coordinator and admins manage it. Which programs allow it is set on each program. */
+/** What can be requested as a custom creative. The creative coordinator and admins manage it. Which programs allow it is set on each program. */
 export default function PrintCreativesPage() {
   const ed = isCreativeCoordinator(useMe());
   const [rows, setRows] = useState<Item[]>([]);
@@ -44,12 +44,12 @@ export default function PrintCreativesPage() {
   };
 
   return (
-    <SetPage title="Print creatives" sub="What a centre can ask the creative team to print. Turn it on for a program from Program setup, on the program's Creatives tab.">
+    <SetPage title="Custom creatives" sub="What a centre can ask the creative team to make, apart from the regular creatives that come with a program request. Turn it on for a program from Program setup, on the program's Creatives tab.">
       {form && (
         <div className="card">
           <h2>Add item</h2>
           <div className="f">
-            <div><label htmlFor="pi_n">Item</label><input id="pi_n" maxLength={60} value={form.name} placeholder="e.g. Print Banner 8 x 4" onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+            <div><label htmlFor="pi_n">Item</label><input id="pi_n" maxLength={60} value={form.name} placeholder="e.g. Roll-up banner" onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
           </div>
           <div className="sub">An item cannot be renamed once added, because programs use its name. Hide it and add a new one instead.</div>
           <div className="acts"><button onClick={save}>Add item</button><button className="o" onClick={() => setForm(null)}>Cancel</button></div>

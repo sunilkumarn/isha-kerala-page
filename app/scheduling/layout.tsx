@@ -126,7 +126,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   const sets: [string, string, string, string][] = [];
   if (isAdmin(me)) sets.push(["users", "People", "/scheduling/people", "Team"]);
   if (isStaff(me) || isCreativeCoordinator(me)) sets.push(["sliders", "Program setup", "/scheduling/settings/program-setup", "Programs"]);
-  if (isCreativeCoordinator(me)) sets.push(["image", "Print creatives", "/scheduling/settings/print-creatives", "Programs"]);
+  if (isCreativeCoordinator(me)) sets.push(["image", "Custom creatives", "/scheduling/settings/print-creatives", "Programs"]);
   if (isAdmin(me)) sets.push(["tag", "Plan labels", "/scheduling/settings/plan-labels", "Programs"]);
   if (isAdmin(me)) sets.push(["rupee", "Fees", "/scheduling/settings/fees", "Programs"]);
   if (canTemplates(me)) sets.push(["mail", "Templates", "/scheduling/settings/templates", "Programs"]);
