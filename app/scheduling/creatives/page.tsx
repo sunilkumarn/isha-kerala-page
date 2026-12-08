@@ -37,6 +37,7 @@ const ymd = (d: string) => d.split("-").map(Number);
 const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]; };
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const isPrint = (r: Row) => r.status === "Central" && r.details?.kind === "print";
+const kindOf = (r: Row): "prog" | "print" | "central" => (isPrint(r) ? "print" : r.status === "Central" ? "central" : "prog");
 const gone = (r: Row) => r.status === "Cancelled" || r.status === "Postponed";
 
 function keyOf(r: Row): Key {
@@ -74,7 +75,7 @@ export default function CreativesPage() {
   const [view, setView] = useState<View>("list");
   const [filter, setFilter] = useState<"all" | Key>("all");
   const [q, setQ] = useState("");
-  const [kindF, setKindF] = useState<"all" | "prog" | "print">("all");
+  const [kindF, setKindF] = useState<"all" | "prog" | "print" | "central">("all");
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState("");
   const [busy, setBusy] = useState(false);
@@ -163,9 +164,9 @@ export default function CreativesPage() {
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return mine.filter((r) => (filter === "all" || keyOf(r) === filter) && (kindF === "all" || (kindF === "print") === isPrint(r)) && (!needle || `${centreLabel(r)} ${r.program_name} ${s(r.details?.title)}`.toLowerCase().includes(needle)));
+    return mine.filter((r) => (filter === "all" || keyOf(r) === filter) && (kindF === "all" || kindOf(r) === kindF) && (!needle || `${centreLabel(r)} ${r.program_name} ${s(r.details?.title)}`.toLowerCase().includes(needle)));
   }, [mine, filter, q, kindF]);
-  const printCount = useMemo(() => mine.filter(isPrint).length, [mine]);
+  const kindCount = useMemo(() => { const c = { prog: 0, print: 0, central: 0 }; mine.forEach((r) => { c[kindOf(r)]++; }); return c; }, [mine]);
   useEffect(() => { setPage(0); }, [filter, q, kindF]);
   // The wide layout is switched on the page root, as the Requests page does.
   useEffect(() => {
@@ -400,8 +401,8 @@ export default function CreativesPage() {
       <div className="card rql">
         <div className="cardh" style={{ display: "block" }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or program" aria-label="Search" style={{ width: "100%" }} />
-          {printCount > 0 && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-            {([["all", "All"], ["prog", "Programs"], ["print", "Print requests"]] as const).map(([k, l]) => <button key={k} type="button" className={`o s${kindF === k ? " on" : ""}`} aria-pressed={kindF === k} onClick={() => setKindF(k)}>{l}</button>)}
+          {(kindCount.print > 0 || kindCount.central > 0) && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+            {([["all", "All", mine.length], ["prog", "Programs", kindCount.prog], ["central", "Central creatives", kindCount.central], ["print", "Print requests", kindCount.print]] as const).filter(([k, , n]) => k === "all" || n > 0).map(([k, l, n]) => <button key={k} type="button" className={`o s${kindF === k ? " on" : ""}`} aria-pressed={kindF === k} onClick={() => setKindF(k)}>{l} {n}</button>)}
           </div>}
           {q ? <div style={{ marginTop: 6 }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear filters</a></div> : null}
           {err && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
