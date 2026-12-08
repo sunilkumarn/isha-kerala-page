@@ -196,7 +196,7 @@ export const kindLabel = (k: string) => (k === "Malayalam" || k === "English" ? 
 
 
 /** A venue change made after the request was confirmed. Stays open until every team that has to act has marked its part done. */
-export type VenueChange = { fromName: string; toName: string; at: string; by?: string; reason?: string; needs?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
+export type VenueChange = { kind?: string; fromName: string; toName: string; at: string; by?: string; reason?: string; needs?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
 export const venueChangeOf = (r: { status?: string; details?: Record<string, unknown> | null }): VenueChange | null => {
   const v = r.details?.venueChange as VenueChange | undefined;
   // A cancelled, postponed or archived program has nothing left to change.
