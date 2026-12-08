@@ -1,9 +1,9 @@
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabasePublicClient } from "@/lib/supabase-server";
 import { slugify } from "@/lib/slugify";
 import PublicFooter from "@/components/public/PublicFooter";
 import CitiesSearchGrid from "@/app/centers/CitiesSearchGrid";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 type CityRow = {
   id: string | number;
@@ -20,7 +20,7 @@ type ContactRow = {
 };
 
 export default async function CentersCitiesPage() {
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabasePublicClient();
 
   // 1. Fetching tables independently with parallel requests for safety and speed
   const [citiesResponse, contactsResponse] = await Promise.all([

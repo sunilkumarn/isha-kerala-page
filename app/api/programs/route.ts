@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabasePublicClient } from "@/lib/supabase-server";
 import { getPublicProgramsFromPublishedSessions } from "@/lib/public-programs";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   const limitRaw = parsePositiveInt(url.searchParams.get("limit"), 6);
   const limit = Math.min(50, Math.max(1, limitRaw));
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabasePublicClient();
 
   try {
     const { programs, hasMore } = await getPublicProgramsFromPublishedSessions(
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
     );
     return NextResponse.json(
       { programs, hasMore },
-      { headers: { "Cache-Control": "no-store" } }
+      { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

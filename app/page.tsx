@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabasePublicClient } from "@/lib/supabase-server";
 import PublicFooter from "@/components/public/PublicFooter";
 import NeedAssistanceSection from "@/components/public/NeedAssistanceSection";
 import FirstSevenDaysSlideshow from "@/components/public/FirstSevenDaysSlideshow";
@@ -10,8 +10,10 @@ export const metadata = {
     "Explore upcoming programs, discover volunteering opportunities, and connect with an Isha center near you across Kerala.",
 };
 
+export const revalidate = 300;
+
 export default async function HomeLandingPage() {
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabasePublicClient();
 
   const getGeneralImageUrl = (fileName: string) => {
     const { data } = supabase.storage.from("General").getPublicUrl(fileName);

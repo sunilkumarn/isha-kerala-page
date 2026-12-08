@@ -1,17 +1,17 @@
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabasePublicClient } from "@/lib/supabase-server";
 import { getProgramsCityWise } from "./center-programs"; // Fixed function name
 import PublicFooter from "@/components/public/PublicFooter";
 import NeedAssistanceSection from "@/components/public/NeedAssistanceSection";
 import CenterProgramsTable from "./CenterProgramsTable";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata = {
   title: "Programs by City | Isha Kerala",
 };
 
 export default async function ProgramsCityWisePage() {
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabasePublicClient();
 
   let citiesData: any[] = [];
   let errorMessage: string | null = null;

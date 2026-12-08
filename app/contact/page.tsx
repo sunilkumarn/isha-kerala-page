@@ -1,9 +1,9 @@
 import Link from "next/link";
 
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabasePublicClient } from "@/lib/supabase-server";
 import PublicFooter from "@/components/public/PublicFooter";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 type Contact = {
   id: string | number;
@@ -54,7 +54,7 @@ function groupContactsByCity(contacts: Contact[]) {
 }
 
 export default async function ContactPage() {
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabasePublicClient();
 
   const { data, error } = await supabase
     .from("contacts")
