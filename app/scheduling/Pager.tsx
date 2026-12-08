@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export const PAGE_SIZES = [15, 30, 50];
 
@@ -30,8 +30,11 @@ export function useUrlState<T extends Record<string, string>>(defaults: T): [T, 
       window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`);
     } catch { /* the address is only a convenience */ }
   };
-  const set = (patch: Partial<T>) => setVals((prev) => { const next = { ...prev, ...patch } as T; write(next); return next; });
-  const clear = () => setVals(() => { write(defaults); return { ...defaults }; });
+  // The address is written after the state has changed, never inside the state updater: an updater can run while the page renders, and the address change then updates Next.js mid-render.
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } write(vals); }, [vals]); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (patch: Partial<T>) => setVals((prev) => ({ ...prev, ...patch }) as T);
+  const clear = () => setVals(() => ({ ...defaults }));
   const active = Object.keys(defaults).some((k) => k !== "p" && vals[k] !== defaults[k]);
   return [vals, set, clear, active];
 }

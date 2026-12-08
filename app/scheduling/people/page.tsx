@@ -57,7 +57,7 @@ export default function PeoplePage() {
   const who = (commOnly ? "Centre communication" : ["ish", "hatha", ...VERTICALS].includes(u.w) ? u.w : "Team") as string;
   const pg = Number(u.p) || 0, q = u.q, kind = u.k;
   const setWho = (w: string) => setU({ w, p: "0", k: "" });
-  const onlyLogin = u.k === "login";
+  const onlyLogin = u.k === "login" && who !== "ish";
   const setQ = (v: string) => setU({ q: v, p: "0" });
   const setPg = (n: number) => setU({ p: String(n) });
   const [ish, setIsh] = useState<T[]>([]);
@@ -149,17 +149,27 @@ export default function PeoplePage() {
     ]),
     ...ish.map((x): Row => ({ key: "t:" + x.id, name: x.name, kind: "ish", verts: [], login: false, hatha: isHatha(x), text: x.capabilities.join(" ") })),
   ];
-  const inFilter = (r: Row, w: string) => (!r.key.startsWith("n:") && w === "all") || (w === "ish" ? r.kind === "ish" && (!r.hatha || (ish.find((x) => "t:" + x.id === r.key)?.capabilities ?? []).some((c) => c.toLowerCase() !== "hatha teacher")) : w === "hatha" ? r.kind === "ish" && !!r.hatha : w === "Team" ? (r.kind === "user" && (r.verts.includes("Team") || r.verts.length === 0)) : r.verts.includes(w));
+  const inFilter = (r: Row, w: string) => (!r.key.startsWith("n:") && w === "all") || (w === "ish" ? r.kind === "ish" && !r.hatha : w === "hatha" ? r.kind === "ish" && !!r.hatha : w === "Team" ? (r.kind === "user" && (r.verts.includes("Team") || r.verts.length === 0)) : r.verts.includes(w));
   const matches = (r: Row) => !s || `${r.name} ${r.text}`.toLowerCase().includes(s);
   const FILTERS: [string, string][] = [["Team", "Team"], ["Centre coordination", "Centre coordinators"], ["verticals", "Verticals"], ["Creatives", "Creatives"], ["ish", "Ishangas"], ["hatha", "Hatha teachers"]];
   const SUBS: [string, string][] = SUB_V.map((v) => [v, VLABEL[v] ?? v]);
   const inCentres = SUB_V.includes(who);
   const countOf = (w: string) => rows.filter((r) => !r.key.startsWith("n:") && (w === "verticals" ? SUB_V.some((v) => inFilter(r, v)) : inFilter(r, w)) && matches(r)).length;
+  const otherTags = Array.from(new Set(ish.flatMap((x) => x.tags ?? []).filter((g) => !has(["90 day"], g))));
+  const KINDS: [string, string, (x: T) => boolean][] = [
+    ["", "All", () => true],
+    ["Full time", "Full time", (x) => x.full_time],
+    ["90 day", "90 day", (x) => (x.tags ?? []).some((g) => has([g], "90 day"))],
+    ...CAPS.filter((c) => c !== "Hatha teacher").map((c): [string, string, (x: T) => boolean] => [c, c, (x) => has(x.capabilities, c)]),
+    ...otherTags.map((g): [string, string, (x: T) => boolean] => ["tag:" + g, g, (x) => has(x.tags ?? [], g)]),
+    ["none", "No capability set", (x) => !x.full_time && !(x.tags ?? []).length && !x.capabilities.length],
+  ];
+  const kindOk = (r: Row) => { if (who !== "ish" || !kind) return true; const tt = ish.find((y) => "t:" + y.id === r.key); const f = KINDS.find((k) => k[0] === kind)?.[2]; return !tt || !f || f(tt); };
   const OTHER = "Other";
   const GORDER = [...VERTICALS.map((v) => VLABEL[v] ?? v), OTHER, "Ishangas", "Hatha teachers"];
   const centreOf = (r: Row) => (r.kind === "comm" ? r.city : r.kind === "cc" ? ccs.find((y) => "c:" + y.id === r.key)?.city_ids[0] : r.kind === "user" ? users.find((y) => "u:" + y.email === r.key)?.centre_ids?.[0] : null) ?? null;
   const groupOf = (r: Row) => who === "all" ? (VLABEL[r.verts[0]] ?? r.verts[0] ?? (r.kind === "ish" ? (r.hatha ? "Hatha teachers" : "Ishangas") : OTHER)) : (CENTRE_V.includes(who) ? (centreOf(r) ? cname(centreOf(r) as string) : "No centre") : "");
-  const list = rows.filter((r) => inFilter(r, who) && matches(r) && (!onlyLogin || r.login))
+  const list = rows.filter((r) => inFilter(r, who) && matches(r) && kindOk(r) && (!onlyLogin || r.login))
     .sort((a, b) => who === "all" ? GORDER.indexOf(groupOf(a)) - GORDER.indexOf(groupOf(b)) : groupOf(a).localeCompare(groupOf(b)));
   const grouped = CENTRE_V.includes(who);   // grouped by centre: show them all, so a centre never splits across pages
   const shown = grouped ? list : list.slice(pg * size, pg * size + size);
@@ -336,9 +346,14 @@ export default function PeoplePage() {
         </div>}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", margin: "6px 0 10px" }}>
           <input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" style={{ flex: 1, minWidth: 200 }} value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />
-          {!commOnly && <label className="sub" style={{ display: "inline-flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}><input type="checkbox" checked={onlyLogin} onChange={() => setU({ k: onlyLogin ? "" : "login", p: "0" })} /> Can sign in only</label>}
+          {!commOnly && who !== "ish" && <label className="sub" style={{ display: "inline-flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}><input type="checkbox" checked={onlyLogin} onChange={() => setU({ k: onlyLogin ? "" : "login", p: "0" })} /> Can sign in only</label>}
           {!commOnly && <select aria-label="Add person" style={{ width: "auto" }} value={addKind} onChange={(e) => addPerson(e.target.value)}><option value="">Add person…</option><option value="login">Person with a login</option><option value="nologin">Person without a login</option><option value="ish">Ishanga</option><option value="hatha">Hatha teacher</option></select>}
         </div>
+        {who === "ish" && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "0 0 10px" }}>
+            {KINDS.map(([k, label, f]) => { const n = ish.filter((x) => (!s || x.name.toLowerCase().includes(s)) && !isHatha(x) && f(x)).length; if (k && !n && kind !== k) return null; return <button key={k || "all"} type="button" className="igchip" aria-pressed={kind === k} onClick={() => setU({ k, p: "0" })}>{label} <span className="sub">{n}</span></button>; })}
+          </div>
+        )}
         {commOnly && <div className="sub">The two WhatsApp contacts for each centre. The share screen shows one button for each person.</div>}
         {inCentres && !commOnly && <div className="sub" style={{ fontWeight: 600, margin: "10px 0 0" }}>Verticals · {VLABEL[who] ?? who}</div>}
         {grouped ? <div className="sub" style={{ margin: "4px 0" }}>{list.length} {list.length === 1 ? "person" : "people"}</div> : <Pager total={list.length} page={pg} size={size} onPage={setPg} onSize={setSize} label="people" />}
