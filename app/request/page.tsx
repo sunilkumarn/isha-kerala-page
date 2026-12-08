@@ -3,7 +3,7 @@
 import "../scheduling/sheets.css";
 import "../scheduling/scheduling.css";
 import { Hanken_Grotesk } from "next/font/google";
-import RequestForm from "../scheduling/RequestForm";
+import RequestTabs from "../scheduling/RequestTabs";
 import { Logo } from "../scheduling/Logo";
 
 const hanken = Hanken_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-hanken", display: "swap" });
@@ -17,7 +17,7 @@ export default function OpenRequestPage() {
           <div className="brand"><Logo /><span>Kerala Programs</span></div>
         </div>
       </header>
-      <div className="w"><RequestForm open /></div>
+      <div className="w"><RequestTabs open /></div>
     </div>
   );
 }

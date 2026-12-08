@@ -189,7 +189,7 @@ export default function CreativesPage() {
       <div><h2 style={{ margin: 0 }}>{s(r.details?.title)}</h2>
         <div className="sub">{[r.cities?.name, `Print request for ${baseName(r.program_name)}`, r.start_date ? `${ymd(r.start_date)[2]} ${MON[ymd(r.start_date)[1] - 1]}` : ""].filter(Boolean).join(" · ")}</div></div>
       {r.language && <div className="ln"><Ic n="info" /><div>Language: {r.language}</div></div>}
-      <div className="ln"><Ic n="person" /><div>Asked by {s(r.details?.sender) || "the centre"}{s(r.details?.senderPhone) ? `, ${s(r.details?.senderPhone)}` : ""}</div></div>
+      <div className="ln"><Ic n="person" /><div>Asked by {s(r.details?.sender) || "the centre"}{s(r.details?.senderPhone) ? `, ${s(r.details?.senderPhone)}` : ""}{r.details?.origin === "Public form" ? " · from the public request link" : ""}</div></div>
       <div className="ln"><Ic n="image" /><div>Creative contact: {s(r.details?.creativeName)}{s(r.details?.creativePhone) ? `, ${s(r.details?.creativePhone)}` : ""}</div></div>
       {s(r.details?.note) ? <div className="ln"><Ic n="info" /><div>{s(r.details?.note)}</div></div> : <div className="sub">No notes were added.</div>}
       <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{body(r)}</div>
@@ -423,7 +423,7 @@ export default function CreativesPage() {
                   onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
                   <Tile r={r} />
                   <div className="mid">
-                    <div className="cen">{isPrint(r) ? `${s(r.details?.title)} · ${r.cities?.name ?? ""}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : centreLabel(r)}</div>
+                    <div className="cen">{isPrint(r) ? `${s(r.details?.title)} · ${centreLabel(r)}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : centreLabel(r)}</div>
                     <div className="prog"><span className="pb"><i />{prog}</span>{isPrint(r) ? <span className="pm">Print request{s(r.details?.sender) ? ` · asked by ${s(r.details?.sender)}` : ""}</span> : pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {since && <span className="snc">{since}</span>}
