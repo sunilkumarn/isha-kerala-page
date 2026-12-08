@@ -4,124 +4,159 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { formatDateRange, isStaff } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
+import { CityOptions, useDistricts } from "./CityOptions";
 
-type Prog = { name: string; print_creatives: boolean; print_items: string[] };
-type Item = { name: string; sort_order: number };
+type Prog = { name: string; print_items: string[] };
 type Req = { id: string; program_name: string; city_id: string; start_date: string | null; end_date: string | null; language: string | null; status: string; cities: { name: string } | null };
 type City = { id: string; name: string };
 
 const digits = (v: string) => v.replace(/\D/g, "").slice(-10);
 
-/** A print request (banner, standee, leaflet) goes straight to the creative team. It is not a program and never reaches the scheduler. */
-export default function PrintRequestForm({ onBack }: { onBack?: () => void }) {
+/** A print request (banner, standee, leaflet) goes straight to the creative team. It is not a program and never reaches the scheduler.
+ *  open = the public link: no login, the person types their own name and number, the data comes through open_form_data. */
+export default function PrintRequestForm({ open = false }: { open?: boolean }) {
   const me = useMe();
   const staff = isStaff(me);
   const [progs, setProgs] = useState<Prog[]>([]);
-  const [items, setItems] = useState<Item[]>([]);
+  const [items, setItems] = useState<string[]>([]);
   const [reqs, setReqs] = useState<Req[]>([]);
   const [cities, setCities] = useState<City[]>([]);
   const [forId, setForId] = useState("");
   const [program, setProgram] = useState("");
   const [cityId, setCityId] = useState("");
+  const [place, setPlace] = useState("");
+  const [towns, setTowns] = useState<{ city_id: string; name: string }[]>([]);
+  const districts = useDistricts();
   const [pick, setPick] = useState<string[]>([]);
   const [language, setLanguage] = useState("");
   const [note, setNote] = useState("");
   const [same, setSame] = useState(true);
   const [cn, setCn] = useState("");
   const [cp, setCp] = useState("");
+  const [name, setName] = useState("");      // public link only: the person types their own name and number
+  const [phone, setPhone] = useState("");
+  const [trap, setTrap] = useState("");      // hidden trap field
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    supabase.from("centre_towns").select("city_id, name").order("sort").limit(5000).then(({ data }) => setTowns((data ?? []) as { city_id: string; name: string }[]));
+  }, []);
+  useEffect(() => {
     (async () => {
+      if (open) {
+        const { data, error } = await supabase.rpc("open_form_data");
+        if (error || !data) { setMsg("The form could not load. Please try again in a little while."); setReady(true); return; }
+        const o = data as { cities: City[]; print_programs?: Prog[]; print_items?: string[] };
+        setCities(o.cities ?? []); setProgs(o.print_programs ?? []); setItems(o.print_items ?? []);
+        setReady(true);
+        return;
+      }
       const [p, i, c, r] = await Promise.all([
-        supabase.from("program_setup").select("name, print_creatives, print_items").eq("print_creatives", true),
-        supabase.from("print_items").select("name, sort_order").eq("active", true).order("sort_order"),
+        supabase.from("program_setup").select("name, print_items").eq("print_creatives", true),
+        supabase.from("print_items").select("name").eq("active", true).order("sort_order"),
         supabase.from("cities").select("id, name").order("name"),
-        supabase.from("requests").select("id, program_name, city_id, start_date, end_date, language, status, details, cities(name)").in("status", ["Submitted", "Awaiting Web Update", "Web updated"]).order("start_date", { ascending: true }).limit(1500),
+        supabase.from("requests").select("id, program_name, city_id, start_date, end_date, language, status, cities(name)").in("status", ["Submitted", "Awaiting Web Update", "Web updated"]).order("start_date", { ascending: true }).limit(1500),
       ]);
       const err = p.error ?? i.error ?? c.error ?? r.error;
       if (err) setMsg(err.message);
       setProgs((p.data ?? []) as Prog[]);
-      setItems((i.data ?? []) as Item[]);
+      setItems(((i.data ?? []) as { name: string }[]).map((x) => x.name));
       setCities((c.data ?? []) as City[]);
       setReqs((r.data ?? []) as unknown as Req[]);
       setReady(true);
     })();
-  }, []);
+  }, [open]);
 
   const allowedNames = useMemo(() => new Set(progs.map((x) => x.name)), [progs]);
   const today = new Date().toISOString().slice(0, 10);
-  const myCentre = (cid: string) => staff || !!me?.centre_ids.includes(cid);
   const options = useMemo(
-    () => reqs.filter((x) => allowedNames.has(x.program_name) && myCentre(cid(x)) && (x.end_date ?? x.start_date ?? today) >= today),
-    [reqs, allowedNames, me] // eslint-disable-line react-hooks/exhaustive-deps
+    () => reqs.filter((x) => allowedNames.has(x.program_name) && (staff || !!me?.centre_ids.includes(x.city_id)) && (x.end_date ?? x.start_date ?? today) >= today),
+    [reqs, allowedNames, me, staff] // eslint-disable-line react-hooks/exhaustive-deps
   );
-  function cid(x: Req) { return x.city_id; }
   const chosenReq = reqs.find((x) => x.id === forId) ?? null;
   const progName = chosenReq?.program_name ?? program;
   const chosenProg = progs.find((x) => x.name === progName) ?? null;
-  const offered = useMemo(() => {
-    const names = chosenProg?.print_items ?? [];
-    return items.filter((x) => names.includes(x.name));
-  }, [chosenProg, items]);
-  useEffect(() => { setPick((p) => p.filter((n) => offered.some((o) => o.name === n))); }, [offered]);
+  const offered = useMemo(() => items.filter((n) => (chosenProg?.print_items ?? []).includes(n)), [chosenProg, items]);
+  useEffect(() => { setPick((p) => p.filter((n) => offered.includes(n))); }, [offered]);
   useEffect(() => { if (chosenReq?.language) setLanguage(chosenReq.language); }, [forId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const myCities = useMemo(() => (staff ? cities : cities.filter((c) => me?.centre_ids.includes(c.id))), [cities, staff, me]);
+  const myCities = useMemo(() => (open || staff ? cities : cities.filter((c) => me?.centre_ids.includes(c.id))), [cities, staff, me, open]);
   useEffect(() => { if (!cityId && myCities.length === 1) setCityId(myCities[0].id); }, [myCities, cityId]);
 
-  const sender = (me?.full_name ?? "").trim();
-  const senderPhone = digits(me?.phone ?? "");
+  const sender = open ? name.trim() : (me?.full_name ?? "").trim();
+  const senderPhone = open ? digits(phone) : digits(me?.phone ?? "");
   const contactName = same ? sender : cn.trim();
   const contactPhone = same ? senderPhone : digits(cp);
 
   const send = async () => {
     setMsg(null);
-    if (!forId && !progName) return setMsg("Choose the request, or the program it is for.");
+    if (open && !sender) return setMsg("Enter your name.");
+    if (open && !/^[6-9][0-9]{9}$/.test(senderPhone)) return setMsg("Enter a 10 digit mobile number.");
+    if (!forId && !progName) return setMsg(open ? "Choose the program." : "Choose the request, or the program it is for.");
     if (!forId && !cityId) return setMsg("Choose the centre.");
     if (pick.length === 0) return setMsg("Choose what you need printed.");
     if (!contactName || !/^[6-9][0-9]{9}$/.test(contactPhone)) return setMsg("Add the creative contact's name and a 10 digit mobile number.");
     setBusy(true);
+    if (open) {
+      const r = await supabase.rpc("submit_open_print_request", { p: { program: progName, city_id: cityId, place: place.trim(), items: pick, language, note: note.trim(), sender, senderPhone, cn: contactName, cp: contactPhone, website: trap } });
+      setBusy(false);
+      const res = r.data as { ok: boolean; ref?: string; error?: string } | null;
+      if (r.error || !res) return setMsg("Could not send the request. Please try again.");
+      if (!res.ok) return setMsg(res.error ?? "Could not send the request.");
+      return setDone(res.ref ?? "");
+    }
     const { error } = await supabase.rpc("new_print_request", {
       p_for: forId || null, p_program: forId ? null : progName || null, p_city: forId ? null : cityId || null,
-      p_items: pick, p_language: language || null, p_note: note.trim(), p_sender: sender, p_sender_phone: senderPhone, p_cn: contactName, p_cp: contactPhone
+      p_items: pick, p_language: language || null, p_note: note.trim(), p_sender: sender, p_sender_phone: senderPhone, p_cn: contactName, p_cp: contactPhone, p_place: forId ? "" : place.trim(),
     });
     setBusy(false);
     if (error) return setMsg(error.message);
-    setDone(true);
+    setDone("");
   };
 
-  if (done) return (
+  if (done !== null) return (
     <div className="sch-form" style={{ textAlign: "center", padding: "32px 0" }}>
       <h1>Sent to the creative team</h1>
       <p className="sub" style={{ fontSize: 15 }}>The creative team will make {pick.join(", ")}{progName ? ` for ${progName}` : ""} and deliver it to {contactName}.</p>
-      <div><button type="button" className="o" onClick={() => { setDone(false); setPick([]); setNote(""); setForId(""); setProgram(""); }}>Send another</button></div>
+      {done && <p className="sub">Your reference: <b>{done}</b></p>}
+      <div><button type="button" className="o" onClick={() => { setDone(null); setPick([]); setNote(""); setForId(""); setProgram(""); setTrap(""); }}>Send another</button></div>
     </div>
   );
 
   return (
     <div className="sch-form">
       <h1>Creative request</h1>
-      <div className="sub">Banner, standee or leaflet for a program. It goes to the creative team only. For any other creative, the regular creative workflow applies.</div>
-      {onBack && <div><button className="o sm" onClick={onBack}>Back</button></div>}
+      <div className="sub">The creatives for your program (posters, videos and messages) are delivered automatically once your program request is confirmed. Use this only for other requests, such as printed banners, standees and leaflets.</div>
       {!ready ? <div className="sub">Loading.</div> : progs.length === 0 ? (
         <section className="card"><p className="sub">Print creatives are not turned on for any program yet.</p></section>
       ) : (
         <>
+          {open && (
+            <section className="card">
+              <h2>Who is asking</h2>
+              <div className="f" style={{ marginTop: 8 }}>
+                <div><label className="lb">Name <span className="req">*</span></label><input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></div>
+                <div><label className="lb">Contact number <span className="req">*</span></label><input inputMode="numeric" maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+              </div>
+              <input tabIndex={-1} autoComplete="off" aria-hidden="true" value={trap} onChange={(e) => setTrap(e.target.value)} style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }} />
+            </section>
+          )}
           <section className="card">
             <h2>For which program</h2>
             <div className="stack">
-              <div>
-                <label className="lb">For which request (optional)</label>
-                <select value={forId} onChange={(e) => { setForId(e.target.value); if (e.target.value) setProgram(""); }}>
-                  <option value="">Not for a request</option>
-                  {options.map((x) => <option key={x.id} value={x.id}>{x.program_name} · {x.cities?.name ?? ""} · {formatDateRange(x.start_date, x.end_date)}</option>)}
-                </select>
-                <div className="hint">Only your centre's requests are listed. The creative team sees its dates, venue and language.</div>
-              </div>
+              {!open && (
+                <div>
+                  <label className="lb">For which request (optional)</label>
+                  <select value={forId} onChange={(e) => { setForId(e.target.value); if (e.target.value) setProgram(""); }}>
+                    <option value="">Not for a request</option>
+                    {options.map((x) => <option key={x.id} value={x.id}>{x.program_name} · {x.cities?.name ?? ""} · {formatDateRange(x.start_date, x.end_date)}</option>)}
+                  </select>
+                  <div className="hint">Only your centre&apos;s requests are listed. The creative team sees its dates, venue and language.</div>
+                </div>
+              )}
               {!forId && (
                 <div>
                   <label className="lb">Program <span className="req">*</span></label>
@@ -134,10 +169,18 @@ export default function PrintRequestForm({ onBack }: { onBack?: () => void }) {
               {!forId && myCities.length !== 1 && (
                 <div>
                   <label className="lb">Centre <span className="req">*</span></label>
-                  <select value={cityId} onChange={(e) => setCityId(e.target.value)}>
+                  <select value={cityId} onChange={(e) => { setCityId(e.target.value); setPlace(""); }}>
                     <option value="">Select the centre</option>
-                    {myCities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    <CityOptions cities={myCities} districts={districts} />
                   </select>
+                </div>
+              )}
+              {!forId && (
+                <div>
+                  <label className="lb">Place (optional)</label>
+                  <input list="print-place-list" value={place} maxLength={80} disabled={!cityId} placeholder={cityId ? "Pick or type a place" : "Choose a centre first"} onChange={(e) => setPlace(e.target.value)} />
+                  <datalist id="print-place-list">{towns.filter((x) => x.city_id === cityId).map((x) => <option key={x.name} value={x.name} />)}</datalist>
+                  <div className="hint">Fill this only if you wish to show it along with the centre in creatives.</div>
                 </div>
               )}
             </div>
@@ -148,14 +191,14 @@ export default function PrintRequestForm({ onBack }: { onBack?: () => void }) {
             {progName ? (
               <div className="sg" style={{ marginTop: 8 }}>
                 {offered.map((o) => (
-                  <label key={o.name}>
-                    <input type="checkbox" checked={pick.includes(o.name)} onChange={(e) => setPick(e.target.checked ? [...pick, o.name] : pick.filter((x) => x !== o.name))} />
-                    <span>{o.name.replace(/^Print /, "")}</span>
+                  <label key={o}>
+                    <input type="checkbox" checked={pick.includes(o)} onChange={(e) => setPick(e.target.checked ? [...pick, o] : pick.filter((x) => x !== o))} />
+                    <span>{o.replace(/^Print /, "")}</span>
                   </label>
                 ))}
                 {offered.length === 0 && <div className="sub">No print items are set for this program.</div>}
               </div>
-            ) : <div className="sub">Choose the request or program first.</div>}
+            ) : <div className="sub">Choose the {open ? "program" : "request or program"} first.</div>}
             <div className="hint" style={{ marginTop: 8 }}>Tick one or more.</div>
             <div className="stack" style={{ marginTop: 12 }}>
               <div>
@@ -164,7 +207,7 @@ export default function PrintRequestForm({ onBack }: { onBack?: () => void }) {
               </div>
               <div>
                 <label className="lb">Notes</label>
-                <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Share the details: wording, venue, contact number, anything the designer should know" />
+                <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder={open ? "Share the details: the program date, venue, wording, contact number, anything the designer should know" : "Share the details: wording, venue, contact number, anything the designer should know"} />
               </div>
             </div>
           </section>
@@ -173,7 +216,7 @@ export default function PrintRequestForm({ onBack }: { onBack?: () => void }) {
             <h2>Creative delivery</h2>
             <div className="sub">The creative team delivers the files to this person.</div>
             <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "8px 0" }}>
-              <input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} /> Creative contact is me ({sender || "your name"}{senderPhone ? `, ${senderPhone}` : ""})
+              <input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} /> Creative contact is {open ? "the same person" : `me (${sender || "your name"}${senderPhone ? `, ${senderPhone}` : ""})`}
             </label>
             {!same && (
               <div className="f">
