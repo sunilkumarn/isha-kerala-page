@@ -7,6 +7,10 @@ import PublicFooter from "@/components/public/PublicFooter";
 
 export const revalidate = 300;
 
+export async function generateStaticParams() {
+  return [];
+}
+
 type ProgramJoin = {
   name: string;
   image_url: string | null;
