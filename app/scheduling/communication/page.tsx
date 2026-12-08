@@ -115,7 +115,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
 
       <div className="shh"><b>Send to</b>
         {people.length === 0
-          ? <span className="sub">No WhatsApp number is set. {central ? "" : "Add the centre or meditators coordinator under Communication coordinators."}</span>
+          ? <span className="sub">No WhatsApp number is set. {central ? "" : "Add the centre or meditators coordinator under People, Centre communication."}</span>
           : <span className="shw">{people.map((p) => <button key={p.id} className={`shc${p.id === cur?.id ? " on" : ""}`} aria-pressed={p.id === cur?.id} onClick={() => open(p.id)}>{p.label}</button>)}</span>}
       </div>
 
@@ -141,7 +141,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
         {cur && !next && <span className="stc ok"><Ic n="check" />All sent to {cur.label}</span>}
         <button className="o" disabled={busy} onClick={() => onShared(r.id)}><Ic n="check" />Mark delivered</button>
       </div>
-      {!central && !c?.med_phone && !direct && <div className="sub">No contacts are set for {c?.name ?? "this centre"}. Add them under Communication coordinators.</div>}
+      {!central && !c?.med_phone && !direct && <div className="sub">No contacts are set for {c?.name ?? "this centre"}. Add them under People, Centre communication.</div>}
       </>)}
     </div>
   );
@@ -303,7 +303,7 @@ export default function CommunicationPage() {
     <button key={t} className={`kpi cl${v ? "" : " zero"}${tab === to ? " on" : ""}`} onClick={() => setTab(to)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
   );
   const tabs: [Tab, string, number | null][] = [["share", "Messages to deliver", shareList.length], ["wait", "Waiting for creatives", lists.wait.length], ["shared", "Messages delivered", lists.shared.length],
-    ["central", "Central creatives", lists.central.filter((r) => !r.message_delivered_at).length], ["contacts", "Communication coordinators", null]];
+    ["central", "Central creatives", lists.central.filter((r) => !r.message_delivered_at).length]];
   const msgTabs = tabs.filter(([k]) => k === "share" || k === "wait" || k === "shared");
   const inMsgs = tab === "share" || tab === "wait" || tab === "shared" || tab === "dash";
   const chips = (r: Row) => {
@@ -410,42 +410,6 @@ export default function CommunicationPage() {
     </>
   );
 
-  const cl = cities.filter((c) => !needle || `${c.name} ${c.med_name ?? ""} ${c.pot_name ?? ""}`.toLowerCase().includes(needle));
-  const contactsView = (
-    <div className="card tw">
-      <div className="cardh" style={{ display: "block" }}><h2>Communication coordinators</h2>
-        <div className="sub">The two WhatsApp contacts for each centre. The share screen shows one button for each person.</div>
-        <input style={{ width: "100%", marginTop: 8 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or name" aria-label="Search" /></div>
-      <Pager total={cl.length} page={page} size={size} onPage={setPage} onSize={setSize} label="centres" />
-      <table className="stt"><thead><tr><th>Centre</th><th>Meditators</th><th>Potential meditators</th><th /></tr></thead>
-        <tbody>
-          {cl.slice(page * size, page * size + size).map((c) => (
-            <Fragment key={c.id}>
-              <tr>
-                <td data-l="Centre"><b>{c.name}</b></td>
-                <td data-l="Meditators">{c.med_name || c.med_phone ? <>{c.med_name}<div className="sub">{c.med_phone}</div></> : <span className="sub">not set</span>}</td>
-                <td data-l="Potential meditators">{c.pot_name || c.pot_phone ? <>{c.pot_name}<div className="sub">{c.pot_phone}</div></> : <span className="sub">not set</span>}</td>
-                <td style={{ textAlign: "right" }}><button className="o sm" onClick={() => { if (cEdit === c.id) setCEdit(null); else { setCEdit(c.id); setCf({ mn: c.med_name ?? "", mp: c.med_phone ?? "", pn: c.pot_name ?? "", pp: c.pot_phone ?? "" }); } }}>{cEdit === c.id ? "Close" : "Edit"}</button></td>
-              </tr>
-              {cEdit === c.id && (
-                <tr className="xrow"><td colSpan={4}>
-                  <div className="f">
-                    <div><label className="lb" htmlFor="cf_mn">Meditators coordinator</label><input id="cf_mn" maxLength={60} value={cf.mn} onChange={(e) => setCf({ ...cf, mn: e.target.value })} /></div>
-                    <div><label className="lb" htmlFor="cf_mp">Phone(s)</label><input id="cf_mp" inputMode="tel" maxLength={40} value={cf.mp} onChange={(e) => setCf({ ...cf, mp: e.target.value })} /></div>
-                    <div><label className="lb" htmlFor="cf_pn">Potential meditators coordinator</label><input id="cf_pn" maxLength={60} value={cf.pn} onChange={(e) => setCf({ ...cf, pn: e.target.value })} /></div>
-                    <div><label className="lb" htmlFor="cf_pp">Phone(s)</label><input id="cf_pp" inputMode="tel" maxLength={40} value={cf.pp} onChange={(e) => setCf({ ...cf, pp: e.target.value })} /></div>
-                  </div>
-                  <div className="sub">Two people can share a field: “Aparna / Manu” with “9526789699 / 9207918703”.</div>
-                  <div className="acts"><button disabled={busy} onClick={() => saveContacts(c.id)}>Save contacts</button><button className="o" onClick={() => setCEdit(null)}>Cancel</button></div>
-                </td></tr>
-              )}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-
   return (
     <>
       <div className="pghd"><h1>Communication</h1><div className="sub">Deliver the finished creatives and messages for Inner Engineering and Monthly Satsang to the centres and the meditator groups.</div></div>
@@ -453,7 +417,6 @@ export default function CommunicationPage() {
         <div className="inr" role="tablist">
           <button className={`tb${inMsgs ? " on" : ""}`} role="tab" aria-selected={inMsgs} onClick={() => setTab("share")}><Ic n="chart" />Dashboard</button>
           <button className={`tb${tab === "central" ? " on" : ""}`} role="tab" aria-selected={tab === "central"} onClick={() => setTab("central")}><Ic n="image" />Central creatives{lists.central.filter((r) => !r.message_delivered_at).length ? <i>{lists.central.filter((r) => !r.message_delivered_at).length}</i> : null}</button>
-          <button className={`tb${tab === "contacts" ? " on" : ""}`} role="tab" aria-selected={tab === "contacts"} onClick={() => setTab("contacts")}><Ic n="person" />Communication coordinators</button>
         </div>, slot)}
       {inMsgs && (
         <>
@@ -487,7 +450,6 @@ export default function CommunicationPage() {
       {tab === "wait" && listCard("Nothing is waiting for a creative.")}
       {tab === "shared" && listCard("No message has been delivered yet.")}
       {tab === "central" && centralView}
-      {tab === "contacts" && contactsView}
     </>
   );
 }
