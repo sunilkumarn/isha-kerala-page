@@ -6,8 +6,7 @@ import { isCreativeCoordinator } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
 
-type Item = { id: string; name: string; sort_order: number; active: boolean; languages: string[] };
-const LANGS = ["Malayalam", "English"];
+type Item = { id: string; name: string; sort_order: number; active: boolean};
 
 /** What can be requested as a custom creative. The creative coordinator and admins manage it. Which programs allow it is set on each program. */
 export default function CustomCreativesPage() {
@@ -17,7 +16,7 @@ export default function CustomCreativesPage() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from("custom_creative_items").select("id, name, sort_order, active, languages").order("sort_order").order("name");
+    const { data, error } = await supabase.from("custom_creative_items").select("id, name, sort_order, active").order("sort_order").order("name");
     if (error) setMsg(error.message);
     setRows((data ?? []) as Item[]);
   }, []);
@@ -35,12 +34,6 @@ export default function CustomCreativesPage() {
     const { error } = await supabase.from("custom_creative_items").update({ active: !r.active }).eq("id", r.id);
     if (error) setMsg(error.message); else load();
   };
-  const setLang = async (r: Item, l: string, on: boolean) => {
-    const next = on ? [...r.languages, l] : r.languages.filter((x) => x !== l);
-    if (next.length === 0) return setMsg("An item needs at least one language.");
-    const { error } = await supabase.from("custom_creative_items").update({ languages: next }).eq("id", r.id);
-    if (error) setMsg(error.message); else { setMsg(null); load(); }
-  };
   const move = async (i: number, d: -1 | 1) => {
     const a = rows[i], b = rows[i + d];
     if (!a || !b) return;
@@ -51,7 +44,7 @@ export default function CustomCreativesPage() {
   };
 
   return (
-    <SetPage title="Custom creatives" sub="What a centre can ask the creative team to make, and in which languages each item is available, apart from the regular creatives that come with a program request. Turn it on for a program from Program setup, on the program's Creatives tab.">
+    <SetPage title="Custom creatives" sub="What a centre can ask the creative team to make, apart from the regular creatives that come with a program request. Turn it on for a program from Program setup, on the program's Creatives tab, where you also choose the languages for each item.">
       {form && (
         <div className="card">
           <h2>Add item</h2>
@@ -67,16 +60,11 @@ export default function CustomCreativesPage() {
         {msg && <div className="sub" role="status">{msg}</div>}
         {rows.length ? (
           <table className="stt">
-            <thead><tr><th>Item</th><th>Languages</th><th>Shown</th><th /></tr></thead>
+            <thead><tr><th>Item</th><th>Shown</th><th /></tr></thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.id}>
                   <td data-l="Item">{r.name}</td>
-                  <td data-l="Languages">{LANGS.map((l) => (
-                    <label key={l} style={{ display: "inline-flex", gap: 4, alignItems: "center", fontWeight: 400, marginRight: 12 }}>
-                      <input type="checkbox" disabled={!ed} checked={r.languages.includes(l)} onChange={(e) => setLang(r, l, e.target.checked)} /> {l}
-                    </label>
-                  ))}</td>
                   <td data-l="Shown">{r.active ? "Yes" : <span className="sub">Hidden</span>}</td>
                   <td style={{ textAlign: "right" }}>{ed && (
                     <div className="acts" style={{ justifyContent: "flex-end" }}>

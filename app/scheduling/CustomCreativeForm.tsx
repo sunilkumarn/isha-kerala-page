@@ -6,7 +6,7 @@ import { formatDateRange, isStaff } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { CityOptions, useDistricts } from "./CityOptions";
 
-type Prog = { name: string; custom_items: string[] };
+type Prog = { name: string; custom_items: string[]; languages?: Record<string, string[]> | null };
 type Req = { id: string; program_name: string; city_id: string; start_date: string | null; end_date: string | null; language: string | null; status: string; cities: { name: string } | null };
 type City = { id: string; name: string };
 
@@ -30,7 +30,6 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
   const districts = useDistricts();
   const [pick, setPick] = useState<string[]>([]);
   const [language, setLanguage] = useState("");
-  const [langMap, setLangMap] = useState<Record<string, string[]>>({});
   const [note, setNote] = useState("");
   const [same, setSame] = useState(true);
   const [cn, setCn] = useState("");
@@ -49,8 +48,6 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
   useEffect(() => {
     (async () => {
       if (open) {
-        const lm = await supabase.rpc("custom_creative_item_languages");
-        setLangMap(Object.fromEntries(((lm.data ?? []) as { name: string; languages: string[] }[]).map((x) => [x.name, x.languages])));
         const { data, error } = await supabase.rpc("open_form_data");
         if (error || !data) { setMsg("The form could not load. Please try again in a little while."); setReady(true); return; }
         const o = data as { cities: City[]; custom_programs?: Prog[]; custom_items?: string[] };
@@ -59,16 +56,15 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
         return;
       }
       const [p, i, c, r] = await Promise.all([
-        supabase.from("program_setup").select("name, custom_items").eq("custom_creatives", true),
-        supabase.from("custom_creative_items").select("name, languages").eq("active", true).order("sort_order"),
+        supabase.from("program_setup").select("name, custom_items, custom_languages").eq("custom_creatives", true),
+        supabase.from("custom_creative_items").select("name").eq("active", true).order("sort_order"),
         supabase.from("cities").select("id, name").order("name"),
         supabase.from("requests").select("id, program_name, city_id, start_date, end_date, language, status, cities(name)").in("status", ["Submitted", "Awaiting Web Update", "Web updated"]).order("start_date", { ascending: true }).limit(1500),
       ]);
       const err = p.error ?? i.error ?? c.error ?? r.error;
       if (err) setMsg(err.message);
-      setProgs((p.data ?? []) as Prog[]);
-      setItems(((i.data ?? []) as { name: string; languages: string[] | null }[]).map((x) => x.name));
-      setLangMap(Object.fromEntries(((i.data ?? []) as { name: string; languages: string[] | null }[]).map((x) => [x.name, x.languages ?? ["Malayalam", "English"]])));
+      setProgs(((p.data ?? []) as { name: string; custom_items: string[]; custom_languages: Record<string, string[]> | null }[]).map((x) => ({ name: x.name, custom_items: x.custom_items, languages: x.custom_languages })));
+      setItems(((i.data ?? []) as { name: string }[]).map((x) => x.name));
       setCities((c.data ?? []) as City[]);
       setReqs((r.data ?? []) as unknown as Req[]);
       setReady(true);
@@ -84,7 +80,7 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
   const chosenReq = reqs.find((x) => x.id === forId) ?? null;
   const progName = chosenReq?.program_name ?? program;
   const chosenProg = progs.find((x) => x.name === progName) ?? null;
-  const offered = useMemo(() => items.filter((n) => (chosenProg?.custom_items ?? []).includes(n) && (!language || (langMap[n] ?? ["Malayalam", "English"]).includes(language))), [chosenProg, items, language, langMap]);
+  const offered = useMemo(() => items.filter((n) => (chosenProg?.custom_items ?? []).includes(n) && (!language || (chosenProg?.languages?.[n] ?? ["Malayalam", "English"]).includes(language))), [chosenProg, items, language]);
   useEffect(() => { setPick((p) => p.filter((n) => offered.includes(n))); }, [offered]);
   useEffect(() => { if (chosenReq?.language) setLanguage(chosenReq.language); }, [forId]); // eslint-disable-line react-hooks/exhaustive-deps
 

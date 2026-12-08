@@ -13,7 +13,7 @@ import { SetPage } from "../../../SetPage";
 type Setup = {
   name: string; active: boolean; conducted_by: string; fee: string; assignment: string; capabilities: string[]; internal_portal: boolean;
   centre_requestable: boolean; note: string; form_group: string | null; ask_language: string; program_id: string | number | null;
-  custom_creatives: boolean; custom_items: string[];
+  custom_creatives: boolean; custom_items: string[]; custom_languages: Record<string, string[]>;
 };
 type Pub = { id: string | number; name: string; sub_text: string | null; parent_id: string | number | null; image_url: string | null; colour: string | null; details_external: boolean | null; external_link: string | null };
 type PubForm = { name: string; sub: string; parent: string; details_external: boolean; link: string; colour: string; image_url: string | null; file: File | null };
@@ -22,7 +22,7 @@ const CAPL = ["IE", "90 day", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const NEWG = "__new";
 const TABS = ["Request form", "Public website", "Fee and assignment", "Creatives"] as const;
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
-const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, ask_language: "optional", program_id: null, custom_creatives: false, custom_items: [] };
+const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, ask_language: "optional", program_id: null, custom_creatives: false, custom_items: [], custom_languages: {} };
 const toPubForm = (p: Pub | undefined, name: string): PubForm => ({ name: p?.name ?? name, sub: p?.sub_text ?? "", parent: p?.parent_id != null ? String(p.parent_id) : "", details_external: !!p?.details_external, link: p?.external_link ?? "", colour: p?.colour ?? "", image_url: p?.image_url ?? null, file: null });
 
 export default function ProgramEditPage() {
@@ -67,7 +67,7 @@ export default function ProgramEditPage() {
         if (!r) setMsg("This program was not found.");
         else {
           setOrig(n);
-          setS({ ...EMPTY, ...r, note: r.note ?? "", fee: r.fee ?? "Free", assignment: r.assignment ?? "Optional", conducted_by: r.conducted_by ?? "Per request", capabilities: r.capabilities ?? [], ask_language: r.ask_language ?? "optional", form_group: r.form_group ?? null, custom_creatives: !!r.custom_creatives, custom_items: r.custom_items ?? [] });
+          setS({ ...EMPTY, ...r, note: r.note ?? "", fee: r.fee ?? "Free", assignment: r.assignment ?? "Optional", conducted_by: r.conducted_by ?? "Per request", capabilities: r.capabilities ?? [], ask_language: r.ask_language ?? "optional", form_group: r.form_group ?? null, custom_creatives: !!r.custom_creatives, custom_items: r.custom_items ?? [], custom_languages: r.custom_languages ?? {} });
           const lk = r.program_id != null ? String(r.program_id) : "";
           setLink(lk);
           setPf(toPubForm(pl.find((x) => String(x.id) === lk), r.name));
@@ -94,7 +94,7 @@ export default function ProgramEditPage() {
   };
 
   const saveCustom = async (name: string) => {
-    const r = await supabase.rpc("set_program_custom_creatives", { p_name: name, p_on: s.custom_creatives, p_items: s.custom_items });
+    const r = await supabase.rpc("set_program_custom_creatives", { p_name: name, p_on: s.custom_creatives, p_items: s.custom_items, p_langs: Object.fromEntries(s.custom_items.map((n) => [n, s.custom_languages[n] ?? ["Malayalam", "English"]])) });
     if (r.error) throw new Error(r.error.message);
   };
 
@@ -241,9 +241,28 @@ export default function ProgramEditPage() {
                   <div>
                     {pitems.map((c) => (
                       <button key={c} type="button" className={`cap${s.custom_items.includes(c) ? " on" : ""}`} disabled={dis}
-                        onClick={() => set({ custom_items: s.custom_items.includes(c) ? s.custom_items.filter((x) => x !== c) : [...s.custom_items, c] })}>{c.replace(/^Print /, "")}</button>
+                        onClick={() => set({ custom_items: s.custom_items.includes(c) ? s.custom_items.filter((x) => x !== c) : [...s.custom_items, c] })}>{c}</button>
                     ))}
                   </div>
+                  {s.custom_items.length > 0 && (
+                    <div style={{ marginTop: 12 }}>
+                      <div className="sub" style={{ marginBottom: 6 }}>Languages each item is made in</div>
+                      {s.custom_items.map((c) => {
+                        const cur = s.custom_languages[c] ?? ["Malayalam", "English"];
+                        return (
+                          <div key={c} style={{ display: "flex", gap: 16, alignItems: "center", padding: "4px 0", flexWrap: "wrap" }}>
+                            <span style={{ minWidth: 140 }}>{c}</span>
+                            {["Malayalam", "English"].map((l) => (
+                              <label key={l} style={{ display: "inline-flex", gap: 4, alignItems: "center", fontWeight: 400 }}>
+                                <input type="checkbox" disabled={dis} checked={cur.includes(l)}
+                                  onChange={(e) => { const next = e.target.checked ? [...cur, l] : cur.filter((x) => x !== l); if (next.length) set({ custom_languages: { ...s.custom_languages, [c]: next } }); }} /> {l}
+                              </label>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="sub">Only requests for this program appear in the coordinator&apos;s list. The items come from Custom creatives in Settings.</div>
                 </L>
               )}
