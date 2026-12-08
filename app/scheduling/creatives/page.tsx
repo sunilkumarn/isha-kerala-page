@@ -63,7 +63,7 @@ function Tile({ r }: { r: Row }) {
 }
 
 
-type Cand = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; venues: { name: string } | null };
+type Cand = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; city_id?: string; details?: Record<string, unknown> | null; venues: { name: string; address: string | null } | null; cities?: { name: string } | null };
 // For a custom creative asked from the public link: the open program requests of the same centre and program, so the creative team can tell which one it is for.
 function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onChanged: () => void }) {
   const [list, setList] = useState<Cand[] | null>(null);
@@ -73,8 +73,8 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
   useEffect(() => {
     let live = true;
     (async () => {
-      const q = supabase.from("requests").select("id, program_name, status, start_date, end_date, language, venues(name)").eq("city_id", r.city_id).eq("program_name", r.program_name).in("status", ["Submitted", "Awaiting Web Update", "Web updated"]).order("start_date", { ascending: true }).limit(20);
-      const { data } = forId ? await supabase.from("requests").select("id, program_name, status, start_date, end_date, language, venues(name)").eq("id", forId) : await q;
+      const q = supabase.from("requests").select("id, city_id, program_name, status, start_date, end_date, language, details, venues(name, address), cities(name)").eq("city_id", r.city_id).eq("program_name", r.program_name).in("status", ["Submitted", "Awaiting Web Update", "Web updated"]).order("start_date", { ascending: true }).limit(20);
+      const { data } = forId ? await supabase.from("requests").select("id, city_id, program_name, status, start_date, end_date, language, details, venues(name, address), cities(name)").eq("id", forId) : await q;
       if (live) setList((data as unknown as Cand[]) ?? []);
     })();
     return () => { live = false; };
@@ -90,14 +90,25 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
   if (list === null) return null;
   if (forId) return (
     <div className="xg"><div className="xh">Linked program request</div>
-      {list.map((c) => <div key={c.id} className="sub">{when(c)}{c.venues?.name ? ` · ${c.venues.name}` : ""}{c.language ? ` · ${c.language}` : ""}</div>)}</div>
+      {list.map((c) => (
+        <div key={c.id} style={{ display: "grid", gap: 4 }}>
+          <div><b>{c.cities?.name ?? ""} · {c.program_name}</b></div>
+          <div className="sub">{when(c)}{c.language ? ` · ${c.language}` : ""} · {c.status}</div>
+          {c.venues?.name && <div className="sub">{c.venues.name}{c.venues.address ? `, ${c.venues.address}` : ""}</div>}
+          {s(c.details?.contact1) && <div className="sub">Inquiry: {s(c.details?.contact1)}{s(c.details?.contact2) ? `, ${s(c.details?.contact2)}` : ""}</div>}
+          <div><Link className="lk2" href={`/scheduling/${c.id}`} target="_blank">Open the full request</Link></div>
+        </div>
+      ))}</div>
   );
   return (
     <div className="xg"><div className="xh">Upcoming requests for this centre and program</div>
       {list.length === 0 ? <div className="sub">No open program request found. The asked date is {r.start_date ? when({ start_date: r.start_date, end_date: r.start_date } as Cand) : "not set"}.</div> : list.map((c) => (
         <div key={c.id} className="fi" style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
           <span>{when(c)}{c.venues?.name ? ` · ${c.venues.name}` : ""}{c.language ? ` · ${c.language}` : ""}{c.start_date && c.start_date === r.start_date ? " · same date as asked" : ""}</span>
-          {canLink && <button type="button" className="o" disabled={busy} onClick={() => link(c.id)}>Link</button>}
+          <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <Link className="lk2" href={`/scheduling/${c.id}`} target="_blank">Open</Link>
+            {canLink && <button type="button" className="o" disabled={busy} onClick={() => link(c.id)}>Link</button>}
+          </span>
         </div>
       ))}
       {err && <div className="err">{err}</div>}
