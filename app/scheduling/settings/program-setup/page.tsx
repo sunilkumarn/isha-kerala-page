@@ -19,7 +19,7 @@ const web = (p: P) => (p.conducted_by === "Per request" ? "Per request" : p.cond
 export default function ProgramSetupList() {
   const me = useMe();
   const ed = isAdmin(me);
-  const creativeOnly = !ed && isCreativeCoordinator(me);   // sees the program names and print creatives only
+  const creativeOnly = !ed && isCreativeCoordinator(me);   // sees the program names and custom creatives only
   const router = useRouter();
   const [rows, setRows] = useState<P[]>([]);
   const [pub, setPub] = useState<Pub[]>([]);
@@ -54,7 +54,7 @@ export default function ProgramSetupList() {
   const open = (name: string) => router.push(`/scheduling/settings/program-setup/edit?n=${encodeURIComponent(name)}`);
 
   return (
-    <SetPage title="Program setup" sub={creativeOnly ? "Which programs centre coordinators can request print creatives for." : "How each program is handled. Open a program to change it, or add a new one."}>
+    <SetPage title="Program setup" sub={creativeOnly ? "Which programs centre coordinators can request custom creatives for." : "How each program is handled. Open a program to change it, or add a new one."}>
       <div className="card tw">
         <CardH title="Programs" act={ed ? <button onClick={() => router.push("/scheduling/settings/program-setup/edit")}>New program</button> : undefined} />
         <div className="filt" style={{ margin: "0 0 8px" }}>
@@ -71,11 +71,11 @@ export default function ProgramSetupList() {
         </div>
         {msg && <div className="sub" role="status">{msg}</div>}
         {!ed && !creativeOnly && <div className="sub">You can see how each program is handled. Only an Admin can change it.</div>}
-        {creativeOnly && <div className="sub">Choose a program to turn print creatives on or off for it.</div>}
+        {creativeOnly && <div className="sub">Choose a program to turn custom creatives on or off for it.</div>}
         <Pager total={list.length} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="programs" />
         {list.length ? (
           <table className="stt">
-            <thead><tr><th>Program</th>{!creativeOnly && <><th>Group</th><th>Public website</th><th>Registration</th><th>Paid or free</th><th>Request form</th></>}<th>Print creatives</th><th /></tr></thead>
+            <thead><tr><th>Program</th>{!creativeOnly && <><th>Group</th><th>Public website</th><th>Registration</th><th>Paid or free</th><th>Request form</th></>}<th>Custom creatives</th><th /></tr></thead>
             <tbody>
               {list.slice(page * size, page * size + size).map((p) => (
                 <tr key={p.name}>
@@ -85,7 +85,7 @@ export default function ProgramSetupList() {
                   <td data-l="Registration">{web(p)}</td>
                   <td data-l="Paid or free">{p.fee ?? <span className="sub">-</span>}</td>
                   <td data-l="Request form">{p.active ? "Shown" : <span className="sub">Hidden</span>}</td></>}
-                  <td data-l="Print creatives">{p.print_creatives ? `Allowed (${(p.print_items ?? []).length})` : <span className="sub">Not allowed</span>}</td>
+                  <td data-l="Custom creatives">{p.print_creatives ? `Allowed (${(p.print_items ?? []).length})` : <span className="sub">Not allowed</span>}</td>
                   <td style={{ textAlign: "right" }}><button className="o sm" onClick={() => open(p.name)}>{ed || creativeOnly ? "Edit" : "View"}</button></td>
                 </tr>
               ))}

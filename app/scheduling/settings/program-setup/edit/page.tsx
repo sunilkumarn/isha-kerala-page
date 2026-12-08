@@ -235,7 +235,7 @@ export default function ProgramEditPage() {
 
           {tab === "Creatives" && (
             <div className="f" style={{ marginTop: 12 }}>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.print_creatives} disabled={dis || (creativeOnly && !orig)} onChange={(e) => set({ print_creatives: e.target.checked, print_items: e.target.checked && s.print_items.length === 0 ? pitems : s.print_items })} /> Centre coordinators can request print creatives for this program</label>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.print_creatives} disabled={dis || (creativeOnly && !orig)} onChange={(e) => set({ print_creatives: e.target.checked, print_items: e.target.checked && s.print_items.length === 0 ? pitems : s.print_items })} /> Centre coordinators can request custom creatives for this program</label>
               {s.print_creatives && (
                 <L t="What they can request">
                   <div>
@@ -244,10 +244,10 @@ export default function ProgramEditPage() {
                         onClick={() => set({ print_items: s.print_items.includes(c) ? s.print_items.filter((x) => x !== c) : [...s.print_items, c] })}>{c.replace(/^Print /, "")}</button>
                     ))}
                   </div>
-                  <div className="sub">Only requests for this program appear in the coordinator&apos;s list. The items come from Print creatives in Settings.</div>
+                  <div className="sub">Only requests for this program appear in the coordinator&apos;s list. The items come from Custom creatives in Settings.</div>
                 </L>
               )}
-              {!s.print_creatives && <div className="sub">Off. Centre coordinators cannot request print creatives for this program.</div>}
+              {!s.print_creatives && <div className="sub">Off. Centre coordinators cannot request custom creatives for this program.</div>}
             </div>
           )}
 

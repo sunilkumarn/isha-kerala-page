@@ -97,7 +97,7 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
     if (open && !/^[6-9][0-9]{9}$/.test(senderPhone)) return setMsg("Enter a 10 digit mobile number.");
     if (!forId && !progName) return setMsg(open ? "Choose the program." : "Choose the request, or the program it is for.");
     if (!forId && !cityId) return setMsg("Choose the centre.");
-    if (pick.length === 0) return setMsg("Choose what you need printed.");
+    if (pick.length === 0) return setMsg("Choose what you need.");
     if (!contactName || !/^[6-9][0-9]{9}$/.test(contactPhone)) return setMsg("Add the creative contact's name and a 10 digit mobile number.");
     setBusy(true);
     if (open) {
@@ -128,10 +128,10 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
 
   return (
     <div className="sch-form">
-      <h1>Creative request</h1>
-      <div className="sub">The creatives for your program (posters, videos and messages) are delivered automatically once your program request is confirmed. Use this only for other requests, such as printed banners, standees and leaflets.</div>
+      <h1>Custom creative request</h1>
+      <div className="sub">The creatives for your program (posters, videos and messages) are delivered automatically once your program request is confirmed. Use this only for other requests, such as banners, standees and leaflets.</div>
       {!ready ? <div className="sub">Loading.</div> : progs.length === 0 ? (
-        <section className="card"><p className="sub">Print creatives are not turned on for any program yet.</p></section>
+        <section className="card"><p className="sub">Custom creatives are not turned on for any program yet.</p></section>
       ) : (
         <>
           {open && (
@@ -187,7 +187,7 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
           </section>
 
           <section className="card">
-            <h2>What do you need printed</h2>
+            <h2>What do you need</h2>
             {progName ? (
               <div className="sg" style={{ marginTop: 8 }}>
                 {offered.map((o) => (
@@ -196,7 +196,7 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
                     <span>{o.replace(/^Print /, "")}</span>
                   </label>
                 ))}
-                {offered.length === 0 && <div className="sub">No print items are set for this program.</div>}
+                {offered.length === 0 && <div className="sub">No items are set for this program.</div>}
               </div>
             ) : <div className="sub">Choose the {open ? "program" : "request or program"} first.</div>}
             <div className="hint" style={{ marginTop: 8 }}>Tick one or more.</div>

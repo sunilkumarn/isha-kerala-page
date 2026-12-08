@@ -188,7 +188,7 @@ export default function CreativesPage() {
   const detail = (r: Row) => isPrint(r) ? (
     <div className={`rq pdp ${PK[baseName(r.program_name)] ?? "IE"}`} style={{ display: "grid", gap: 10 }}>
       <div><h2 style={{ margin: 0 }}>{s(r.details?.title)}</h2>
-        <div className="sub">{[r.cities?.name, `Print request for ${baseName(r.program_name)}`, r.start_date ? `${ymd(r.start_date)[2]} ${MON[ymd(r.start_date)[1] - 1]}` : ""].filter(Boolean).join(" · ")}</div></div>
+        <div className="sub">{[r.cities?.name, `Custom creative for ${baseName(r.program_name)}`, r.start_date ? `${ymd(r.start_date)[2]} ${MON[ymd(r.start_date)[1] - 1]}` : ""].filter(Boolean).join(" · ")}</div></div>
       {r.language && <div className="ln"><Ic n="info" /><div>Language: {r.language}</div></div>}
       <div className="ln"><Ic n="person" /><div>Asked by {s(r.details?.sender) || "the centre"}{s(r.details?.senderPhone) ? `, ${s(r.details?.senderPhone)}` : ""}{r.details?.origin === "Public form" ? " · from the public request link" : ""}</div></div>
       <div className="ln"><Ic n="image" /><div>Creative contact: {s(r.details?.creativeName)}{s(r.details?.creativePhone) ? `, ${s(r.details?.creativePhone)}` : ""}</div></div>
@@ -402,7 +402,7 @@ export default function CreativesPage() {
         <div className="cardh" style={{ display: "block" }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or program" aria-label="Search" style={{ width: "100%" }} />
           {(kindCount.print > 0 || kindCount.central > 0) && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-            {([["all", "All", mine.length], ["prog", "Programs", kindCount.prog], ["central", "Central creatives", kindCount.central], ["print", "Print requests", kindCount.print]] as const).filter(([k, , n]) => k === "all" || n > 0).map(([k, l, n]) => <button key={k} type="button" className={`o s${kindF === k ? " on" : ""}`} aria-pressed={kindF === k} onClick={() => setKindF(k)}>{l} {n}</button>)}
+            {([["all", "All", mine.length], ["prog", "Programs", kindCount.prog], ["central", "Central creatives", kindCount.central], ["print", "Custom creatives", kindCount.print]] as const).filter(([k, , n]) => k === "all" || n > 0).map(([k, l, n]) => <button key={k} type="button" className={`o s${kindF === k ? " on" : ""}`} aria-pressed={kindF === k} onClick={() => setKindF(k)}>{l} {n}</button>)}
           </div>}
           {q ? <div style={{ marginTop: 6 }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear filters</a></div> : null}
           {err && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
@@ -425,7 +425,7 @@ export default function CreativesPage() {
                   <Tile r={r} />
                   <div className="mid">
                     <div className="cen">{isPrint(r) ? `${s(r.details?.title)} · ${centreLabel(r)}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : centreLabel(r)}</div>
-                    <div className="prog"><span className="pb"><i />{prog}</span>{isPrint(r) ? <span className="pm">Print request{s(r.details?.sender) ? ` · asked by ${s(r.details?.sender)}` : ""}</span> : pm && <span className="pm">{pm}</span>}</div>
+                    <div className="prog"><span className="pb"><i />{prog}</span>{isPrint(r) ? <span className="pm">Custom creative{s(r.details?.sender) ? ` · asked by ${s(r.details?.sender)}` : ""}</span> : pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {since && <span className="snc">{since}</span>}
                       {r.creative_assignee && k !== "ready" && k !== "cx" && <span className="snc"><Ic n="person" />{r.creative_assignee}</span>}
