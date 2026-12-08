@@ -34,7 +34,9 @@ const PK: Record<string, string> = {
   "Samyama Satsang": "SA", "Bhairavi Sadhana": "SA", "Shivanga Sadhana": "SA", "Guru Purnima": "SA", "Enlightenment Day": "SA", "Sadhguru Satsang": "SA",
   "Free Inner Engineering Intro": "FY", "Temple offerings": "AV", "Temple visit": "AV", "Maha Shivaratri at Isha": "AV", Other: "FY",
 };
-const pgOf = (n: string) => (PGTYPE[baseName(n)] !== undefined ? PGTYPE[baseName(n)] : 5);
+// Programs added in Program setup carry their own group; those override the built-in table.
+let PGOVR: Record<string, number> = {};
+const pgOf = (n: string) => (PGOVR[baseName(n)] !== undefined ? PGOVR[baseName(n)] : PGTYPE[baseName(n)] !== undefined ? PGTYPE[baseName(n)] : 5);
 const SCH: Record<string, [string, string, string]> = {
   Submitted: ["in", "", "Submitted"], "Awaiting Web Update": ["wa", "clock", "Awaiting web update"], "Web updated": ["ok", "check", "Web updated"],
   Cancelled: ["mu", "archive", "Cancelled"], Postponed: ["mu", "clock", "Postponed"], Archived: ["mu", "archive", "Archived"],
@@ -163,12 +165,13 @@ function Home() {
     // The three reads do not depend on each other, so they go out together. Program setup rarely changes, so it comes from the cache.
     const reqQ = supabase.from("requests").select(cols).order("start_date", { ascending: true, nullsFirst: false }).limit(1000);
     const setupQ = cached("ps-basic", async () => {
-      const r = await supabase.from("program_setup").select("name, fee, assignment");
+      const r = await supabase.from("program_setup").select("*");
       if (r.error) throw new Error(r.error.message);
-      return (r.data ?? []) as { name: string; fee: string | null; assignment: string | null }[];
+      return ((r.data ?? []) as { name: string; fee: string | null; assignment: string | null; form_group?: string | null }[]).map((x) => ({ name: x.name, fee: x.fee, assignment: x.assignment, form_group: x.form_group ?? null }));
     }).catch(() => null);
     const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
     const [{ data, error }, setup, a] = await Promise.all([reqQ, setupQ, actQ]);
+    if (setup) { PGOVR = {}; setup.forEach((x) => { if (x.form_group) { const i = PGROUPS.indexOf(x.form_group); PGOVR[x.name] = i >= 0 ? i : 5; } }); }
     if (error) setError(error.message);
     else {
       const list = (data ?? []) as unknown as (Row & { sender?: string | null; place?: string | null; vc?: unknown; cc?: unknown; cxr?: string | null })[];

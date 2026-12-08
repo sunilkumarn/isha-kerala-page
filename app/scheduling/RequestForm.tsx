@@ -152,7 +152,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       const [c, p, v, ins] = await Promise.all([
         // Centres, program setup and institutions rarely change, so they come from the cache (the settings pages clear it when they save).
         cachedList("cities", () => supabase.from("cities").select("id, name").order("name")),
-        cachedList("ps-form", () => supabase.from("program_setup").select("name, active, conducted_by, fee, assignment, centre_requestable, centre_specific, default_city_id, note, internal_portal").eq("active", true)),
+        cachedList("ps-form", () => supabase.from("program_setup").select("*").eq("active", true)),
         supabase.from("venues").select("id, name, city_id, google_maps_url, pincode").or(initial?.venue_id ? `active.is.null,active.eq.true,id.eq.${initial.venue_id}` : "active.is.null,active.eq.true").order("name"),   // removed venues (for example the temples moved to the Temples list) are not offered, except the one this request already has
         cachedList("institutions-form", () => supabase.from("institutions").select("id, city_id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone").eq("active", true).order("name").limit(2000)),
       ]);
@@ -168,14 +168,34 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   // Programs this person may raise; everything else is hidden from the tiles.
   const allowed = useMemo(() => new Set(programs.filter((p) => staff || p.centre_requestable).map((p) => p.name)), [programs, staff]);
   const has = (n: string) => allowed.has(n);
-  const groupItems = (g: string) => GROUPS[g].filter(has);
-  const tiles = [
-    ...TOP.filter(has),
-    ...(VISITS.some(has) ? ["Ashram Visit"] : []),
-    ...Object.keys(GROUPS).filter((g) => groupItems(g).length),
-    ...(has("Other") ? ["Other"] : []),
-  ];
-  const inGroup = !!GROUPS[s.pg];
+  // Tiles and groups come from Program setup. Until the program setup columns exist (older database), the built-in lists are used.
+  const driven = programs.some((p) => p.form_group !== undefined);
+  const sortKey = (n: string) => programs.find((p) => p.name === n)?.sort_order ?? 200;
+  const own = (n: string) => !/\(Private institution\)$/.test(n) && !VISITS.includes(n);
+  const dgroups = useMemo(() => {
+    const m: Record<string, string[]> = {};
+    for (const p of programs) if (own(p.name) && p.form_group && allowed.has(p.name)) (m[p.form_group] ??= []).push(p.name);
+    for (const k of Object.keys(m)) m[k].sort((a, b) => sortKey(a) - sortKey(b) || a.localeCompare(b));
+    return m;
+  }, [programs, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const GR: Record<string, string[]> = driven ? dgroups : GROUPS;
+  const groupItems = (g: string) => (driven ? GR[g] ?? [] : GROUPS[g].filter(has));
+  const tiles = driven
+    ? (() => {
+        const items: [number, string][] = [];
+        for (const p of programs) if (allowed.has(p.name) && own(p.name) && !p.form_group && p.name !== "Other") items.push([p.sort_order ?? 200, p.name]);
+        if (VISITS.some(has)) items.push([Math.min(...VISITS.filter(has).map(sortKey)), "Ashram Visit"]);
+        for (const g of Object.keys(GR)) items.push([Math.min(...GR[g].map(sortKey)), g]);
+        items.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]));
+        return [...items.map((x) => x[1]), ...(has("Other") ? ["Other"] : [])];
+      })()
+    : [
+        ...TOP.filter(has),
+        ...(VISITS.some(has) ? ["Ashram Visit"] : []),
+        ...Object.keys(GROUPS).filter((g) => groupItems(g).length),
+        ...(has("Other") ? ["Other"] : []),
+      ];
+  const inGroup = !!GR[s.pg];
   const base = !s.pg ? "" : inGroup ? s.sp : s.pg === "Ashram Visit" ? VPROG[s.vt] ?? "Ashram Visit" : s.pg;
   const privName = `${base} (Private institution)`;
   const canPrivate = !!base && has(privName);
@@ -218,6 +238,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     setS((p) => ({ ...p, visit: { ...p.visit, vc: (p.visit.vc ?? "") === "" || p.visit.vc === prePh.current.c1 ? a : p.visit.vc }, c1: p.c1 === "" || p.c1 === prePh.current.c1 ? a : p.c1, c2: p.c2 === "" || p.c2 === prePh.current.c2 ? b : p.c2 }));
     prePh.current = { c1: a, c2: b };
   }, [dc?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const langMode = driven && chosen?.ask_language ? chosen.ask_language : LANG_REQ.includes(base) ? "required" : NOLANG.includes(base) ? "none" : "optional";
   const isVisit = VISITS.includes(base);
   const isTemple = base === "Temple offerings";
   const isHatha = base === "Hatha Yoga";
@@ -265,7 +286,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     if (!who && (!s.sender.trim() || s.sphone.replace(/\D/g, "").length < 10)) return `Your ${!s.sender.trim() ? "name" : "mobile number"} is missing from your profile. Ask the admin to add it under People, then reload this page.`;
     if (!s.sender.trim()) return "Enter the name of the person who asked for this program.";
     if (s.sphone.replace(/\D/g, "").length < 10) return "Enter their 10 digit contact number.";
-    if (LANG_REQ.includes(base) && !s.language) return "Choose the language.";
+    if (langMode === "required" && !s.language) return "Choose the language.";
     if (isHatha) {
       const on = Object.entries(s.practices).filter(([, p]) => p.on);
       if (!on.length) return "Pick at least one Hatha Yoga program.";
@@ -334,7 +355,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     }
     const row = {
       city_id: s.cityId, program_name: program, start_date: start, end_date: end,
-      language: NOLANG.includes(base) ? null : s.language || null,
+      language: langMode === "none" ? null : s.language || null,
       venue_id: !instSame && s.venueId && s.venueId !== OTHER ? s.venueId : null, details,
     };
 
@@ -416,7 +437,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         <h2>Program</h2>
         <div className="stack">
           <Field label="Which program" req>
-            <Seg name="pg" tiles list={tiles} value={s.pg} onChange={(v) => setS((p) => ({ ...p, pg: v, sp: GROUPS[v] ? groupItems(v)[0] ?? "" : "", aud: "Public" }))} />
+            <Seg name="pg" tiles list={tiles} value={s.pg} onChange={(v) => setS((p) => ({ ...p, pg: v, sp: GR[v] ? groupItems(v)[0] ?? "" : "", aud: "Public" }))} />
           </Field>
           {inGroup && (
             <Field label="Which one" req>
@@ -432,7 +453,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
           <Field label="Conducted for" req hide={!canPrivate}>
             <Seg name="aud" list={["Public", "Private institution"]} value={s.aud} onChange={(v) => set("aud", v)} />
           </Field>
-          <Field label="Language" req={LANG_REQ.includes(base)} hide={!base || NOLANG.includes(base)}>
+          <Field label="Language" req={langMode === "required"} hide={!base || langMode === "none"}>
             <Seg name="language" list={["Malayalam", "English"]} value={s.language} onChange={(v) => set("language", v)} />
           </Field>
           <Field label="Number of days" req hide={!isIE}>

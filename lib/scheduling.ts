@@ -80,6 +80,9 @@ export type ProgramSetup = {
   centre_specific: boolean;
   default_city_id: string | null;
   note: string | null;
+  form_group?: string | null;
+  sort_order?: number | null;
+  ask_language?: string | null;
 };
 
 export type RequestRow = {
