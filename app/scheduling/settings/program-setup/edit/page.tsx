@@ -1,0 +1,247 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { isAdmin } from "@/lib/scheduling";
+import { slugify } from "@/lib/slugify";
+import { generatePastelColor } from "@/lib/colors";
+import { invalidate } from "@/lib/refcache";
+import { useMe } from "../../../MeContext";
+import { SetPage } from "../../../SetPage";
+
+type Setup = {
+  name: string; active: boolean; conducted_by: string; fee: string; assignment: string; capabilities: string[]; internal_portal: boolean;
+  centre_requestable: boolean; note: string; form_group: string | null; ask_language: string; program_id: string | number | null;
+};
+type Pub = { id: string | number; name: string; sub_text: string | null; parent_id: string | number | null; image_url: string | null; colour: string | null; details_external: boolean | null; external_link: string | null };
+type PubForm = { name: string; sub: string; parent: string; details_external: boolean; link: string; colour: string; image_url: string | null; file: File | null };
+
+const CAPL = ["IE", "90 day", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
+const NEWG = "__new";
+const TABS = ["Request form", "Public website", "Fee and assignment"] as const;
+const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
+const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, ask_language: "optional", program_id: null };
+const toPubForm = (p: Pub | undefined, name: string): PubForm => ({ name: p?.name ?? name, sub: p?.sub_text ?? "", parent: p?.parent_id != null ? String(p.parent_id) : "", details_external: !!p?.details_external, link: p?.external_link ?? "", colour: p?.colour ?? "", image_url: p?.image_url ?? null, file: null });
+
+export default function ProgramEditPage() {
+  const me = useMe();
+  const ed = isAdmin(me);
+  const router = useRouter();
+  const [orig, setOrig] = useState<string | null>(null);   // the program name being edited; null = a new program
+  const [ready, setReady] = useState(false);
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Request form");
+  const [s, setS] = useState<Setup>(EMPTY);
+  const [groups, setGroups] = useState<string[]>([]);
+  const [newGroup, setNewGroup] = useState("");
+  const [pubs, setPubs] = useState<Pub[]>([]);
+  const [link, setLink] = useState<string>("");          // "" not linked, "__new" create a public program, otherwise the id of the linked one
+  const [pf, setPf] = useState<PubForm>(toPubForm(undefined, ""));
+  const [pickedColour, setPickedColour] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (p: Partial<Setup>) => setS((x) => ({ ...x, ...p }));
+
+  useEffect(() => {
+    (async () => {
+      const n = new URLSearchParams(window.location.search).get("n");
+      const [a, b] = await Promise.all([
+        supabase.from("program_setup").select("*"),
+        supabase.from("programs").select("id, name, sub_text, parent_id, image_url, colour, details_external, external_link").order("name"),
+      ]);
+      const err = a.error ?? b.error;
+      if (err) setMsg(err.message);
+      const all = (a.data ?? []) as (Setup & { form_group?: string | null })[];
+      const pl = (b.data ?? []) as Pub[];
+      setPubs(pl);
+      setGroups(Array.from(new Set(all.map((r) => r.form_group).filter((g): g is string => !!g))).sort());
+      if (n) {
+        const r = all.find((x) => x.name === n);
+        if (!r) setMsg("This program was not found.");
+        else {
+          setOrig(n);
+          setS({ ...EMPTY, ...r, note: r.note ?? "", fee: r.fee ?? "Free", assignment: r.assignment ?? "Optional", conducted_by: r.conducted_by ?? "Per request", capabilities: r.capabilities ?? [], ask_language: r.ask_language ?? "optional", form_group: r.form_group ?? null });
+          const lk = r.program_id != null ? String(r.program_id) : "";
+          setLink(lk);
+          setPf(toPubForm(pl.find((x) => String(x.id) === lk), r.name));
+        }
+      }
+      setReady(true);
+    })();
+  }, []);
+
+  const pickLink = (v: string) => {
+    setLink(v);
+    setPickedColour(false);
+    if (v === NEWG) setPf({ ...toPubForm(undefined, s.name), colour: generatePastelColor() });
+    else if (v) setPf(toPubForm(pubs.find((x) => String(x.id) === v), s.name));
+  };
+
+  const validate = (): string | null => {
+    if (!s.name.trim()) return "Give the program a name.";
+    if (s.form_group === NEWG && !newGroup.trim()) return "Type the name of the new group.";
+    if (link && !pf.name.trim()) return "The public program needs a name.";
+    if (link && pf.details_external && !pf.link.trim()) return "Enter the details link, or untick the external details page.";
+    if (link === "" && s.internal_portal && s.conducted_by !== "Per request") return "A program that is published on the website needs a public program. Choose one on the Public website tab, or untick publishing.";
+    return null;
+  };
+
+  const save = async () => {
+    const bad = validate();
+    if (bad) return setMsg(bad);
+    setBusy(true); setMsg(null);
+    try {
+      let programId: string | number | null = link && link !== NEWG ? link : null;
+      if (link) {
+        let image = pf.image_url;
+        if (pf.file) {
+          const path = `programs/${Date.now()}-${pf.file.name}`;
+          const up = await supabase.storage.from("program_images").upload(path, pf.file);
+          if (up.error) throw new Error(up.error.message);
+          image = supabase.storage.from("program_images").getPublicUrl(path).data.publicUrl ?? null;
+        }
+        const body = {
+          name: pf.name.trim(), slug: slugify(pf.name), sub_text: pf.sub.trim() || null, parent_id: pf.parent || null,
+          details_external: pf.details_external, external_link: pf.details_external ? pf.link.trim() : null, image_url: image,
+          colour: pf.colour || generatePastelColor(),
+        };
+        if (link === NEWG) {
+          const r = await supabase.from("programs").insert(body).select("id").single();
+          if (r.error) throw new Error(r.error.code === "23505" ? "A public program with this name already exists. Choose it from the list instead." : r.error.message);
+          programId = (r.data as { id: string | number }).id;
+        } else {
+          const r = await supabase.from("programs").update(body).eq("id", link);
+          if (r.error) throw new Error(r.error.message);
+        }
+      }
+      const group = s.form_group === NEWG ? newGroup.trim() : s.form_group || null;
+      const row = {
+        active: s.active, conducted_by: s.conducted_by, assignment: s.assignment, capabilities: s.capabilities, internal_portal: s.internal_portal,
+        centre_requestable: s.centre_requestable, note: s.note.trim() || null, form_group: group, ask_language: s.ask_language, program_id: programId,
+      };
+      const r = orig
+        ? await supabase.from("program_setup").update(row).eq("name", orig)
+        : await supabase.from("program_setup").insert({ ...row, name: s.name.trim(), fee: s.fee, centre_specific: false });
+      if (r.error) throw new Error(r.error.code === "23505" ? "A program with this name already exists." : r.error.message);
+      invalidate("ps-", "cities");
+      router.push("/scheduling/settings/program-setup");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not save.");
+      setBusy(false);
+    }
+  };
+
+  const title = orig ?? "New program";
+  const dis = !ed || busy;
+  const parents = pubs.filter((x) => String(x.id) !== link);
+  const L = ({ t, children }: { t: string; children: React.ReactNode }) => <div><label>{t}</label>{children}</div>;
+
+  return (
+    <SetPage title={title} sub={orig ? "Changes apply to new requests straight away." : "Creates the program for the request form and, if you choose, its page on the public website."}>
+      <div><button className="o sm" onClick={() => router.push("/scheduling/settings/program-setup")}>Back to Program setup</button></div>
+      {!ready ? <div className="sub">Loading.</div> : (
+        <div className="card">
+          <div className="tabs" role="tablist" style={{ display: "flex" }}>
+            {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className={`tb${tab === t ? " on" : ""}`} onClick={() => setTab(t)}>{t}</button>)}
+          </div>
+          {msg && <div className="sub" role="status" style={{ marginTop: 10 }}>{msg}</div>}
+
+          {tab === "Request form" && (
+            <div className="f" style={{ marginTop: 12 }}>
+              <L t="Program name"><input value={s.name} disabled={dis || !!orig} maxLength={80} onChange={(e) => set({ name: e.target.value })} />{orig && <div className="sub">The name cannot be changed because old requests use it.</div>}</L>
+              <L t="Group on the request form">
+                <select value={s.form_group === NEWG ? NEWG : s.form_group ?? ""} disabled={dis} onChange={(e) => set({ form_group: e.target.value === "" ? null : e.target.value })}>
+                  <option value="">Its own tile</option>
+                  {groups.map((g) => <option key={g}>{g}</option>)}
+                  <option value={NEWG}>A new group…</option>
+                </select>
+                {s.form_group === NEWG && <input style={{ marginTop: 6 }} value={newGroup} placeholder="Name of the new group" disabled={dis} onChange={(e) => setNewGroup(e.target.value)} />}
+              </L>
+              <L t="Language question">
+                <select value={s.ask_language} disabled={dis} onChange={(e) => set({ ask_language: e.target.value })}>
+                  <option value="required">Ask, and the answer is needed</option><option value="optional">Ask, but it can be left empty</option><option value="none">Do not ask</option>
+                </select>
+              </L>
+              <L t="Who can raise it">
+                <select value={s.centre_requestable ? "all" : "sch"} disabled={dis} onChange={(e) => set({ centre_requestable: e.target.value === "all" })}>
+                  <option value="all">Centre volunteers and schedulers</option><option value="sch">Schedulers only</option>
+                </select>
+              </L>
+              <L t="Note shown on the form (optional)"><input value={s.note} disabled={dis} maxLength={300} onChange={(e) => set({ note: e.target.value })} /></L>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.active} disabled={dis} onChange={(e) => set({ active: e.target.checked })} /> Show in the request form</label>
+            </div>
+          )}
+
+          {tab === "Public website" && (
+            <div className="f" style={{ marginTop: 12 }}>
+              <L t="Registration">
+                <select value={s.conducted_by} disabled={dis} onChange={(e) => set({ conducted_by: e.target.value, internal_portal: e.target.value === "Ashram" ? s.internal_portal !== false : s.internal_portal })}>
+                  <option value="Ashram">Ashram (goes through web update)</option><option value="Centre">Centre (publishes on Confirm)</option><option value="Per request">Per request (scheduler chooses)</option>
+                </select>
+              </L>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.internal_portal} disabled={dis} onChange={(e) => set({ internal_portal: e.target.checked })} /> Publish to our website</label>
+              <L t="Public program it publishes to">
+                <select value={link} disabled={dis} onChange={(e) => pickLink(e.target.value)}>
+                  <option value="">Not linked</option>
+                  {pubs.map((p) => <option key={String(p.id)} value={String(p.id)}>{p.name}</option>)}
+                  <option value={NEWG}>Create a new public program…</option>
+                </select>
+                {!link && s.internal_portal && s.conducted_by !== "Per request" && <div className="sub">Needed to publish. Choose one or create a new one.</div>}
+              </L>
+              {link && (
+                <>
+                  <div className="sub" style={{ gridColumn: "1 / -1" }}>{link === NEWG ? "This is created on the public website when you save." : "Changes here update the public website."}</div>
+                  <L t="Name on the website"><input value={pf.name} disabled={dis} onChange={(e) => setPf({ ...pf, name: e.target.value })} /></L>
+                  <L t="Short description"><input value={pf.sub} maxLength={160} disabled={dis} onChange={(e) => setPf({ ...pf, sub: e.target.value })} /></L>
+                  <L t="Shown inside">
+                    <select value={pf.parent} disabled={dis} onChange={(e) => setPf({ ...pf, parent: e.target.value })}>
+                      <option value="">Its own program</option>{parents.map((p) => <option key={String(p.id)} value={String(p.id)}>{p.name}</option>)}
+                    </select>
+                  </L>
+                  <L t="Image">
+                    {pf.image_url && !pf.file && <div className="sub">An image is set. Choose a file only to replace it.</div>}
+                    <input type="file" accept="image/*" disabled={dis} onChange={(e) => setPf({ ...pf, file: e.target.files?.[0] ?? null })} />
+                  </L>
+                  <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={pf.details_external} disabled={dis} onChange={(e) => setPf({ ...pf, details_external: e.target.checked })} /> Details are on another website</label>
+                  {pf.details_external && <L t="Details link"><input inputMode="url" placeholder="https://" value={pf.link} disabled={dis} onChange={(e) => setPf({ ...pf, link: e.target.value })} /></L>}
+                  <L t="Card colour">
+                    <input type="color" aria-label="Card colour" disabled={dis} value={pickedColour ? pf.colour : "#e6e6e6"} onChange={(e) => { setPickedColour(true); setPf({ ...pf, colour: e.target.value }); }} />
+                    <div className="sub">{pf.colour && !pickedColour ? "A colour is set. Pick one only to change it." : link === NEWG ? "A soft colour is chosen for you unless you pick one." : ""}</div>
+                  </L>
+                </>
+              )}
+            </div>
+          )}
+
+          {tab === "Fee and assignment" && (
+            <div className="f" style={{ marginTop: 12 }}>
+              <L t="Paid or free">
+                <select value={s.fee} disabled={dis || !!orig} onChange={(e) => set({ fee: e.target.value })}><option>Free</option><option>Paid</option></select>
+                {orig && <div className="sub">Fixed for each program. Fee amounts are set under Fees.</div>}
+              </L>
+              <L t="Assignment">
+                <select value={s.assignment} disabled={dis} onChange={(e) => set({ assignment: e.target.value })}><option>Required</option><option>Optional</option><option>None</option></select>
+                <div className="sub">None means nobody is assigned and the Ishanga picker is not shown.</div>
+              </L>
+              <L t="Can be assigned to (any one)">
+                <div>
+                  {CAPL.map((c) => (
+                    <button key={c} type="button" className={`cap${has(s.capabilities, c) ? " on" : ""}`} disabled={dis || s.assignment === "None"}
+                      onClick={() => set({ capabilities: has(s.capabilities, c) ? s.capabilities.filter((x) => x.toLowerCase() !== c.toLowerCase()) : [...s.capabilities, c] })}>{c}</button>
+                  ))}
+                </div>
+                <div className="sub">None ticked means anyone.</div>
+              </L>
+            </div>
+          )}
+
+          <div className="acts" style={{ marginTop: 14 }}>
+            {ed && <button disabled={busy} onClick={save}>{orig ? "Save changes" : "Create program"}</button>}
+            <button className="o" onClick={() => router.push("/scheduling/settings/program-setup")}>{ed ? "Cancel" : "Back"}</button>
+            {!ed && <span className="sub">Only an Admin can change program setup.</span>}
+          </div>
+        </div>
+      )}
+    </SetPage>
+  );
+}
