@@ -243,13 +243,16 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const isTemple = base === "Temple offerings";
   const isHatha = base === "Hatha Yoga";
   // Programs the centre runs publish straight to the website, so the centre gives the registration link here. Ashram programs get it at the web update step.
-  const centreRegLink = !!base && !isVisit && !!chosen && chosen.conducted_by !== "Ashram";
+  const centreRegLink = !!base && !isVisit && !!chosen && chosen.conducted_by !== "Ashram" && chosen.show_reg_link !== false;
+  const meeting = !!chosen?.venue_optional;
   const isIE = base === "Inner Engineering";
   const isPrivate = program === privName;
   const instSame = isPrivate && s.inst.same !== "No";   // the program is held at the institution itself
   const usesHall = !isVisit && !isTemple;
   const districts = useDistricts();
-  const myCities = useMemo(() => (staff || open ? cities : cities.filter((c) => me?.centre_ids.includes(c.id))), [cities, staff, open, me]);
+  const regionalOk = staff && !!chosen?.regional_ok;
+  const visCities = useMemo(() => cities.filter((c) => c.name !== "All Kerala" || regionalOk), [cities, regionalOk]);
+  const myCities = useMemo(() => (staff || open ? visCities : visCities.filter((c) => me?.centre_ids.includes(c.id))), [visCities, staff, open, me]);
   const cityVenues = venues.filter((v) => v.city_id === s.cityId);
 
   useEffect(() => { if (chosen?.default_city_id && !initial) set("cityId", chosen.default_city_id); }, [chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -314,7 +317,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       const mt = missing([[t.toc, "occasion"], [s.tof.length ? "x" : "", "offerings"], [t.tn, "temple name"], [t.ta, "address"], [t.tp, "pincode"], [t.tc, "contact person"], [t.tph, "their phone"]]);
       if (mt) return mt;
     }
-    if (usesHall) { const mh = missing([[s.hall, "hall booked"], [s.reg, "registrations expected"], [s.c1, "first inquiry contact"]]); if (mh) return mh; }
+    if (usesHall) { const mh = missing(meeting ? [[s.c1, "first inquiry contact"]] : [[s.hall, "hall booked"], [s.reg, "registrations expected"], [s.c1, "first inquiry contact"]]); if (mh) return mh; }
     if (usesHall && !instSame && s.venueId === OTHER && (!s.venueText.trim() || !s.venueMl.trim())) return "For a new venue, give the venue name and address in English and in Malayalam.";
     return null;
   };
@@ -336,7 +339,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       origin: staff ? "Scheduler" : open ? "Public form" : "Centre",
       place: s.place.trim().replace(/\s+/g, " "),
       sender: s.sender.trim(), senderPhone: s.sphone.trim(),
-      hallBooked: usesHall ? s.hall : "", hallRent: s.rent, regExpected: isVisit ? s.visit.ve : s.reg,
+      hallBooked: usesHall && !meeting ? s.hall : "", hallRent: s.rent, regExpected: isVisit ? s.visit.ve : s.reg,
       venueText: !instSame && s.venueId === OTHER ? s.venueText.trim() : "", venueMl: !instSame && s.venueId === OTHER ? s.venueMl.trim() : "", pincode: s.pin, map: s.map,
       contact1: isVisit ? s.visit.vc : s.c1, contact2: s.c2, gamesGround: isIE ? s.games : "", classMaterials: isIE ? s.mats : "",
       batches: s.batches, closingMorning: s.closingMorning, youth: s.youth,
@@ -410,7 +413,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             <Field label="Centre" req>
               <select value={s.cityId} onChange={(e) => setS((p) => ({ ...p, cityId: e.target.value, place: "" }))}>
                 <option value="">Select the centre</option>
-                <CityOptions cities={chosen?.default_city_id && !staff ? cities : myCities} districts={districts} />
+                <CityOptions cities={chosen?.default_city_id && !staff ? visCities : myCities} districts={districts} />
               </select>
             </Field>
             <Field label="Place (optional)" hint="Select this only if you wish to show it along with the centre in creatives.">
@@ -610,15 +613,15 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
       {usesHall && base && (
         <section className="card">
-          <h2>Venue and hall</h2>
+          <h2>{meeting ? "Venue (optional)" : "Venue and hall"}</h2>
           <div className="stack">
-            <Field label="Hall booked" req hint="If not booked yet, choose No. The scheduler will follow up with the centre coordinator.">
+            {!meeting && <><Field label="Hall booked" req hint="If not booked yet, choose No. The scheduler will follow up with the centre coordinator.">
               <Seg name="hall" list={YN} value={s.hall} onChange={(v) => set("hall", v)} />
             </Field>
             <div className="f two">
               <Field label="Total hall rent (₹)" hint="Enter 0 if none."><input inputMode="numeric" value={s.rent} onChange={(e) => set("rent", e.target.value)} /></Field>
               <Field label="Registrations expected" req><input inputMode="numeric" value={s.reg} onChange={(e) => set("reg", e.target.value)} /></Field>
-            </div>
+            </div></>}
             <Field label="Venue" hint="Pincode and map link are filled in from the venue list." hide={instSame}>
               <select value={s.venueId} disabled={!s.cityId} onChange={(e) => pickVenue(e.target.value)}>
                 <option value="">{s.cityId ? "Not decided yet" : "Choose a centre first"}</option>

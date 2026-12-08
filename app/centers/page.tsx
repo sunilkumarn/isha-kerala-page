@@ -24,7 +24,7 @@ export default async function CentersCitiesPage() {
 
   // 1. Fetching tables independently with parallel requests for safety and speed
   const [citiesResponse, contactsResponse] = await Promise.all([
-    supabase.from("cities").select("id, name, image_url, slug").eq("show_on_site", true).order("name"),
+    supabase.from("cities").select("id, name, image_url, slug").eq("show_on_site", true).neq("slug", "all-kerala").order("name"),
     supabase.from("contacts").select("city_id, phone, email, is_center_specific"),
   ]);
 

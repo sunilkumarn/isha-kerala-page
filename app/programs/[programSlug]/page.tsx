@@ -174,7 +174,8 @@ export default async function ProgramVenuesPage({
       const { data: cityRows, error: citiesError } = await supabase
         .from("cities")
         .select("id, name, slug, image_url, updated_at")
-        .in("id", Array.from(cityOnlyStartDates.keys()));
+        .in("id", Array.from(cityOnlyStartDates.keys()))
+        .neq("slug", "all-kerala");
 
       if (citiesError) {
         console.error("Failed to load centres:", citiesError);

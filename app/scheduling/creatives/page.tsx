@@ -489,7 +489,7 @@ export default function CreativesPage() {
                   <Tile r={r} />
                   <div className="mid">
                     <div className="cen">{isCustom(r) ? `${s(r.details?.title)} · ${centreLabel(r)}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : centreLabel(r)}</div>
-                    <div className="prog"><span className="pb"><i />{prog}</span>{isCustom(r) ? <span className="pm">Custom creative{s(r.details?.sender) ? ` · asked by ${s(r.details?.sender)}` : ""}</span> : pm && <span className="pm">{pm}</span>}</div>
+                    <div className="prog"><span className="pb" style={{ whiteSpace: "nowrap" }}><i />{prog}</span>{isCustom(r) ? <span className="pm" style={{ display: "block" }}>Custom creative{s(r.details?.sender) ? ` · asked by ${s(r.details?.sender)}` : ""}</span> : pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {since && <span className="snc">{since}</span>}
                       {r.creative_assignee && k !== "ready" && k !== "cx" && <span className="snc"><Ic n="person" />{r.creative_assignee}</span>}

@@ -92,6 +92,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [by, setBy] = useState<string>("Ashram");
   const [sendWeb, setSendWeb] = useState(true);
   const [optional, setOptional] = useState(true);
+  const [venueOpt, setVenueOpt] = useState(false);
+  const [linkOff, setLinkOff] = useState(false);
   const [need, setNeed] = useState<string[]>([]);
   const [hasPriv, setHasPriv] = useState(false);
   const [fctx, setFctx] = useState<FeeCtx | null>(null);
@@ -114,8 +116,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       supabase.from("request_history").select("id, at, by_email, action").eq("request_id", id).order("at", { ascending: false }),
       supabase.from("venues").select("id, name").eq("city_id", r.city_id).order("name"),
       // Read fresh, never from the cache: it decides whether this request can be published, so it must always match the database.
-      supabase.from("program_setup").select("name, internal_portal, program_id, assignment, conducted_by, capabilities").in("name", [r.program_name, `${baseName(r.program_name)} (Private institution)`])
-        .then((x) => (x.error ? null : ((x.data ?? []) as { name: string; internal_portal: boolean | null; program_id: string | null; assignment: string | null; conducted_by: string | null; capabilities: string[] | null }[]))),
+      supabase.from("program_setup").select("name, internal_portal, program_id, assignment, conducted_by, capabilities, venue_optional, show_reg_link").in("name", [r.program_name, `${baseName(r.program_name)} (Private institution)`])
+        .then((x) => (x.error ? null : ((x.data ?? []) as { name: string; internal_portal: boolean | null; program_id: string | null; assignment: string | null; conducted_by: string | null; capabilities: string[] | null; venue_optional?: boolean | null; show_reg_link?: boolean | null }[]))),
       staff ? cached("teachers-active", async () => {
         const x = await supabase.from("teachers").select("id, name, capabilities, tags").eq("active", true).order("name");
         if (x.error) throw new Error(x.error.message);
@@ -138,6 +140,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     setBy(ps.data?.conducted_by ?? "Ashram");
     setNeed((ps.data?.capabilities ?? []).map((x) => x.toLowerCase()));
     setOptional((ps.data?.assignment ?? "Optional") !== "Required");
+    setVenueOpt(!!ps.data?.venue_optional);
+    setLinkOff(ps.data?.show_reg_link === false);
     if (staff) {
       setTeachers(teachersList ?? []);
       if (datesKnown && rq && pl) {
@@ -283,10 +287,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       {mlAddr ? <span className="mlr"><span>{mlAddr}</span><Cp on text={mlAddr} /></span> : null}
     </span>
   ) : null;
-  const venueOk = travel || isInst || !!r.venue_id || !!typedVenue;
+  const venueOk = travel || isInst || venueOpt || !!r.venue_id || !!typedVenue;
   const toWeb = by === "Ashram" || (by === "Per request" && sendWeb);
   const direct = !toWeb && canPub;
-  const rlEditor = staff && !toWeb && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update" || r.status === "Web updated");   // staff get the editable registration link row, so the plain link line is hidden for them
+  const rlEditor = staff && !toWeb && canPub && !linkOff && (r.status === "Submitted" || r.status === "Awaiting Web Update" || r.status === "Web updated");   // staff get the editable registration link row, so the plain link line is hidden for them
   const needVenue = canPub && !venueOk;   // Ashram-portal programs too: the web update person cannot publish without a venue
   // The creative team needs the venue in Malayalam: a scheduler must add it (or accept the suggestion) before Confirm.
   const mlStage = (sched || (staff && r.status !== "Submitted")) && !travel && !isInst && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update");

@@ -528,7 +528,15 @@ function Home() {
 
   const stageOf = (r: Row) => (Object.keys(STG) as (keyof typeof STG)[]).find((x) => STG[x].includes(r.status)) ?? "req";
   const reqDash = () => {
-    const next = live.filter((r) => r.status !== "Cancelled" && r.status !== "Postponed").slice(0, 6);
+    const isCc = (r: Row) => (r.details as { kind?: string } | null)?.kind === "custom";
+    const next = live.filter((r) => !isCc(r) && r.status !== "Cancelled" && r.status !== "Postponed").slice(0, 6);
+    const ccs = rows.filter((r) => isCc(r) && r.status !== "Archived");
+    const ccState = (r: Row) => {
+      const d = (r.details ?? {}) as { creativeName?: string };
+      if (r.status === "Cancelled") return "Cancelled";
+      if (r.creative_state === "Shared") return d.creativeName ? `Delivered to ${d.creativeName}` : "Delivered";
+      return r.creative_state ? "With the creative team" : "Requested";
+    };
     const tl = (n: number, t: string, sub: string, to: Exclude<Tab, "dash">) => (
       <button key={t} className={`kpi cl${n ? "" : " zero"}`} onClick={() => go(to)}><Ic n={TABI[to]} /><b>{n}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
     );
@@ -542,6 +550,23 @@ function Home() {
           {tl(counts.live, "web updated", "live on the website", "live")}
           {tl(counts.cx, "cancelled", "reason kept with each", "cx")}
         </div>
+        {ccs.length > 0 && (
+          <div className="card rql" style={{ marginTop: 14 }}>
+            <div className="cardh"><h2>Custom creatives</h2></div>
+            <div className="rqlist">
+              {ccs.map((r) => {
+                const d = (r.details ?? {}) as { items?: string[]; item?: string };
+                const its = Array.isArray(d.items) ? d.items.join(", ") : d.item ?? "Custom creative";
+                return (
+                  <div key={r.id} className="ln" style={{ justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                    <div><b>{its}</b><div className="sub">{r.program_name} · {r.cities?.name ?? ""}{r.start_date ? ` · ${fmt(r.start_date)}` : ""}</div></div>
+                    <span className="sub">{ccState(r)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div className="card rql" style={{ marginTop: 14 }}>
           <div className="cardh"><h2>Coming up next</h2></div>
           <div className="rqlist">
