@@ -11,7 +11,7 @@ import { DORDER, useDistricts } from "../CityOptions";
 import { invalidate } from "@/lib/refcache";
 
 type U = { email: string; full_name: string | null; phone: string | null; roles: string[]; active: boolean; centre_ids: string[] | null; plans_for: string[] | null };
-type City = { id: string; name: string };
+type City = { id: string; name: string; med_name?: string | null; med_phone?: string | null; pot_name?: string | null; pot_phone?: string | null };
 type CC = { id: string; city_id: string | null; city_ids: string[]; name: string; phone: string | null; sort_order: number; vertical: string };
 type CF = { id: string | null; name: string; phone: string; city_ids: string[]; vertical: string };
 const VERTICALS = ["Team", "Centre coordination", "Centre communication", "Centre program coordination", "Creatives"];   // add a vertical here and it gets its own tab
@@ -19,7 +19,7 @@ const VLABEL: Record<string, string> = { "Centre coordination": "Centre coordina
 const CENTRE_V = ["Centre coordination", "Centre communication", "Centre program coordination"];   // grouped and filled by centre; add future centre verticals here too
 const FROM_ROLES = ["Team"];   // comes only from sign-in roles, never picked by hand
 const vertOfRoles = (roles: string[]) => VERTICALS.filter((v) => (v === "Team" && roles.some((r) => ["admin", "scheduling", "hatha_scheduling", "web_update", "communication", "creative_coordinator"].includes(r))) || (v === "Creatives" && roles.includes("creative_volunteer")) || (v === "Centre coordination" && roles.includes("requester")));
-type Row = { key: string; name: string; kind: "user" | "cc" | "ish"; verts: string[]; login: boolean; hatha?: boolean; text: string };
+type Row = { key: string; name: string; kind: "user" | "cc" | "ish" | "comm"; city?: string; verts: string[]; login: boolean; hatha?: boolean; text: string };
 type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[]; active: boolean };
 
 const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["admin", "Admin"]];
@@ -67,7 +67,7 @@ export default function PeoplePage() {
     const [u, t, c] = await Promise.all([
       supabase.from("app_users").select("email, full_name, phone, roles, active, centre_ids, plans_for").order("email").then(async (r) => (r.error ? await supabase.from("app_users").select("email, full_name, phone, roles, active, centre_ids").order("email") : r)),
       supabase.from("teachers").select("id, name, capabilities, full_time, tags, active").order("name"),
-      supabase.from("cities").select("id, name").order("name"),
+      supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name"),
     ]);
     setCities((c.data ?? []) as City[]);
     const cc = await supabase.from("centre_coordinators").select("id, city_id, city_ids, name, phone, sort_order, vertical").order("sort_order");
@@ -130,6 +130,10 @@ export default function PeoplePage() {
   const rows: Row[] = [
     ...users.map((x): Row => ({ key: "u:" + x.email, name: x.full_name || x.email, kind: "user", verts: vertOfRoles(x.roles ?? []), login: !!x.active, text: `${x.email} ${x.phone ?? ""} ${(x.centre_ids ?? []).map(cname).join(" ")}` })),
     ...ccs.map((x): Row => ({ key: "c:" + x.id, name: x.name, kind: "cc", verts: [x.vertical], login: false, text: `${x.phone ?? ""} ${x.city_ids.map(cname).join(" ")}` })),
+    ...cities.flatMap((c): Row[] => [
+      ...(c.med_name || c.med_phone ? [{ key: "m:" + c.id, name: c.med_name || "Meditators coordinator", kind: "comm" as const, city: c.id, verts: ["Centre communication"], login: false, text: `${c.name} ${c.med_phone ?? ""} meditators` }] : []),
+      ...(c.pot_name || c.pot_phone ? [{ key: "p:" + c.id, name: c.pot_name || "Potential meditators coordinator", kind: "comm" as const, city: c.id, verts: ["Centre communication"], login: false, text: `${c.name} ${c.pot_phone ?? ""} potential meditators` }] : []),
+    ]),
     ...ish.map((x): Row => ({ key: "t:" + x.id, name: x.name, kind: "ish", verts: [], login: false, hatha: isHatha(x), text: x.capabilities.join(" ") })),
   ];
   const inFilter = (r: Row, w: string) => w === "all" || (w === "ish" ? r.kind === "ish" && (!r.hatha || (ish.find((x) => "t:" + x.id === r.key)?.capabilities ?? []).some((c) => c.toLowerCase() !== "hatha teacher")) : w === "hatha" ? r.kind === "ish" && !!r.hatha : r.verts.includes(w));
@@ -138,7 +142,7 @@ export default function PeoplePage() {
   const countOf = (w: string) => rows.filter((r) => inFilter(r, w) && matches(r)).length;
   const OTHER = "Other";
   const GORDER = [...VERTICALS.map((v) => VLABEL[v] ?? v), OTHER, "Ishangas", "Hatha teachers"];
-  const centreOf = (r: Row) => (r.kind === "cc" ? ccs.find((y) => "c:" + y.id === r.key)?.city_ids[0] : r.kind === "user" ? users.find((y) => "u:" + y.email === r.key)?.centre_ids?.[0] : null) ?? null;
+  const centreOf = (r: Row) => (r.kind === "comm" ? r.city : r.kind === "cc" ? ccs.find((y) => "c:" + y.id === r.key)?.city_ids[0] : r.kind === "user" ? users.find((y) => "u:" + y.email === r.key)?.centre_ids?.[0] : null) ?? null;
   const groupOf = (r: Row) => who === "all" ? (VLABEL[r.verts[0]] ?? r.verts[0] ?? (r.kind === "ish" ? (r.hatha ? "Hatha teachers" : "Ishangas") : OTHER)) : (CENTRE_V.includes(who) ? (centreOf(r) ? cname(centreOf(r) as string) : "No centre") : "");
   const list = rows.filter((r) => inFilter(r, who) && matches(r) && (!onlyLogin || r.login))
     .sort((a, b) => who === "all" ? GORDER.indexOf(groupOf(a)) - GORDER.indexOf(groupOf(b)) : groupOf(a).localeCompare(groupOf(b)));
@@ -157,6 +161,18 @@ export default function PeoplePage() {
     const x = r.kind === "user" ? users.find((y) => "u:" + y.email === r.key) : undefined;
     const c = r.kind === "cc" ? ccs.find((y) => "c:" + y.id === r.key) : undefined;
     const tt = r.kind === "ish" ? ish.find((y) => "t:" + y.id === r.key) : undefined;
+    if (r.kind === "comm") {
+      const cc = cities.find((y) => y.id === r.city);
+      const med = r.key.startsWith("m:");
+      return (
+        <div key={r.key} className="pc">
+          <span className="av">{initials(r.name)}</span>
+          <div className="pb"><b>{r.name}</b><div className="sub">{med ? "Meditators coordinator" : "Potential meditators coordinator"} · {cc?.name}{(med ? cc?.med_phone : cc?.pot_phone) ? ` · ${med ? cc?.med_phone : cc?.pot_phone}` : ""}</div></div>
+          <span className="pst">No login</span>
+          <a className="o sm" href="/scheduling/communication" style={{ display: "inline-flex", alignItems: "center", padding: "0 12px", minHeight: 32, textDecoration: "none" }}>Edit in Communication</a>
+        </div>
+      );
+    }
     return (
       <div key={r.key} className={`pc${(x ? x.active : tt ? tt.active : true) ? "" : " off"}`}>
         <span className="av">{initials(r.name)}</span>
@@ -277,7 +293,13 @@ export default function PeoplePage() {
       )}
       {!editing && <div className="card">
         <div className="ptabs" role="tablist" aria-label="Verticals">
-          {FILTERS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{label}<span>{countOf(k)}</span></button>)}
+          {FILTERS.map(([k, label]) => (
+            <Fragment key={k}>
+              {k === CENTRE_V[0] && <span className="sub" style={{ alignSelf: "center", padding: "0 4px 0 12px", borderLeft: "1px solid var(--line)" }}>By centre</span>}
+              {k === "Creatives" && <span aria-hidden="true" style={{ alignSelf: "stretch", borderLeft: "1px solid var(--line)", margin: "0 4px" }} />}
+              <button type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{label}<span>{countOf(k)}</span></button>
+            </Fragment>
+          ))}
         </div>
         <CardH title="" sub="Verticals are labels for information. Sign-in is separate." act={<select aria-label="Add person" value={addKind} onChange={(e) => addPerson(e.target.value)}><option value="">Add person…</option><option value="login">Person with a login</option><option value="nologin">Person without a login</option><option value="ish">Ishanga</option><option value="hatha">Hatha teacher</option></select>} />
         <div className="fxr" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 10px" }}>
