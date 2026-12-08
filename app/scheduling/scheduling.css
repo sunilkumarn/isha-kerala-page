@@ -126,3 +126,5 @@
 .sch .tbw{display:inline-flex;align-items:stretch}
 .sch .tbg{align-self:center;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--mut);padding:0 8px 0 12px;border-left:1px solid var(--line);margin-left:8px;white-space:nowrap}
 .sch .tbw:first-child .tbg{border-left:0;margin-left:0;padding-left:0}
+.sch .tbar .inr + .inr{border-top:1px solid var(--line)}
+.sch .tbar .inr + .inr .tb{min-height:40px;font-size:13px}

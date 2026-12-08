@@ -12,6 +12,8 @@ import { invalidate } from "@/lib/refcache";
 
 type U = { email: string; full_name: string | null; phone: string | null; roles: string[]; active: boolean; centre_ids: string[] | null; plans_for: string[] | null };
 type City = { id: string; name: string };
+type CC = { id: string; city_id: string; name: string; phone: string | null; sort_order: number };
+type CF = { id: string | null; name: string; phone: string; city_id: string };
 type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[]; active: boolean };
 
 const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["admin", "Admin"]];
@@ -29,13 +31,15 @@ const CAPS = ["IE", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
 const initials = (n: string) => { const a = (n || "?").trim().split(/\s+/); return (a[0][0] + (a.length > 1 ? a[a.length - 1][0] : "")).toUpperCase(); };
 
-type UF = { orig: string | null; email: string; name: string; phone: string; active: boolean; roles: string[]; centres: string[]; hadReq: boolean; plans: string[] };
+type UF = { orig: string | null; email: string; name: string; phone: string; active: boolean; roles: string[]; centres: string[]; hadReq: boolean; plans: string[]; fromContact?: string };
 type TF = { id: string | null; name: string; active: boolean; full: boolean; d90: boolean; caps: string[] };
 
 export default function PeoplePage() {
   const me = useMe();
   const [users, setUsers] = useState<U[]>([]);
   const [cities, setCities] = useState<City[]>([]);
+  const [ccs, setCcs] = useState<CC[]>([]);
+  const [cf, setCf] = useState<CF | null>(null);
   const districts = useDistricts();
   const [u, setU] = useUrlState({ w: "team", q: "", p: "0", k: "" });
   const [size, setSize] = usePageSize();
@@ -59,6 +63,8 @@ export default function PeoplePage() {
       supabase.from("cities").select("id, name").order("name"),
     ]);
     setCities((c.data ?? []) as City[]);
+    const cc = await supabase.from("centre_coordinators").select("id, city_id, name, phone, sort_order").order("sort_order");
+    setCcs(cc.error ? [] : ((cc.data ?? []) as CC[]));
     const err = u.error ?? t.error;
     if (err) setMsg(err.message);
     setUsers((u.data ?? []) as U[]);
@@ -68,7 +74,7 @@ export default function PeoplePage() {
 
   if (!isAdmin(me)) return <div className="card"><h2>Not available</h2><div className="sub">People are managed by the admin.</div></div>;
 
-  const editing = !!uf || !!tf;   // the add / edit form is a page of its own; the list is hidden while it is open
+  const editing = !!uf || !!tf || !!cf;   // the add / edit form is a page of its own; the list is hidden while it is open
   const s = q.toLowerCase();
   const isCc = (x: U) => (x.roles ?? []).includes("requester") && x.roles.length === 1;   // centre coordinator only
   const cname = (id: string) => cities.find((c) => c.id === id)?.name ?? "";
@@ -104,8 +110,19 @@ export default function PeoplePage() {
       if (!r.ok) return setMsg(`Saved, but the sign-in was not set: ${j.error ?? `the server answered ${r.status}. Open the browser console or the hosting logs for the reason`}`);
       note = j.created ? "Added with a sign-in. Give them the email and the password you set. They can change it from the account menu." : "Password changed. Give them the new one. They can change it from the account menu.";
     }
+    if (uf.fromContact) await supabase.from("centre_coordinators").delete().eq("id", uf.fromContact);
     setUf(null); setPw(""); setMsg(note); load();
   };
+  const saveCc = async () => {
+    if (!cf || !cf.name.trim() || !cf.city_id) return setMsg("Choose the centre and enter a name.");
+    const ph = cf.phone.replace(/\D/g, "").slice(-10);
+    if (ph && ph.length < 10) return setMsg("The phone number needs 10 digits.");
+    const body = { name: cf.name.trim(), phone: ph || null, city_id: cf.city_id };
+    const res = cf.id ? await supabase.from("centre_coordinators").update(body).eq("id", cf.id) : await supabase.from("centre_coordinators").insert({ ...body, sort_order: ccs.length + 1 });
+    if (res.error) return setMsg(res.error.message);
+    setCf(null); setMsg(null); load();
+  };
+  const delCc = async (id: string) => { const res = await supabase.from("centre_coordinators").delete().eq("id", id); if (res.error) return setMsg(res.error.message); load(); };
   const saveIsh = async () => {
     if (!tf || !tf.name.trim()) return setMsg("Enter a name.");
     const body = { name: tf.name.trim(), active: tf.active, full_time: tf.full, tags: tf.d90 ? ["90 day"] : [], capabilities: tf.caps };
@@ -126,13 +143,13 @@ export default function PeoplePage() {
   );
   const subTabs = (
     <div className="ptabs" role="tablist" aria-label={loginGroup ? "Users with login" : "Ishangas and teachers"}>
-      {loginGroup ? <>{tab("team", "Team", users.length - nCc)}{tab("centre", "Centre coordinators", nCc)}</> : <>{tab("ish", "Ishangas", nIsh)}{tab("hatha", "Hatha teachers", nHat)}</>}
+      {loginGroup ? <>{tab("team", "Team", users.length - nCc)}{tab("centre", "Centre coordinators", nCc + ccs.length)}</> : <>{tab("ish", "Ishangas", nIsh)}{tab("hatha", "Hatha teachers", nHat)}</>}
     </div>
   );
 
   return (
     <div className="spg">
-      {editing && <button type="button" className="back" onClick={() => { setUf(null); setTf(null); setMsg(null); }}><Ic n="back" />Back to people</button>}
+      {editing && <button type="button" className="back" onClick={() => { setUf(null); setTf(null); setCf(null); setMsg(null); }}><Ic n="back" />Back to people</button>}
       <div className="pghd"><h1>{uf ? (uf.orig ? "Edit team member" : "Add team member") : tf ? (tf.id ? "Edit " : "Add ") + (who === "hatha" ? "Hatha teacher" : "ishanga") : "People"}</h1>{!editing && <div className="sub">Who can sign in, and who can be assigned to programs.</div>}</div>
       {!editing && <div className="cq"><input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />{q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear search</a> : null}</div>}
       {msg && <div className="sub" role="status">{msg}</div>}
@@ -206,6 +223,35 @@ export default function PeoplePage() {
             </div>
           )}
           <div className="acts"><button onClick={saveUser}>Save person</button><button className="o" onClick={() => setUf(null)}>Cancel</button></div>
+        </div>
+      )}
+      {!editing && who === "centre" && (
+        <div className="card">
+          <CardH title="Without a login" sub="Centre coordinators we have a number for but who do not sign in. Give a login when they need to raise requests." act={<button onClick={() => { setCf({ id: null, name: "", phone: "", city_id: "" }); window.scrollTo(0, 0); }}>Add coordinator</button>} />
+          <div className="pgd">
+            {ccs.length === 0 && <div className="sub">No one yet.</div>}
+            {ccs.filter((x) => !s || `${x.name} ${cname(x.city_id)}`.toLowerCase().includes(s)).map((x) => (
+              <div key={x.id} className="pc">
+                <span className="av">{initials(x.name)}</span>
+                <div className="pb"><b>{x.name}</b><div className="sub">{cname(x.city_id)}{x.phone ? ` · ${x.phone}` : ""} · No login</div></div>
+                <button className="o sm" onClick={() => { setUf({ orig: null, email: "", name: x.name, phone: x.phone ?? "", active: true, roles: ["requester"], centres: [x.city_id], hadReq: false, plans: [], fromContact: x.id }); window.scrollTo(0, 0); }}>Give login</button>
+                <button className="o sm" onClick={() => { setCf({ id: x.id, name: x.name, phone: x.phone ?? "", city_id: x.city_id }); window.scrollTo(0, 0); }}>Edit</button>
+                <button className="o sm" onClick={() => { if (window.confirm(`Remove ${x.name} from the list?`)) delCc(x.id); }}>Remove</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {cf && (
+        <div className="card">
+          <h2>{cf.id ? "Centre coordinator" : "New centre coordinator"}</h2>
+          <div className="sub">No login. They are listed here so admins have their name and number.</div>
+          <div className="f">
+            <div><label htmlFor="cc_c">Centre</label><select id="cc_c" value={cf.city_id} onChange={(e) => setCf({ ...cf, city_id: e.target.value })}><option value="">Choose a centre</option>{cities.filter((c) => c.name !== "All Kerala").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+            <div><label htmlFor="cc_n">Name</label><input id="cc_n" value={cf.name} onChange={(e) => setCf({ ...cf, name: e.target.value })} /></div>
+            <div><label htmlFor="cc_p">Mobile number</label><input id="cc_p" inputMode="numeric" value={cf.phone} onChange={(e) => setCf({ ...cf, phone: e.target.value })} /></div>
+          </div>
+          <div className="acts"><button onClick={saveCc}>Save</button><button className="o" onClick={() => setCf(null)}>Cancel</button></div>
         </div>
       )}
       {!editing && who !== "ish" && who !== "hatha" && <div className="card">

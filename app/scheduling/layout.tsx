@@ -134,10 +134,12 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   if (isAdmin(me)) sets.push(["pin", "Venues", "/scheduling/settings/venues", "Places"]);
   if (isAdmin(me)) sets.push(["pin", "Temples", "/scheduling/settings/temples", "Places"]);
   if (me.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling")) sets.push(["building", "Private institutions", "/scheduling/settings/institutions", "Places"]);
-  if (isStaff(me)) sets.push(["ext", "Short links", "/scheduling/settings/short-links", "Web"]);
-  if (isStaff(me) || (me.roles.includes("requester") && me.centre_ids.length > 0)) sets.push(["phone", "Contacts", "/scheduling/settings/contacts", "Web"]);
-  if (isCreativeCoordinator(me)) sets.push(["folder", "Source files", "/scheduling/settings/source-files", "Web"]);
+  if (isStaff(me)) sets.push(["ext", "Short links", "/scheduling/settings/short-links", "Website"]);
+  if (isStaff(me) || (me.roles.includes("requester") && me.centre_ids.length > 0)) sets.push(["phone", "Contacts", "/scheduling/settings/contacts", "Website"]);
+  if (isCreativeCoordinator(me)) sets.push(["folder", "Source files", "/scheduling/settings/source-files", "Website"]);
   const inSettings = pathname.startsWith("/scheduling/settings") || pathname.startsWith("/scheduling/people");
+  const groups = Array.from(new Set(sets.map((x) => x[3])));
+  const activeGrp = sets.find((x) => pathname.startsWith(x[2]))?.[3] ?? groups[0];
   const gear: [string, string, string, boolean] | null = sets.length ? ["gear", "Settings", sets[0][2], inSettings] : null;
 
   const menuBtn = (k: string, icon: string, label: string, list: [string, string, string, boolean][]) => {
@@ -194,14 +196,20 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
         )}
         <div id="sch-tbar" className={`tbar${pathname === "/scheduling" ? " home" : ""}`}>
           {inSettings && (
-            <div className="inr" role="tablist">
-              {sets.map(([icon, label, href, grp], i) => (
-                <span key={label} className="tbw">
-                  {i === 0 || sets[i - 1][3] !== grp ? <span className="tbg" role="separator" aria-hidden="true" /> : null}
-                  <button className={`tb ${pathname.startsWith(href) ? "on" : ""}`} role="tab" aria-selected={pathname.startsWith(href)} onClick={() => router.push(href)}><Ic n={icon} />{label}</button>
-                </span>
-              ))}
-            </div>
+            <>
+              <div className="inr" role="tablist" aria-label="Settings groups">
+                {groups.map((g) => (
+                  <button key={g} className={`tb ${g === activeGrp ? "on" : ""}`} role="tab" aria-selected={g === activeGrp} onClick={() => router.push(sets.find((x) => x[3] === g)![2])}>{g}</button>
+                ))}
+              </div>
+              {sets.filter((x) => x[3] === activeGrp).length > 1 && (
+                <div className="inr" role="tablist" aria-label={activeGrp}>
+                  {sets.filter((x) => x[3] === activeGrp).map(([icon, label, href]) => (
+                    <button key={label} className={`tb ${pathname.startsWith(href) ? "on" : ""}`} role="tab" aria-selected={pathname.startsWith(href)} onClick={() => router.push(href)}><Ic n={icon} />{label}</button>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </div>
         <div className="w">{children}</div>
