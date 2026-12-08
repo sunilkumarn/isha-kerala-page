@@ -4,12 +4,12 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Pager, { usePageSize, useUrlState } from "../../Pager";
 import { supabase } from "@/lib/supabase";
-import { isAdmin } from "@/lib/scheduling";
+import { isAdmin, isCreativeCoordinator } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
 import { invalidate } from "@/lib/refcache";
 
-type P = { name: string; active: boolean; conducted_by: string | null; fee: string | null; assignment: string | null; internal_portal: boolean; program_id: string | number | null; form_group?: string | null; sort_order?: number | null };
+type P = { name: string; active: boolean; conducted_by: string | null; fee: string | null; assignment: string | null; internal_portal: boolean; program_id: string | number | null; form_group?: string | null; sort_order?: number | null; print_creatives?: boolean; print_items?: string[] };
 type Pub = { id: string | number; name: string };
 
 const base = (n: string) => n.replace(/ \(Private institution\)$/, "");
@@ -17,7 +17,9 @@ const web = (p: P) => (p.conducted_by === "Per request" ? "Per request" : p.cond
 
 /** The list only shows how each program is set up. Everything is changed on the edit page. */
 export default function ProgramSetupList() {
-  const ed = isAdmin(useMe());
+  const me = useMe();
+  const ed = isAdmin(me);
+  const creativeOnly = !ed && isCreativeCoordinator(me);   // sees the program names and print creatives only
   const router = useRouter();
   const [rows, setRows] = useState<P[]>([]);
   const [pub, setPub] = useState<Pub[]>([]);
@@ -52,37 +54,39 @@ export default function ProgramSetupList() {
   const open = (name: string) => router.push(`/scheduling/settings/program-setup/edit?n=${encodeURIComponent(name)}`);
 
   return (
-    <SetPage title="Program setup" sub="How each program is handled. Open a program to change it, or add a new one.">
+    <SetPage title="Program setup" sub={creativeOnly ? "Which programs centre coordinators can request print creatives for." : "How each program is handled. Open a program to change it, or add a new one."}>
       <div className="card tw">
         <CardH title="Programs" act={ed ? <button onClick={() => router.push("/scheduling/settings/program-setup/edit")}>New program</button> : undefined} />
         <div className="filt" style={{ margin: "0 0 8px" }}>
-          <div><label htmlFor="pg">Group</label>
+          {!creativeOnly && <div><label htmlFor="pg">Group</label>
             <select id="pg" value={u.g} onChange={(e) => setU({ g: e.target.value, p: "0" })}>
               <option value="">All groups</option>{groups.map((g) => <option key={g}>{g}</option>)}
-            </select></div>
-          <div><label htmlFor="pl">Public website</label>
+            </select></div>}
+          {!creativeOnly && <div><label htmlFor="pl">Public website</label>
             <select id="pl" value={u.l} onChange={(e) => setU({ l: e.target.value, p: "0" })}>
               <option value="">All programs</option><option value="none">Not linked ({rows.filter(notLinked).length})</option>
-            </select></div>
+            </select></div>}
           <div><label htmlFor="pq">Search</label><input id="pq" value={u.q} placeholder="Search program" onChange={(e) => setU({ q: e.target.value, p: "0" })} /></div>
           {filtered && <div style={{ alignSelf: "end" }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); clearU(); }}>Clear filters</a></div>}
         </div>
         {msg && <div className="sub" role="status">{msg}</div>}
-        {!ed && <div className="sub">You can see how each program is handled. Only an Admin can change it.</div>}
+        {!ed && !creativeOnly && <div className="sub">You can see how each program is handled. Only an Admin can change it.</div>}
+        {creativeOnly && <div className="sub">Choose a program to turn print creatives on or off for it.</div>}
         <Pager total={list.length} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="programs" />
         {list.length ? (
           <table className="stt">
-            <thead><tr><th>Program</th><th>Group</th><th>Public website</th><th>Registration</th><th>Paid or free</th><th>Request form</th><th /></tr></thead>
+            <thead><tr><th>Program</th>{!creativeOnly && <><th>Group</th><th>Public website</th><th>Registration</th><th>Paid or free</th><th>Request form</th></>}<th>Print creatives</th><th /></tr></thead>
             <tbody>
               {list.slice(page * size, page * size + size).map((p) => (
                 <tr key={p.name}>
                   <td data-l="Program"><b>{p.name}</b></td>
-                  <td data-l="Group">{groupOf(p) || <span className="sub">-</span>}</td>
+                  {!creativeOnly && <><td data-l="Group">{groupOf(p) || <span className="sub">-</span>}</td>
                   <td data-l="Public website">{p.program_id ? (pubName[String(p.program_id)] ?? "Linked") : p.internal_portal ? <b>Not linked</b> : <span className="sub">Internal only</span>}</td>
                   <td data-l="Registration">{web(p)}</td>
                   <td data-l="Paid or free">{p.fee ?? <span className="sub">-</span>}</td>
-                  <td data-l="Request form">{p.active ? "Shown" : <span className="sub">Hidden</span>}</td>
-                  <td style={{ textAlign: "right" }}><button className="o sm" onClick={() => open(p.name)}>{ed ? "Edit" : "View"}</button></td>
+                  <td data-l="Request form">{p.active ? "Shown" : <span className="sub">Hidden</span>}</td></>}
+                  <td data-l="Print creatives">{p.print_creatives ? `Allowed (${(p.print_items ?? []).length})` : <span className="sub">Not allowed</span>}</td>
+                  <td style={{ textAlign: "right" }}><button className="o sm" onClick={() => open(p.name)}>{ed || creativeOnly ? "Edit" : "View"}</button></td>
                 </tr>
               ))}
             </tbody>

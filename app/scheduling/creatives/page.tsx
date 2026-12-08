@@ -36,6 +36,7 @@ const s = (v: unknown) => (v == null ? "" : String(v).trim());
 const ymd = (d: string) => d.split("-").map(Number);
 const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]; };
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const isPrint = (r: Row) => r.status === "Central" && r.details?.kind === "print";
 const gone = (r: Row) => r.status === "Cancelled" || r.status === "Postponed";
 
 function keyOf(r: Row): Key {
@@ -73,6 +74,7 @@ export default function CreativesPage() {
   const [view, setView] = useState<View>("list");
   const [filter, setFilter] = useState<"all" | Key>("all");
   const [q, setQ] = useState("");
+  const [kindF, setKindF] = useState<"all" | "prog" | "print">("all");
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState("");
   const [busy, setBusy] = useState(false);
@@ -161,9 +163,10 @@ export default function CreativesPage() {
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return mine.filter((r) => (filter === "all" || keyOf(r) === filter) && (!needle || `${centreLabel(r)} ${r.program_name}`.toLowerCase().includes(needle)));
-  }, [mine, filter, q]);
-  useEffect(() => { setPage(0); }, [filter, q]);
+    return mine.filter((r) => (filter === "all" || keyOf(r) === filter) && (kindF === "all" || (kindF === "print") === isPrint(r)) && (!needle || `${centreLabel(r)} ${r.program_name} ${s(r.details?.title)}`.toLowerCase().includes(needle)));
+  }, [mine, filter, q, kindF]);
+  const printCount = useMemo(() => mine.filter(isPrint).length, [mine]);
+  useEffect(() => { setPage(0); }, [filter, q, kindF]);
   // The wide layout is switched on the page root, as the Requests page does.
   useEffect(() => {
     const el = document.querySelector(".sch");
@@ -181,7 +184,17 @@ export default function CreativesPage() {
     setBusy(false);
   };
   const selRow = list.find((x) => x.id === open) ?? null;
-  const detail = (r: Row) => r.status === "Central" ? (
+  const detail = (r: Row) => isPrint(r) ? (
+    <div className={`rq pdp ${PK[baseName(r.program_name)] ?? "IE"}`} style={{ display: "grid", gap: 10 }}>
+      <div><h2 style={{ margin: 0 }}>{s(r.details?.title)}</h2>
+        <div className="sub">{[r.cities?.name, `Print request for ${baseName(r.program_name)}`, r.start_date ? `${ymd(r.start_date)[2]} ${MON[ymd(r.start_date)[1] - 1]}` : ""].filter(Boolean).join(" · ")}</div></div>
+      {r.language && <div className="ln"><Ic n="info" /><div>Language: {r.language}</div></div>}
+      <div className="ln"><Ic n="person" /><div>Asked by {s(r.details?.sender) || "the centre"}{s(r.details?.senderPhone) ? `, ${s(r.details?.senderPhone)}` : ""}</div></div>
+      <div className="ln"><Ic n="image" /><div>Creative contact: {s(r.details?.creativeName)}{s(r.details?.creativePhone) ? `, ${s(r.details?.creativePhone)}` : ""}</div></div>
+      {s(r.details?.note) ? <div className="ln"><Ic n="info" /><div>{s(r.details?.note)}</div></div> : <div className="sub">No notes were added.</div>}
+      <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{body(r)}</div>
+    </div>
+  ) : r.status === "Central" ? (
     <div className={`rq pdp ${PK[baseName(r.program_name)] ?? "IE"}`} style={{ display: "grid", gap: 10 }}>
       <div><h2 style={{ margin: 0 }}>{s(r.details?.title) || "Central creative"}</h2>
         <div className="sub">{[s(r.details?.program), r.start_date ? `${MON[ymd(r.start_date)[1] - 1]} ${ymd(r.start_date)[0]}` : ""].filter(Boolean).join(" · ")}</div></div>
@@ -297,7 +310,7 @@ export default function CreativesPage() {
     const links = r.creative_links ?? [];
     const expired = isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today;
     const editable = canWork(r) && k === "assigned";
-    const viaComm = COMM.includes(prog);
+    const viaComm = !isPrint(r) && COMM.includes(prog);
     const to = viaComm ? { name: "", phone: s(d.contact1) } : { name: s(d.creativeName), phone: s(d.creativePhone) };
     const notes = (r.creative_changes ?? []).slice().reverse();
     return (
@@ -358,8 +371,8 @@ export default function CreativesPage() {
         <div className="acts">
           {coord && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Confirm</button>}
           {coord && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => setChg(chg === r.id ? null : r.id)}>Request changes</button>}
-          {canWork(r) && r.creative_state === "Ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>{viaComm || r.status === "Central" ? "Mark delivered to communication team" : "Mark delivered to creative contact"}</button>}
-          {r.creative_state === "Shared" && <span className="sub">{viaComm || r.status === "Central" ? "Delivered to the communication team." : "Delivered to the creative contact."}</span>}
+          {canWork(r) && r.creative_state === "Ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>{viaComm || (r.status === "Central" && !isPrint(r)) ? "Mark delivered to communication team" : "Mark delivered to creative contact"}</button>}
+          {r.creative_state === "Shared" && <span className="sub">{viaComm || (r.status === "Central" && !isPrint(r)) ? "Delivered to the communication team." : "Delivered to the creative contact."}</span>}
         </div>
         {err && open === r.id && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
         {chg === r.id && (
@@ -387,6 +400,9 @@ export default function CreativesPage() {
       <div className="card rql">
         <div className="cardh" style={{ display: "block" }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or program" aria-label="Search" style={{ width: "100%" }} />
+          {printCount > 0 && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+            {([["all", "All"], ["prog", "Programs"], ["print", "Print requests"]] as const).map(([k, l]) => <button key={k} type="button" className={`o s${kindF === k ? " on" : ""}`} aria-pressed={kindF === k} onClick={() => setKindF(k)}>{l}</button>)}
+          </div>}
           {q ? <div style={{ marginTop: 6 }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear filters</a></div> : null}
           {err && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
         </div>
@@ -407,8 +423,8 @@ export default function CreativesPage() {
                   onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
                   <Tile r={r} />
                   <div className="mid">
-                    <div className="cen">{r.status === "Central" ? s(r.details?.title) || "Central creative" : centreLabel(r)}</div>
-                    <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
+                    <div className="cen">{isPrint(r) ? `${s(r.details?.title)} · ${r.cities?.name ?? ""}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : centreLabel(r)}</div>
+                    <div className="prog"><span className="pb"><i />{prog}</span>{isPrint(r) ? <span className="pm">Print request{s(r.details?.sender) ? ` · asked by ${s(r.details?.sender)}` : ""}</span> : pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {since && <span className="snc">{since}</span>}
                       {r.creative_assignee && k !== "ready" && k !== "cx" && <span className="snc"><Ic n="person" />{r.creative_assignee}</span>}
@@ -419,7 +435,7 @@ export default function CreativesPage() {
                     
                     
                     {r.status !== "Central" && (() => { const c = reqChip(r.status, !!r.details?.webSubmittedAt); return <span className={`stc par ${c.tone}`}><Ic n={c.icon} />{c.label}</span>; })()}
-                    {!gone(r) && k !== "assigned" && !(coord && filter === k && k !== "ready") && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (COMM.includes(baseName(r.program_name)) || r.status === "Central" ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
+                    {!gone(r) && k !== "assigned" && !(coord && filter === k && k !== "ready") && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (!isPrint(r) && (COMM.includes(baseName(r.program_name)) || r.status === "Central") ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
                     {openChanges(r).length > 0 && k === "assigned" ? <div className="vcn"><Ic n="alert" />Changes requested</div> : null}
                     {!gone(r) && r.status !== "Central" && venueChangeOf(r) && !venueChangeOf(r)?.acks?.creative ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}
                   </div>
