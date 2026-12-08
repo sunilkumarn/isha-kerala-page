@@ -378,11 +378,11 @@ export default async function ProgramCitySessionsPage({
     if (!city) return false;
     const dbSlug = city.dbSlug ? normalizeSlug(city.dbSlug) : null;
     const derivedSlug = city.derivedSlug ? normalizeSlug(city.derivedSlug) : null;
-    return dbSlug === targetCitySlug || derivedSlug === targetCitySlug;
+    return dbSlug === targetCitySlug || derivedSlug === targetCitySlug || dbSlug === "all-kerala" || derivedSlug === "all-kerala";
   });
 
   const cityDisplayName = (citySessions.length > 0
-    ? getCityFromSession(citySessions[0])?.name
+    ? getCityFromSession(citySessions.find((x) => getCityFromSession(x)?.dbSlug !== "all-kerala") ?? citySessions[0])?.name
     : null) ?? citySlug;
 
   const title = isAllPrograms

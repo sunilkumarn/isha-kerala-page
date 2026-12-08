@@ -51,7 +51,7 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
         const { data, error } = await supabase.rpc("open_form_data");
         if (error || !data) { setMsg("The form could not load. Please try again in a little while."); setReady(true); return; }
         const o = data as { cities: City[]; custom_programs?: Prog[]; custom_items?: string[] };
-        setCities(o.cities ?? []); setProgs(o.custom_programs ?? []); setItems(o.custom_items ?? []);
+        setCities((o.cities ?? []).filter((c) => c.name !== "All Kerala")); setProgs(o.custom_programs ?? []); setItems(o.custom_items ?? []);
         setReady(true);
         return;
       }
@@ -65,7 +65,7 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
       if (err) setMsg(err.message);
       setProgs(((p.data ?? []) as { name: string; custom_items: string[]; custom_languages: Record<string, string[]> | null }[]).map((x) => ({ name: x.name, custom_items: x.custom_items, languages: x.custom_languages })));
       setItems(((i.data ?? []) as { name: string }[]).map((x) => x.name));
-      setCities((c.data ?? []) as City[]);
+      setCities(((c.data ?? []) as City[]).filter((x) => x.name !== "All Kerala"));
       setReqs((r.data ?? []) as unknown as Req[]);
       setReady(true);
     })();

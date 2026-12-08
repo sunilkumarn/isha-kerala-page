@@ -21,6 +21,7 @@ export default async function KeralaVolunteeringPage() {
   const { data: citiesData } = await supabase
     .from("cities")
     .select("id, name")
+    .neq("name", "All Kerala")
     .order("name", { ascending: true });
 
   const centers: CityOption[] = (citiesData ?? []).map((c) => ({

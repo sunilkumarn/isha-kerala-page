@@ -83,6 +83,9 @@ export type ProgramSetup = {
   form_group?: string | null;
   sort_order?: number | null;
   ask_language?: string | null;
+  regional_ok?: boolean;
+  venue_optional?: boolean;
+  show_reg_link?: boolean;
 };
 
 export type RequestRow = {
