@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { daysBetween } from "@/lib/scheduling";
+import { cached } from "@/lib/refcache";
 
 /** The minimum fee assured to a Hatha teacher for a program, after the hall rent and other expenses. */
 export const MIN_HATHA = 20000;
@@ -14,12 +15,18 @@ export type FeeCtx = {
   over: { scope: "district" | "centre"; name: string; key: string; amount: number }[];
 };
 
-export async function loadFeeCtx(): Promise<FeeCtx> {
+export function loadFeeCtx(): Promise<FeeCtx> {
+  return cached("fee-ctx", readFeeCtx);   // fees and centre tiers rarely change; the Fees and Centres settings pages clear this when they save
+}
+
+async function readFeeCtx(): Promise<FeeCtx> {
   const [f, c, o] = await Promise.all([
     supabase.from("fees").select("key, amount"),
     supabase.from("centre_settings").select("city_id, tier, district, cities(name)"),
     supabase.from("fee_overrides").select("scope, name, key, amount"),
   ]);
+  const bad = f.error ?? c.error ?? o.error;
+  if (bad) throw new Error(bad.message);   // not cached; the caller already copes with a failed load
   const ctx: FeeCtx = { fees: {}, tier: {}, district: {}, cityName: {}, over: [] };
   ((f.data ?? []) as { key: string; amount: number }[]).forEach((x) => { ctx.fees[x.key] = Number(x.amount); });
   ((c.data ?? []) as unknown as { city_id: string; tier: number | null; district: string | null; cities: { name: string } | null }[]).forEach((x) => {

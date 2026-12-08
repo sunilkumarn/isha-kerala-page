@@ -8,6 +8,7 @@ import { useMe } from "../MeContext";
 import { CardH } from "../SetPage";
 import { Ic } from "../Icons";
 import { DORDER, useDistricts } from "../CityOptions";
+import { invalidate } from "@/lib/refcache";
 
 type U = { email: string; full_name: string | null; phone: string | null; roles: string[]; active: boolean; centre_ids: string[] | null; plans_for: string[] | null };
 type City = { id: string; name: string };
@@ -51,6 +52,7 @@ export default function PeoplePage() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    invalidate("teachers-");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
     const [u, t, c] = await Promise.all([
       supabase.from("app_users").select("email, full_name, phone, roles, active, centre_ids, plans_for").order("email").then(async (r) => (r.error ? await supabase.from("app_users").select("email, full_name, phone, roles, active, centre_ids").order("email") : r)),
       supabase.from("teachers").select("id, name, capabilities, full_time, tags, active").order("name"),

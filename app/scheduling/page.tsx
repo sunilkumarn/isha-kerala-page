@@ -10,6 +10,7 @@ import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
 import { hathaCheck, ieCheck, loadFeeCtx, type FeeCtx } from "@/lib/feecheck";
+import { cached } from "@/lib/refcache";
 
 type Row = RequestRow & { updated_at: string | null };
 type Act = { id: number; at: string; by_email: string | null; action: string | null };
@@ -140,7 +141,7 @@ function Home() {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [wide, setWide] = useState(false);
   const [ctx, setCtx] = useState<FeeCtx | null>(null);
-  useEffect(() => { if (tab === "dash" && staff) return; if (ctx) return; loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, [tab, staff, ctx]);
+  useEffect(() => { if (!staff || tab === "dash" || ctx) return; loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, [tab, staff, ctx]);   // fees and centre tiers are for the scheduling team only: a centre coordinator never loads or caches them
   const fsOf = (r: Row) => {
     if (!ctx || r.status !== "Submitted") return null;
     const h = hathaCheck(ctx, r);
@@ -159,30 +160,31 @@ function Home() {
     const cols = slim
       ? "id, city_id, program_name, status, start_date, end_date, language, teacher_id, created_at, updated_at, sender:details->>sender, place:details->>place, vc:details->venueChange, cc:details->contactChange, cxr:details->>cxReason, cities(name)"
       : "id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, name_ml, address_ml, ml_source), teachers(name)";
-    const { data, error } = await supabase
-      .from("requests")
-      .select(cols)
-      .order("start_date", { ascending: true, nullsFirst: false })
-      .limit(1000);
+    // The three reads do not depend on each other, so they go out together. Program setup rarely changes, so it comes from the cache.
+    const reqQ = supabase.from("requests").select(cols).order("start_date", { ascending: true, nullsFirst: false }).limit(1000);
+    const setupQ = cached("ps-basic", async () => {
+      const r = await supabase.from("program_setup").select("name, fee, assignment");
+      if (r.error) throw new Error(r.error.message);
+      return (r.data ?? []) as { name: string; fee: string | null; assignment: string | null }[];
+    }).catch(() => null);
+    const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
+    const [{ data, error }, setup, a] = await Promise.all([reqQ, setupQ, actQ]);
     if (error) setError(error.message);
     else {
       const list = (data ?? []) as unknown as (Row & { sender?: string | null; place?: string | null; vc?: unknown; cc?: unknown; cxr?: string | null })[];
       setRows(slim ? list.map((x) => ({ ...x, details: { ...(x.sender ? { sender: x.sender } : {}), ...(x.place ? { place: x.place } : {}), ...(x.vc ? { venueChange: x.vc } : {}), ...(x.cc ? { contactChange: x.cc } : {}), ...(x.cxr ? { cxReason: x.cxr } : {}) } })) : list);
       setFull(!slim);
     }
-    if (!slim) {
-      const ps = await supabase.from("program_setup").select("name, fee");
+    if (!slim && setup) {
       const m: Record<string, string> = {};
-      (ps.data ?? []).forEach((x: { name: string; fee: string | null }) => { if (x.fee) m[x.name] = x.fee; });
+      setup.forEach((x) => { if (x.fee) m[x.name] = x.fee; });
       setFees(m);
     }
     if (admin && slim) {
-      const pa = await supabase.from("program_setup").select("name, assignment");
       const am: Record<string, string> = {};
-      (pa.data ?? []).forEach((x: { name: string; assignment: string | null }) => { am[x.name] = x.assignment ?? "Optional"; });
+      (setup ?? []).forEach((x) => { am[x.name] = x.assignment ?? "Optional"; });
       setAssign(am);
-      const a = await supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(6);
-      setActs((a.data ?? []) as Act[]);
+      setActs(((a?.data ?? []) as Act[]));
     }
     setLoading(false);
   }, [admin, slim]);

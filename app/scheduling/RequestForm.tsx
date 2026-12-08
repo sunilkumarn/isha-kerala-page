@@ -4,6 +4,7 @@ import { CityOptions, useDistricts } from "./CityOptions";
 import { googleTranslateUrl } from "@/lib/venueMl";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { cached } from "@/lib/refcache";
 import { supabase } from "@/lib/supabase";
 import { contactTypeForProgram, contactTypeOf, isStaff, splitPhones, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
@@ -101,6 +102,20 @@ const addDays = (d: string, n: number) => {
 };
 
 
+// One cached list read: keeps the same { data, error } shape the form already uses. An error is never cached.
+async function cachedList(key: string, read: () => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<{ data: unknown; error: { message: string } | null }> {
+  try {
+    const data = await cached(key, async () => {
+      const r = await read();
+      if (r.error) throw new Error(r.error.message);
+      return r.data;
+    });
+    return { data, error: null };
+  } catch (e) {
+    return { data: null, error: { message: e instanceof Error ? e.message : "Could not load" } };
+  }
+}
+
 export default function RequestForm({ initial, open = false }: { initial?: RequestRow; open?: boolean }) {
   // open = the public link: no login, the person types their own name and number, the data comes through open_form_data.
   const me = useMe();
@@ -135,10 +150,11 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         return;
       }
       const [c, p, v, ins] = await Promise.all([
-        supabase.from("cities").select("id, name").order("name"),
-        supabase.from("program_setup").select("name, active, conducted_by, fee, assignment, centre_requestable, centre_specific, default_city_id, note, internal_portal").eq("active", true),
+        // Centres, program setup and institutions rarely change, so they come from the cache (the settings pages clear it when they save).
+        cachedList("cities", () => supabase.from("cities").select("id, name").order("name")),
+        cachedList("ps-form", () => supabase.from("program_setup").select("name, active, conducted_by, fee, assignment, centre_requestable, centre_specific, default_city_id, note, internal_portal").eq("active", true)),
         supabase.from("venues").select("id, name, city_id, google_maps_url, pincode").or(initial?.venue_id ? `active.is.null,active.eq.true,id.eq.${initial.venue_id}` : "active.is.null,active.eq.true").order("name"),   // removed venues (for example the temples moved to the Temples list) are not offered, except the one this request already has
-        supabase.from("institutions").select("id, city_id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone").eq("active", true).order("name").limit(2000),
+        cachedList("institutions-form", () => supabase.from("institutions").select("id, city_id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone").eq("active", true).order("name").limit(2000)),
       ]);
       const err = c.error ?? p.error ?? v.error;
       if (err) setError(err.message);

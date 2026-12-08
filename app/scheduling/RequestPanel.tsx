@@ -8,6 +8,7 @@ import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { CallBtns, persons } from "./Contact";
 import { suggestForNewVenue } from "@/lib/venueMl";
+import { cached } from "@/lib/refcache";
 import VenueMl, { type VenueMlRow } from "./VenueMl";
 import BoardingMl from "./BoardingMl";
 import VenueChange from "./VenueChange";
@@ -94,7 +95,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [need, setNeed] = useState<string[]>([]);
   const [hasPriv, setHasPriv] = useState(false);
   const [fctx, setFctx] = useState<FeeCtx | null>(null);
-  useEffect(() => { loadFeeCtx().then(setFctx).catch(() => setFctx(null)); }, []);
+  useEffect(() => { if (!staff) return; loadFeeCtx().then(setFctx).catch(() => setFctx(null)); }, [staff]);   // scheduling team only: fees and centre tiers are never loaded for a centre coordinator
   const [cxOpen, setCxOpen] = useState(false);
   const [pick, setPick] = useState(r.teacher_id ?? "");
   const [pending, setPending] = useState<{ teacherId: string; plans: { id: string; label: string }[] } | null>(null);
@@ -107,30 +108,40 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
   const end = r.end_date ?? r.start_date;
   const load = useCallback(async () => {
-    const [h, v, ps, pv] = await Promise.all([
+    // The people list and the plan labels rarely change, so they come from the cache. Program setup and everything else is read fresh, all at once.
+    const datesKnown = staff && !!r.start_date && !!end;
+    const [h, v, setup, teachersList, labels, rq, pl] = await Promise.all([
       supabase.from("request_history").select("id, at, by_email, action").eq("request_id", id).order("at", { ascending: false }),
       supabase.from("venues").select("id, name").eq("city_id", r.city_id).order("name"),
-      supabase.from("program_setup").select("internal_portal, program_id, assignment, conducted_by, capabilities").eq("name", r.program_name).maybeSingle(),
-      supabase.from("program_setup").select("name").eq("name", `${baseName(r.program_name)} (Private institution)`).maybeSingle(),
+      // Read fresh, never from the cache: it decides whether this request can be published, so it must always match the database.
+      supabase.from("program_setup").select("name, internal_portal, program_id, assignment, conducted_by, capabilities").in("name", [r.program_name, `${baseName(r.program_name)} (Private institution)`])
+        .then((x) => (x.error ? null : ((x.data ?? []) as { name: string; internal_portal: boolean | null; program_id: string | null; assignment: string | null; conducted_by: string | null; capabilities: string[] | null }[]))),
+      staff ? cached("teachers-active", async () => {
+        const x = await supabase.from("teachers").select("id, name, capabilities, tags").eq("active", true).order("name");
+        if (x.error) throw new Error(x.error.message);
+        return (x.data ?? []) as Teacher[];
+      }).catch(() => null) : Promise.resolve(null),
+      datesKnown ? cached("plan-labels-basic", async () => {
+        const x = await supabase.from("plan_labels").select("id, label, program_name, days, language");
+        if (x.error) throw new Error(x.error.message);
+        return (x.data ?? []) as PlanLabel[];
+      }).catch(() => null) : Promise.resolve(null),
+      datesKnown ? supabase.from("requests").select("teacher_id, program_name, start_date, end_date").in("status", ACTIVE_STATUSES).neq("id", id).not("teacher_id", "is", null).lte("start_date", end!) : Promise.resolve(null),
+      datesKnown ? supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").lte("start_date", end!) : Promise.resolve(null),
     ]);
-    setHasPriv(!!pv.data);
+    const ps = { data: setup?.find((x) => x.name === r.program_name) ?? null };
+    setHasPriv(!!setup?.some((x) => x.name === `${baseName(r.program_name)} (Private institution)`));
     setHist((h.data ?? []) as Hist[]);
     setVenues((v.data ?? []) as Venue[]);
     setPublishable(!!ps.data?.internal_portal && !!ps.data?.program_id);
     setUnlinked(!!ps.data?.internal_portal && !ps.data?.program_id);
     setBy(ps.data?.conducted_by ?? "Ashram");
-    setNeed(((ps.data as { capabilities?: string[] } | null)?.capabilities ?? []).map((x) => x.toLowerCase()));
+    setNeed((ps.data?.capabilities ?? []).map((x) => x.toLowerCase()));
     setOptional((ps.data?.assignment ?? "Optional") !== "Required");
     if (staff) {
-      const t = await supabase.from("teachers").select("id, name, capabilities, tags").eq("active", true).order("name");
-      setTeachers((t.data ?? []) as Teacher[]);
-      if (r.start_date && end) {
-        const [rq, pl] = await Promise.all([
-          supabase.from("requests").select("teacher_id, program_name, start_date, end_date").in("status", ACTIVE_STATUSES).neq("id", id).not("teacher_id", "is", null).lte("start_date", end),
-          supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").lte("start_date", end),
-        ]);
-        const lb = await supabase.from("plan_labels").select("id, label, program_name, days, language");
-        setPlanLabels((lb.data ?? []) as PlanLabel[]);
+      setTeachers(teachersList ?? []);
+      if (datesKnown && rq && pl) {
+        setPlanLabels(labels ?? []);
         setBusyReq(((rq.data ?? []) as Busy[]).filter((x) => (x.end_date ?? x.start_date ?? "") >= r.start_date!));
         setPlans(((pl.data ?? []) as Plan[]).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!));
       }
@@ -217,7 +228,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const [rq, pl, lb] = await Promise.all([
       supabase.from("requests").select("id, program_name, start_date, end_date").eq("teacher_id", teacherId).in("status", ACTIVE_STATUSES).neq("id", id).lte("start_date", e),
       supabase.from("teacher_plans").select("id, label_id, start_date, end_date, place").eq("teacher_id", teacherId).lte("start_date", e),
-      supabase.from("plan_labels").select("id, label, program_name, days, language"),
+      cached("plan-labels-basic", async () => {
+        const x = await supabase.from("plan_labels").select("id, label, program_name, days, language");
+        if (x.error) throw new Error(x.error.message);
+        return (x.data ?? []) as PlanLabel[];
+      }).then((data) => ({ data })).catch(async () => supabase.from("plan_labels").select("id, label, program_name, days, language")),
     ]);
     const clash = (rq.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
     if (clash.length) { setError(`Already confirmed on ${clash[0].program_name} (${clash[0].start_date}). Change the person on that request first.`); return false; }

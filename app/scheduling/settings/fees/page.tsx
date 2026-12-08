@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { isAdmin } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
+import { invalidate } from "@/lib/refcache";
 
 type Fee = { key: string; amount: number };
 type Centre = { name: string; district: string | null; tier: number | null };
@@ -34,6 +35,7 @@ export default function FeesPage() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    invalidate("fee-ctx");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
     const [f, c, o] = await Promise.all([
       supabase.from("fees").select("key, amount"),
       supabase.from("centre_settings").select("tier, district, active, cities(name)"),
