@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Pager, { usePageSize, useUrlState } from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { isAdmin, PLAN_GROUPS } from "@/lib/scheduling";
@@ -169,7 +169,7 @@ export default function PeoplePage() {
           {tt && <><div className="sub">{isHatha(tt) ? "Hatha teacher" : "Ishanga"}{tt.active ? "" : " · inactive"}</div>
             <div className="chs">{tt.full_time && <span className="chip">FTV</span>}{(tt.tags ?? []).map((g) => <span key={g} className="chip">{g}</span>)}{tt.capabilities.map((cc) => <span key={cc} className="chip cp">{cc}</span>)}</div></>}
         </div>
-        <span className="sub">{x ? (x.active ? "Can sign in" : "Sign-in off") : "No login"}</span>
+        <span className={`pst${x && x.active ? " yes" : ""}`}>{x ? (x.active ? "Can sign in" : "Sign-in off") : "No login"}</span>
         {c && <button className="o sm" onClick={() => { setUf({ orig: null, email: "", name: c.name, phone: c.phone ?? "", active: true, roles: c.vertical === "Centre coordination" ? ["requester"] : [], centres: c.city_ids, hadReq: false, plans: [], fromContact: c.id }); window.scrollTo(0, 0); }}>Give login</button>}
         {x && <button className="o sm" onClick={() => { setUf({ orig: x.email, email: x.email, name: x.full_name ?? "", phone: x.phone ?? "", active: x.active, roles: x.roles, centres: x.centre_ids ?? [], hadReq: x.roles.includes("requester"), plans: x.plans_for ?? [] }); window.scrollTo(0, 0); }}>Edit</button>}
         {c && <button className="o sm" onClick={() => { setCf({ id: c.id, name: c.name, phone: c.phone ?? "", city_ids: c.city_ids, vertical: c.vertical }); window.scrollTo(0, 0); }}>Edit</button>}
@@ -285,11 +285,11 @@ export default function PeoplePage() {
           {(onlyLogin || q) && <button type="button" className="o s" onClick={() => setU({ k: "", q: "", p: "0" })}>Clear filters</button>}
         </div>
         <Pager total={list.length} page={pg} size={size} onPage={setPg} onSize={setSize} label="people" />
-        <div className="pgd pcards">
+        <div className="pgd">
           {list.length === 0 && <div className="sub">No one found.</div>}
           {shown.map((r, i) => {
             const g = groupOf(r);
-            return <div key={r.key} style={{ display: "contents" }}>{g && (i === 0 || groupOf(shown[i - 1]) !== g) && <div className="sub" style={{ fontWeight: 600, margin: "14px 0 2px" }}>{g}</div>}{row(r)}</div>;
+            return <Fragment key={r.key}>{g && (i === 0 || groupOf(shown[i - 1]) !== g) && <div className="sub" style={{ fontWeight: 600, margin: "16px 0 4px", paddingBottom: 4, borderBottom: "1px solid var(--line)" }}>{g}</div>}{row(r)}</Fragment>;
           })}
         </div>
       </div>}
