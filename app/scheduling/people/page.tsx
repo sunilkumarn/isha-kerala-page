@@ -161,7 +161,8 @@ export default function PeoplePage() {
   const groupOf = (r: Row) => who === "all" ? (VLABEL[r.verts[0]] ?? r.verts[0] ?? (r.kind === "ish" ? (r.hatha ? "Hatha teachers" : "Ishangas") : OTHER)) : (CENTRE_V.includes(who) ? (centreOf(r) ? cname(centreOf(r) as string) : "No centre") : "");
   const list = rows.filter((r) => inFilter(r, who) && matches(r) && (!onlyLogin || r.login))
     .sort((a, b) => who === "all" ? GORDER.indexOf(groupOf(a)) - GORDER.indexOf(groupOf(b)) : groupOf(a).localeCompare(groupOf(b)));
-  const shown = list.slice(pg * size, pg * size + size);
+  const grouped = CENTRE_V.includes(who);   // grouped by centre: show them all, so a centre never splits across pages
+  const shown = grouped ? list : list.slice(pg * size, pg * size + size);
   const [addKind, setAddKind] = useState("");
   const addPerson = (k: string) => {
     setAddKind("");
@@ -182,7 +183,7 @@ export default function PeoplePage() {
       return (
         <div key={r.key} className="pc">
           <span className="av">{initials(r.name)}</span>
-          <div className="pb"><b>{r.name}</b><div className="sub">{unset ? "No centre contacts yet" : med ? "Meditators coordinator" : "Potential meditators coordinator"} · {cc?.name}{!unset && (med ? cc?.med_phone : cc?.pot_phone) ? ` · ${med ? cc?.med_phone : cc?.pot_phone}` : ""}</div></div>
+          <div className="pb"><b>{r.name}</b><div className="sub">{unset ? "No centre contacts yet" : med ? "Meditators coordinator" : "Potential meditators coordinator"}{!unset && (med ? cc?.med_phone : cc?.pot_phone) ? ` · ${med ? cc?.med_phone : cc?.pot_phone}` : ""}</div></div>
           <span className="pst">No login</span>
           <button className="o sm" onClick={() => { setCe({ city: r.city as string, mn: cc?.med_name ?? "", mp: cc?.med_phone ?? "", pn: cc?.pot_name ?? "", pp: cc?.pot_phone ?? "" }); window.scrollTo(0, 0); }}>Edit</button>
         </div>
@@ -196,16 +197,15 @@ export default function PeoplePage() {
             {(x.centre_ids ?? []).length > 0 && x.roles.includes("requester") && <div className="sub">Centres: {(x.centre_ids ?? []).map(cname).filter(Boolean).join(", ")}</div>}
             {x.roles.includes("scheduling") && !x.roles.includes("admin") && <div className="sub">Plans for: {PLAN_GROUPS.filter(([v]) => (x.plans_for ?? []).includes(v)).map(([, n]) => n).join(", ") || "no one"}</div>}
             <div className="chs">{r.verts.map((v) => <span key={v} className="sub">{VLABEL[v] ?? v}</span>)}{x.roles.map((cc) => <span key={cc} className="chip">{PERMS.find((p) => p[0] === cc)?.[1] ?? cc}</span>)}</div></>}
-          {c && <div className="sub">{r.verts.map((v) => VLABEL[v] ?? v).join(", ")}{c.city_ids.length ? ` · ${c.city_ids.map(cname).join(", ")}` : ""}{c.phone ? ` · ${c.phone}` : ""}</div>}
+          {c && <div className="sub">{[c.phone, c.city_ids.length > 1 ? c.city_ids.map(cname).join(", ") : ""].filter(Boolean).join(" · ") || "No number"}</div>}
           {tt && <><div className="sub">{isHatha(tt) ? "Hatha teacher" : "Ishanga"}{tt.active ? "" : " · inactive"}</div>
             <div className="chs">{tt.full_time && <span className="chip">FTV</span>}{(tt.tags ?? []).map((g) => <span key={g} className="chip">{g}</span>)}{tt.capabilities.map((cc) => <span key={cc} className="chip cp">{cc}</span>)}</div></>}
         </div>
         <span className={`pst${x && x.active ? " yes" : ""}`}>{x ? (x.active ? "Can sign in" : "Sign-in off") : "No login"}</span>
-        {c && <button className="o sm" onClick={() => { setUf({ orig: null, email: "", name: c.name, phone: c.phone ?? "", active: true, roles: c.vertical === "Centre coordination" ? ["requester"] : [], centres: c.city_ids, hadReq: false, plans: [], fromContact: c.id }); window.scrollTo(0, 0); }}>Give login</button>}
+        {c && <button type="button" className="lk" style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer", whiteSpace: "nowrap" }} onClick={() => { setUf({ orig: null, email: "", name: c.name, phone: c.phone ?? "", active: true, roles: c.vertical === "Centre coordination" ? ["requester"] : [], centres: c.city_ids, hadReq: false, plans: [], fromContact: c.id }); window.scrollTo(0, 0); }}>Give login</button>}
         {x && <button className="o sm" onClick={() => { setUf({ orig: x.email, email: x.email, name: x.full_name ?? "", phone: x.phone ?? "", active: x.active, roles: x.roles, centres: x.centre_ids ?? [], hadReq: x.roles.includes("requester"), plans: x.plans_for ?? [] }); window.scrollTo(0, 0); }}>Edit</button>}
         {c && <button className="o sm" onClick={() => { setCf({ id: c.id, name: c.name, phone: c.phone ?? "", city_ids: c.city_ids, vertical: c.vertical }); window.scrollTo(0, 0); }}>Edit</button>}
         {tt && <button className="o sm" onClick={() => { setTf({ id: tt.id, name: tt.name, active: tt.active, full: tt.full_time, d90: (tt.tags ?? []).includes("90 day"), caps: tt.capabilities }); window.scrollTo(0, 0); }}>Edit</button>}
-        {c && <button className="o sm" onClick={() => { if (window.confirm(`Remove ${c.name} from the list?`)) delCc(c.id); }}>Remove</button>}
       </div>
     );
   };
@@ -300,7 +300,7 @@ export default function PeoplePage() {
             <div><label htmlFor="cc_n">Name</label><input id="cc_n" value={cf.name} onChange={(e) => setCf({ ...cf, name: e.target.value })} /></div>
             <div><label htmlFor="cc_p">Mobile number</label><input id="cc_p" inputMode="numeric" value={cf.phone} onChange={(e) => setCf({ ...cf, phone: e.target.value })} /></div>
           </div>
-          <div className="acts"><button onClick={saveCc}>Save</button><button className="o" onClick={() => setCf(null)}>Cancel</button></div>
+          <div className="acts"><button onClick={saveCc}>Save</button><button className="o" onClick={() => setCf(null)}>Cancel</button>{cf.id && <button type="button" className="o" style={{ marginLeft: "auto" }} onClick={() => { if (window.confirm(`Remove ${cf.name} from the list?`)) { delCc(cf.id as string); setCf(null); } }}>Remove</button>}</div>
         </div>
       )}
       {tf && (
@@ -337,16 +337,16 @@ export default function PeoplePage() {
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", margin: "6px 0 10px" }}>
           <input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" style={{ flex: 1, minWidth: 200 }} value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />
           {!commOnly && <label className="sub" style={{ display: "inline-flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}><input type="checkbox" checked={onlyLogin} onChange={() => setU({ k: onlyLogin ? "" : "login", p: "0" })} /> Can sign in only</label>}
-          {!commOnly && <select aria-label="Add person" value={addKind} onChange={(e) => addPerson(e.target.value)}><option value="">Add person…</option><option value="login">Person with a login</option><option value="nologin">Person without a login</option><option value="ish">Ishanga</option><option value="hatha">Hatha teacher</option></select>}
+          {!commOnly && <select aria-label="Add person" style={{ width: "auto" }} value={addKind} onChange={(e) => addPerson(e.target.value)}><option value="">Add person…</option><option value="login">Person with a login</option><option value="nologin">Person without a login</option><option value="ish">Ishanga</option><option value="hatha">Hatha teacher</option></select>}
         </div>
         {commOnly && <div className="sub">The two WhatsApp contacts for each centre. The share screen shows one button for each person.</div>}
         {inCentres && !commOnly && <div className="sub" style={{ fontWeight: 600, margin: "10px 0 0" }}>Verticals · {VLABEL[who] ?? who}</div>}
-        <Pager total={list.length} page={pg} size={size} onPage={setPg} onSize={setSize} label="people" />
+        {grouped ? <div className="sub" style={{ margin: "4px 0" }}>{list.length} {list.length === 1 ? "person" : "people"}</div> : <Pager total={list.length} page={pg} size={size} onPage={setPg} onSize={setSize} label="people" />}
         <div className="pgd">
           {list.length === 0 && <div className="sub">No one found.</div>}
           {shown.map((r, i) => {
             const g = groupOf(r);
-            return <Fragment key={r.key}>{g && (i === 0 || groupOf(shown[i - 1]) !== g) && <div className="sub" style={{ fontWeight: 600, margin: "16px 0 4px", paddingBottom: 4, borderBottom: "1px solid var(--line)" }}>{g}</div>}{row(r)}</Fragment>;
+            return <Fragment key={r.key}>{g && (i === 0 || groupOf(shown[i - 1]) !== g) && <div className="sub" style={{ fontWeight: 600, fontSize: 12, margin: "14px 0 2px" }}>{g}</div>}{row(r)}</Fragment>;
           })}
         </div>
       </div>}
