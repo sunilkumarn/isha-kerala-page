@@ -12,8 +12,14 @@ import { invalidate } from "@/lib/refcache";
 
 type U = { email: string; full_name: string | null; phone: string | null; roles: string[]; active: boolean; centre_ids: string[] | null; plans_for: string[] | null };
 type City = { id: string; name: string };
-type CC = { id: string; city_id: string; name: string; phone: string | null; sort_order: number };
-type CF = { id: string | null; name: string; phone: string; city_id: string };
+type CC = { id: string; city_id: string | null; city_ids: string[]; name: string; phone: string | null; sort_order: number; vertical: string };
+type CF = { id: string | null; name: string; phone: string; city_ids: string[]; vertical: string };
+const VERTICALS = ["Team", "Centre coordination", "Centre communication", "Centre program coordination", "Creatives"];   // add a vertical here and it gets its own tab
+const VLABEL: Record<string, string> = { "Centre coordination": "Centre coordinators" };
+const CENTRE_V = ["Centre coordination", "Centre communication", "Centre program coordination"];   // grouped and filled by centre; add future centre verticals here too
+const FROM_ROLES = ["Team"];   // comes only from sign-in roles, never picked by hand
+const vertOfRoles = (roles: string[]) => VERTICALS.filter((v) => (v === "Team" && roles.some((r) => ["admin", "scheduling", "hatha_scheduling", "web_update", "communication", "creative_coordinator"].includes(r))) || (v === "Creatives" && roles.includes("creative_volunteer")) || (v === "Centre coordination" && roles.includes("requester")));
+type Row = { key: string; name: string; kind: "user" | "cc" | "ish"; verts: string[]; login: boolean; hatha?: boolean; text: string };
 type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[]; active: boolean };
 
 const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["admin", "Admin"]];
@@ -41,11 +47,12 @@ export default function PeoplePage() {
   const [ccs, setCcs] = useState<CC[]>([]);
   const [cf, setCf] = useState<CF | null>(null);
   const districts = useDistricts();
-  const [u, setU] = useUrlState({ w: "team", q: "", p: "0", k: "" });
+  const [u, setU] = useUrlState({ w: "all", q: "", p: "0", k: "" });
   const [size, setSize] = usePageSize();
-  const who = (["team", "centre", "ish", "hatha"].includes(u.w) ? u.w : "team") as "team" | "centre" | "ish" | "hatha";
+  const who = (["all", "ish", "hatha", ...VERTICALS].includes(u.w) ? u.w : "all") as string;
   const pg = Number(u.p) || 0, q = u.q, kind = u.k;
   const setWho = (w: string) => setU({ w, p: "0", k: "" });
+  const onlyLogin = u.k === "login";
   const setQ = (v: string) => setU({ q: v, p: "0" });
   const setPg = (n: number) => setU({ p: String(n) });
   const [ish, setIsh] = useState<T[]>([]);
@@ -63,8 +70,9 @@ export default function PeoplePage() {
       supabase.from("cities").select("id, name").order("name"),
     ]);
     setCities((c.data ?? []) as City[]);
-    const cc = await supabase.from("centre_coordinators").select("id, city_id, name, phone, sort_order").order("sort_order");
-    setCcs(cc.error ? [] : ((cc.data ?? []) as CC[]));
+    const cc = await supabase.from("centre_coordinators").select("id, city_id, city_ids, name, phone, sort_order, vertical").order("sort_order");
+    const cc2 = cc.error ? await supabase.from("centre_coordinators").select("id, city_id, name, phone, sort_order").order("sort_order") : cc;
+    setCcs(cc2.error ? [] : ((cc2.data ?? []) as CC[]).map((x) => ({ ...x, vertical: x.vertical ?? "Centre coordination", city_ids: x.city_ids?.length ? x.city_ids : x.city_id ? [x.city_id] : [] })));
     const err = u.error ?? t.error;
     if (err) setMsg(err.message);
     setUsers((u.data ?? []) as U[]);
@@ -78,22 +86,7 @@ export default function PeoplePage() {
   const s = q.toLowerCase();
   const isCc = (x: U) => (x.roles ?? []).includes("requester") && x.roles.length === 1;   // centre coordinator only
   const cname = (id: string) => cities.find((c) => c.id === id)?.name ?? "";
-  const team = users.filter((x) => (who === "centre" ? isCc(x) : !isCc(x)) && (!s || `${x.full_name ?? ""} ${x.email} ${(x.centre_ids ?? []).map(cname).join(" ")}`.toLowerCase().includes(s)));
-  const tshown = team.slice(pg * size, pg * size + size);
   const isHatha = (x: T) => has(x.capabilities, "Hatha teacher");
-  // A Hatha teacher who can also conduct other programs appears in both lists.
-  const ishBase = ish.filter((x) => (who === "hatha" ? isHatha(x) : !isHatha(x) || x.capabilities.some((c) => c.toLowerCase() !== "hatha teacher")) && (!s || x.name.toLowerCase().includes(s)));
-  const KINDS: [string, string, (x: T) => boolean][] = [
-    ["", "All", () => true],
-    ["Full time", "Full time", (x) => x.full_time],
-    ["90 day", "90 day", (x) => (x.tags ?? []).some((g) => has([g], "90 day"))],
-    ...["IE", "Guru Pooja", "Satsang", "SPS", "Hatha teacher"].map((c): [string, string, (x: T) => boolean] => [c, c === "Hatha teacher" ? "Hatha teachers" : c, (x) => has(x.capabilities, c)]),
-    ["none", "No capability set", (x) => !x.full_time && !(x.tags ?? []).length && !x.capabilities.length],
-  ];
-  const kindOk = KINDS.find((k) => k[0] === kind)?.[2] ?? (() => true);
-  const ishs = ishBase.filter(kindOk);
-  const ishown = ishs.slice(pg * size, pg * size + size);
-
   const saveUser = async () => {
     if (!uf || !uf.email.trim()) return setMsg("Enter the Google email.");
     if (uf.roles.includes("requester") && uf.centres.length === 0) return setMsg("Choose at least one centre for the centre coordinator.");
@@ -114,10 +107,11 @@ export default function PeoplePage() {
     setUf(null); setPw(""); setMsg(note); load();
   };
   const saveCc = async () => {
-    if (!cf || !cf.name.trim() || !cf.city_id) return setMsg("Choose the centre and enter a name.");
+    if (!cf || !cf.name.trim()) return setMsg("Enter a name.");
+    if (CENTRE_V.includes(cf.vertical) && cf.city_ids.length === 0) return setMsg("Choose at least one centre.");
     const ph = cf.phone.replace(/\D/g, "").slice(-10);
     if (ph && ph.length < 10) return setMsg("The phone number needs 10 digits.");
-    const body = { name: cf.name.trim(), phone: ph || null, city_id: cf.city_id };
+    const body = { name: cf.name.trim(), phone: ph || null, city_id: CENTRE_V.includes(cf.vertical) ? (cf.city_ids[0] ?? null) : null, city_ids: CENTRE_V.includes(cf.vertical) ? cf.city_ids : [], vertical: cf.vertical };
     const res = cf.id ? await supabase.from("centre_coordinators").update(body).eq("id", cf.id) : await supabase.from("centre_coordinators").insert({ ...body, sort_order: ccs.length + 1 });
     if (res.error) return setMsg(res.error.message);
     setCf(null); setMsg(null); load();
@@ -133,38 +127,65 @@ export default function PeoplePage() {
   const chk = (list: string[], sel: string[], on: (v: string, c: boolean) => void, label: (v: string) => string = (v) => v) => (
     <div className="opt">{list.map((x) => <label key={x}><input type="checkbox" checked={has(sel, x)} onChange={(e) => on(x, e.target.checked)} /> {label(x)}</label>)}</div>
   );
-
-  const loginGroup = who === "team" || who === "centre";
-  const nCc = users.filter(isCc).length;
-  const nIsh = ish.filter((x) => !isHatha(x) || x.capabilities.some((c) => c.toLowerCase() !== "hatha teacher")).length;
-  const nHat = ish.filter(isHatha).length;
-  const tab = (k: "team" | "centre" | "ish" | "hatha", label: string, n: number) => (
-    <button key={k} type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{label}<span>{n}</span></button>
-  );
-  const subTabs = (
-    <div className="ptabs" role="tablist" aria-label={loginGroup ? "Users with login" : "Ishangas and teachers"}>
-      {loginGroup ? <>{tab("team", "Team", users.length - nCc)}{tab("centre", "Centre coordinators", nCc + ccs.length)}</> : <>{tab("ish", "Ishangas", nIsh)}{tab("hatha", "Hatha teachers", nHat)}</>}
-    </div>
-  );
+  const rows: Row[] = [
+    ...users.map((x): Row => ({ key: "u:" + x.email, name: x.full_name || x.email, kind: "user", verts: vertOfRoles(x.roles ?? []), login: !!x.active, text: `${x.email} ${x.phone ?? ""} ${(x.centre_ids ?? []).map(cname).join(" ")}` })),
+    ...ccs.map((x): Row => ({ key: "c:" + x.id, name: x.name, kind: "cc", verts: [x.vertical], login: false, text: `${x.phone ?? ""} ${x.city_ids.map(cname).join(" ")}` })),
+    ...ish.map((x): Row => ({ key: "t:" + x.id, name: x.name, kind: "ish", verts: [], login: false, hatha: isHatha(x), text: x.capabilities.join(" ") })),
+  ];
+  const inFilter = (r: Row, w: string) => w === "all" || (w === "ish" ? r.kind === "ish" && (!r.hatha || (ish.find((x) => "t:" + x.id === r.key)?.capabilities ?? []).some((c) => c.toLowerCase() !== "hatha teacher")) : w === "hatha" ? r.kind === "ish" && !!r.hatha : r.verts.includes(w));
+  const matches = (r: Row) => !s || `${r.name} ${r.text}`.toLowerCase().includes(s);
+  const FILTERS: [string, string][] = [["all", "All"], ...VERTICALS.map((v): [string, string] => [v, VLABEL[v] ?? v]), ["ish", "Ishangas"], ["hatha", "Hatha teachers"]];
+  const countOf = (w: string) => rows.filter((r) => inFilter(r, w) && matches(r)).length;
+  const OTHER = "Other";
+  const GORDER = [...VERTICALS.map((v) => VLABEL[v] ?? v), OTHER, "Ishangas", "Hatha teachers"];
+  const centreOf = (r: Row) => (r.kind === "cc" ? ccs.find((y) => "c:" + y.id === r.key)?.city_ids[0] : r.kind === "user" ? users.find((y) => "u:" + y.email === r.key)?.centre_ids?.[0] : null) ?? null;
+  const groupOf = (r: Row) => who === "all" ? (VLABEL[r.verts[0]] ?? r.verts[0] ?? (r.kind === "ish" ? (r.hatha ? "Hatha teachers" : "Ishangas") : OTHER)) : (CENTRE_V.includes(who) ? (centreOf(r) ? cname(centreOf(r) as string) : "No centre") : "");
+  const list = rows.filter((r) => inFilter(r, who) && matches(r) && (!onlyLogin || r.login))
+    .sort((a, b) => who === "all" ? GORDER.indexOf(groupOf(a)) - GORDER.indexOf(groupOf(b)) : groupOf(a).localeCompare(groupOf(b)));
+  const shown = list.slice(pg * size, pg * size + size);
+  const [addKind, setAddKind] = useState("");
+  const addPerson = (k: string) => {
+    setAddKind("");
+    if (k === "login") setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: ["scheduling"], centres: [], hadReq: false, plans: ["other"] });
+    else if (k === "nologin") setCf({ id: null, name: "", phone: "", city_ids: [], vertical: VERTICALS.includes(who) && !FROM_ROLES.includes(who) ? who : "Centre coordination" });
+    else if (k === "ish" || k === "hatha") setTf({ id: null, name: "", active: true, full: false, d90: false, caps: k === "hatha" ? ["Hatha teacher"] : [] });
+    window.scrollTo(0, 0);
+  };
+  const ishBase = ish.filter((x) => !s || x.name.toLowerCase().includes(s));
+  void ishBase;
+  const row = (r: Row) => {
+    const x = r.kind === "user" ? users.find((y) => "u:" + y.email === r.key) : undefined;
+    const c = r.kind === "cc" ? ccs.find((y) => "c:" + y.id === r.key) : undefined;
+    const tt = r.kind === "ish" ? ish.find((y) => "t:" + y.id === r.key) : undefined;
+    return (
+      <div key={r.key} className={`pc${(x ? x.active : tt ? tt.active : true) ? "" : " off"}`}>
+        <span className="av">{initials(r.name)}</span>
+        <div className="pb"><b>{r.name}</b>
+          {x && <><div className="sub">{x.email}{x.phone ? ` · ${x.phone}` : ""}</div>
+            {(x.centre_ids ?? []).length > 0 && x.roles.includes("requester") && <div className="sub">Centres: {(x.centre_ids ?? []).map(cname).filter(Boolean).join(", ")}</div>}
+            {x.roles.includes("scheduling") && !x.roles.includes("admin") && <div className="sub">Plans for: {PLAN_GROUPS.filter(([v]) => (x.plans_for ?? []).includes(v)).map(([, n]) => n).join(", ") || "no one"}</div>}
+            <div className="chs">{r.verts.map((v) => <span key={v} className="sub">{VLABEL[v] ?? v}</span>)}{x.roles.map((cc) => <span key={cc} className="chip">{PERMS.find((p) => p[0] === cc)?.[1] ?? cc}</span>)}</div></>}
+          {c && <div className="sub">{r.verts.map((v) => VLABEL[v] ?? v).join(", ")}{c.city_ids.length ? ` · ${c.city_ids.map(cname).join(", ")}` : ""}{c.phone ? ` · ${c.phone}` : ""}</div>}
+          {tt && <><div className="sub">{isHatha(tt) ? "Hatha teacher" : "Ishanga"}{tt.active ? "" : " · inactive"}</div>
+            <div className="chs">{tt.full_time && <span className="chip">FTV</span>}{(tt.tags ?? []).map((g) => <span key={g} className="chip">{g}</span>)}{tt.capabilities.map((cc) => <span key={cc} className="chip cp">{cc}</span>)}</div></>}
+        </div>
+        <span className="sub">{x ? (x.active ? "Can sign in" : "Sign-in off") : "No login"}</span>
+        {c && <button className="o sm" onClick={() => { setUf({ orig: null, email: "", name: c.name, phone: c.phone ?? "", active: true, roles: c.vertical === "Centre coordination" ? ["requester"] : [], centres: c.city_ids, hadReq: false, plans: [], fromContact: c.id }); window.scrollTo(0, 0); }}>Give login</button>}
+        {x && <button className="o sm" onClick={() => { setUf({ orig: x.email, email: x.email, name: x.full_name ?? "", phone: x.phone ?? "", active: x.active, roles: x.roles, centres: x.centre_ids ?? [], hadReq: x.roles.includes("requester"), plans: x.plans_for ?? [] }); window.scrollTo(0, 0); }}>Edit</button>}
+        {c && <button className="o sm" onClick={() => { setCf({ id: c.id, name: c.name, phone: c.phone ?? "", city_ids: c.city_ids, vertical: c.vertical }); window.scrollTo(0, 0); }}>Edit</button>}
+        {tt && <button className="o sm" onClick={() => { setTf({ id: tt.id, name: tt.name, active: tt.active, full: tt.full_time, d90: (tt.tags ?? []).includes("90 day"), caps: tt.capabilities }); window.scrollTo(0, 0); }}>Edit</button>}
+        {c && <button className="o sm" onClick={() => { if (window.confirm(`Remove ${c.name} from the list?`)) delCc(c.id); }}>Remove</button>}
+      </div>
+    );
+  };
 
   return (
     <div className="spg">
       {editing && <button type="button" className="back" onClick={() => { setUf(null); setTf(null); setCf(null); setMsg(null); }}><Ic n="back" />Back to people</button>}
-      <div className="pghd"><h1>{uf ? (uf.orig ? "Edit team member" : "Add team member") : tf ? (tf.id ? "Edit " : "Add ") + (who === "hatha" ? "Hatha teacher" : "ishanga") : "People"}</h1>{!editing && <div className="sub">Who can sign in, and who can be assigned to programs.</div>}</div>
+      <div className="pghd"><h1>{uf ? (uf.orig ? "Edit person with login" : "Add person with login") : tf ? (tf.id ? "Edit " : "Add ") + "teacher or ishanga" : "People"}</h1>{!editing && <div className="sub">Everyone in one list, and whether they can sign in. Verticals are for information.</div>}</div>
       {!editing && <div className="cq"><input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />{q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear search</a> : null}</div>}
       {msg && <div className="sub" role="status">{msg}</div>}
-      {!editing && (
-        <div className="pswitch" role="tablist" aria-label="Kind of person">
-          <button type="button" role="tab" aria-selected={loginGroup} className={`pso${loginGroup ? " on" : ""}`} onClick={() => !loginGroup && setWho("team")}>
-            <Ic n="key" /><span><b>Users with login</b><small>{users.length} people. Team and centre coordinators</small></span>
-          </button>
-          <button type="button" role="tab" aria-selected={!loginGroup} className={`pso${!loginGroup ? " on" : ""}`} onClick={() => loginGroup && setWho("ish")}>
-            <Ic n="users" /><span><b>Ishangas and teachers</b><small>{nIsh + nHat} people. Assigned to programs, no login</small></span>
-          </button>
-        </div>
-      )}
-
-      {who !== "ish" && who !== "hatha" && uf && (
+      {uf && (
         <div className="card">
           <h2>Team member</h2>
           <div className="sub">Volunteers and centre coordinators with a Google login. A centre coordinator's name and mobile number are filled in automatically on every request they raise.</div>
@@ -225,57 +246,23 @@ export default function PeoplePage() {
           <div className="acts"><button onClick={saveUser}>Save person</button><button className="o" onClick={() => setUf(null)}>Cancel</button></div>
         </div>
       )}
-      {!editing && who === "centre" && (
-        <div className="card">
-          <CardH title="Without a login" sub="Centre coordinators we have a number for but who do not sign in. Give a login when they need to raise requests." act={<button onClick={() => { setCf({ id: null, name: "", phone: "", city_id: "" }); window.scrollTo(0, 0); }}>Add coordinator</button>} />
-          <div className="pgd">
-            {ccs.length === 0 && <div className="sub">No one yet.</div>}
-            {ccs.filter((x) => !s || `${x.name} ${cname(x.city_id)}`.toLowerCase().includes(s)).map((x) => (
-              <div key={x.id} className="pc">
-                <span className="av">{initials(x.name)}</span>
-                <div className="pb"><b>{x.name}</b><div className="sub">{cname(x.city_id)}{x.phone ? ` · ${x.phone}` : ""} · No login</div></div>
-                <button className="o sm" onClick={() => { setUf({ orig: null, email: "", name: x.name, phone: x.phone ?? "", active: true, roles: ["requester"], centres: [x.city_id], hadReq: false, plans: [], fromContact: x.id }); window.scrollTo(0, 0); }}>Give login</button>
-                <button className="o sm" onClick={() => { setCf({ id: x.id, name: x.name, phone: x.phone ?? "", city_id: x.city_id }); window.scrollTo(0, 0); }}>Edit</button>
-                <button className="o sm" onClick={() => { if (window.confirm(`Remove ${x.name} from the list?`)) delCc(x.id); }}>Remove</button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
       {cf && (
         <div className="card">
           <h2>{cf.id ? "Centre coordinator" : "New centre coordinator"}</h2>
           <div className="sub">No login. They are listed here so admins have their name and number.</div>
           <div className="f">
-            <div><label htmlFor="cc_c">Centre</label><select id="cc_c" value={cf.city_id} onChange={(e) => setCf({ ...cf, city_id: e.target.value })}><option value="">Choose a centre</option>{cities.filter((c) => c.name !== "All Kerala").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+            <div><label htmlFor="cc_v">Vertical</label><select id="cc_v" value={cf.vertical} onChange={(e) => setCf({ ...cf, vertical: e.target.value })}>{VERTICALS.filter((v) => !FROM_ROLES.includes(v)).map((v) => <option key={v} value={v}>{VLABEL[v] ?? v}</option>)}</select></div>
+            {CENTRE_V.includes(cf.vertical) && <div style={{ gridColumn: "1 / -1" }}><label className="lb">Centres <span className="sub">{cf.city_ids.length} selected</span></label>
+              <div className="opt">{cities.filter((c) => c.name !== "All Kerala").map((c) => <label key={c.id}><input type="checkbox" checked={cf.city_ids.includes(c.id)} onChange={(e) => setCf({ ...cf, city_ids: e.target.checked ? [...cf.city_ids, c.id] : cf.city_ids.filter((id) => id !== c.id) })} /> {c.name}</label>)}</div></div>}
             <div><label htmlFor="cc_n">Name</label><input id="cc_n" value={cf.name} onChange={(e) => setCf({ ...cf, name: e.target.value })} /></div>
             <div><label htmlFor="cc_p">Mobile number</label><input id="cc_p" inputMode="numeric" value={cf.phone} onChange={(e) => setCf({ ...cf, phone: e.target.value })} /></div>
           </div>
           <div className="acts"><button onClick={saveCc}>Save</button><button className="o" onClick={() => setCf(null)}>Cancel</button></div>
         </div>
       )}
-      {!editing && who !== "ish" && who !== "hatha" && <div className="card">
-        {subTabs}
-        <CardH title="" sub="Volunteers with a Google login." act={<button onClick={() => { setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: who === "centre" ? ["requester"] : ["scheduling"], centres: [], hadReq: false, plans: ["other"] }); window.scrollTo(0, 0); }}>Add person</button>} />
-        <Pager total={team.length} page={pg} size={size} onPage={setPg} onSize={setSize} label={who === "centre" ? "centre coordinators" : "team members"} />
-        <div className="pgd">
-          {team.length === 0 && <div className="sub">No one found.</div>}
-          {tshown.map((x) => (
-            <div key={x.email} className={`pc${x.active ? "" : " off"}`}>
-              <span className="av">{initials(x.full_name || x.email)}</span>
-              <div className="pb"><b>{x.full_name || x.email}</b><div className="sub">{x.email}{x.phone ? ` · ${x.phone}` : ""}{x.active ? "" : " · inactive"}</div>
-                {(x.centre_ids ?? []).length > 0 && x.roles.includes("requester") && <div className="sub">Centres: {(x.centre_ids ?? []).map(cname).filter(Boolean).join(", ")}</div>}
-                {x.roles.includes("scheduling") && !x.roles.includes("admin") && <div className="sub">Plans for: {PLAN_GROUPS.filter(([v]) => (x.plans_for ?? []).includes(v)).map(([, n]) => n).join(", ") || "no one"}</div>}
-                <div className="chs"><span className="sub">Permissions:</span>{x.roles.length ? x.roles.map((c) => <span key={c} className="chip">{PERMS.find((p) => p[0] === c)?.[1] ?? c}</span>) : <span className="sub">None, cannot sign in to anything</span>}</div></div>
-              <span className={`pst${x.active ? " yes" : ""}`}>{x.active ? "Can sign in" : "Sign-in off"}</span><button className="o sm" onClick={() => { setUf({ orig: x.email, email: x.email, name: x.full_name ?? "", phone: x.phone ?? "", active: x.active, roles: x.roles, centres: x.centre_ids ?? [], hadReq: x.roles.includes("requester"), plans: x.plans_for ?? [] }); window.scrollTo(0, 0); }}>Edit</button>
-            </div>
-          ))}
-        </div>
-      </div>}
-
-      {(who === "ish" || who === "hatha") && tf && (
+      {tf && (
         <div className="card">
-          <h2>{who === "hatha" ? "Hatha teacher" : "Ishanga"}</h2>
+          <h2>{has(tf.caps, "Hatha teacher") && tf.caps.length === 1 ? "Hatha teacher" : "Ishanga"}</h2>
           <div className="sub">No login needed. Capabilities decide who is offered for each program. Full-time is a tag, not a limit.</div>
           <div className="f">
             <div><label htmlFor="i_n">Name</label><input id="i_n" value={tf.name} onChange={(e) => setTf({ ...tf, name: e.target.value })} /></div>
@@ -288,26 +275,22 @@ export default function PeoplePage() {
           <div className="acts"><button onClick={saveIsh}>Save person</button><button className="o" onClick={() => setTf(null)}>Cancel</button></div>
         </div>
       )}
-      {!editing && (who === "ish" || who === "hatha") && <div className="card">
-        {subTabs}
-        <CardH title="" sub={who === "hatha" ? "Hatha teachers who can be assigned. No login needed." : "Ishangas who can be assigned. No login needed."} act={<button onClick={() => { setTf({ id: null, name: "", active: true, full: false, d90: false, caps: who === "hatha" ? ["Hatha teacher"] : [] }); window.scrollTo(0, 0); }}>{who === "hatha" ? "Add Hatha teacher" : "Add Ishanga"}</button>} />
-        {who === "ish" && (
-          <div className="fxr" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 10px" }}>
-            {KINDS.map(([k, label, f]) => { const n = ishBase.filter(f).length; if (k && !n && kind !== k) return null; return <button key={k || "all"} type="button" className="igchip" aria-pressed={kind === k} onClick={() => setU({ k, p: "0" })}>{label} <span className="sub">{n}</span></button>; })}
-            {(kind || q) && <button type="button" className="o s" onClick={() => setU({ k: "", q: "", p: "0" })}>Clear filters</button>}
-          </div>
-        )}
-        <Pager total={ishs.length} page={pg} size={size} onPage={setPg} onSize={setSize} label={who === "hatha" ? "Hatha teachers" : "ishangas"} />
+      {!editing && <div className="card">
+        <div className="ptabs" role="tablist" aria-label="Verticals">
+          {FILTERS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{label}<span>{countOf(k)}</span></button>)}
+        </div>
+        <CardH title="" sub="Verticals are labels for information. Sign-in is separate." act={<select aria-label="Add person" value={addKind} onChange={(e) => addPerson(e.target.value)}><option value="">Add person…</option><option value="login">Person with a login</option><option value="nologin">Person without a login</option><option value="ish">Ishanga</option><option value="hatha">Hatha teacher</option></select>} />
+        <div className="fxr" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 10px" }}>
+          <button type="button" className="igchip" aria-pressed={onlyLogin} onClick={() => setU({ k: onlyLogin ? "" : "login", p: "0" })}>Can sign in only</button>
+          {(onlyLogin || q) && <button type="button" className="o s" onClick={() => setU({ k: "", q: "", p: "0" })}>Clear filters</button>}
+        </div>
+        <Pager total={list.length} page={pg} size={size} onPage={setPg} onSize={setSize} label="people" />
         <div className="pgd pcards">
-          {ishs.length === 0 && <div className="sub">No one found.</div>}
-          {ishown.map((x) => (
-            <div key={x.id} className={`pc${x.active ? "" : " off"}`}>
-              <span className="av">{initials(x.name)}</span>
-              <div className="pb"><b>{x.name}</b><div className="sub">{x.active ? "Active" : "Inactive"}</div>
-                <div className="chs">{x.full_time && <span className="chip">FTV</span>}{(x.tags ?? []).map((g) => <span key={g} className="chip">{g}</span>)}{x.capabilities.map((c) => <span key={c} className="chip cp">{c}</span>)}</div></div>
-              <span className="pst">Assignable only</span><button className="o sm" onClick={() => { setTf({ id: x.id, name: x.name, active: x.active, full: x.full_time, d90: (x.tags ?? []).includes("90 day"), caps: x.capabilities }); window.scrollTo(0, 0); }}>Edit</button>
-            </div>
-          ))}
+          {list.length === 0 && <div className="sub">No one found.</div>}
+          {shown.map((r, i) => {
+            const g = groupOf(r);
+            return <div key={r.key} style={{ display: "contents" }}>{g && (i === 0 || groupOf(shown[i - 1]) !== g) && <div className="sub" style={{ fontWeight: 600, margin: "14px 0 2px" }}>{g}</div>}{row(r)}</div>;
+          })}
         </div>
       </div>}
     </div>
