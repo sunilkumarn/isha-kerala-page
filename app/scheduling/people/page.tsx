@@ -17,6 +17,7 @@ type CF = { id: string | null; name: string; phone: string; city_ids: string[]; 
 const VERTICALS = ["Team", "Centre coordination", "Centre communication", "Centre program coordination", "Creatives"];   // add a vertical here and it gets its own tab
 const VLABEL: Record<string, string> = { "Centre coordination": "Centre coordinators" };
 const CENTRE_V = ["Centre coordination", "Centre communication", "Centre program coordination"];   // grouped and filled by centre; add future centre verticals here too
+const SUB_V = ["Centre communication", "Centre program coordination"];   // the Verticals menu: information-only groups. Add a new one here and in VERTICALS
 const FROM_ROLES = ["Team"];   // comes only from sign-in roles, never picked by hand
 const vertOfRoles = (roles: string[]) => VERTICALS.filter((v) => (v === "Team" && roles.some((r) => ["admin", "scheduling", "hatha_scheduling", "web_update", "communication", "creative_coordinator"].includes(r))) || (v === "Creatives" && roles.includes("creative_volunteer")) || (v === "Centre coordination" && roles.includes("requester")));
 type Row = { key: string; name: string; kind: "user" | "cc" | "ish" | "comm"; city?: string; verts: string[]; login: boolean; hatha?: boolean; text: string };
@@ -47,6 +48,8 @@ export default function PeoplePage() {
   const [cities, setCities] = useState<City[]>([]);
   const [ccs, setCcs] = useState<CC[]>([]);
   const [cf, setCf] = useState<CF | null>(null);
+  const [vm, setVm] = useState(false);
+  useEffect(() => { if (!vm) return; const h = () => setVm(false); document.addEventListener("click", h); return () => document.removeEventListener("click", h); }, [vm]);
   const [ce, setCe] = useState<{ city: string; mn: string; mp: string; pn: string; pp: string } | null>(null);
   const districts = useDistricts();
   const [u, setU] = useUrlState({ w: "all", q: "", p: "0", k: "" });
@@ -146,10 +149,12 @@ export default function PeoplePage() {
     ]),
     ...ish.map((x): Row => ({ key: "t:" + x.id, name: x.name, kind: "ish", verts: [], login: false, hatha: isHatha(x), text: x.capabilities.join(" ") })),
   ];
-  const inFilter = (r: Row, w: string) => w === "all" || (w === "ish" ? r.kind === "ish" && (!r.hatha || (ish.find((x) => "t:" + x.id === r.key)?.capabilities ?? []).some((c) => c.toLowerCase() !== "hatha teacher")) : w === "hatha" ? r.kind === "ish" && !!r.hatha : r.verts.includes(w));
+  const inFilter = (r: Row, w: string) => (!r.key.startsWith("n:") && w === "all") || (w === "ish" ? r.kind === "ish" && (!r.hatha || (ish.find((x) => "t:" + x.id === r.key)?.capabilities ?? []).some((c) => c.toLowerCase() !== "hatha teacher")) : w === "hatha" ? r.kind === "ish" && !!r.hatha : r.verts.includes(w));
   const matches = (r: Row) => !s || `${r.name} ${r.text}`.toLowerCase().includes(s);
-  const FILTERS: [string, string][] = [["all", "All"], ...VERTICALS.map((v): [string, string] => [v, VLABEL[v] ?? v]), ["ish", "Ishangas"], ["hatha", "Hatha teachers"]];
-  const countOf = (w: string) => rows.filter((r) => inFilter(r, w) && matches(r)).length;
+  const FILTERS: [string, string][] = [["all", "All"], ["Team", "Team"], ["Centre coordination", "Centre coordinators"], ["verticals", "Verticals"], ["Creatives", "Creatives"], ["ish", "Ishangas"], ["hatha", "Hatha teachers"]];
+  const SUBS: [string, string][] = SUB_V.map((v) => [v, VLABEL[v] ?? v]);
+  const inCentres = SUB_V.includes(who);
+  const countOf = (w: string) => rows.filter((r) => !r.key.startsWith("n:") && (w === "verticals" ? SUB_V.some((v) => inFilter(r, v)) : inFilter(r, w)) && matches(r)).length;
   const OTHER = "Other";
   const GORDER = [...VERTICALS.map((v) => VLABEL[v] ?? v), OTHER, "Ishangas", "Hatha teachers"];
   const centreOf = (r: Row) => (r.kind === "comm" ? r.city : r.kind === "cc" ? ccs.find((y) => "c:" + y.id === r.key)?.city_ids[0] : r.kind === "user" ? users.find((y) => "u:" + y.email === r.key)?.centre_ids?.[0] : null) ?? null;
@@ -315,14 +320,20 @@ export default function PeoplePage() {
         </div>
       )}
       {!editing && <div className="card">
-        {!commOnly && <div className="ptabs" role="tablist" aria-label="Verticals">
-          {FILTERS.map(([k, label]) => (
-            <Fragment key={k}>
-              {k === CENTRE_V[0] && <span className="sub" style={{ alignSelf: "center", padding: "0 4px 0 12px", borderLeft: "1px solid var(--line)" }}>By centre</span>}
-              {k === "Creatives" && <span aria-hidden="true" style={{ alignSelf: "stretch", borderLeft: "1px solid var(--line)", margin: "0 4px" }} />}
-              <button type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{label}<span>{countOf(k)}</span></button>
-            </Fragment>
-          ))}
+        {!commOnly && <div className="ptabs" role="tablist" aria-label="People" style={{ overflow: "visible", flexWrap: "wrap" }}>
+          {FILTERS.map(([k, label]) => {
+            if (k === "verticals") return (
+              <span key={k} style={{ position: "relative", display: "inline-flex" }}>
+                <button type="button" role="tab" aria-haspopup="menu" aria-expanded={vm} aria-selected={inCentres} className={`ptab${inCentres ? " on" : ""}`} onClick={(e) => { e.stopPropagation(); setVm(!vm); }}>{inCentres ? `Verticals: ${VLABEL[who] ?? who}` : "Verticals"}<span>{countOf("verticals")}</span><Ic n="down" /></button>
+                {vm && (
+                  <div className="acm" role="menu" style={{ left: 0, right: "auto", top: "100%", minWidth: 260 }}>
+                    {SUBS.map(([v, l]) => <button key={v} role="menuitem" onClick={() => { setWho(v); setVm(false); }}>{l}<span className="sub" style={{ marginLeft: "auto" }}>{countOf(v)}</span></button>)}
+                  </div>
+                )}
+              </span>
+            );
+            return <button key={k} type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{label}<span>{countOf(k)}</span></button>;
+          })}
         </div>}
         <CardH title="" sub={commOnly ? "The two WhatsApp contacts for each centre. The share screen shows one button for each person." : "Verticals are labels for information. Sign-in is separate."} act={commOnly ? undefined : <select aria-label="Add person" value={addKind} onChange={(e) => addPerson(e.target.value)}><option value="">Add person…</option><option value="login">Person with a login</option><option value="nologin">Person without a login</option><option value="ish">Ishanga</option><option value="hatha">Hatha teacher</option></select>} />
         <div className="fxr" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 10px" }}>
