@@ -2,11 +2,11 @@ import Image from "next/image";
 import { isTripProgram } from "@/lib/trip";
 import Link from "next/link";
 
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabasePublicClient } from "@/lib/supabase-server";
 import { slugify } from "@/lib/slugify";
 import PublicFooter from "@/components/public/PublicFooter";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 type ProgramJoin = {
   name: string;
@@ -154,7 +154,7 @@ export default async function CentersCitySessionsPage({
 }: {
   params: Promise<{ citySlug: string }>;
 }) {
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabasePublicClient();
   const { citySlug } = await params;
   const today = getTodayLocalISODate();
 

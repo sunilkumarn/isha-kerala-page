@@ -50,6 +50,24 @@ export async function createSupabaseServerClient() {
   });
 }
 
+
+/**
+ * Public (logged-out) Supabase client for the public website pages.
+ * Uses no cookies, so pages built with it can be cached (ISR) instead of
+ * hitting the database on every visit.
+ */
+export function createSupabasePublicClient() {
+  const url =
+    process.env.SUPABASE_URL ??
+    process.env.NEXT_PUBLIC_SUPABASE_URL ??
+    "";
+  const key =
+    process.env.SUPABASE_ANON_KEY ??
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    "";
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
 /**
  * Admin Supabase client that bypasses RLS using the service role key.
  * Use ONLY in trusted server code paths.

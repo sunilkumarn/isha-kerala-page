@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabasePublicClient } from "@/lib/supabase-server";
 import { slugify } from "@/lib/slugify";
 import PublicFooter from "@/components/public/PublicFooter";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 type Program = {
   id: string | number;
@@ -57,7 +57,7 @@ export default async function ProgramVenuesPage({
 }: {
   params: Promise<{ programSlug: string }>;
 }) {
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabasePublicClient();
   const { programSlug } = await params;
   const today = getTodayLocalISODate();
 
