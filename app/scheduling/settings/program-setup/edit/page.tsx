@@ -13,7 +13,7 @@ import { SetPage } from "../../../SetPage";
 type Setup = {
   name: string; active: boolean; conducted_by: string; fee: string; assignment: string; capabilities: string[]; internal_portal: boolean;
   centre_requestable: boolean; note: string; form_group: string | null; ask_language: string; program_id: string | number | null;
-  print_creatives: boolean; print_items: string[];
+  custom_creatives: boolean; custom_items: string[];
 };
 type Pub = { id: string | number; name: string; sub_text: string | null; parent_id: string | number | null; image_url: string | null; colour: string | null; details_external: boolean | null; external_link: string | null };
 type PubForm = { name: string; sub: string; parent: string; details_external: boolean; link: string; colour: string; image_url: string | null; file: File | null };
@@ -22,7 +22,7 @@ const CAPL = ["IE", "90 day", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const NEWG = "__new";
 const TABS = ["Request form", "Public website", "Fee and assignment", "Creatives"] as const;
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
-const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, ask_language: "optional", program_id: null, print_creatives: false, print_items: [] };
+const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, ask_language: "optional", program_id: null, custom_creatives: false, custom_items: [] };
 const toPubForm = (p: Pub | undefined, name: string): PubForm => ({ name: p?.name ?? name, sub: p?.sub_text ?? "", parent: p?.parent_id != null ? String(p.parent_id) : "", details_external: !!p?.details_external, link: p?.external_link ?? "", colour: p?.colour ?? "", image_url: p?.image_url ?? null, file: null });
 
 export default function ProgramEditPage() {
@@ -50,7 +50,7 @@ export default function ProgramEditPage() {
   useEffect(() => {
     (async () => {
       const n = new URLSearchParams(window.location.search).get("n");
-      const pi = await supabase.from("print_items").select("name").eq("active", true).order("sort_order");
+      const pi = await supabase.from("custom_creative_items").select("name").eq("active", true).order("sort_order");
       setPitems(((pi.data ?? []) as { name: string }[]).map((x) => x.name));
       const [a, b] = await Promise.all([
         supabase.from("program_setup").select("*"),
@@ -67,7 +67,7 @@ export default function ProgramEditPage() {
         if (!r) setMsg("This program was not found.");
         else {
           setOrig(n);
-          setS({ ...EMPTY, ...r, note: r.note ?? "", fee: r.fee ?? "Free", assignment: r.assignment ?? "Optional", conducted_by: r.conducted_by ?? "Per request", capabilities: r.capabilities ?? [], ask_language: r.ask_language ?? "optional", form_group: r.form_group ?? null, print_creatives: !!r.print_creatives, print_items: r.print_items ?? [] });
+          setS({ ...EMPTY, ...r, note: r.note ?? "", fee: r.fee ?? "Free", assignment: r.assignment ?? "Optional", conducted_by: r.conducted_by ?? "Per request", capabilities: r.capabilities ?? [], ask_language: r.ask_language ?? "optional", form_group: r.form_group ?? null, custom_creatives: !!r.custom_creatives, custom_items: r.custom_items ?? [] });
           const lk = r.program_id != null ? String(r.program_id) : "";
           setLink(lk);
           setPf(toPubForm(pl.find((x) => String(x.id) === lk), r.name));
@@ -93,8 +93,8 @@ export default function ProgramEditPage() {
     return null;
   };
 
-  const savePrint = async (name: string) => {
-    const r = await supabase.rpc("set_program_print", { p_name: name, p_on: s.print_creatives, p_items: s.print_items });
+  const saveCustom = async (name: string) => {
+    const r = await supabase.rpc("set_program_custom_creatives", { p_name: name, p_on: s.custom_creatives, p_items: s.custom_items });
     if (r.error) throw new Error(r.error.message);
   };
 
@@ -102,7 +102,7 @@ export default function ProgramEditPage() {
     if (creativeOnly) {
       if (!orig) return;
       setBusy(true); setMsg(null);
-      try { await savePrint(orig); invalidate("ps-"); router.push("/scheduling/settings/program-setup"); }
+      try { await saveCustom(orig); invalidate("ps-"); router.push("/scheduling/settings/program-setup"); }
       catch (e) { setMsg(e instanceof Error ? e.message : "Could not save."); setBusy(false); }
       return;
     }
@@ -142,7 +142,7 @@ export default function ProgramEditPage() {
         ? await supabase.from("program_setup").update(row).eq("name", orig)
         : await supabase.from("program_setup").insert({ ...row, name: s.name.trim(), fee: s.fee, centre_specific: false });
       if (r.error) throw new Error(r.error.code === "23505" ? "A program with this name already exists." : r.error.message);
-      if (orig || s.print_creatives) await savePrint(orig ?? s.name.trim());
+      if (orig || s.custom_creatives) await saveCustom(orig ?? s.name.trim());
       invalidate("ps-", "cities");
       router.push("/scheduling/settings/program-setup");
     } catch (e) {
@@ -235,19 +235,19 @@ export default function ProgramEditPage() {
 
           {tab === "Creatives" && (
             <div className="f" style={{ marginTop: 12 }}>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.print_creatives} disabled={dis || (creativeOnly && !orig)} onChange={(e) => set({ print_creatives: e.target.checked, print_items: e.target.checked && s.print_items.length === 0 ? pitems : s.print_items })} /> Centre coordinators can request custom creatives for this program</label>
-              {s.print_creatives && (
+              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.custom_creatives} disabled={dis || (creativeOnly && !orig)} onChange={(e) => set({ custom_creatives: e.target.checked, custom_items: e.target.checked && s.custom_items.length === 0 ? pitems : s.custom_items })} /> Centre coordinators can request custom creatives for this program</label>
+              {s.custom_creatives && (
                 <L t="What they can request">
                   <div>
                     {pitems.map((c) => (
-                      <button key={c} type="button" className={`cap${s.print_items.includes(c) ? " on" : ""}`} disabled={dis}
-                        onClick={() => set({ print_items: s.print_items.includes(c) ? s.print_items.filter((x) => x !== c) : [...s.print_items, c] })}>{c.replace(/^Print /, "")}</button>
+                      <button key={c} type="button" className={`cap${s.custom_items.includes(c) ? " on" : ""}`} disabled={dis}
+                        onClick={() => set({ custom_items: s.custom_items.includes(c) ? s.custom_items.filter((x) => x !== c) : [...s.custom_items, c] })}>{c.replace(/^Print /, "")}</button>
                     ))}
                   </div>
                   <div className="sub">Only requests for this program appear in the coordinator&apos;s list. The items come from Custom creatives in Settings.</div>
                 </L>
               )}
-              {!s.print_creatives && <div className="sub">Off. Centre coordinators cannot request custom creatives for this program.</div>}
+              {!s.custom_creatives && <div className="sub">Off. Centre coordinators cannot request custom creatives for this program.</div>}
             </div>
           )}
 

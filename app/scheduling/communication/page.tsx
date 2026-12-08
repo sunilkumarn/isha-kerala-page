@@ -37,7 +37,7 @@ const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const fmtLong = (d: string) => { const [y, m, dd] = ymd(d); return `${wd(d)}, ${dd} ${MON[m - 1]} ${y}`; };
 const monthLbl = (ym: string) => `${MONTH[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
-const isCentral = (r: Row) => r.status === "Central" && r.details?.kind !== "print";   // a print request from a centre is not a central creative
+const isCentral = (r: Row) => r.status === "Central" && r.details?.kind !== "custom";   // a custom creative request from a centre is not a central creative
 const liveLinks = (r: Row) => (isoAddDays(r.end_date ?? r.start_date ?? todayIso(), 1) >= todayIso() ? r.creative_links ?? [] : []);
 
 function Tile({ r }: { r: Row }) {
@@ -181,7 +181,7 @@ export default function CommunicationPage() {
     ]);
     const e = r.error ?? t.error ?? sr.error ?? c.error ?? mt.error;
     if (e) setErr(e.message);
-    setRows(((r.data ?? []) as unknown as Row[]).filter((x) => x.details?.kind !== "print" && (isCentral(x) || COMM.includes(baseName(x.program_name)))));
+    setRows(((r.data ?? []) as unknown as Row[]).filter((x) => x.details?.kind !== "custom" && (isCentral(x) || COMM.includes(baseName(x.program_name)))));
     // One list of messages: the creative sharing messages first, then any approved volunteer message for the same program and language (newest first).
     const main = (t.data ?? []) as Tpl[];
     const extra = ((mt.data ?? []) as { program_name: string | null; language: string | null; body: string; status: string }[])
