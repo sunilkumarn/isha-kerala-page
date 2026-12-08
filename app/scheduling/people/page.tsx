@@ -48,6 +48,8 @@ export default function PeoplePage() {
   const [cities, setCities] = useState<City[]>([]);
   const [ccs, setCcs] = useState<CC[]>([]);
   const [cf, setCf] = useState<CF | null>(null);
+  const [am, setAm] = useState(false);
+  useEffect(() => { if (!am) return; const h = () => setAm(false); document.addEventListener("click", h); return () => document.removeEventListener("click", h); }, [am]);
   const [vm, setVm] = useState(false);
   useEffect(() => { if (!vm) return; const h = () => setVm(false); document.addEventListener("click", h); return () => document.removeEventListener("click", h); }, [vm]);
   const [ce, setCe] = useState<{ city: string; mn: string; mp: string; pn: string; pp: string } | null>(null);
@@ -347,7 +349,16 @@ export default function PeoplePage() {
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", margin: "6px 0 10px" }}>
           <input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" style={{ flex: 1, minWidth: 200 }} value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />
           {!commOnly && who !== "ish" && <label className="sub" style={{ display: "inline-flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}><input type="checkbox" checked={onlyLogin} onChange={() => setU({ k: onlyLogin ? "" : "login", p: "0" })} /> Can sign in only</label>}
-          {!commOnly && <select aria-label="Add person" style={{ width: "auto" }} value={addKind} onChange={(e) => addPerson(e.target.value)}><option value="">Add person…</option><option value="login">Person with a login</option><option value="nologin">Person without a login</option><option value="ish">Ishanga</option><option value="hatha">Hatha teacher</option></select>}
+          {!commOnly && (
+            <span style={{ position: "relative", display: "inline-flex" }}>
+              <button type="button" aria-haspopup="menu" aria-expanded={am} style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }} onClick={(e) => { e.stopPropagation(); setAm(!am); }}>Add person<Ic n="down" /></button>
+              {am && (
+                <div className="acm" role="menu" style={{ right: 0, left: "auto", top: "100%", marginTop: 4, minWidth: 220 }}>
+                  {([["login", "Person with a login"], ["nologin", "Person without a login"], ["ish", "Ishanga"], ["hatha", "Hatha teacher"]] as [string, string][]).map(([k, l]) => <button key={k} role="menuitem" onClick={() => { setAm(false); addPerson(k); }}>{l}</button>)}
+                </div>
+              )}
+            </span>
+          )}
         </div>
         {who === "ish" && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "0 0 10px" }}>
