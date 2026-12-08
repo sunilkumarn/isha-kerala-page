@@ -36,8 +36,8 @@ const s = (v: unknown) => (v == null ? "" : String(v).trim());
 const ymd = (d: string) => d.split("-").map(Number);
 const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]; };
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const isPrint = (r: Row) => r.status === "Central" && r.details?.kind === "print";
-const kindOf = (r: Row): "prog" | "print" | "central" => (isPrint(r) ? "print" : r.status === "Central" ? "central" : "prog");
+const isCustom = (r: Row) => r.status === "Central" && r.details?.kind === "custom";
+const kindOf = (r: Row): "prog" | "custom" | "central" => (isCustom(r) ? "custom" : r.status === "Central" ? "central" : "prog");
 const gone = (r: Row) => r.status === "Cancelled" || r.status === "Postponed";
 
 function keyOf(r: Row): Key {
@@ -62,6 +62,49 @@ function Tile({ r }: { r: Row }) {
   return <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
 }
 
+
+type Cand = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; venues: { name: string } | null };
+// For a custom creative asked from the public link: the open program requests of the same centre and program, so the creative team can tell which one it is for.
+function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onChanged: () => void }) {
+  const [list, setList] = useState<Cand[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const forId = s(r.details?.forRequest);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const q = supabase.from("requests").select("id, program_name, status, start_date, end_date, language, venues(name)").eq("city_id", r.city_id).eq("program_name", r.program_name).in("status", ["Submitted", "Awaiting Web Update", "Web updated"]).order("start_date", { ascending: true }).limit(20);
+      const { data } = forId ? await supabase.from("requests").select("id, program_name, status, start_date, end_date, language, venues(name)").eq("id", forId) : await q;
+      if (live) setList((data as unknown as Cand[]) ?? []);
+    })();
+    return () => { live = false; };
+  }, [r.city_id, r.program_name, forId]);
+  const link = async (id: string) => {
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc("link_custom_creative", { p_request: r.id, p_for: id });
+    setBusy(false);
+    if (error) return setErr(error.message);
+    onChanged();
+  };
+  const when = (c: Cand) => c.start_date ? `${ymd(c.start_date)[2]} ${MON[ymd(c.start_date)[1] - 1]}${c.end_date && c.end_date !== c.start_date ? ` to ${ymd(c.end_date)[2]} ${MON[ymd(c.end_date)[1] - 1]}` : ""}` : "Date not set";
+  if (list === null) return null;
+  if (forId) return (
+    <div className="xg"><div className="xh">Linked program request</div>
+      {list.map((c) => <div key={c.id} className="sub">{when(c)}{c.venues?.name ? ` · ${c.venues.name}` : ""}{c.language ? ` · ${c.language}` : ""}</div>)}</div>
+  );
+  return (
+    <div className="xg"><div className="xh">Upcoming requests for this centre and program</div>
+      {list.length === 0 ? <div className="sub">No open program request found. The asked date is {r.start_date ? when({ start_date: r.start_date, end_date: r.start_date } as Cand) : "not set"}.</div> : list.map((c) => (
+        <div key={c.id} className="fi" style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
+          <span>{when(c)}{c.venues?.name ? ` · ${c.venues.name}` : ""}{c.language ? ` · ${c.language}` : ""}{c.start_date && c.start_date === r.start_date ? " · same date as asked" : ""}</span>
+          {canLink && <button type="button" className="o" disabled={busy} onClick={() => link(c.id)}>Link</button>}
+        </div>
+      ))}
+      {err && <div className="err">{err}</div>}
+    </div>
+  );
+}
+
 export default function CreativesPage() {
   const me = useMe();
   const coord = !!me?.roles.some((r) => r === "creative_coordinator" || r === "admin");
@@ -75,7 +118,7 @@ export default function CreativesPage() {
   const [view, setView] = useState<View>("list");
   const [filter, setFilter] = useState<"all" | Key>("all");
   const [q, setQ] = useState("");
-  const [kindF, setKindF] = useState<"all" | "prog" | "print" | "central">("all");
+  const [kindF, setKindF] = useState<"all" | "prog" | "custom" | "central">("all");
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState("");
   const [busy, setBusy] = useState(false);
@@ -166,7 +209,7 @@ export default function CreativesPage() {
     const needle = q.trim().toLowerCase();
     return mine.filter((r) => (filter === "all" || keyOf(r) === filter) && (kindF === "all" || kindOf(r) === kindF) && (!needle || `${centreLabel(r)} ${r.program_name} ${s(r.details?.title)}`.toLowerCase().includes(needle)));
   }, [mine, filter, q, kindF]);
-  const kindCount = useMemo(() => { const c = { prog: 0, print: 0, central: 0 }; mine.forEach((r) => { c[kindOf(r)]++; }); return c; }, [mine]);
+  const kindCount = useMemo(() => { const c = { prog: 0, custom: 0, central: 0 }; mine.forEach((r) => { c[kindOf(r)]++; }); return c; }, [mine]);
   useEffect(() => { setPage(0); }, [filter, q, kindF]);
   // The wide layout is switched on the page root, as the Requests page does.
   useEffect(() => {
@@ -185,7 +228,7 @@ export default function CreativesPage() {
     setBusy(false);
   };
   const selRow = list.find((x) => x.id === open) ?? null;
-  const detail = (r: Row) => isPrint(r) ? (
+  const detail = (r: Row) => isCustom(r) ? (
     <div className={`rq pdp ${PK[baseName(r.program_name)] ?? "IE"}`} style={{ display: "grid", gap: 10 }}>
       <div><h2 style={{ margin: 0 }}>{s(r.details?.title)}</h2>
         <div className="sub">{[r.cities?.name, `Custom creative for ${baseName(r.program_name)}`, r.start_date ? `${ymd(r.start_date)[2]} ${MON[ymd(r.start_date)[1] - 1]}` : ""].filter(Boolean).join(" · ")}</div></div>
@@ -193,6 +236,7 @@ export default function CreativesPage() {
       <div className="ln"><Ic n="person" /><div>Asked by {s(r.details?.sender) || "the centre"}{s(r.details?.senderPhone) ? `, ${s(r.details?.senderPhone)}` : ""}{r.details?.origin === "Public form" ? " · from the public request link" : ""}</div></div>
       <div className="ln"><Ic n="image" /><div>Creative contact: {s(r.details?.creativeName)}{s(r.details?.creativePhone) ? `, ${s(r.details?.creativePhone)}` : ""}</div></div>
       {s(r.details?.note) ? <div className="ln"><Ic n="info" /><div>{s(r.details?.note)}</div></div> : <div className="sub">No notes were added.</div>}
+      <MatchPanel r={r} canLink={coord} onChanged={load} />
       <div className="rb xg" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="xh">Creative</div>{body(r)}</div>
     </div>
   ) : r.status === "Central" ? (
@@ -311,7 +355,7 @@ export default function CreativesPage() {
     const links = r.creative_links ?? [];
     const expired = isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today;
     const editable = canWork(r) && k === "assigned";
-    const viaComm = !isPrint(r) && COMM.includes(prog);
+    const viaComm = !isCustom(r) && COMM.includes(prog);
     const to = viaComm ? { name: "", phone: s(d.contact1) } : { name: s(d.creativeName), phone: s(d.creativePhone) };
     const notes = (r.creative_changes ?? []).slice().reverse();
     return (
@@ -372,8 +416,8 @@ export default function CreativesPage() {
         <div className="acts">
           {coord && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Confirm</button>}
           {coord && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => setChg(chg === r.id ? null : r.id)}>Request changes</button>}
-          {canWork(r) && r.creative_state === "Ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>{viaComm || (r.status === "Central" && !isPrint(r)) ? "Mark delivered to communication team" : "Mark delivered to creative contact"}</button>}
-          {r.creative_state === "Shared" && <span className="sub">{viaComm || (r.status === "Central" && !isPrint(r)) ? "Delivered to the communication team." : "Delivered to the creative contact."}</span>}
+          {canWork(r) && r.creative_state === "Ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>{viaComm || (r.status === "Central" && !isCustom(r)) ? "Mark delivered to communication team" : "Mark delivered to creative contact"}</button>}
+          {r.creative_state === "Shared" && <span className="sub">{viaComm || (r.status === "Central" && !isCustom(r)) ? "Delivered to the communication team." : "Delivered to the creative contact."}</span>}
         </div>
         {err && open === r.id && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
         {chg === r.id && (
@@ -401,8 +445,8 @@ export default function CreativesPage() {
       <div className="card rql">
         <div className="cardh" style={{ display: "block" }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or program" aria-label="Search" style={{ width: "100%" }} />
-          {(kindCount.print > 0 || kindCount.central > 0) && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-            {([["all", "All", mine.length], ["prog", "Programs", kindCount.prog], ["central", "Central creatives", kindCount.central], ["print", "Custom creatives", kindCount.print]] as const).filter(([k, , n]) => k === "all" || n > 0).map(([k, l, n]) => <button key={k} type="button" className={`o s${kindF === k ? " on" : ""}`} aria-pressed={kindF === k} onClick={() => setKindF(k)}>{l} {n}</button>)}
+          {(kindCount.custom > 0 || kindCount.central > 0) && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+            {([["all", "All", mine.length], ["prog", "Programs", kindCount.prog], ["central", "Central creatives", kindCount.central], ["custom", "Custom creatives", kindCount.custom]] as const).filter(([k, , n]) => k === "all" || n > 0).map(([k, l, n]) => <button key={k} type="button" className={`o s${kindF === k ? " on" : ""}`} aria-pressed={kindF === k} onClick={() => setKindF(k)}>{l} {n}</button>)}
           </div>}
           {q ? <div style={{ marginTop: 6 }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear filters</a></div> : null}
           {err && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
@@ -424,8 +468,8 @@ export default function CreativesPage() {
                   onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
                   <Tile r={r} />
                   <div className="mid">
-                    <div className="cen">{isPrint(r) ? `${s(r.details?.title)} · ${centreLabel(r)}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : centreLabel(r)}</div>
-                    <div className="prog"><span className="pb"><i />{prog}</span>{isPrint(r) ? <span className="pm">Custom creative{s(r.details?.sender) ? ` · asked by ${s(r.details?.sender)}` : ""}</span> : pm && <span className="pm">{pm}</span>}</div>
+                    <div className="cen">{isCustom(r) ? `${s(r.details?.title)} · ${centreLabel(r)}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : centreLabel(r)}</div>
+                    <div className="prog"><span className="pb"><i />{prog}</span>{isCustom(r) ? <span className="pm">Custom creative{s(r.details?.sender) ? ` · asked by ${s(r.details?.sender)}` : ""}</span> : pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {since && <span className="snc">{since}</span>}
                       {r.creative_assignee && k !== "ready" && k !== "cx" && <span className="snc"><Ic n="person" />{r.creative_assignee}</span>}
@@ -436,7 +480,7 @@ export default function CreativesPage() {
                     
                     
                     {r.status !== "Central" && (() => { const c = reqChip(r.status, !!r.details?.webSubmittedAt); return <span className={`stc par ${c.tone}`}><Ic n={c.icon} />{c.label}</span>; })()}
-                    {!gone(r) && k !== "assigned" && !(coord && filter === k && k !== "ready") && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (!isPrint(r) && (COMM.includes(baseName(r.program_name)) || r.status === "Central") ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
+                    {!gone(r) && k !== "assigned" && !(coord && filter === k && k !== "ready") && <span className={`stc ${sc}`}><Ic n={cc.icon} />{r.creative_state === "Shared" ? (!isCustom(r) && (COMM.includes(baseName(r.program_name)) || r.status === "Central") ? "Delivered to communication" : "Delivered to creative contact") : LABEL[k]}</span>}
                     {openChanges(r).length > 0 && k === "assigned" ? <div className="vcn"><Ic n="alert" />Changes requested</div> : null}
                     {!gone(r) && r.status !== "Central" && venueChangeOf(r) && !venueChangeOf(r)?.acks?.creative ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}
                   </div>

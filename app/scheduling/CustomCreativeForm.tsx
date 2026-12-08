@@ -6,15 +6,15 @@ import { formatDateRange, isStaff } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { CityOptions, useDistricts } from "./CityOptions";
 
-type Prog = { name: string; print_items: string[] };
+type Prog = { name: string; custom_items: string[] };
 type Req = { id: string; program_name: string; city_id: string; start_date: string | null; end_date: string | null; language: string | null; status: string; cities: { name: string } | null };
 type City = { id: string; name: string };
 
 const digits = (v: string) => v.replace(/\D/g, "").slice(-10);
 
-/** A print request (banner, standee, leaflet) goes straight to the creative team. It is not a program and never reaches the scheduler.
+/** A custom creative request (banner, standee, leaflet) goes straight to the creative team. It is not a program and never reaches the scheduler.
  *  open = the public link: no login, the person types their own name and number, the data comes through open_form_data. */
-export default function PrintRequestForm({ open = false }: { open?: boolean }) {
+export default function CustomCreativeForm({ open = false }: { open?: boolean }) {
   const me = useMe();
   const staff = isStaff(me);
   const [progs, setProgs] = useState<Prog[]>([]);
@@ -25,10 +25,12 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
   const [program, setProgram] = useState("");
   const [cityId, setCityId] = useState("");
   const [place, setPlace] = useState("");
+  const [pdate, setPdate] = useState("");
   const [towns, setTowns] = useState<{ city_id: string; name: string }[]>([]);
   const districts = useDistricts();
   const [pick, setPick] = useState<string[]>([]);
   const [language, setLanguage] = useState("");
+  const [langMap, setLangMap] = useState<Record<string, string[]>>({});
   const [note, setNote] = useState("");
   const [same, setSame] = useState(true);
   const [cn, setCn] = useState("");
@@ -47,23 +49,26 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
   useEffect(() => {
     (async () => {
       if (open) {
+        const lm = await supabase.rpc("custom_creative_item_languages");
+        setLangMap(Object.fromEntries(((lm.data ?? []) as { name: string; languages: string[] }[]).map((x) => [x.name, x.languages])));
         const { data, error } = await supabase.rpc("open_form_data");
         if (error || !data) { setMsg("The form could not load. Please try again in a little while."); setReady(true); return; }
-        const o = data as { cities: City[]; print_programs?: Prog[]; print_items?: string[] };
-        setCities(o.cities ?? []); setProgs(o.print_programs ?? []); setItems(o.print_items ?? []);
+        const o = data as { cities: City[]; custom_programs?: Prog[]; custom_items?: string[] };
+        setCities(o.cities ?? []); setProgs(o.custom_programs ?? []); setItems(o.custom_items ?? []);
         setReady(true);
         return;
       }
       const [p, i, c, r] = await Promise.all([
-        supabase.from("program_setup").select("name, print_items").eq("print_creatives", true),
-        supabase.from("print_items").select("name").eq("active", true).order("sort_order"),
+        supabase.from("program_setup").select("name, custom_items").eq("custom_creatives", true),
+        supabase.from("custom_creative_items").select("name, languages").eq("active", true).order("sort_order"),
         supabase.from("cities").select("id, name").order("name"),
         supabase.from("requests").select("id, program_name, city_id, start_date, end_date, language, status, cities(name)").in("status", ["Submitted", "Awaiting Web Update", "Web updated"]).order("start_date", { ascending: true }).limit(1500),
       ]);
       const err = p.error ?? i.error ?? c.error ?? r.error;
       if (err) setMsg(err.message);
       setProgs((p.data ?? []) as Prog[]);
-      setItems(((i.data ?? []) as { name: string }[]).map((x) => x.name));
+      setItems(((i.data ?? []) as { name: string; languages: string[] | null }[]).map((x) => x.name));
+      setLangMap(Object.fromEntries(((i.data ?? []) as { name: string; languages: string[] | null }[]).map((x) => [x.name, x.languages ?? ["Malayalam", "English"]])));
       setCities((c.data ?? []) as City[]);
       setReqs((r.data ?? []) as unknown as Req[]);
       setReady(true);
@@ -79,7 +84,7 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
   const chosenReq = reqs.find((x) => x.id === forId) ?? null;
   const progName = chosenReq?.program_name ?? program;
   const chosenProg = progs.find((x) => x.name === progName) ?? null;
-  const offered = useMemo(() => items.filter((n) => (chosenProg?.print_items ?? []).includes(n)), [chosenProg, items]);
+  const offered = useMemo(() => items.filter((n) => (chosenProg?.custom_items ?? []).includes(n) && (!language || (langMap[n] ?? ["Malayalam", "English"]).includes(language))), [chosenProg, items, language, langMap]);
   useEffect(() => { setPick((p) => p.filter((n) => offered.includes(n))); }, [offered]);
   useEffect(() => { if (chosenReq?.language) setLanguage(chosenReq.language); }, [forId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -97,20 +102,23 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
     if (open && !/^[6-9][0-9]{9}$/.test(senderPhone)) return setMsg("Enter a 10 digit mobile number.");
     if (!forId && !progName) return setMsg(open ? "Choose the program." : "Choose the request, or the program it is for.");
     if (!forId && !cityId) return setMsg("Choose the centre.");
+    if (!forId && !pdate) return setMsg("Enter the program date.");
+    if (!forId && pdate < new Date().toISOString().slice(0, 10)) return setMsg("The program date is in the past.");
+    if (!language) return setMsg("Choose the language.");
     if (pick.length === 0) return setMsg("Choose what you need.");
     if (!contactName || !/^[6-9][0-9]{9}$/.test(contactPhone)) return setMsg("Add the creative contact's name and a 10 digit mobile number.");
     setBusy(true);
     if (open) {
-      const r = await supabase.rpc("submit_open_print_request", { p: { program: progName, city_id: cityId, place: place.trim(), items: pick, language, note: note.trim(), sender, senderPhone, cn: contactName, cp: contactPhone, website: trap } });
+      const r = await supabase.rpc("submit_open_custom_creative", { p: { program: progName, city_id: cityId, place: place.trim(), programDate: pdate, items: pick, language, note: note.trim(), sender, senderPhone, cn: contactName, cp: contactPhone, website: trap } });
       setBusy(false);
       const res = r.data as { ok: boolean; ref?: string; error?: string } | null;
       if (r.error || !res) return setMsg("Could not send the request. Please try again.");
       if (!res.ok) return setMsg(res.error ?? "Could not send the request.");
       return setDone(res.ref ?? "");
     }
-    const { error } = await supabase.rpc("new_print_request", {
+    const { error } = await supabase.rpc("new_custom_creative_request", {
       p_for: forId || null, p_program: forId ? null : progName || null, p_city: forId ? null : cityId || null,
-      p_items: pick, p_language: language || null, p_note: note.trim(), p_sender: sender, p_sender_phone: senderPhone, p_cn: contactName, p_cp: contactPhone, p_place: forId ? "" : place.trim(),
+      p_items: pick, p_language: language || null, p_note: note.trim(), p_sender: sender, p_sender_phone: senderPhone, p_cn: contactName, p_cp: contactPhone, p_place: forId ? "" : place.trim(), p_date: forId ? null : pdate || null,
     });
     setBusy(false);
     if (error) return setMsg(error.message);
@@ -122,7 +130,7 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
       <h1>Sent to the creative team</h1>
       <p className="sub" style={{ fontSize: 15 }}>The creative team will make {pick.join(", ")}{progName ? ` for ${progName}` : ""} and deliver it to {contactName}.</p>
       {done && <p className="sub">Your reference: <b>{done}</b></p>}
-      <div><button type="button" className="o" onClick={() => { setDone(null); setPick([]); setNote(""); setForId(""); setProgram(""); setTrap(""); }}>Send another</button></div>
+      <div><button type="button" className="o" onClick={() => { setDone(null); setPick([]); setNote(""); setForId(""); setProgram(""); setPdate(""); setTrap(""); }}>Send another</button></div>
     </div>
   );
 
@@ -177,9 +185,16 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
               )}
               {!forId && (
                 <div>
+                  <label className="lb">Program date <span className="req">*</span></label>
+                  <input type="date" value={pdate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setPdate(e.target.value)} />
+                  <div className="hint">The first day of the program. The creative team uses it to match your request with the program request.</div>
+                </div>
+              )}
+              {!forId && (
+                <div>
                   <label className="lb">Place (optional)</label>
-                  <input list="print-place-list" value={place} maxLength={80} disabled={!cityId} placeholder={cityId ? "Pick or type a place" : "Choose a centre first"} onChange={(e) => setPlace(e.target.value)} />
-                  <datalist id="print-place-list">{towns.filter((x) => x.city_id === cityId).map((x) => <option key={x.name} value={x.name} />)}</datalist>
+                  <input list="custom-place-list" value={place} maxLength={80} disabled={!cityId} placeholder={cityId ? "Pick or type a place" : "Choose a centre first"} onChange={(e) => setPlace(e.target.value)} />
+                  <datalist id="custom-place-list">{towns.filter((x) => x.city_id === cityId).map((x) => <option key={x.name} value={x.name} />)}</datalist>
                   <div className="hint">Fill this only if you wish to show it along with the centre in creatives.</div>
                 </div>
               )}
@@ -188,7 +203,12 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
 
           <section className="card">
             <h2>What do you need</h2>
-            {progName ? (
+            <div style={{ marginTop: 8 }}>
+              <label className="lb">Language <span className="req">*</span></label>
+              <select value={language} onChange={(e) => setLanguage(e.target.value)}><option value="">Choose the language</option><option>Malayalam</option><option>English</option></select>
+              <div className="hint">Some items are not made in every language, so the list below follows the language you choose.</div>
+            </div>
+            {!language ? <div className="sub" style={{ marginTop: 8 }}>Choose the language to see what can be requested.</div> : progName ? (
               <div className="sg" style={{ marginTop: 8 }}>
                 {offered.map((o) => (
                   <label key={o}>
@@ -196,15 +216,11 @@ export default function PrintRequestForm({ open = false }: { open?: boolean }) {
                     <span>{o.replace(/^Print /, "")}</span>
                   </label>
                 ))}
-                {offered.length === 0 && <div className="sub">No items are set for this program.</div>}
+                {offered.length === 0 && <div className="sub">No items are available for this program in {language}.</div>}
               </div>
             ) : <div className="sub">Choose the {open ? "program" : "request or program"} first.</div>}
             <div className="hint" style={{ marginTop: 8 }}>Tick one or more.</div>
             <div className="stack" style={{ marginTop: 12 }}>
-              <div>
-                <label className="lb">Language</label>
-                <select value={language} onChange={(e) => setLanguage(e.target.value)}><option value="">Not needed</option><option>Malayalam</option><option>English</option></select>
-              </div>
               <div>
                 <label className="lb">Notes</label>
                 <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder={open ? "Share the details: the program date, venue, wording, contact number, anything the designer should know" : "Share the details: wording, venue, contact number, anything the designer should know"} />

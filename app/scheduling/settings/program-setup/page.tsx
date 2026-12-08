@@ -9,7 +9,7 @@ import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
 import { invalidate } from "@/lib/refcache";
 
-type P = { name: string; active: boolean; conducted_by: string | null; fee: string | null; assignment: string | null; internal_portal: boolean; program_id: string | number | null; form_group?: string | null; sort_order?: number | null; print_creatives?: boolean; print_items?: string[] };
+type P = { name: string; active: boolean; conducted_by: string | null; fee: string | null; assignment: string | null; internal_portal: boolean; program_id: string | number | null; form_group?: string | null; sort_order?: number | null; custom_creatives?: boolean; custom_items?: string[] };
 type Pub = { id: string | number; name: string };
 
 const base = (n: string) => n.replace(/ \(Private institution\)$/, "");
@@ -85,7 +85,7 @@ export default function ProgramSetupList() {
                   <td data-l="Registration">{web(p)}</td>
                   <td data-l="Paid or free">{p.fee ?? <span className="sub">-</span>}</td>
                   <td data-l="Request form">{p.active ? "Shown" : <span className="sub">Hidden</span>}</td></>}
-                  <td data-l="Custom creatives">{p.print_creatives ? `Allowed (${(p.print_items ?? []).length})` : <span className="sub">Not allowed</span>}</td>
+                  <td data-l="Custom creatives">{p.custom_creatives ? `Allowed (${(p.custom_items ?? []).length})` : <span className="sub">Not allowed</span>}</td>
                   <td style={{ textAlign: "right" }}><button className="o sm" onClick={() => open(p.name)}>{ed || creativeOnly ? "Edit" : "View"}</button></td>
                 </tr>
               ))}
