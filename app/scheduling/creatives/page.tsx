@@ -69,12 +69,13 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
   const [list, setList] = useState<Cand[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [full, setFull] = useState(false);
   const forId = s(r.details?.forRequest);
   useEffect(() => {
     let live = true;
     (async () => {
       const q = supabase.from("requests").select("id, city_id, program_name, status, start_date, end_date, language, details, venues(name, address), cities(name)").eq("city_id", r.city_id).eq("program_name", r.program_name).in("status", ["Submitted", "Awaiting Web Update", "Web updated"]).order("start_date", { ascending: true }).limit(20);
-      const { data } = forId ? await supabase.from("requests").select("id, city_id, program_name, status, start_date, end_date, language, details, venues(name, address), cities(name)").eq("id", forId) : await q;
+      const { data } = forId ? await supabase.from("requests").select("id, city_id, venue_id, venues(name, address, name_ml, address_ml, ml_source), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)").eq("id", forId) : await q;
       if (live) setList((data as unknown as Cand[]) ?? []);
     })();
     return () => { live = false; };
@@ -96,7 +97,8 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
           <div className="sub">{when(c)}{c.language ? ` · ${c.language}` : ""} · {c.status}</div>
           {c.venues?.name && <div className="sub">{c.venues.name}{c.venues.address ? `, ${c.venues.address}` : ""}</div>}
           {s(c.details?.contact1) && <div className="sub">Inquiry: {s(c.details?.contact1)}{s(c.details?.contact2) ? `, ${s(c.details?.contact2)}` : ""}</div>}
-          <div><Link className="lk2" href={`/scheduling/${c.id}`} target="_blank">Open the full request</Link></div>
+          <div><button type="button" className="o sm" onClick={() => setFull(!full)}>{full ? "Hide the full request" : "Show the full request"}</button></div>
+          {full && <div style={{ marginTop: 8 }}><RequestPanel r={c as unknown as RequestRow} creative onChanged={onChanged} /></div>}
         </div>
       ))}</div>
   );
@@ -106,7 +108,6 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
         <div key={c.id} className="fi" style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
           <span>{when(c)}{c.venues?.name ? ` · ${c.venues.name}` : ""}{c.language ? ` · ${c.language}` : ""}{c.start_date && c.start_date === r.start_date ? " · same date as asked" : ""}</span>
           <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <Link className="lk2" href={`/scheduling/${c.id}`} target="_blank">Open</Link>
             {canLink && <button type="button" className="o" disabled={busy} onClick={() => link(c.id)}>Link</button>}
           </span>
         </div>
