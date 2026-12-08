@@ -70,6 +70,7 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [full, setFull] = useState(false);
+  useEffect(() => { if (!full) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [full]);
   const forId = s(r.details?.forRequest);
   useEffect(() => {
     let live = true;
@@ -97,8 +98,15 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
           <div className="sub">{when(c)}{c.language ? ` · ${c.language}` : ""} · {c.status}</div>
           {c.venues?.name && <div className="sub">{c.venues.name}{c.venues.address ? `, ${c.venues.address}` : ""}</div>}
           {s(c.details?.contact1) && <div className="sub">Inquiry: {s(c.details?.contact1)}{s(c.details?.contact2) ? `, ${s(c.details?.contact2)}` : ""}</div>}
-          <div><button type="button" className="o sm" onClick={() => setFull(!full)}>{full ? "Hide the full request" : "Show the full request"}</button></div>
-          {full && <div style={{ marginTop: 8 }}><RequestPanel r={c as unknown as RequestRow} creative onChanged={onChanged} /></div>}
+          <div><button type="button" className="o sm" onClick={() => setFull(!full)}>Show the full request</button></div>
+          {full && (
+            <div className="slx-ov" role="dialog" aria-modal="true" aria-label="Program request" onClick={() => setFull(false)}>
+              <div className="slx-dg" style={{ maxWidth: 560, width: "100%", maxHeight: "86vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
+                <RequestPanel r={c as unknown as RequestRow} creative onChanged={onChanged} />
+                <div className="acts"><button className="o" onClick={() => setFull(false)}>Close</button></div>
+              </div>
+            </div>
+          )}
         </div>
       ))}</div>
   );
