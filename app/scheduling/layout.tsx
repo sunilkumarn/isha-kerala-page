@@ -125,6 +125,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   // Settings tabs, grouped: Team, Programs, Places, Web.
   const sets: [string, string, string, string][] = [];
   if (isAdmin(me)) sets.push(["users", "People", "/scheduling/people", "Team"]);
+  else if (me.roles.includes("communication")) sets.push(["users", "Centre communication", "/scheduling/people", "Team"]);
   if (isStaff(me) || isCreativeCoordinator(me)) sets.push(["sliders", "Program setup", "/scheduling/settings/program-setup", "Programs"]);
   if (isCreativeCoordinator(me)) sets.push(["image", "Custom creatives", "/scheduling/settings/custom-creatives", "Programs"]);
   if (isAdmin(me)) sets.push(["tag", "Plan labels", "/scheduling/settings/plan-labels", "Programs"]);

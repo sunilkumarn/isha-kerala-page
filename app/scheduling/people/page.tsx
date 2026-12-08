@@ -42,14 +42,16 @@ type TF = { id: string | null; name: string; active: boolean; full: boolean; d90
 
 export default function PeoplePage() {
   const me = useMe();
+  const commOnly = !isAdmin(me) && !!me?.roles.includes("communication");   // the Communication role sees only the Centre communication tab, to edit the centre contacts
   const [users, setUsers] = useState<U[]>([]);
   const [cities, setCities] = useState<City[]>([]);
   const [ccs, setCcs] = useState<CC[]>([]);
   const [cf, setCf] = useState<CF | null>(null);
+  const [ce, setCe] = useState<{ city: string; mn: string; mp: string; pn: string; pp: string } | null>(null);
   const districts = useDistricts();
   const [u, setU] = useUrlState({ w: "all", q: "", p: "0", k: "" });
   const [size, setSize] = usePageSize();
-  const who = (["all", "ish", "hatha", ...VERTICALS].includes(u.w) ? u.w : "all") as string;
+  const who = (commOnly ? "Centre communication" : ["all", "ish", "hatha", ...VERTICALS].includes(u.w) ? u.w : "all") as string;
   const pg = Number(u.p) || 0, q = u.q, kind = u.k;
   const setWho = (w: string) => setU({ w, p: "0", k: "" });
   const onlyLogin = u.k === "login";
@@ -64,6 +66,7 @@ export default function PeoplePage() {
 
   const load = useCallback(async () => {
     invalidate("teachers-");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
+    if (commOnly) { const c0 = await supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name"); if (c0.error) setMsg(c0.error.message); setCities((c0.data ?? []) as City[]); return; }
     const [u, t, c] = await Promise.all([
       supabase.from("app_users").select("email, full_name, phone, roles, active, centre_ids, plans_for").order("email").then(async (r) => (r.error ? await supabase.from("app_users").select("email, full_name, phone, roles, active, centre_ids").order("email") : r)),
       supabase.from("teachers").select("id, name, capabilities, full_time, tags, active").order("name"),
@@ -77,12 +80,12 @@ export default function PeoplePage() {
     if (err) setMsg(err.message);
     setUsers((u.data ?? []) as U[]);
     setIsh((t.data ?? []) as T[]);
-  }, []);
+  }, [commOnly]);
   useEffect(() => { load(); }, [load]);
 
-  if (!isAdmin(me)) return <div className="card"><h2>Not available</h2><div className="sub">People are managed by the admin.</div></div>;
+  if (!isAdmin(me) && !commOnly) return <div className="card"><h2>Not available</h2><div className="sub">People are managed by the admin.</div></div>;
 
-  const editing = !!uf || !!tf || !!cf;   // the add / edit form is a page of its own; the list is hidden while it is open
+  const editing = !!uf || !!tf || !!cf || !!ce;   // the add / edit form is a page of its own; the list is hidden while it is open
   const s = q.toLowerCase();
   const isCc = (x: U) => (x.roles ?? []).includes("requester") && x.roles.length === 1;   // centre coordinator only
   const cname = (id: string) => cities.find((c) => c.id === id)?.name ?? "";
@@ -116,6 +119,12 @@ export default function PeoplePage() {
     if (res.error) return setMsg(res.error.message);
     setCf(null); setMsg(null); load();
   };
+  const saveCe = async () => {
+    if (!ce) return;
+    const res = await supabase.rpc("save_centre_contacts", { p_city: ce.city, p_med_name: ce.mn, p_med_phone: ce.mp, p_pot_name: ce.pn, p_pot_phone: ce.pp });
+    if (res.error) return setMsg(res.error.message);
+    setCe(null); setMsg("Saved"); load();
+  };
   const delCc = async (id: string) => { const res = await supabase.from("centre_coordinators").delete().eq("id", id); if (res.error) return setMsg(res.error.message); load(); };
   const saveIsh = async () => {
     if (!tf || !tf.name.trim()) return setMsg("Enter a name.");
@@ -133,6 +142,7 @@ export default function PeoplePage() {
     ...cities.flatMap((c): Row[] => [
       ...(c.med_name || c.med_phone ? [{ key: "m:" + c.id, name: c.med_name || "Meditators coordinator", kind: "comm" as const, city: c.id, verts: ["Centre communication"], login: false, text: `${c.name} ${c.med_phone ?? ""} meditators` }] : []),
       ...(c.pot_name || c.pot_phone ? [{ key: "p:" + c.id, name: c.pot_name || "Potential meditators coordinator", kind: "comm" as const, city: c.id, verts: ["Centre communication"], login: false, text: `${c.name} ${c.pot_phone ?? ""} potential meditators` }] : []),
+      ...(!(c.med_name || c.med_phone || c.pot_name || c.pot_phone) && c.name !== "All Kerala" && c.name !== "Isha Yoga Center Coimbatore" ? [{ key: "n:" + c.id, name: "Contacts not set", kind: "comm" as const, city: c.id, verts: ["Centre communication"], login: false, text: `${c.name} not set` }] : []),
     ]),
     ...ish.map((x): Row => ({ key: "t:" + x.id, name: x.name, kind: "ish", verts: [], login: false, hatha: isHatha(x), text: x.capabilities.join(" ") })),
   ];
@@ -163,13 +173,13 @@ export default function PeoplePage() {
     const tt = r.kind === "ish" ? ish.find((y) => "t:" + y.id === r.key) : undefined;
     if (r.kind === "comm") {
       const cc = cities.find((y) => y.id === r.city);
-      const med = r.key.startsWith("m:");
+      const med = r.key.startsWith("m:"), unset = r.key.startsWith("n:");
       return (
         <div key={r.key} className="pc">
           <span className="av">{initials(r.name)}</span>
-          <div className="pb"><b>{r.name}</b><div className="sub">{med ? "Meditators coordinator" : "Potential meditators coordinator"} · {cc?.name}{(med ? cc?.med_phone : cc?.pot_phone) ? ` · ${med ? cc?.med_phone : cc?.pot_phone}` : ""}</div></div>
+          <div className="pb"><b>{r.name}</b><div className="sub">{unset ? "No centre contacts yet" : med ? "Meditators coordinator" : "Potential meditators coordinator"} · {cc?.name}{!unset && (med ? cc?.med_phone : cc?.pot_phone) ? ` · ${med ? cc?.med_phone : cc?.pot_phone}` : ""}</div></div>
           <span className="pst">No login</span>
-          <a className="o sm" href="/scheduling/communication" style={{ display: "inline-flex", alignItems: "center", padding: "0 12px", minHeight: 32, textDecoration: "none" }}>Edit in Communication</a>
+          <button className="o sm" onClick={() => { setCe({ city: r.city as string, mn: cc?.med_name ?? "", mp: cc?.med_phone ?? "", pn: cc?.pot_name ?? "", pp: cc?.pot_phone ?? "" }); window.scrollTo(0, 0); }}>Edit</button>
         </div>
       );
     }
@@ -197,7 +207,7 @@ export default function PeoplePage() {
 
   return (
     <div className="spg">
-      {editing && <button type="button" className="back" onClick={() => { setUf(null); setTf(null); setCf(null); setMsg(null); }}><Ic n="back" />Back to people</button>}
+      {editing && <button type="button" className="back" onClick={() => { setUf(null); setTf(null); setCf(null); setCe(null); setMsg(null); }}><Ic n="back" />Back to people</button>}
       <div className="pghd"><h1>{uf ? (uf.orig ? "Edit person with login" : "Add person with login") : tf ? (tf.id ? "Edit " : "Add ") + "teacher or ishanga" : "People"}</h1>{!editing && <div className="sub">Everyone in one list, and whether they can sign in. Verticals are for information.</div>}</div>
       {!editing && <div className="cq"><input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />{q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear search</a> : null}</div>}
       {msg && <div className="sub" role="status">{msg}</div>}
@@ -262,6 +272,19 @@ export default function PeoplePage() {
           <div className="acts"><button onClick={saveUser}>Save person</button><button className="o" onClick={() => setUf(null)}>Cancel</button></div>
         </div>
       )}
+      {ce && (
+        <div className="card">
+          <h2>{cname(ce.city)}: centre contacts</h2>
+          <div className="sub">The two WhatsApp contacts for this centre. The share screen shows one button for each person. Two people can share a field: “Aparna / Manu” with “9526789699 / 9207918703”.</div>
+          <div className="f">
+            <div><label htmlFor="ce_mn">Meditators coordinator</label><input id="ce_mn" maxLength={60} value={ce.mn} onChange={(e) => setCe({ ...ce, mn: e.target.value })} /></div>
+            <div><label htmlFor="ce_mp">Phone(s)</label><input id="ce_mp" inputMode="tel" maxLength={40} value={ce.mp} onChange={(e) => setCe({ ...ce, mp: e.target.value })} /></div>
+            <div><label htmlFor="ce_pn">Potential meditators coordinator</label><input id="ce_pn" maxLength={60} value={ce.pn} onChange={(e) => setCe({ ...ce, pn: e.target.value })} /></div>
+            <div><label htmlFor="ce_pp">Phone(s)</label><input id="ce_pp" inputMode="tel" maxLength={40} value={ce.pp} onChange={(e) => setCe({ ...ce, pp: e.target.value })} /></div>
+          </div>
+          <div className="acts"><button onClick={saveCe}>Save contacts</button><button className="o" onClick={() => setCe(null)}>Cancel</button></div>
+        </div>
+      )}
       {cf && (
         <div className="card">
           <h2>{cf.id ? "Centre coordinator" : "New centre coordinator"}</h2>
@@ -292,7 +315,7 @@ export default function PeoplePage() {
         </div>
       )}
       {!editing && <div className="card">
-        <div className="ptabs" role="tablist" aria-label="Verticals">
+        {!commOnly && <div className="ptabs" role="tablist" aria-label="Verticals">
           {FILTERS.map(([k, label]) => (
             <Fragment key={k}>
               {k === CENTRE_V[0] && <span className="sub" style={{ alignSelf: "center", padding: "0 4px 0 12px", borderLeft: "1px solid var(--line)" }}>By centre</span>}
@@ -300,8 +323,8 @@ export default function PeoplePage() {
               <button type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{label}<span>{countOf(k)}</span></button>
             </Fragment>
           ))}
-        </div>
-        <CardH title="" sub="Verticals are labels for information. Sign-in is separate." act={<select aria-label="Add person" value={addKind} onChange={(e) => addPerson(e.target.value)}><option value="">Add person…</option><option value="login">Person with a login</option><option value="nologin">Person without a login</option><option value="ish">Ishanga</option><option value="hatha">Hatha teacher</option></select>} />
+        </div>}
+        <CardH title="" sub={commOnly ? "The two WhatsApp contacts for each centre. The share screen shows one button for each person." : "Verticals are labels for information. Sign-in is separate."} act={commOnly ? undefined : <select aria-label="Add person" value={addKind} onChange={(e) => addPerson(e.target.value)}><option value="">Add person…</option><option value="login">Person with a login</option><option value="nologin">Person without a login</option><option value="ish">Ishanga</option><option value="hatha">Hatha teacher</option></select>} />
         <div className="fxr" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 10px" }}>
           <button type="button" className="igchip" aria-pressed={onlyLogin} onClick={() => setU({ k: onlyLogin ? "" : "login", p: "0" })}>Can sign in only</button>
           {(onlyLogin || q) && <button type="button" className="o s" onClick={() => setU({ k: "", q: "", p: "0" })}>Clear filters</button>}
