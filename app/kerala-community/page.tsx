@@ -1,7 +1,7 @@
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabasePublicClient } from "@/lib/supabase-server";
 import PublicFooter from "@/components/public/PublicFooter";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 type JoinedCommunityRow = {
   city_id: string;
@@ -13,7 +13,7 @@ type JoinedCommunityRow = {
 };
 
 export default async function KeralaCommunityPage() {
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabasePublicClient();
 
   // 1. Fetch data exclusively where WhatsApp links are present
   const { data, error } = await supabase

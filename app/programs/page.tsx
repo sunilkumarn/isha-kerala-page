@@ -1,11 +1,11 @@
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabasePublicClient } from "@/lib/supabase-server";
 import { getPublicProgramsFromPublishedSessions } from "@/lib/public-programs";
 import PublicFooter from "@/components/public/PublicFooter";
 import NeedAssistanceSection from "@/components/public/NeedAssistanceSection";
 import ProgramsGridWithPagination from "@/components/public/ProgramsGridWithPagination";
 import Link from "next/link";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 type Program = {
   id: string | number;
@@ -24,7 +24,7 @@ export const metadata = {
 };
 
 export default async function ProgramsPage() {
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabasePublicClient();
 
   const PAGE_SIZE = 6;
 

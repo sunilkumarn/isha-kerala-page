@@ -44,7 +44,7 @@ export default function ProgramsGridWithPagination({
     try {
       const response = await fetch(
         `/api/programs?offset=${offset}&limit=${pageSize}`,
-        { method: "GET", cache: "no-store" }
+        { method: "GET" }
       );
 
       const json = (await response.json()) as ProgramsApiResponse;

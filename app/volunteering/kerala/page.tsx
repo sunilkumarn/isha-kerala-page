@@ -1,8 +1,8 @@
-import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabasePublicClient } from "@/lib/supabase-server";
 import PublicFooter from "@/components/public/PublicFooter";
 import VolunteeringInterestForm from "@/components/public/VolunteeringInterestForm";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata = {
   title: "Expression of Volunteering Interest - Kerala | Isha Kerala",
@@ -16,7 +16,7 @@ type CityOption = {
 };
 
 export default async function KeralaVolunteeringPage() {
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabasePublicClient();
 
   const { data: citiesData } = await supabase
     .from("cities")
