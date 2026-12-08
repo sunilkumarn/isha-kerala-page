@@ -598,7 +598,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       <VenueChange
         r={r}
         onDone={() => { void done(); }}
-        canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)}
+        canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !isInst && (!r.start_date || r.start_date >= today)}
+        trip={travel}
         needs={[
           ...(toWeb ? ["web"] : []),
           ...(r.creative_state ? ["creative"] : []),
