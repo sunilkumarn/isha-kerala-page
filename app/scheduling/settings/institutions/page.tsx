@@ -6,6 +6,7 @@ import Pager, { usePageSize, useUrlState } from "../../Pager";
 import { supabase } from "@/lib/supabase";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
+import { invalidate } from "@/lib/refcache";
 
 type Inst = { id: string; city_id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null; active: boolean };
 type City = { id: string; name: string };
@@ -30,6 +31,7 @@ export default function InstitutionsPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    invalidate("institutions-", "cities");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
     const [t, c] = await Promise.all([
       supabase.from("institutions").select("id, city_id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone, active").order("name").limit(3000),
       supabase.from("cities").select("id, name").order("name"),

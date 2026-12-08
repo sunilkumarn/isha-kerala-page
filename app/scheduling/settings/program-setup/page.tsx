@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { isAdmin } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
+import { invalidate } from "@/lib/refcache";
 
 type P = { name: string; active: boolean; conducted_by: string | null; fee: string | null; assignment: string | null; capabilities: string[]; internal_portal: boolean; note: string | null };
 
@@ -32,6 +33,7 @@ export default function ProgramSetupPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    invalidate("ps-");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
     const { data, error } = await supabase.from("program_setup").select("name, active, conducted_by, fee, assignment, capabilities, internal_portal, note").order("name");
     if (error) setMsg(error.message);
     const list = (data ?? []) as P[];

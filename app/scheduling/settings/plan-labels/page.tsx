@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { isAdmin } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
+import { invalidate } from "@/lib/refcache";
 
 type L = { id: string; name: string; colour: string; days: number; kind: string; program: string; progDays: number; language: string; inUse: number; isNew?: boolean };
 const KINDS: Record<string, string> = { c: "Centre asks", r: "Regional or central", o: "Other" };
@@ -18,6 +19,7 @@ export default function PlanLabelsPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    invalidate("plan-labels");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
     const [l, p, t, r] = await Promise.all([
       supabase.from("plan_labels").select("id, label, colour, kind, default_days, program_name, days, language").order("kind").order("label"),
       supabase.from("program_setup").select("name").order("name"),

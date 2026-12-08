@@ -31,7 +31,7 @@ export default function EditRequestPage() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ctx, setCtx] = useState<FeeCtx | null>(null);
-  useEffect(() => { loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, []);
+  useEffect(() => { if (!isStaff(me)) return; loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, [me]);   // scheduling team only
 
   useEffect(() => {
     (async () => {

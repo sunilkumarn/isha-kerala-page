@@ -8,6 +8,7 @@ import { useMe } from "../../MeContext";
 import { SetPage } from "../../SetPage";
 import { Ic } from "../../Icons";
 import { CallBtns, namesOf, persons } from "../../Contact";
+import { invalidate } from "@/lib/refcache";
 
 type Row = { city_id: string; tier: number | null; group_email: string | null; active: boolean; district: string | null; cities: { name: string } | null };
 type Person = { id: string; city_id: string; kind: string; name: string | null; phone: string | null };
@@ -28,6 +29,7 @@ export default function CentresPage() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    invalidate("fee-ctx", "cities");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
     const [c, p, o] = await Promise.all([
       supabase.from("centre_settings").select("city_id, tier, group_email, active, district, cities(name)"),
       supabase.from("centre_people").select("id, city_id, kind, name, phone").order("id"),
