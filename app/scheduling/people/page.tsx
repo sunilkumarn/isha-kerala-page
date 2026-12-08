@@ -52,9 +52,9 @@ export default function PeoplePage() {
   useEffect(() => { if (!vm) return; const h = () => setVm(false); document.addEventListener("click", h); return () => document.removeEventListener("click", h); }, [vm]);
   const [ce, setCe] = useState<{ city: string; mn: string; mp: string; pn: string; pp: string } | null>(null);
   const districts = useDistricts();
-  const [u, setU] = useUrlState({ w: "all", q: "", p: "0", k: "" });
+  const [u, setU] = useUrlState({ w: "Team", q: "", p: "0", k: "" });
   const [size, setSize] = usePageSize();
-  const who = (commOnly ? "Centre communication" : ["all", "ish", "hatha", ...VERTICALS].includes(u.w) ? u.w : "all") as string;
+  const who = (commOnly ? "Centre communication" : ["ish", "hatha", ...VERTICALS].includes(u.w) ? u.w : "Team") as string;
   const pg = Number(u.p) || 0, q = u.q, kind = u.k;
   const setWho = (w: string) => setU({ w, p: "0", k: "" });
   const onlyLogin = u.k === "login";
@@ -149,9 +149,9 @@ export default function PeoplePage() {
     ]),
     ...ish.map((x): Row => ({ key: "t:" + x.id, name: x.name, kind: "ish", verts: [], login: false, hatha: isHatha(x), text: x.capabilities.join(" ") })),
   ];
-  const inFilter = (r: Row, w: string) => (!r.key.startsWith("n:") && w === "all") || (w === "ish" ? r.kind === "ish" && (!r.hatha || (ish.find((x) => "t:" + x.id === r.key)?.capabilities ?? []).some((c) => c.toLowerCase() !== "hatha teacher")) : w === "hatha" ? r.kind === "ish" && !!r.hatha : r.verts.includes(w));
+  const inFilter = (r: Row, w: string) => (!r.key.startsWith("n:") && w === "all") || (w === "ish" ? r.kind === "ish" && (!r.hatha || (ish.find((x) => "t:" + x.id === r.key)?.capabilities ?? []).some((c) => c.toLowerCase() !== "hatha teacher")) : w === "hatha" ? r.kind === "ish" && !!r.hatha : w === "Team" ? (r.kind === "user" && (r.verts.includes("Team") || r.verts.length === 0)) : r.verts.includes(w));
   const matches = (r: Row) => !s || `${r.name} ${r.text}`.toLowerCase().includes(s);
-  const FILTERS: [string, string][] = [["all", "All"], ["Team", "Team"], ["Centre coordination", "Centre coordinators"], ["verticals", "Verticals"], ["Creatives", "Creatives"], ["ish", "Ishangas"], ["hatha", "Hatha teachers"]];
+  const FILTERS: [string, string][] = [["Team", "Team"], ["Centre coordination", "Centre coordinators"], ["verticals", "Verticals"], ["Creatives", "Creatives"], ["ish", "Ishangas"], ["hatha", "Hatha teachers"]];
   const SUBS: [string, string][] = SUB_V.map((v) => [v, VLABEL[v] ?? v]);
   const inCentres = SUB_V.includes(who);
   const countOf = (w: string) => rows.filter((r) => !r.key.startsWith("n:") && (w === "verticals" ? SUB_V.some((v) => inFilter(r, v)) : inFilter(r, w)) && matches(r)).length;
@@ -214,7 +214,6 @@ export default function PeoplePage() {
     <div className="spg">
       {editing && <button type="button" className="back" onClick={() => { setUf(null); setTf(null); setCf(null); setCe(null); setMsg(null); }}><Ic n="back" />Back to people</button>}
       <div className="pghd"><h1>{uf ? (uf.orig ? "Edit person with login" : "Add person with login") : tf ? (tf.id ? "Edit " : "Add ") + "teacher or ishanga" : "People"}</h1>{!editing && <div className="sub">Everyone in one list, and whether they can sign in. Verticals are for information.</div>}</div>
-      {!editing && <div className="cq"><input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />{q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear search</a> : null}</div>}
       {msg && <div className="sub" role="status">{msg}</div>}
       {uf && (
         <div className="card">
@@ -324,7 +323,7 @@ export default function PeoplePage() {
           {FILTERS.map(([k, label]) => {
             if (k === "verticals") return (
               <span key={k} style={{ position: "relative", display: "inline-flex" }}>
-                <button type="button" role="tab" aria-haspopup="menu" aria-expanded={vm} aria-selected={inCentres} className={`ptab${inCentres ? " on" : ""}`} onClick={(e) => { e.stopPropagation(); setVm(!vm); }}>{inCentres ? `Verticals: ${VLABEL[who] ?? who}` : "Verticals"}<span>{countOf("verticals")}</span><Ic n="down" /></button>
+                <button type="button" role="tab" aria-haspopup="menu" aria-expanded={vm} aria-selected={inCentres} className={`ptab${inCentres ? " on" : ""}`} style={{ display: "inline-flex", alignItems: "center", gap: 2, whiteSpace: "nowrap" }} onClick={(e) => { e.stopPropagation(); setVm(!vm); }}>Verticals<span>{countOf("verticals")}</span><Ic n="down" /></button>
                 {vm && (
                   <div className="acm" role="menu" style={{ left: 0, right: "auto", top: "100%", minWidth: 260 }}>
                     {SUBS.map(([v, l]) => <button key={v} role="menuitem" onClick={() => { setWho(v); setVm(false); }}>{l}<span className="sub" style={{ marginLeft: "auto" }}>{countOf(v)}</span></button>)}
@@ -335,11 +334,13 @@ export default function PeoplePage() {
             return <button key={k} type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{label}<span>{countOf(k)}</span></button>;
           })}
         </div>}
-        <CardH title="" sub={commOnly ? "The two WhatsApp contacts for each centre. The share screen shows one button for each person." : "Verticals are labels for information. Sign-in is separate."} act={commOnly ? undefined : <select aria-label="Add person" value={addKind} onChange={(e) => addPerson(e.target.value)}><option value="">Add person…</option><option value="login">Person with a login</option><option value="nologin">Person without a login</option><option value="ish">Ishanga</option><option value="hatha">Hatha teacher</option></select>} />
-        <div className="fxr" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 10px" }}>
-          <button type="button" className="igchip" aria-pressed={onlyLogin} onClick={() => setU({ k: onlyLogin ? "" : "login", p: "0" })}>Can sign in only</button>
-          {(onlyLogin || q) && <button type="button" className="o s" onClick={() => setU({ k: "", q: "", p: "0" })}>Clear filters</button>}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", margin: "6px 0 10px" }}>
+          <input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" style={{ flex: 1, minWidth: 200 }} value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />
+          {!commOnly && <label className="sub" style={{ display: "inline-flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}><input type="checkbox" checked={onlyLogin} onChange={() => setU({ k: onlyLogin ? "" : "login", p: "0" })} /> Can sign in only</label>}
+          {!commOnly && <select aria-label="Add person" value={addKind} onChange={(e) => addPerson(e.target.value)}><option value="">Add person…</option><option value="login">Person with a login</option><option value="nologin">Person without a login</option><option value="ish">Ishanga</option><option value="hatha">Hatha teacher</option></select>}
         </div>
+        {commOnly && <div className="sub">The two WhatsApp contacts for each centre. The share screen shows one button for each person.</div>}
+        {inCentres && !commOnly && <div className="sub" style={{ fontWeight: 600, margin: "10px 0 0" }}>Verticals · {VLABEL[who] ?? who}</div>}
         <Pager total={list.length} page={pg} size={size} onPage={setPg} onSize={setSize} label="people" />
         <div className="pgd">
           {list.length === 0 && <div className="sub">No one found.</div>}
