@@ -53,6 +53,8 @@ function shortRange(a?: string | null, b?: string | null) {
   return m1 === m2 ? `${d1}–${d2} ${MON[m1 - 1]}` : `${d1} ${MON[m1 - 1]}–${d2} ${MON[m2 - 1]}`;
 }
 const S = (x: unknown) => flat(x);
+// A link typed without http(s):// would open as a page of this site; add https:// when it is missing.
+const fixUrl = (u: string) => { const t = u.trim(); return t && !/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? `https://${t}` : t; };
 const inr = (v: unknown) => { const n = Number(String(v).replace(/,/g, "")); return Number.isNaN(n) ? String(v) : `₹${n.toLocaleString("en-IN")}`; };
 
 /** The full request, laid out as the sheets app's side panel: what, when, where, who to call, then what to do next. */
@@ -266,10 +268,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   };
   // Programs the centre runs: the registration link the centre gave (or staff add later) becomes the website's Register button.
   const regLinkSaved = String((r.details as Record<string, unknown> | null)?.regLink ?? "").trim();
-  const rlOk = !rlVal.trim() || /^https?:\/\/\S+\.\S+$/.test(rlVal.trim());
+  const rlOk = !rlVal.trim() || /^https?:\/\/\S+\.\S+$/.test(fixUrl(rlVal));
   const saveRegLink = async () => {
     setBusy(true); setError(null);
-    const { error: e1 } = await supabase.from("requests").update({ details: { ...d, regLink: rlVal.trim() }, updated_at: new Date().toISOString() }).eq("id", id);
+    const { error: e1 } = await supabase.from("requests").update({ details: { ...d, regLink: fixUrl(rlVal) }, updated_at: new Date().toISOString() }).eq("id", id);
     if (e1) { setError(e1.message); setBusy(false); return; }
     await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: rlVal.trim() ? "Registration link saved" : "Registration link removed" });
     if (status === "Web updated" && canPub) { const p = await supabase.rpc("publish_request", { p_request: id }); if (p.error) setError(p.error.message); }
@@ -553,7 +555,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         }
         const visitRows: React.ReactNode[] = [];
         if (visit && d.fee) visitRows.push(<div className="ln" key="vf"><Ic n="rupee" /><div><span className="xk">Fee, set by the centre:</span> <b>{inr(d.fee)} per person</b></div></div>);
-        if (d.regLink && !rlEditor) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={S(d.regLink)} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
+        if (d.regLink && !rlEditor) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={fixUrl(S(d.regLink))} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
         const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
         const secs = [
           sec("Program", progRows), sec("Visit", visitRows),
@@ -570,7 +572,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           {slCands.length ? (
             <>
               <b>Already in use.</b> Use this one in the Foundation portal.
-              {slCands.map((c) => <div key={c.url}><a className="lk" href={c.url} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "")}</a><Cp text={c.url} on />{c.place ? <span className="sub"> · {c.place}</span> : null}</div>)}
+              {slCands.map((c) => <div key={c.url}><a className="lk" href={fixUrl(c.url)} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "")}</a><Cp text={c.url} on />{c.place ? <span className="sub"> · {c.place}</span> : null}</div>)}
             </>
           ) : (
             <>
@@ -581,7 +583,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         </div></div></div>
       )}
       {slSaved && (staff || status === "Web updated") && (
-        <div className="info"><div className="ln"><Ic n="ext" /><div><span className="xk">Registration link:</span> <a className="lk" href={slSaved} target="_blank" rel="noreferrer">{slSaved.replace(/^https?:\/\//, "")}</a><Cp text={slSaved} on /></div></div></div>
+        <div className="info"><div className="ln"><Ic n="ext" /><div><span className="xk">Registration link:</span> <a className="lk" href={fixUrl(slSaved)} target="_blank" rel="noreferrer">{slSaved.replace(/^https?:\/\//, "")}</a><Cp text={slSaved} on /></div></div></div>
       )}
       {rlEditor && (
         <div className="info"><div className="ln"><Ic n="ext" /><div>
@@ -594,7 +596,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             </>
           ) : (
             <>
-              {regLinkSaved ? <><a className="lk" href={regLinkSaved} target="_blank" rel="noreferrer">{regLinkSaved.replace(/^https?:\/\//, "")}</a><Cp text={regLinkSaved} on /> </> : <span className="sub">none given. The website shows no Register button without one. </span>}
+              {regLinkSaved ? <><a className="lk" href={fixUrl(regLinkSaved)} target="_blank" rel="noreferrer">{regLinkSaved.replace(/^https?:\/\//, "")}</a><Cp text={regLinkSaved} on /> </> : <span className="sub">none given. The website shows no Register button without one. </span>}
               <button type="button" className="mll" onClick={() => { setRlVal(regLinkSaved); setRlOpen(true); }}>{regLinkSaved ? "Change" : "Add link"}</button>
             </>
           )}
