@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Children, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { isAdmin, isCreativeCoordinator } from "@/lib/scheduling";
 import { slugify } from "@/lib/slugify";
@@ -24,6 +24,28 @@ const TABS = ["Request form", "Public website", "Fee and assignment", "Creatives
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
 const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, ask_language: "optional", program_id: null, regional_ok: false, venue_optional: false, show_reg_link: true, centre_can_choose: false, centre_can_say_assigned: false, custom_creatives: false, custom_items: [], custom_languages: {} };
 const toPubForm = (p: Pub | undefined, name: string): PubForm => ({ name: p?.name ?? name, sub: p?.sub_text ?? "", parent: p?.parent_id != null ? String(p.parent_id) : "", details_external: !!p?.details_external, link: p?.external_link ?? "", colour: p?.colour ?? "", image_url: p?.image_url ?? null, file: null });
+
+/** A labelled control with its explanation on a quiet line underneath. */
+const L = ({ t, help, children }: { t: string; help?: string; children: React.ReactNode }) => <div><label>{t}</label>{children}{help && <div className="sub" style={{ marginTop: 4 }}>{help}</div>}</div>;
+/** A tick box: its name in bold, the explanation on a quiet line underneath. */
+const Ck = ({ t, help, checked, disabled, onChange }: { t: string; help?: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) => (
+  <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontWeight: 400, marginBottom: 0 }}>
+    <input type="checkbox" style={{ marginTop: 3 }} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    <span><b style={{ display: "block", fontSize: 13, fontWeight: 600 }}>{t}</b>{help && <span className="sub" style={{ display: "block", marginTop: 2 }}>{help}</span>}</span>
+  </label>
+);
+/** A small heading over a bordered group; each item inside is separated by a hairline. */
+const Sec = ({ t, children }: { t: string; children: React.ReactNode }) => {
+  const items = Children.toArray(children).filter(Boolean);
+  return (
+    <div style={{ marginTop: 16 }}>
+      <div className="sub" style={{ fontWeight: 600, marginBottom: 6 }}>{t}</div>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "0 14px" }}>
+        {items.map((c, i) => <div key={i} style={{ padding: "12px 0", borderTop: i ? "1px solid var(--line)" : 0 }}>{c}</div>)}
+      </div>
+    </div>
+  );
+};
 
 export default function ProgramEditPage() {
   const me = useMe();
@@ -154,7 +176,6 @@ export default function ProgramEditPage() {
   const title = orig ?? "New program";
   const dis = !ed || busy;
   const parents = pubs.filter((x) => String(x.id) !== link);
-  const L = ({ t, children }: { t: string; children: React.ReactNode }) => <div><label>{t}</label>{children}</div>;
 
   return (
     <SetPage title={title} sub={orig ? "Changes apply to new requests straight away." : "Creates the program for the request form and, if you choose, its page on the public website."}>
@@ -167,54 +188,62 @@ export default function ProgramEditPage() {
           {msg && <div className="sub" role="status" style={{ marginTop: 10 }}>{msg}</div>}
 
           {tab === "Request form" && (
-            <div className="f" style={{ marginTop: 12 }}>
-              <L t="Program name"><input value={s.name} disabled={dis || !!orig} maxLength={80} onChange={(e) => set({ name: e.target.value })} />{orig && <div className="sub">The name cannot be changed because old requests use it.</div>}</L>
-              <L t="Group on the request form">
-                <select value={s.form_group === NEWG ? NEWG : s.form_group ?? ""} disabled={dis} onChange={(e) => set({ form_group: e.target.value === "" ? null : e.target.value })}>
-                  <option value="">Its own tile</option>
-                  {groups.map((g) => <option key={g}>{g}</option>)}
-                  <option value={NEWG}>A new group…</option>
-                </select>
-                {s.form_group === NEWG && <input style={{ marginTop: 6 }} value={newGroup} placeholder="Name of the new group" disabled={dis} onChange={(e) => setNewGroup(e.target.value)} />}
-              </L>
-              <L t="Language question">
-                <select value={s.ask_language} disabled={dis} onChange={(e) => set({ ask_language: e.target.value })}>
-                  <option value="required">Ask, and the answer is needed</option><option value="optional">Ask, but it can be left empty</option><option value="none">Do not ask</option>
-                </select>
-              </L>
-              <L t="Who can raise it">
-                <select value={s.centre_requestable ? "all" : "sch"} disabled={dis} onChange={(e) => set({ centre_requestable: e.target.value === "all" })}>
-                  <option value="all">Centre volunteers and schedulers</option><option value="sch">Schedulers only</option>
-                </select>
-              </L>
-              <L t="Note shown on the form (optional)"><input value={s.note} disabled={dis} maxLength={300} onChange={(e) => set({ note: e.target.value })} /></L>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.active} disabled={dis} onChange={(e) => set({ active: e.target.checked })} /> Show in the request form</label>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.regional_ok} disabled={dis} onChange={(e) => set({ regional_ok: e.target.checked })} /> Can be raised for All Kerala (shown on every centre page)</label>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.venue_optional} disabled={dis} onChange={(e) => set({ venue_optional: e.target.checked })} /> A meeting: no hall questions, and the venue is optional</label>
+            <div>
+              <Sec t="The program">
+                <L t="Program name" help={orig ? "The name cannot be changed because old requests use it." : undefined}><input value={s.name} disabled={dis || !!orig} maxLength={80} onChange={(e) => set({ name: e.target.value })} /></L>
+                <L t="Group on the request form">
+                  <select value={s.form_group === NEWG ? NEWG : s.form_group ?? ""} disabled={dis} onChange={(e) => set({ form_group: e.target.value === "" ? null : e.target.value })}>
+                    <option value="">Its own tile</option>
+                    {groups.map((g) => <option key={g}>{g}</option>)}
+                    <option value={NEWG}>A new group…</option>
+                  </select>
+                  {s.form_group === NEWG && <input style={{ marginTop: 6 }} value={newGroup} placeholder="Name of the new group" disabled={dis} onChange={(e) => setNewGroup(e.target.value)} />}
+                </L>
+                <L t="Note shown on the form (optional)"><input value={s.note} disabled={dis} maxLength={300} onChange={(e) => set({ note: e.target.value })} /></L>
+              </Sec>
+              <Sec t="What the centre is asked">
+                <L t="Language question">
+                  <select value={s.ask_language} disabled={dis} onChange={(e) => set({ ask_language: e.target.value })}>
+                    <option value="required">Ask, and the answer is needed</option><option value="optional">Ask, but it can be left empty</option><option value="none">Do not ask</option>
+                  </select>
+                </L>
+                <Ck t="A meeting" help="No hall questions, and the venue is optional." checked={s.venue_optional} disabled={dis} onChange={(v) => set({ venue_optional: v })} />
+              </Sec>
+              <Sec t="Who can raise it">
+                <L t="Who can raise it">
+                  <select value={s.centre_requestable ? "all" : "sch"} disabled={dis} onChange={(e) => set({ centre_requestable: e.target.value === "all" })}>
+                    <option value="all">Centre volunteers and schedulers</option><option value="sch">Schedulers only</option>
+                  </select>
+                </L>
+                <Ck t="Show in the request form" checked={s.active} disabled={dis} onChange={(v) => set({ active: v })} />
+                <Ck t="Can be raised for All Kerala" help="Shown on every centre page." checked={s.regional_ok} disabled={dis} onChange={(v) => set({ regional_ok: v })} />
+              </Sec>
             </div>
           )}
 
           {tab === "Public website" && (
-            <div className="f" style={{ marginTop: 12 }}>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.show_reg_link} disabled={dis} onChange={(e) => set({ show_reg_link: e.target.checked })} /> Show the registration link on the website. Off: only the contact number is shown.</label>
-              <L t={s.centre_can_choose ? "Default for the centre" : "Registration"}>
-                <select value={s.conducted_by} disabled={dis} onChange={(e) => set({ conducted_by: e.target.value, internal_portal: e.target.value === "Ashram" ? s.internal_portal !== false : s.internal_portal })}>
-                  <option value="Ashram">Foundation program (registration on the Foundation portal, goes through web update)</option><option value="Centre">Centre program (the centre registers, publishes on Confirm)</option>
-                </select>
-              </L>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.centre_can_choose} disabled={dis} onChange={(e) => set({ centre_can_choose: e.target.checked, conducted_by: e.target.checked && s.conducted_by === "Per request" ? "Ashram" : s.conducted_by })} /> Let the centre choose Centre program or Foundation program on the request form. The setting above is what the centre sees first, and the scheduler sees the centre's choice.</label>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.internal_portal} disabled={dis} onChange={(e) => set({ internal_portal: e.target.checked })} /> Publish on our internal website. This is the default for each request, and the scheduler can turn it off for one request.</label>
-              <L t="Public program it publishes to">
-                <select value={link} disabled={dis} onChange={(e) => pickLink(e.target.value)}>
-                  <option value="">Not linked</option>
-                  {pubs.map((p) => <option key={String(p.id)} value={String(p.id)}>{p.name}</option>)}
-                  <option value={NEWG}>Create a new public program…</option>
-                </select>
-                {!link && s.internal_portal && <div className="sub">Needed to publish. Choose one or create a new one.</div>}
-              </L>
+            <div>
+              <Sec t="How people register">
+                <L t={s.centre_can_choose ? "Default for the centre" : "Registration"} help="Foundation program: registration is on the Foundation portal and goes through web update. Centre program: the centre registers, and it publishes on Confirm.">
+                  <select value={s.conducted_by} disabled={dis} onChange={(e) => set({ conducted_by: e.target.value, internal_portal: e.target.value === "Ashram" ? s.internal_portal !== false : s.internal_portal })}>
+                    <option value="Ashram">Foundation program</option><option value="Centre">Centre program</option>
+                  </select>
+                </L>
+                <Ck t="Let the centre choose" help="The centre picks Centre program or Foundation program on the request form, starting from the default above. The scheduler sees the centre's choice and can change it." checked={s.centre_can_choose} disabled={dis} onChange={(v) => set({ centre_can_choose: v, conducted_by: v && s.conducted_by === "Per request" ? "Ashram" : s.conducted_by })} />
+                <Ck t="Show the registration link on the website" help="Off: only the contact number is shown." checked={s.show_reg_link} disabled={dis} onChange={(v) => set({ show_reg_link: v })} />
+              </Sec>
+              <Sec t="Internal website">
+                <Ck t="Publish on our internal website" help="The default for each request. The scheduler can turn it off, or on, for one request." checked={s.internal_portal} disabled={dis} onChange={(v) => set({ internal_portal: v })} />
+                <L t="Public program it publishes to" help={!link && s.internal_portal ? "Needed to publish. Choose one or create a new one." : link === NEWG ? "This is created on the public website when you save." : link ? "Changes below update the public website." : undefined}>
+                  <select value={link} disabled={dis} onChange={(e) => pickLink(e.target.value)}>
+                    <option value="">Not linked</option>
+                    {pubs.map((p) => <option key={String(p.id)} value={String(p.id)}>{p.name}</option>)}
+                    <option value={NEWG}>Create a new public program…</option>
+                  </select>
+                </L>
+              </Sec>
               {link && (
-                <>
-                  <div className="sub" style={{ gridColumn: "1 / -1" }}>{link === NEWG ? "This is created on the public website when you save." : "Changes here update the public website."}</div>
+                <Sec t="Listing on the public website">
                   <L t="Name on the website"><input value={pf.name} disabled={dis} onChange={(e) => setPf({ ...pf, name: e.target.value })} /></L>
                   <L t="Short description"><input value={pf.sub} maxLength={160} disabled={dis} onChange={(e) => setPf({ ...pf, sub: e.target.value })} /></L>
                   <L t="Shown inside">
@@ -222,24 +251,23 @@ export default function ProgramEditPage() {
                       <option value="">Its own program</option>{parents.map((p) => <option key={String(p.id)} value={String(p.id)}>{p.name}</option>)}
                     </select>
                   </L>
-                  <L t="Image">
-                    {pf.image_url && !pf.file && <div className="sub">An image is set. Choose a file only to replace it.</div>}
+                  <L t="Image" help={pf.image_url && !pf.file ? "An image is set. Choose a file only to replace it." : undefined}>
                     <input type="file" accept="image/*" disabled={dis} onChange={(e) => setPf({ ...pf, file: e.target.files?.[0] ?? null })} />
                   </L>
-                  <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={pf.details_external} disabled={dis} onChange={(e) => setPf({ ...pf, details_external: e.target.checked })} /> Details are on another website</label>
+                  <Ck t="Details are on another website" checked={pf.details_external} disabled={dis} onChange={(v) => setPf({ ...pf, details_external: v })} />
                   {pf.details_external && <L t="Details link"><input inputMode="url" placeholder="https://" value={pf.link} disabled={dis} onChange={(e) => setPf({ ...pf, link: e.target.value })} /></L>}
-                  <L t="Card colour">
+                  <L t="Card colour" help={pf.colour && !pickedColour ? "A colour is set. Pick one only to change it." : link === NEWG ? "A soft colour is chosen for you unless you pick one." : undefined}>
                     <input type="color" aria-label="Card colour" disabled={dis} value={pickedColour ? pf.colour : "#e6e6e6"} onChange={(e) => { setPickedColour(true); setPf({ ...pf, colour: e.target.value }); }} />
-                    <div className="sub">{pf.colour && !pickedColour ? "A colour is set. Pick one only to change it." : link === NEWG ? "A soft colour is chosen for you unless you pick one." : ""}</div>
                   </L>
-                </>
+                </Sec>
               )}
             </div>
           )}
 
           {tab === "Creatives" && (
-            <div className="f" style={{ marginTop: 12 }}>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.custom_creatives} disabled={dis || (creativeOnly && !orig)} onChange={(e) => set({ custom_creatives: e.target.checked, custom_items: e.target.checked && s.custom_items.length === 0 ? pitems : s.custom_items })} /> Centre coordinators can request custom creatives for this program</label>
+            <div>
+              <Sec t="Custom creatives">
+              <Ck t="Centre coordinators can request custom creatives for this program" help={s.custom_creatives ? undefined : "Off: centre coordinators cannot request custom creatives for this program."} checked={s.custom_creatives} disabled={dis || (creativeOnly && !orig)} onChange={(v) => set({ custom_creatives: v, custom_items: v && s.custom_items.length === 0 ? pitems : s.custom_items })} />
               {s.custom_creatives && (
                 <L t="What they can request">
                   <div>
@@ -270,32 +298,31 @@ export default function ProgramEditPage() {
                   <div className="sub">Only requests for this program appear in the coordinator&apos;s list. The items come from Custom creatives in Settings.</div>
                 </L>
               )}
-              {!s.custom_creatives && <div className="sub">Off. Centre coordinators cannot request custom creatives for this program.</div>}
+              </Sec>
             </div>
           )}
 
           {tab === "Fee and assignment" && (
-            <div className="f" style={{ marginTop: 12 }}>
-              <L t="Paid or free">
+            <div>
+              <Sec t="Fee">
+              <L t="Paid or free" help={orig ? "Fixed for each program. Fee amounts are set under Fees." : undefined}>
                 <select value={s.fee} disabled={dis || !!orig} onChange={(e) => set({ fee: e.target.value })}><option>Free</option><option>Paid</option></select>
-                {orig && <div className="sub">Fixed for each program. Fee amounts are set under Fees.</div>}
               </L>
-              <L t="Assignment">
+              </Sec>
+              <Sec t="Who conducts it">
+              <L t="Assignment" help="None means nobody is assigned and the Ishanga picker is not shown.">
                 <select value={s.assignment} disabled={dis} onChange={(e) => set({ assignment: e.target.value })}><option>Required</option><option>Optional</option><option>None</option></select>
-                <div className="sub">None means nobody is assigned and the Ishanga picker is not shown.</div>
               </L>
-              {s.assignment !== "None" && (
-                <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.centre_can_say_assigned} disabled={dis} onChange={(e) => set({ centre_can_say_assigned: e.target.checked })} /> Let the centre say on the request form whether a conducting volunteer is already assigned (Yes or No). The scheduler can change this when confirming. Yes means nobody needs to be picked.</label>
-              )}
-              <L t="Can be assigned to (any one)">
+              {s.assignment !== "None" && <Ck t="Let the centre say whether a conducting volunteer is already assigned" help="A Yes or No on the request form. The scheduler can change it when confirming. Yes means nobody needs to be picked." checked={s.centre_can_say_assigned} disabled={dis} onChange={(v) => set({ centre_can_say_assigned: v })} />}
+              <L t="Can be assigned to (any one)" help="None ticked means anyone.">
                 <div>
                   {CAPL.map((c) => (
                     <button key={c} type="button" className={`cap${has(s.capabilities, c) ? " on" : ""}`} disabled={dis || s.assignment === "None"}
                       onClick={() => set({ capabilities: has(s.capabilities, c) ? s.capabilities.filter((x) => x.toLowerCase() !== c.toLowerCase()) : [...s.capabilities, c] })}>{c}</button>
                   ))}
                 </div>
-                <div className="sub">None ticked means anyone.</div>
               </L>
+              </Sec>
             </div>
           )}
 
