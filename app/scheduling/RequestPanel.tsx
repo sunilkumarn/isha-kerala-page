@@ -482,6 +482,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         ) : (
           <div className="ln"><Ic n="clock" /><div>
             <b>{shortRange(r.start_date, r.end_date) || "Date to be decided"}{temple && !creative ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b><Cp on={cp} text={shortRange(r.start_date, r.end_date)} />
+            {S(d.timeFrom) && S(d.timeTo) ? <div className="wsub">{tm(S(d.timeFrom))} to {tm(S(d.timeTo))}</div> : S(d.timeFrom) ? <div className="wsub">From {tm(S(d.timeFrom))}</div> : null}
             {Array.isArray(d.batches) && d.batches.length > 0 && <div className="wsub">Batches {(d.batches as string[]).join(" / ")}<Cp on={cp} text={(d.batches as string[]).join(" / ")} /></div>}
           </div></div>
         )}

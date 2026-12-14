@@ -42,7 +42,7 @@ type Practice = { on: boolean; start: string; end: string; from: string; to: str
 type S = {
   cityId: string; place: string; sender: string; sphone: string;
   pg: string; sp: string; vt: string; aud: string; language: string; days: string;
-  start: string; end: string; batches: string[]; closingMorning: boolean; youth: string;
+  start: string; end: string; timeFrom: string; timeTo: string; batches: string[]; closingMorning: boolean; youth: string;
   practices: Record<string, Practice>;
   visit: Record<string, string>; inst: Record<string, string>;
   temple: Record<string, string>; tof: string[]; tfa: string[];
@@ -51,7 +51,7 @@ type S = {
 };
 const EMPTY: S = {
   cityId: "", place: "", sender: "", sphone: "", pg: "", sp: "", vt: "One day Ashram Visit", aud: "Public", language: "", days: "7",
-  start: "", end: "", batches: [], closingMorning: false, youth: "No", practices: {},
+  start: "", end: "", timeFrom: "", timeTo: "", batches: [], closingMorning: false, youth: "No", practices: {},
   visit: {}, inst: {}, temple: {}, tof: [], tfa: [],
   hall: "", rent: "", reg: "", venueId: "", venueText: "", venueMl: "", pin: "", map: "", rl: "", regBy: "", volAssigned: "", otherName: "",
   c1: "", c2: "", games: "", mats: "", cn: "", cp: "", csame: false, note: "",
@@ -328,6 +328,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     } else {
       if (!s.start) return "Choose the start date.";
       if (s.end && s.end < s.start) return "The end date is before the start date.";
+      if (s.timeFrom && s.timeTo && (!s.end || s.end === s.start) && s.timeTo <= s.timeFrom) return "The end time must be after the start time.";
     }
     if (centreRegLink && s.rl.trim() && !/^https?:\/\/\S+\.\S+$/.test(s.rl.trim())) return "The registration link must start with http:// or https://.";
     if (mapBad(isVisit ? s.visit.vm : isTemple ? s.temple.tm : isPrivate ? s.inst.im : s.map)) return "The map link does not work. " + MAP_HELP;
@@ -368,6 +369,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       venueText: !instSame && s.venueId === OTHER ? s.venueText.trim() : "", venueMl: !instSame && s.venueId === OTHER ? s.venueMl.trim() : "", pincode: s.pin, map: s.map,
       contact1: isVisit ? s.visit.vc : s.c1, contact2: s.c2, gamesGround: isIE ? s.games : "", classMaterials: isIE ? s.mats : "",
       batches: s.batches, closingMorning: s.closingMorning, youth: s.youth,
+      ...(!isHatha && !isVisit && !isIE ? { timeFrom: s.timeFrom, timeTo: s.timeTo } : {}),
       creativeName: s.cn, creativePhone: s.cp, note: s.note.trim(),
       ...(isHatha ? { practices } : {}),
       ...(!isVisit && centreRegLink ? { regLink: s.rl.trim() } : {}),
@@ -504,6 +506,12 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="End date" hint={isIE ? "Worked out from the number of days." : "Leave empty for a single day."}>
                 <input type="date" min={s.start || today} value={s.end} readOnly={isIE} onChange={(e) => set("end", e.target.value)} />
               </Field>
+            </div>
+          )}
+          {base && !isHatha && !isVisit && !isIE && (
+            <div className="f two">
+              <Field label="Start time (optional)"><input type="time" value={s.timeFrom} onChange={(e) => set("timeFrom", e.target.value)} /></Field>
+              <Field label="End time (optional)"><input type="time" value={s.timeTo} onChange={(e) => set("timeTo", e.target.value)} /></Field>
             </div>
           )}
           <Field label="Batches" req hide={!isIE} hint="Pick every batch you plan to run.">

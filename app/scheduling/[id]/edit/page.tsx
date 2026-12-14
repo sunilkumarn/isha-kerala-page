@@ -12,7 +12,7 @@ import { hathaCheck, hathaNote, ieCheck, ieNote, loadFeeCtx, num, rupees, stdFee
 type Venue = { id: string; name: string };
 type InstRow = { id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
 type Edit = { at: string; by: string; note: string; ch: [string, string, string][] };
-type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; board: string; start: string; end: string; batches: string[]; inst: Record<string, string>; closing: boolean; games: string; mats: string; fee?: string };
+type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; board: string; start: string; end: string; tf: string; tt: string; batches: string[]; inst: Record<string, string>; closing: boolean; games: string; mats: string; fee?: string };
 const BATCHES = ["6:00 am", "10:00 am", "6:00 pm"];
 const s = (v: unknown) => (v == null ? "" : String(v));
 const dmy = (x: string) => { if (!x) return ""; const [y, m, d] = x.split("-"); return `${d}/${m}/${y}`; };
@@ -32,6 +32,7 @@ export default function EditRequestPage() {
   const [busy, setBusy] = useState(false);
   const [ctx, setCtx] = useState<FeeCtx | null>(null);
   const [paid, setPaid] = useState(false);   // the program is a Paid program
+  const [meetingProg, setMeetingProg] = useState(false);   // a meeting: the form asks no hall questions
   useEffect(() => { if (!isStaff(me)) return; loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, [me]);   // scheduling team only
 
   useEffect(() => {
@@ -42,13 +43,15 @@ export default function EditRequestPage() {
       const row = data as unknown as RequestRow & { venues?: { name: string } | null };
       const d = (row.details ?? {}) as Record<string, unknown>;
       setR(row);
-      const pf = await supabase.from("program_setup").select("fee").eq("name", row.program_name).maybeSingle();
+      let pf = await supabase.from("program_setup").select("fee, venue_optional").eq("name", row.program_name).maybeSingle();
+      if (pf.error) pf = await supabase.from("program_setup").select("fee").eq("name", row.program_name).maybeSingle();   // older database without the meeting setting
       setPaid((pf.data as { fee?: string } | null)?.fee === "Paid");
+      setMeetingProg(!!(pf.data as { venue_optional?: boolean } | null)?.venue_optional);
       const strs = (o: unknown) => Object.fromEntries(Object.entries((o && typeof o === "object" ? o : {}) as Record<string, unknown>).map(([k, x]) => [k, s(x)]));
       setV({
         oe: s(d.oe), regs: strs(d.regs), fees: strs(d.fees),
         hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: row.venue_id ?? (d.venueText ? "other" : ""), venueText: s(d.venueText), pin: s(d.pincode), map: s(d.map), board: s(d.boarding),
-        start: row.start_date ?? "", end: row.end_date ?? row.start_date ?? "", batches: Array.isArray(d.batches) ? (d.batches as string[]) : [],
+        start: row.start_date ?? "", end: row.end_date ?? row.start_date ?? "", tf: s(d.timeFrom), tt: s(d.timeTo), batches: Array.isArray(d.batches) ? (d.batches as string[]) : [],
         closing: d.closingMorning === true || d.closingMorning === "Yes", games: s(d.gamesGround), mats: s(d.classMaterials),
         inst: { ...strs(d.institution), same: (() => { const i = (d.institution ?? {}) as Record<string, string>; return i.same === "Yes" || (i.same === undefined && !row.venue_id) ? "Yes" : "No"; })() },
       });
@@ -64,15 +67,20 @@ export default function EditRequestPage() {
   const edits = (Array.isArray(d.edits) ? d.edits : []) as Edit[];
   const ro = !r || r.status !== "Submitted";
   const days = r?.start_date && r?.end_date ? Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1 : 1;
-  const showBatches = (d.batches !== undefined || (baseName(r?.program_name ?? "") === "Inner Engineering" && days >= 7));
   const visit = !!d.visitType || /visit$|Shivaratri at Isha/i.test(baseName(r?.program_name ?? ""));
   const isIE = baseName(r?.program_name ?? "") === "Inner Engineering";
+  // Batches and the closing day belong to Inner Engineering only. Every request saves an empty batch list, so its presence says nothing.
+  const showBatches = isIE && (days >= 7 || (Array.isArray(d.batches) && d.batches.length > 0));
+  const temple = baseName(r?.program_name ?? "") === "Temple offerings" || (!!d.temple && typeof d.temple === "object");
+  // The request form asks the hall questions only for programs held in a hall: not visits, temple offerings or meetings.
+  const hallRows = !visit && !temple && !meetingProg;
   const hasInst = !!d.institution && typeof d.institution === "object";
   const was0 = (d.institution ?? {}) as Record<string, string>;
   const wasSame = was0.same === "Yes" || (was0.same === undefined && !r?.venue_id);
   const instSame = hasInst && (v ? v.inst.same !== "No" : wasSame);
   const practiceNames = baseName(r?.program_name ?? "") === "Hatha Yoga" && d.practices && typeof d.practices === "object" ? Object.keys(d.practices as object) : [];
   const hatha = practiceNames.length > 0;
+  const timeRow = !isIE && !hatha && !visit;   // start and end time: not for Hatha (per practice), visits (depart and arrive) or Inner Engineering (batches)
   const stdOf = (n: string) => (r && ctx ? stdFee(ctx, r.city_id, `Hatha|${n}`) : null);
   const savedReg = (n: string) => s(((d.regs ?? {}) as Record<string, unknown>)[n] ?? d.regExpected);
   const savedFee = (n: string) => s(((d.fees ?? {}) as Record<string, unknown>)[n] ?? stdOf(n) ?? "");
@@ -89,7 +97,7 @@ export default function EditRequestPage() {
     return {
       hall: sent.hall ?? (d.hallBooked === "Yes" ? "Yes" : "No"), rent: sent.rent ?? s(d.hallRent), reg: sent.reg ?? s(d.regExpected),
       venue: sent.venue ?? venueNow0, pin: sent.pin ?? s(d.pincode), map: sent.map ?? s(d.map), board: sent.board ?? s(d.boarding),
-      start: sent.start ?? s(r.start_date), end: sent.end ?? s(r.end_date ?? r.start_date), batches: sent.batches ?? (Array.isArray(d.batches) ? (d.batches as string[]).join(" / ") : ""),
+      start: sent.start ?? s(r.start_date), end: sent.end ?? s(r.end_date ?? r.start_date), tf: sent.tf ?? s(d.timeFrom), tt: sent.tt ?? s(d.timeTo), batches: sent.batches ?? (Array.isArray(d.batches) ? (d.batches as string[]).join(" / ") : ""),
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r, venues]);
@@ -98,9 +106,11 @@ export default function EditRequestPage() {
     const ch: [string, string, string][] = [], bad: string[] = [];
     if (!r || !v) return { ch, bad };
     const num = (x: string, what: string) => { if (x.trim() === "") return; if (!/^[0-9]{1,7}$/.test(x.trim())) bad.push(what); };
-    if (v.hall !== (d.hallBooked === "Yes")) ch.push(["Hall booked", d.hallBooked === "Yes" ? "Yes" : "No", v.hall ? "Yes" : "No"]);
-    num(v.rent, "hall rent");
-    if (v.rent.trim() !== s(d.hallRent).trim()) ch.push(["Hall rent", inr(s(d.hallRent)) || "not set", inr(v.rent.trim()) || "not set"]);
+    if (hallRows) {
+      if (v.hall !== (d.hallBooked === "Yes")) ch.push(["Hall booked", d.hallBooked === "Yes" ? "Yes" : "No", v.hall ? "Yes" : "No"]);
+      num(v.rent, "hall rent");
+      if (v.rent.trim() !== s(d.hallRent).trim()) ch.push(["Hall rent", inr(s(d.hallRent)) || "not set", inr(v.rent.trim()) || "not set"]);
+    }
     if (hatha) {
       practiceNames.forEach((n) => {
         const rg = (v.regs[n] ?? savedReg(n)).trim(), fe = (v.fees[n] ?? savedFee(n)).trim();
@@ -117,8 +127,10 @@ export default function EditRequestPage() {
         if (fa !== "" && !/^[0-9]{1,7}$/.test(fa)) bad.push("fee per person");
         else if (fa !== savedFeeAmt.trim()) ch.push(["Fee per person", savedFeeAmt ? inr(savedFeeAmt) : "not set", fa ? inr(fa) : "not set"]);
       }
-      num(v.reg, "expected registrations");
-      if (v.reg.trim() !== s(d.regExpected).trim()) ch.push(["Expected registrations", s(d.regExpected) || "not set", v.reg.trim() || "not set"]);
+      if (hallRows) {
+        num(v.reg, "expected registrations");
+        if (v.reg.trim() !== s(d.regExpected).trim()) ch.push(["Expected registrations", s(d.regExpected) || "not set", v.reg.trim() || "not set"]);
+      }
     }
     if (isIE) {
       const cm = d.closingMorning === true || d.closingMorning === "Yes";
@@ -158,6 +170,10 @@ export default function EditRequestPage() {
       if (!v.batches.length) bad.push("session batches (pick at least one)");
       else if (v.batches.join("|") !== cur.join("|")) ch.push(["Session batches", cur.join(" / ") || "not set", v.batches.join(" / ")]);
     }
+    if (timeRow) {
+      if (v.tf && v.tt && v.start === (v.end || v.start) && v.tt <= v.tf) bad.push("end time (before the start time)");
+      else if (v.tf !== s(d.timeFrom) || v.tt !== s(d.timeTo)) ch.push(["Time", [s(d.timeFrom), s(d.timeTo)].filter(Boolean).join(" to ") || "not set", [v.tf, v.tt].filter(Boolean).join(" to ") || "not set"]);
+    }
     if (!v.start) bad.push("start date");
     else if (v.end && v.end < v.start) bad.push("end date (before the start)");
     else {
@@ -188,6 +204,7 @@ export default function EditRequestPage() {
     const details: Record<string, unknown> = {
       ...d, ...(hasInst ? { institution: { ...v.inst, ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}), venueText: !instSame && v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: (hasInst && instSame ? s(v.inst.ip) : v.pin).trim(), map: (hasInst && instSame ? s(v.inst.im) : v.map).trim(), ...(visit ? { boarding: v.board.trim() } : {}),
       ...(showBatches ? { batches: v.batches, closingMorning: v.closing } : {}),
+      ...(timeRow ? { timeFrom: v.tf, timeTo: v.tt } : {}),
       ...(isIE ? { gamesGround: v.games, classMaterials: v.mats } : {}),
       ...(showFee && (v.fee ?? savedFeeAmt).trim() !== "" ? { feeAmt: (v.fee ?? savedFeeAmt).trim() } : {}),
       ...(hatha ? { regs: Object.fromEntries(practiceNames.map((n) => [n, (v.regs[n] ?? savedReg(n)).trim()])), fees: Object.fromEntries(practiceNames.map((n) => [n, (v.fees[n] ?? savedFee(n)).trim()])), oe: v.oe.trim() } : {}),
@@ -243,16 +260,18 @@ export default function EditRequestPage() {
           </>
         ) });
     }
-    feeRows.push({ g: "Hall and fees", label: "Expected registrations", sent: was.reg || "not set", now: v.reg || "not set",
+    if (hallRows) feeRows.push({ g: "Hall and fees", label: "Expected registrations", sent: was.reg || "not set", now: v.reg || "not set",
       cell: <input inputMode="numeric" value={v.reg} onChange={(e) => set({ reg: e.target.value })} aria-label="Expected registrations" /> });
-    if (iNow && iWas) feeRows.push({ g: "Hall and fees", label: `Hall rent within ${IE_PCT}% of income`, sent: meet(iWas.ok, ieNote(iWas)), now: iNow.ok ? "Yes" : "No", cell: meet(iNow.ok, ieNote(iNow)) });
+    if (hallRows && iNow && iWas) feeRows.push({ g: "Hall and fees", label: `Hall rent within ${IE_PCT}% of income`, sent: meet(iWas.ok, ieNote(iWas)), now: iNow.ok ? "Yes" : "No", cell: meet(iNow.ok, ieNote(iNow)) });
   }
 
   const rows: Row[] = [
+    ...(hallRows ? [
     { g: "Hall and fees", label: "Hall booked", sent: was.hall, now: v.hall ? "Yes" : "No",
       cell: <label className="edck"><input type="checkbox" checked={v.hall} onChange={(e) => set({ hall: e.target.checked })} /><span>Hall is booked</span></label> },
     { g: "Hall and fees", label: "Hall rent", sent: inr(was.rent) || "not set", now: inr(v.rent) || "not set",
       cell: <input inputMode="numeric" value={v.rent} onChange={(e) => set({ rent: e.target.value })} aria-label="Hall rent" /> },
+    ] : []),
     ...feeRows,
     ...(hasInst ? [
       { g: "Institution", label: "Institution", sent: s(was0.in) || "not set", now: v.inst.in || "not set",
@@ -311,6 +330,13 @@ export default function EditRequestPage() {
           {days > 1 && <input type="date" className="tx" value={v.end} min={v.start} onChange={(e) => set({ end: e.target.value })} aria-label="End date" />}
         </span>
       ) },
+    ...(timeRow ? [{ g: "Dates and sessions", label: "Time", sent: [was.tf, was.tt].filter(Boolean).join(" to ") || "not set", now: [v.tf, v.tt].filter(Boolean).join(" to ") || "not set",
+      cell: (
+        <span className="edrg">
+          <input type="time" className="tx" value={v.tf} onChange={(e) => set({ tf: e.target.value })} aria-label="Start time" />
+          <input type="time" className="tx" value={v.tt} onChange={(e) => set({ tt: e.target.value })} aria-label="End time" />
+        </span>
+      ) }] : []),
     ...(showBatches ? [{ g: "Dates and sessions", label: "Session batches", sent: was.batches || "not set", now: v.batches.join(" / ") || "not set",
       cell: (
         <span className="edbt">
@@ -344,7 +370,7 @@ export default function EditRequestPage() {
 
       <div className="edtab">
         <div className="edh"><span>Field</span><span>As sent by the centre</span><span>{ro ? "Now" : "Update to"}</span></div>
-        {rows.filter((row) => !(visit && row.g === "Venue")).map((row) => {
+        {rows.filter((row) => !((visit || temple) && row.g === "Venue")).map((row) => {
           const gh = row.g !== last ? <div className="edg">{row.g}</div> : null;
           last = row.g;
           return (
