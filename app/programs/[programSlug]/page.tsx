@@ -7,6 +7,10 @@ import PublicFooter from "@/components/public/PublicFooter";
 
 export const revalidate = 300;
 
+export async function generateStaticParams() {
+  return [];
+}
+
 type Program = {
   id: string | number;
   name: string;
