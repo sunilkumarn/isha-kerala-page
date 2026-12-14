@@ -67,6 +67,30 @@ function Cp({ text, on }: { text: string; on: boolean }) {
 }
 
 /** creative: the creative team sees the same details, without the scheduling actions, history or message. */
+/** One choice for this request: an icon and name on the left, a joined switch on the right, a quiet note and an amber flag underneath. */
+function ChoiceRow({ icon, label, note, flag, first, children }: { icon: string; label: string; note?: string; flag?: string; first?: boolean; children: React.ReactNode }) {
+  return (
+    <div style={{ padding: "10px 0", borderTop: first ? 0 : "1px solid var(--line)" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600, fontSize: 13 }}><Ic n={icon} />{label}</span>
+        {children}
+      </div>
+      {note && <div className="sub" style={{ marginTop: 4 }}>{note}</div>}
+      {flag && <div style={{ marginTop: 4, fontSize: 12, color: "var(--no)", display: "flex", alignItems: "center", gap: 6 }}><Ic n="alert" />{flag}</div>}
+    </div>
+  );
+}
+function Seg({ opts, value, onPick, disabled }: { opts: [string, string][]; value: string; onPick: (v: string) => void; disabled?: boolean }) {
+  return (
+    <span role="radiogroup" style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 8, overflow: "hidden" }}>
+      {opts.map(([v, t], i) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} disabled={disabled} onClick={() => onPick(v)}
+          style={{ minHeight: 34, padding: "0 14px", border: 0, borderLeft: i ? "1px solid var(--line)" : 0, borderRadius: 0, fontSize: 13, fontWeight: value === v ? 600 : 400, background: value === v ? "#E3EDFC" : "transparent", color: value === v ? "#12356F" : "var(--mut)" }}>{t}</button>
+      ))}
+    </span>
+  );
+}
+
 export default function RequestPanel({ r, onChanged, creative = false, extra }: { r: RequestRow; onChanged: () => void; creative?: boolean; extra?: React.ReactNode }) {
   const me = useMe();
   const staff = !creative && isStaff(me);
@@ -92,10 +116,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [rlVal, setRlVal] = useState("");
   const [setupBy, setSetupBy] = useState<string>("Ashram");
   const [canChoose, setCanChoose] = useState(false);
-  const [askSched, setAskSched] = useState<null | { kind: "by" | "web"; v: string }>(null);
+  const [askOver, setAskOver] = useState(false);   // the one check before Confirm when a choice differs from the centre or the program setting
   // The scheduler's choices stay on this page and are saved once, when Confirm is pressed.
   const [draft, setDraft] = useState<Record<string, unknown>>({});
-  useEffect(() => { setDraft({}); setAskSched(null); }, [id]);
+  useEffect(() => { setDraft({}); setAskOver(false); }, [id]);
   const ov = { ...d, ...draft } as Record<string, unknown>;
   // Which way this request registers: the scheduler's choice, else the centre's choice (when the program lets it choose), else the program's Registration setting.
   const centreBy = canChoose && (d.regBy === "Ashram" || d.regBy === "Centre") ? String(d.regBy) : "";
@@ -111,6 +135,12 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const volCentre = canSayVol && (d.volAssigned === "Yes" || d.volAssigned === "No") ? String(d.volAssigned) : "";
   const volAssigned = ov.schedVol === "Yes" || ov.schedVol === "No" ? String(ov.schedVol) : (volCentre || "No");
   const optional = optionalSetup || (canSayVol && volAssigned === "Yes");
+  // Where the scheduler's choices differ from the centre's or from the program setting.
+  const overrideNotes: string[] = [];
+  if (centreBy && by !== centreBy) overrideNotes.push(`Registration is ${by === "Centre" ? "Centre program" : "Foundation program"}, but the centre chose ${centreBy === "Centre" ? "Centre program" : "Foundation program"}.`);
+  if (canSayVol && volCentre && volAssigned !== volCentre) overrideNotes.push(`Conducting volunteer already assigned is ${volAssigned}, but the centre said ${volCentre}.`);
+  if (setupPub && !pubOn) overrideNotes.push("You are skipping the internal website, but the program setting is to publish.");
+  if (!setupPub && pubOn) overrideNotes.push("You are publishing on the internal website, but the program setting is not to publish.");
   const [venueOpt, setVenueOpt] = useState(false);
   const [linkOff, setLinkOff] = useState(false);
   const [need, setNeed] = useState<string[]>([]);
@@ -343,12 +373,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     if (needVenue) { setError("Choose a venue from the venue list first. The website listing needs it."); setBusy(false); return; }
     if (!(await clear(pick, release))) { setBusy(false); return; }
     const patch = { teacher_id: pick || null, status: toWeb || direct ? "Awaiting Web Update" : "Web updated", details: { ...d, schedBy: by, ...(canSayVol ? { schedVol: volAssigned } : {}), ...(setupPub ? { webOff: !pubOn } : { webOn: pubOn }) }, updated_at: new Date().toISOString() };
-    const notes: string[] = [];
-    if (centreBy && by !== centreBy) notes.push(`registration set to ${byName(by)}, the centre chose ${byName(centreBy)}`);
-    if (canSayVol && volCentre && volAssigned !== volCentre) notes.push(`conducting volunteer already assigned set to ${volAssigned}, the centre said ${volCentre}`);
-    if (setupPub && !pubOn) notes.push("not published on our internal website, the program setting is to publish");
-    if (!setupPub && pubOn) notes.push("published on our internal website, the program setting is not to publish");
-    const overrides = notes.length ? `. Scheduler choices: ${notes.join("; ")}` : "";
+    const overrides = overrideNotes.length ? `. Scheduler choices: ${overrideNotes.join(" ")}` : "";
     const { error } = await supabase.from("requests").update(patch).eq("id", id);
     if (error) { setError(error.message); setBusy(false); return; }
     await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: (toWeb ? "Confirmed" : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)") + overrides, changes: patch });
@@ -613,33 +638,31 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               </select>
             </div>
             {sched && status === "Submitted" && (
-              <div className="wut"><span>Registration</span>
-                {(["Centre", "Ashram"] as const).map((v) => (
-                  <button key={v} type="button" disabled={busy} className={`wb${by === v ? " on" : ""}`} onClick={() => { if (v === by) return; if (centreBy && v !== centreBy) setAskSched({ kind: "by", v }); else setDraft((q) => ({ ...q, schedBy: v })); }}>{byName(v)}</button>
-                ))}</div>
+              <div style={{ marginTop: 14 }}>
+                <div className="sub" style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}><Ic n="sliders" />Choices for this request</div>
+                <div style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "0 12px", background: "var(--card)" }}>
+                  <ChoiceRow first icon="building" label="Registration" note={centreBy ? `The centre chose ${byName(centreBy)}.` : undefined} flag={centreBy && by !== centreBy ? "Differs from the centre's choice" : undefined}>
+                    <Seg disabled={busy} value={by} opts={[["Centre", "Centre program"], ["Ashram", "Foundation program"]]} onPick={(v) => { setAskOver(false); setDraft((q) => ({ ...q, schedBy: v })); }} />
+                  </ChoiceRow>
+                  <ChoiceRow icon="globe" label="Internal website" flag={setupPub && !pubOn ? "Program setting is to publish" : !setupPub && pubOn ? "Program setting is not to publish" : undefined}>
+                    <Seg disabled={busy} value={pubOn ? "on" : "off"} opts={[["on", "Publish"], ["off", "Skip"]]} onPick={(v) => {
+                      setAskOver(false);
+                      if (v === "on") { if (!setupPub && !linked) { setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published there.`); return; } setDraft((q) => (setupPub ? { ...q, webOff: false } : { ...q, webOn: true })); }
+                      else setDraft((q) => (setupPub ? { ...q, webOff: true } : { ...q, webOn: false }));
+                    }} />
+                  </ChoiceRow>
+                  {canSayVol && (
+                    <ChoiceRow icon="usercheck" label="Conducting volunteer assigned" note={volCentre ? `The centre said ${volCentre}.` : undefined} flag={volCentre && volAssigned !== volCentre ? "Differs from the centre's answer" : undefined}>
+                      <Seg disabled={busy} value={volAssigned} opts={[["Yes", "Yes"], ["No", "No"]]} onPick={(v) => { setAskOver(false); setDraft((q) => ({ ...q, schedVol: v })); }} />
+                    </ChoiceRow>
+                  )}
+                </div>
+              </div>
             )}
-            {sched && status === "Submitted" && canSayVol && (
-              <div className="wut"><span>Conducting volunteer already assigned</span>
-                {(["Yes", "No"] as const).map((v) => (
-                  <button key={v} type="button" disabled={busy} className={`wb${volAssigned === v ? " on" : ""}`} onClick={() => { if (v !== volAssigned) setDraft((q) => ({ ...q, schedVol: v })); }}>{v}</button>
-                ))}</div>
-            )}
-            {sched && status === "Submitted" && volCentre && <div className="sub">The centre said {volCentre}.</div>}
-            {sched && status === "Submitted" && centreBy && <div className="sub">The centre chose {byName(centreBy)}.</div>}
-            {sched && status === "Submitted" && (
-              <div className="wut"><span>Publish on our internal website</span>
-                <button type="button" disabled={busy} className={`wb${pubOn ? " on" : ""}`} onClick={() => { if (pubOn) return; if (!setupPub && !linked) { setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published there.`); return; } if (setupPub) setDraft((q) => ({ ...q, webOff: false })); else setAskSched({ kind: "web", v: "on" }); }}>Yes</button>
-                <button type="button" disabled={busy} className={`wb${pubOn ? "" : " on"}`} onClick={() => { if (!pubOn) return; if (setupPub) setAskSched({ kind: "web", v: "off" }); else setDraft((q) => ({ ...q, webOn: false })); }}>No</button></div>
-            )}
-            {askSched && askSched.kind === "by" && (
-              <div className="why"><div>The centre chose {byName(centreBy)}, and you are choosing {byName(askSched.v)}. Do you want to continue?</div>
-                <div className="acts"><button disabled={busy} onClick={() => { const v = askSched.v; setAskSched(null); setDraft((q) => ({ ...q, schedBy: v })); }}>Continue</button>
-                  <button className="o" onClick={() => setAskSched(null)}>Keep the centre's choice</button></div></div>
-            )}
-            {askSched && askSched.kind === "web" && (
-              <div className="why"><div>{askSched.v === "on" ? "This program is not set to be published on our internal website, and you are choosing to publish this request there. Do you want to continue?" : "This program is set to be published on our internal website, and you are choosing to skip that for this request. It will not be listed there. Do you want to continue?"}</div>
-                <div className="acts"><button disabled={busy} onClick={() => { const on = askSched.v === "on"; setAskSched(null); setDraft((q) => (on ? { ...q, webOn: true } : { ...q, webOff: true })); }}>Continue</button>
-                  <button className="o" onClick={() => setAskSched(null)}>{askSched.v === "on" ? "Do not publish" : "Keep publishing"}</button></div></div>
+            {askOver && overrideNotes.length > 0 && (
+              <div className="why" style={{ marginTop: 10 }}><div><b>Before you confirm.</b> {overrideNotes.join(" ")} Do you want to continue?</div>
+                <div className="acts"><button disabled={busy} onClick={() => { setAskOver(false); void confirm(); }}>Confirm anyway</button>
+                  <button className="o" onClick={() => setAskOver(false)}>Go back</button></div></div>
             )}
             <div className="sub">{(optional ? "Pick a person if someone is going, or press Confirm below to go ahead without one. " : `Pick the ${who}, then press Confirm below. `) + (toWeb ? "Confirming sends the program to web update." : direct ? "Confirming publishes it on the website straight away." : "Confirming completes it. No web update is needed.")}</div>
             {hallReq && <div className="why"><div>First mark the hall as booked in Edit request.</div></div>}
@@ -737,8 +760,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       ) : (
         <div className="acts" style={{ marginTop: 12 }}>
           {sched && status === "Submitted" && pastProg && <span className="sub">The program date has passed, so it cannot be confirmed. Cancel it if it did not run.</span>}
-          {sched && status === "Submitted" && !pastProg && <button disabled={busy || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => confirm()}>Confirm</button>}
-          {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none" }}>Edit request</Link>}
+          {sched && status === "Submitted" && !pastProg && <button disabled={busy || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => { if (overrideNotes.length && !askOver) setAskOver(true); else void confirm(); }}>Confirm</button>}
+          {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none", gap: 6 }}><Ic n="edit" />Edit request</Link>}
           {staff && status === "Awaiting Web Update" && !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today && <span className="sub">The program date has passed, so it is no longer put on the website. Cancel it if it did not run.</span>}
           {staff && status === "Awaiting Web Update" && !((r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today) && (askAshram
             ? <div className="rb" style={{ width: "100%" }}>
@@ -774,8 +797,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           )}
           {!creative && (
             <span style={{ marginLeft: "auto", display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" className="o" onClick={() => setShowHist(!showHist)}>{showHist ? "Hide history" : `History (${hist.length})`}</button>
-              {canStop && <button className="o dg" onClick={() => setCxOpen(true)}>Cancel program</button>}
+              <button type="button" className="o" style={{ border: 0, background: "transparent", color: "var(--mut)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setShowHist(!showHist)}><Ic n="clock" />{showHist ? "Hide history" : `History (${hist.length})`}</button>
+              {canStop && <button className="o dg" style={{ border: 0, background: "transparent", color: "var(--no)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setCxOpen(true)}><Ic n="xc" />Cancel program</button>}
             </span>
           )}
           {(!staff || (!sched && status === "Submitted")) && <span className="sub">The scheduling team will confirm this request.</span>}
