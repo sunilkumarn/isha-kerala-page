@@ -104,6 +104,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
   const [busyReq, setBusyReq] = useState<Busy[]>([]);
+  const [loadedFor, setLoadedFor] = useState("");   // the request whose program setting, Ishanga list and calendar have finished loading
+  const ready = loadedFor === r.id;
   const [plans, setPlans] = useState<Plan[]>([]);
   const [unlinked, setUnlinked] = useState(false);
   const [setupPub, setSetupPub] = useState(false);   // the program setting: publish on our internal website
@@ -180,8 +182,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         if (x.error) throw new Error(x.error.message);
         return (x.data ?? []) as PlanLabel[];
       }).catch(() => null) : Promise.resolve(null),
-      datesKnown ? supabase.from("requests").select("teacher_id, program_name, start_date, end_date").in("status", ACTIVE_STATUSES).neq("id", id).not("teacher_id", "is", null).lte("start_date", end!) : Promise.resolve(null),
-      datesKnown ? supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").lte("start_date", end!) : Promise.resolve(null),
+      datesKnown ? supabase.from("requests").select("teacher_id, program_name, start_date, end_date").in("status", ACTIVE_STATUSES).neq("id", id).not("teacher_id", "is", null).lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
+      datesKnown ? supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
     ]);
     const ps = { data: setup?.find((x) => x.name === r.program_name) ?? null };
     setHasPriv(!!setup?.some((x) => x.name === `${baseName(r.program_name)} (Private institution)`));
@@ -205,6 +207,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         setPlans(((pl.data ?? []) as Plan[]).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!));
       }
     }
+    setLoadedFor(id);
   }, [id, r.city_id, r.program_name, r.language, r.start_date, end, staff, me]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setPick(r.teacher_id ?? ""); setPending(null); setCx(null); setCxOpen(false); setError(null); setDelAsk(false); }, [r.id, r.teacher_id]);
@@ -635,7 +638,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             <div className="asl">{who}{optional ? " (optional)" : ""}</div>
             <div className="asr">
               <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
-                <option value="">Select {who}</option>
+                <option value="">{ready ? `Select ${who}` : "Loading the list…"}</option>
                 {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
                 {r.teacher_id && !eligible.some((t) => t.id === r.teacher_id) && <option value={r.teacher_id}>{teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned"}</option>}
               </select>
@@ -779,7 +782,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       ) : (
         <div className="acts" style={{ marginTop: 12 }}>
           {sched && status === "Submitted" && pastProg && <span className="sub">The program date has passed, so it cannot be confirmed. Cancel it if it did not run.</span>}
-          {sched && status === "Submitted" && !pastProg && <button disabled={busy || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => { if (overrideNotes.length && !askOver) setAskOver(true); else void confirm(); }}>Confirm</button>}
+          {sched && status === "Submitted" && !pastProg && <button disabled={busy || !ready || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => { if (overrideNotes.length && !askOver) setAskOver(true); else void confirm(); }}>Confirm</button>}
           {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none", gap: 6 }}><Ic n="edit" />Edit request</Link>}
           {staff && status === "Awaiting Web Update" && !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today && <span className="sub">The program date has passed, so it is no longer put on the website. Cancel it if it did not run.</span>}
           {staff && status === "Awaiting Web Update" && !((r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today) && (askAshram
@@ -808,7 +811,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                   <button className="o" style={LINK_BTN} onClick={() => setAskAshram(false)}>Not yet</button>
                 </div>
               </div>
-            : <button disabled={busy || (canPub && !venueOk)} onClick={() => { if (unlinked && pubOn) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else if (webSub) setAskAshram(true); else void submitForWeb(); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{by === "Centre" ? (canPub ? "Web update" : "Mark web updated") : webSub ? "Mark web updated" : "Submitted for web update"}</button>)}
+            : <button disabled={busy || !ready || (canPub && !venueOk)} onClick={() => { if (unlinked && pubOn) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else if (webSub) setAskAshram(true); else void submitForWeb(); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{by === "Centre" ? (canPub ? "Web update" : "Mark web updated") : webSub ? "Mark web updated" : "Submitted for web update"}</button>)}
           {staff && status === "Awaiting Web Update" && webSub && !askAshram && <button className="o" disabled={busy} onClick={() => undoSubmitted()}>Not submitted yet</button>}
           {staff && status === "Web updated" && <button className="o" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
           {staff && status === "Postponed" && nextOk.some((n) => n.to === "Submitted") && (
