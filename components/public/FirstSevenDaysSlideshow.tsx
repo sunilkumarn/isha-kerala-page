@@ -20,11 +20,13 @@ type SessionRow = {
   id: string;
   program_id: string;
   venue_id: string;
+  city_id?: string | null;
   start_date: string;
   end_date?: string | null;
   language?: string | null;
   is_published?: boolean | null;
   registration_link?: string | null;
+  place?: string | null;
 };
 
 type VenueRow = {
@@ -63,7 +65,12 @@ function getProgramHref(program: SlideshowProgram): string {
   }
   return `/programs/${program.slug}`;
 }
+
+// A stable empty array. A default of `= []` inside the parameter list creates a
+// new array on every render, which re-triggered the data-loading effect below
+// forever (4 Supabase requests per loop).
 const NO_FALLBACK_PROGRAMS: SlideshowProgram[] = [];
+
 export default function FirstSevenDaysSlideshow({
   fallbackPrograms = NO_FALLBACK_PROGRAMS,
   autoPlayMs = 5000,
@@ -89,7 +96,7 @@ export default function FirstSevenDaysSlideshow({
         const { data: sessionsData, error: sessionsError } = await supabase
           .from("sessions")
           .select(
-            "id, program_id, venue_id, start_date, end_date, language, is_published, registration_link"
+            "id, program_id, venue_id, city_id, start_date, end_date, language, is_published, registration_link, place"
           )
           .eq("is_published", true)
           .gte("start_date", todayStr)
@@ -167,6 +174,18 @@ export default function FirstSevenDaysSlideshow({
             }
           }
 
+          // Sessions with no venue (trips) carry their centre directly.
+          const sessionCityNames = new Map<string, string>();
+          const ownCityIds = Array.from(
+            new Set(typedSessions.map((s) => s.city_id).filter((id): id is string => Boolean(id)))
+          );
+          if (ownCityIds.length > 0) {
+            const { data: ownCityRows } = await supabase.from("cities").select("id, name").in("id", ownCityIds);
+            if (Array.isArray(ownCityRows)) {
+              for (const c of ownCityRows as { id: string; name: string }[]) sessionCityNames.set(String(c.id), c.name);
+            }
+          }
+
           const mappedSlides: SlideshowProgram[] = [];
           const seenKeys = new Set<string>();
 
@@ -180,9 +199,12 @@ export default function FirstSevenDaysSlideshow({
 
             if (!baseProgram) continue;
 
-            const centerName = session.venue_id
-              ? venueToCityNameMap.get(String(session.venue_id)) || null
-              : null;
+            const baseCentre =
+              (session.venue_id ? venueToCityNameMap.get(String(session.venue_id)) : undefined) ||
+              (session.city_id ? sessionCityNames.get(String(session.city_id)) : undefined) ||
+              null;
+            const placeName = session.place?.trim() || "";
+            const centerName = placeName ? (baseCentre ? `${baseCentre}, ${placeName}` : placeName) : baseCentre;
 
             const dedupeKey = `${baseProgram.slug}-${session.start_date}-${centerName ?? ""}`;
             if (seenKeys.has(dedupeKey)) continue;

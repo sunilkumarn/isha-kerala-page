@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { isTripProgram } from "@/lib/trip";
 import Link from "next/link";
 
 import { createSupabasePublicClient } from "@/lib/supabase-server";
@@ -41,9 +42,13 @@ type Session = {
   language: string | null;
   registrations_allowed: boolean | null;
   registration_link: string | null;
+  boarding: string | null;
   open_without_registration: boolean | null;
   programs: ProgramJoin | ProgramJoin[] | null;
   venues: VenueJoin | VenueJoin[] | null;
+  cities: { name: string | null; slug: string | null } | { name: string | null; slug: string | null }[] | null;
+  contact_phone?: string | null;
+  place?: string | null;
   contacts: ContactJoin | ContactJoin[] | null;
 };
 
@@ -133,11 +138,12 @@ function getContactFromSession(session: Session) {
 }
 
 function getCityFromSession(session: Session) {
+  // The session's own centre comes first (trips have no venue). Older sessions fall back to the venue's centre.
+  const own = pickOne(session.cities);
   const venue = getVenueFromSession(session);
-  if (!venue) return null;
+  if (!own && !venue) return null;
 
-  const cities = venue.cities ?? null;
-  const city = pickOne(cities);
+  const city = own ?? pickOne(venue?.cities ?? null);
   if (!city) {
     return { name: "Other", dbSlug: null, derivedSlug: slugify("Other") };
   }
@@ -168,9 +174,13 @@ export default async function CentersCitySessionsPage({
         language,
         registrations_allowed,
         registration_link,
+        boarding,
         open_without_registration,
         programs(name, image_url, updated_at, colour, sub_text),
         venues(name, google_maps_url, cities(name, slug)),
+        cities(name, slug),
+        contact_phone,
+        place,
         contacts(phone, whatsapp)
       `
     )
@@ -237,11 +247,13 @@ export default async function CentersCitySessionsPage({
                 const venueInfo = getVenueFromSession(session);
                 const contactInfo = getContactFromSession(session);
 
-                const mapsHref = toSafeHttpUrl(venueInfo?.google_maps_url);
+                const trip = isTripProgram(programInfo?.name);
+                const placeText = trip ? (session.boarding?.trim() || venueInfo?.name || "—") : (venueInfo?.name ?? "—");
+                const mapsHref = trip && session.boarding?.trim() ? null : toSafeHttpUrl(venueInfo?.google_maps_url);
                 const registrationsAllowed = Boolean(session.registrations_allowed);
                 const openWithoutRegistration = Boolean(session.open_without_registration);
                 const registrationHref = toSafeHttpUrl(session.registration_link);
-                const phoneHref = toTelHref(contactInfo?.phone);
+                const phoneHref = toTelHref(session.contact_phone || contactInfo?.phone);
                 const timeRange = formatSessionTimeRange(session);
 
                 return (
@@ -273,6 +285,7 @@ export default async function CentersCitySessionsPage({
                         <h3 className="text-xl text-slate-900">
                           {programInfo?.name ?? "Program"}
                         </h3>
+                        {session.place ? <p className="mt-0 text-sm font-medium text-slate-700">{session.place}</p> : null}
                         {programInfo?.sub_text ? (
                           <p className="mt-0 text-sm text-slate-600 line-clamp-2">
                             {programInfo.sub_text}
@@ -296,10 +309,10 @@ export default async function CentersCitySessionsPage({
 
                       <dl className="mt-4 space-y-2 text-sm text-slate-600">
                         <div className="flex gap-2">
-                          <dt className="w-20 shrink-0 text-slate-500">Venue</dt>
+                          <dt className="w-20 shrink-0 text-slate-500">{trip ? "Boarding" : "Venue"}</dt>
                           <dd className="font-medium text-slate-700">
                             <span className="flex flex-wrap items-center gap-2">
-                              <span>{venueInfo?.name ?? "—"}</span>
+                              <span>{placeText}</span>
                               {mapsHref ? (
                                 <a
                                   href={mapsHref}
@@ -338,10 +351,10 @@ export default async function CentersCitySessionsPage({
                           <dd className="font-medium text-slate-700">
                             {phoneHref ? (
                               <a href={phoneHref} className="hover:underline">
-                                {contactInfo?.phone}
+                                {session.contact_phone || contactInfo?.phone}
                               </a>
                             ) : (
-                              (contactInfo?.phone ?? "—")
+                              ((session.contact_phone || contactInfo?.phone) ?? "—")
                             )}
                           </dd>
                         </div>

@@ -7,7 +7,13 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin", "/api/", "/share-program/", "/upcoming/"],
+        disallow: [
+          "/admin",
+          "/scheduling",
+          "/api/",
+          "/share-program/",
+          "/upcoming/",
+        ],
       },
     ],
   };

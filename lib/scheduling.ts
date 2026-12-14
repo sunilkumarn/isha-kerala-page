@@ -1,0 +1,287 @@
+export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "communication" | "creative_coordinator" | "creative_volunteer" | "requester";
+
+export type Me = {
+  email: string;
+  full_name: string | null;
+  phone?: string | null;
+  roles: Role[];
+  centre_ids: string[];
+  plans_for?: string[];
+  bell_seen_at?: string | null;
+};
+
+/** What a person can be allowed to plan on the Ishanga calendar. "full" is the Full time tag; the rest are capabilities. */
+export const PLAN_GROUPS: [string, string][] = [["full", "Full-time ishangas"], ["IE", "Inner Engineering (IE)"], ["90 day", "90 day"], ["Satsang", "Satsang"], ["Guru Pooja", "Guru Pooja"], ["SPS", "SPS"], ["Hatha teacher", "Hatha teachers"], ["other", "Ishangas with no capability set"]];
+type PlanT = { full_time?: boolean; capabilities?: string[]; tags?: string[] };
+export function ishangaGroups(t: PlanT): string[] {
+  const have = [...(t.capabilities ?? []), ...(t.tags ?? [])].map((c) => c.toLowerCase());
+  const g = PLAN_GROUPS.filter(([k]) => k !== "full" && k !== "other" && have.includes(k.toLowerCase())).map(([k]) => k);
+  return g.length ? g : ["other"];
+}
+/** Full-time ishangas need the Full time permission whatever their capabilities. Everyone else needs any one of their capabilities. Mirrors can_plan_teacher in the database, which is the real check. */
+export function canPlanFor(me: Me | null, t: PlanT): boolean {
+  if (!me) return false;
+  if (me.roles.includes("admin")) return true;
+  if (!me.roles.includes("scheduling") && !me.roles.includes("hatha_scheduling")) return false;
+  const mine = [...(me.plans_for ?? []), ...(me.roles.includes("hatha_scheduling") ? ["Hatha teacher"] : [])];
+  if (t.full_time) return mine.includes("full");
+  return ishangaGroups(t).some((x) => mine.includes(x));
+}
+
+export const STATUSES = [
+  "Submitted",
+  "Awaiting Web Update",
+  "Web updated",
+  "Postponed",
+  "Cancelled",
+  "Archived",
+] as const;
+export type Status = (typeof STATUSES)[number];
+
+export const STATUS_STYLE: Record<string, string> = {
+  Submitted: "bg-amber-50 text-amber-800 border-amber-200",
+  "Awaiting Web Update": "bg-sky-50 text-sky-800 border-sky-200",
+  "Web updated": "bg-emerald-50 text-emerald-800 border-emerald-200",
+  Postponed: "bg-purple-50 text-purple-800 border-purple-200",
+  Cancelled: "bg-rose-50 text-rose-800 border-rose-200",
+  Archived: "bg-gray-100 text-gray-600 border-gray-200",
+};
+
+/** Which statuses a scheduler can move a request to, from its current status. */
+export const NEXT_STATUS: Record<string, { to: Status; label: string }[]> = {
+  Submitted: [
+    { to: "Awaiting Web Update", label: "Confirm" },
+    { to: "Cancelled", label: "Cancel" },
+  ],
+  "Awaiting Web Update": [
+    { to: "Web updated", label: "Mark web updated" },
+    { to: "Cancelled", label: "Cancel" },
+  ],
+  "Web updated": [
+    { to: "Archived", label: "Archive" },
+    { to: "Cancelled", label: "Cancel" },
+  ],
+  Postponed: [
+    { to: "Submitted", label: "Reopen" },
+    { to: "Cancelled", label: "Cancel" },
+  ],
+  Cancelled: [],   // a cancelled program stays cancelled; the centre raises a new request if it happens later
+  Archived: [],
+};
+
+export type ProgramSetup = {
+  name: string;
+  active: boolean;
+  conducted_by: string | null;
+  fee: string | null;
+  assignment: string | null;
+  centre_requestable: boolean;
+  internal_portal?: boolean;
+  centre_can_choose?: boolean;
+  centre_can_say_assigned?: boolean;
+  centre_specific: boolean;
+  default_city_id: string | null;
+  note: string | null;
+  form_group?: string | null;
+  sort_order?: number | null;
+  ask_language?: string | null;
+  regional_ok?: boolean;
+  venue_optional?: boolean;
+  show_reg_link?: boolean;
+};
+
+export type RequestRow = {
+  id: string;
+  city_id: string;
+  program_name: string;
+  status: string;
+  start_date: string | null;
+  end_date: string | null;
+  language: string | null;
+  teacher_id: string | null;
+  venue_id: string | null;
+  details: Record<string, unknown> | null;
+  created_by: string | null;
+  created_at: string;
+  cities?: { name: string } | null;
+  venues?: { name: string; address?: string | null; name_ml?: string | null; address_ml?: string | null; ml_source?: string | null } | null;
+  teachers?: { name: string } | null;
+  creative_state?: "Assigned" | "Review" | "Ready" | "Shared" | null;
+  creative_links?: { name: string; url: string }[] | null;
+  message_delivered_at?: string | null;
+};
+
+/** What a centre coordinator sees about the creative. Internal steps (assigned, under review, confirmed) read "in progress".
+ *  Inner Engineering and Monthly Satsang go on to the communication team, so once confirmed they read "pending communication" until its message is delivered. */
+export function creativeForCentre(r: { program_name: string; status: string; creative_state?: string | null; message_delivered_at?: string | null }): { label: string; tone: "wa" | "in" | "ok"; icon: string } | null {
+  if (r.status !== "Awaiting Web Update" && r.status !== "Web updated") return null;
+  // Creative work can start as soon as the programme is confirmed, so progress shows from then; "Creative pending" (nothing started) only once web updated.
+  if (r.status === "Awaiting Web Update" && !r.creative_state) return null;
+  const viaComm = /^(Inner Engineering|Monthly Satsang)/.test(r.program_name);
+  const s = r.creative_state ?? null;
+  if (!s) return { label: "Creative pending", tone: "wa", icon: "hourglass" };
+  // Inner Engineering and Satsang go to the communication team as soon as the creative is confirmed, so the centre waits on communication.
+  if (viaComm && (s === "Ready" || s === "Shared") && !r.message_delivered_at) return { label: "Pending communication", tone: "wa", icon: "chat" };
+  if (s === "Shared" || (viaComm && r.message_delivered_at)) return { label: "Creative delivered", tone: "ok", icon: "checkc" };
+  return { label: "Creative in progress", tone: "in", icon: "edit" };
+}
+
+export function isStaff(me: Me | null) {
+  return !!me && me.roles.some((r) => r === "admin" || r === "scheduling" || r === "hatha_scheduling" || r === "web_update");
+}
+
+export function formatDateRange(start: string | null, end: string | null) {
+  if (!start) return "Date to be decided";
+  const fmt = (d: string) =>
+    new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return end && end !== start ? `${fmt(start)} – ${fmt(end)}` : fmt(start);
+}
+
+/** Anyone on the creative team: the coordinator assigns and reviews, a volunteer works on what is assigned to them. */
+export function isCreative(me: Me | null) {
+  return !!me && (me.roles.includes("admin") || me.roles.includes("creative_coordinator") || me.roles.includes("creative_volunteer"));
+}
+
+export function isCreativeCoordinator(me: Me | null) {
+  return !!me && (me.roles.includes("admin") || me.roles.includes("creative_coordinator"));
+}
+
+export function isAdmin(me: Me | null) {
+  return !!me && me.roles.includes("admin");
+}
+
+/** The communication coordinator (and admin) manage message templates. */
+export function canTemplates(me: Me | null) {
+  return !!me && (me.roles.includes("admin") || me.roles.includes("communication"));
+}
+
+/** Settings pages are visible to every volunteer role; only the admin can change them (templates: admin or communication). */
+export function canSettings(me: Me | null) {
+  return isStaff(me) || canTemplates(me);
+}
+
+export const ACTIVE_STATUSES = ["Submitted", "Awaiting Web Update", "Web updated"];
+
+export function isoAddDays(d: string, n: number) {
+  const [y, m, day] = d.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, day + n)).toISOString().slice(0, 10);
+}
+
+export function daysBetween(a: string, b: string) {
+  const ms = (s: string) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((ms(b) - ms(a)) / 86400000);
+}
+
+
+/** Ashram programs go to the web update lane in two steps: first submitted for web update, then marked web updated once it is live. */
+export const webSubmitted = (r: { status: string; details?: Record<string, unknown> | null }) => r.status === "Awaiting Web Update" && !!r.details?.webSubmittedAt;
+
+/** Registration short links: the column of the Short Link map a request belongs to, or null when the program has no short link. */
+export const SHORT_KINDS = ["Malayalam", "English", "Youth Program", "Institution", "Free Yoga", "Free Inner Engineering Intro", "Guru Pooja", "Guru Poornima"] as const;
+export function shortLinkKind(r: { program_name: string; language?: string | null; details?: Record<string, unknown> | null }): string | null {
+  const priv = /\(Private institution\)$/.test(r.program_name);
+  const base = r.program_name.replace(/ \(Private institution\)$/, "");
+  if (base === "Inner Engineering") {
+    if (priv) return "Institution";
+    if (r.details?.youth === "Yes") return "Youth Program";
+    return r.language === "Malayalam" || r.language === "English" ? r.language : null;
+  }
+  if (base === "Free Yoga") return priv ? "Institution" : "Free Yoga";
+  if (base === "Free Inner Engineering Intro") return priv ? "Institution" : "Free Inner Engineering Intro";
+  if (base === "Guru Pooja") return "Guru Pooja";
+  if (base === "Guru Purnima") return "Guru Poornima";
+  return null;
+}
+
+/** How a short link type reads on screen: the two language columns are Inner Engineering programs. */
+export const kindLabel = (k: string) => (k === "Malayalam" || k === "English" ? `Inner Engineering ${k}` : k);
+
+
+/** A venue change made after the request was confirmed. Stays open until every team that has to act has marked its part done. */
+export type VenueChange = { kind?: string; fromName: string; toName: string; at: string; by?: string; reason?: string; needs?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
+export const venueChangeOf = (r: { status?: string; details?: Record<string, unknown> | null }): VenueChange | null => {
+  const v = r.details?.venueChange as VenueChange | undefined;
+  // A cancelled, postponed or archived program has nothing left to change.
+  if (r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived") return null;
+  // A warning, not a task: it shows for two weeks after the change.
+  return v && !v.closedAt && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
+};
+/** An enquiry contact change made after the request was confirmed. Which teams must act is worked out when it is saved. */
+export type ContactChange = { from1?: string; from2?: string; to1: string; to2?: string; at: string; by?: string; reason?: string; needs?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
+export const contactChangeOf = (r: { status?: string; details?: Record<string, unknown> | null }): ContactChange | null => {
+  const v = r.details?.contactChange as ContactChange | undefined;
+  if (r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived") return null;
+  return v && !v.closedAt && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
+};
+/** A cancellation after which some teams still have a part to do (update the portal, stop the creative, tell the groups). Which teams is worked out when it is saved. */
+export type CancelChange = { at: string; by?: string; reason?: string; from?: string; needs?: string[]; tell?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
+export const cancelChangeOf = (r: { details?: Record<string, unknown> | null }): CancelChange | null => {
+  const v = r.details?.cancelChange as CancelChange | undefined;
+  return v && !v.closedAt && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
+};
+/** The cancellation notice for the teams that are only told (creative, communication): it stays for two weeks even after the portal step is done. */
+export const cancelNoticeOf = (r: { details?: Record<string, unknown> | null }): CancelChange | null => {
+  const v = r.details?.cancelChange as CancelChange | undefined;
+  return v && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
+};
+/** What to call a request in lists: "Other" shows the name the centre typed. */
+export const progTitle = (prog: string, r: { details?: Record<string, unknown> | null; otherName?: unknown }) => {
+  const n = String(r.details?.otherName ?? r.otherName ?? "").trim();
+  return prog === "Other" && n ? `Other: ${n}` : prog;
+};
+export const VC_TEAMS: Record<string, string> = { web: "Web update (Foundation portal)", creative: "Creative (poster)", comm: "Communication (message)" };
+export const VC_DONE: Record<string, string> = { web: "Portal updated", creative: "Poster updated", comm: "Message resent" };
+
+
+/** One look for every request status chip: colour says who has to act, the icon says what it is. */
+export function reqChip(status: string, webSub = false): { tone: "wa" | "in" | "ok" | "mu" | "rd"; icon: string; label: string } {
+  switch (status) {
+    case "Submitted": return { tone: "in", icon: "inbox", label: "Submitted" };
+    case "Awaiting Web Update": return webSub ? { tone: "in", icon: "send", label: "Submitted for web update" } : { tone: "wa", icon: "clock", label: "Awaiting web update" };
+    case "Web updated": return { tone: "ok", icon: "checkc", label: "Web updated" };
+    case "Cancelled": return { tone: "rd", icon: "xc", label: "Cancelled" };
+    case "Postponed": return { tone: "mu", icon: "clock", label: "Postponed" };
+    case "Archived": return { tone: "mu", icon: "archive", label: "Archived" };
+    default: return { tone: "wa", icon: "clock", label: status };
+  }
+}
+
+/** The creative team's own steps. */
+export function creativeChip(state: string | null | undefined, assignedLabel = "Assigned"): { tone: "wa" | "in" | "ok"; icon: string; label: string } {
+  if (state === "Shared") return { tone: "ok", icon: "checkc", label: "Creative delivered" };
+  if (state === "Ready") return { tone: "ok", icon: "checkc", label: "Approved" };
+  if (state === "Review") return { tone: "in", icon: "eye", label: "Under review" };
+  if (state === "Assigned") return { tone: "in", icon: "usercheck", label: assignedLabel };
+  return { tone: "wa", icon: "hourglass", label: "To make" };
+}
+
+
+/** The centre, with the place chosen on the request added after it. The centre is always shown. */
+export function centreLabel(r: { details?: Record<string, unknown> | null; cities?: { name: string } | null }): string {
+  const p = typeof r.details?.place === "string" ? r.details.place.trim() : "";
+  const c = r.cities?.name ?? "";
+  return p ? (c ? `${c} · ${p}` : p) : c;
+}
+
+/** Public contact numbers are kept per centre and program type. A contact is named like "Kollam - Satsang"; this reads the type from the name. */
+export const CONTACT_TYPES = ["Inner Engineering", "Satsang", "Hatha Yoga", "Ashram Visit", "Free Yoga", "Guru Pooja and Poornima", "Isha Sangamam"] as const;
+export function contactTypeOf(name: string): string | null {
+  const n = (name ?? "").trim();
+  if (/free yoga/i.test(n)) return "Free Yoga";
+  if (/guru\s*poo/i.test(n)) return "Guru Pooja and Poornima";
+  if (/sangamam/i.test(n)) return "Isha Sangamam";
+  if (/ashram visit|\bAV$/i.test(n)) return "Ashram Visit";
+  if (/\b(hatha|hata|hatat)|\bHY\b|yogasanas/i.test(n)) return "Hatha Yoga";
+  if (/(^|[\s-])IE$/i.test(n)) return "Inner Engineering";
+  if (/satsang$/i.test(n)) return "Satsang";
+  return null;
+}
+/** The contact type a request's program uses. */
+export function contactTypeForProgram(base: string): string | null {
+  const m: Record<string, string> = { "Inner Engineering": "Inner Engineering", "Monthly Satsang": "Satsang", "Hatha Yoga": "Hatha Yoga", "Ashram Visit": "Ashram Visit", "Free Yoga": "Free Yoga", "Guru Pooja": "Guru Pooja and Poornima", "Guru Purnima": "Guru Pooja and Poornima", "Isha Sangamam": "Isha Sangamam" };
+  return m[base] ?? null;
+}
+/** Splits a stored number such as "9746729988 & 9207918703" into its numbers, dropping +91 and spaces. A landline keeps its leading 0. */
+export function splitPhones(v: string | null | undefined): string[] {
+  return (v ?? "").split(/&|,|\/|\band\b/i).map((x) => { let d = x.replace(/\D/g, ""); if (d.length === 12 && d.startsWith("91")) d = d.slice(2); return d; }).filter((x) => x.length >= 10 && x.length <= 11);
+}

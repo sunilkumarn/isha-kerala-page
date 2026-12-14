@@ -4,13 +4,13 @@ import PublicFooter from "@/components/public/PublicFooter";
 import NeedAssistanceSection from "@/components/public/NeedAssistanceSection";
 import FirstSevenDaysSlideshow from "@/components/public/FirstSevenDaysSlideshow";
 
+export const revalidate = 300;
+
 export const metadata = {
   title: "Isha Kerala | Programs, Volunteering & Centers",
   description:
     "Explore upcoming programs, discover volunteering opportunities, and connect with an Isha center near you across Kerala.",
 };
-
-export const revalidate = 300;
 
 export default async function HomeLandingPage() {
   const supabase = createSupabasePublicClient();

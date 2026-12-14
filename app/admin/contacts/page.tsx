@@ -227,8 +227,8 @@ function ContactsPageInner() {
     <div className="space-y-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-medium text-[#2B2B2B]">Contacts</h1>
-          <p className="mt-1 text-sm text-[#8C7A5B]">
+          <h1 className="text-2xl font-bold text-[color:var(--ink)]">Contacts</h1>
+          <p className="mt-1 text-sm text-[color:var(--mut)]">
             Keep local contact people organized by city.
           </p>
         </div>
@@ -243,16 +243,16 @@ function ContactsPageInner() {
         </Button>
       </header>
 
-      <section className="rounded-lg border border-[#E2DED3] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2DED3] px-6 py-4">
-          <span className="text-sm font-medium text-[#8C7A5B]">
+      <section className="rounded-[14px] border border-[color:var(--line)] bg-[color:var(--card)]">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[color:var(--line)] px-6 py-4">
+          <span className="text-sm font-medium text-[color:var(--mut)]">
             Contact List
           </span>
 
           <div className="flex items-center gap-2.5">
             <label
               htmlFor="city-filter"
-              className="text-xs font-medium uppercase tracking-[0.15em] text-[#8C7A5B]"
+              className="text-xs font-medium uppercase tracking-[0.15em] text-[color:var(--mut)]"
             >
               City
             </label>
@@ -260,7 +260,7 @@ function ContactsPageInner() {
               id="city-filter"
               value={cityParam}
               onChange={(e) => setCityFilter(e.target.value)}
-              className="rounded-md border border-[#E2DED3] bg-[#FAF8F4] px-3 py-1.5 text-sm text-[#2B2B2B] focus:border-[#6B5E4A] focus:outline-none"
+              className="rounded-[10px] border border-[color:var(--line)] bg-[color:var(--sel)] px-3 py-1.5 text-sm text-[color:var(--ink)] focus:border-[color:var(--ac)] focus:outline-none"
             >
               <option value="all">All Cities</option>
               {cities.map((city) => (
@@ -274,9 +274,9 @@ function ContactsPageInner() {
 
         <div className="px-6 py-5">
           {isLoading ? (
-            <p className="text-sm text-[#8C7A5B]">Loading contacts...</p>
+            <p className="text-sm text-[color:var(--mut)]">Loading contacts...</p>
           ) : contacts.length === 0 ? (
-            <p className="text-sm text-[#8C7A5B]">
+            <p className="text-sm text-[color:var(--mut)]">
               {cityParam !== "all"
                 ? "No contacts found for the selected city."
                 : "No contacts yet. Add the first one."}
@@ -284,7 +284,7 @@ function ContactsPageInner() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="border-b border-[#E2DED3] text-left text-xs uppercase tracking-[0.2em] text-[#8C7A5B]">
+                <thead className="border-b border-[color:var(--line)] text-left text-xs font-semibold text-[color:var(--mut)]">
                   <tr>
                     <th className="pb-3 pr-4 font-medium">Name</th>
                     <th className="pb-3 pr-4 font-medium">City</th>
@@ -294,22 +294,22 @@ function ContactsPageInner() {
                     <th className="pb-3 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2DED3]">
+                <tbody className="divide-y divide-[color:var(--line)]">
                   {contacts.map((contact) => (
-                    <tr key={contact.id} className="text-[#2B2B2B]">
-                      <td className="py-4 pr-4 font-medium">
+                    <tr key={contact.id} className="text-[color:var(--ink)]">
+                      <td className="py-2.5 pr-4 font-medium">
                         {contact.name}
                       </td>
-                      <td className="py-4 pr-4 text-[#8C7A5B]">
+                      <td className="py-2.5 pr-4 text-[color:var(--mut)]">
                         {contact.cities?.name ?? "—"}
                       </td>
-                      <td className="py-4 pr-4 text-[#8C7A5B]">
+                      <td className="py-2.5 pr-4 text-[color:var(--mut)]">
                         {contact.email || "—"}
                       </td>
-                      <td className="py-4 pr-4 text-[#8C7A5B]">
+                      <td className="py-2.5 pr-4 text-[color:var(--mut)]">
                         {contact.phone || "—"}
                       </td>
-                      <td className="py-4 pr-4 text-[#8C7A5B]">
+                      <td className="py-2.5 pr-4 text-[color:var(--mut)]">
                         {contact.whatsapp || "—"}
                       </td>
                       <td className="py-4 text-right">
@@ -317,14 +317,14 @@ function ContactsPageInner() {
                           <button
                             type="button"
                             onClick={() => handleEditContact(contact)}
-                            className="text-[#6B5E4A] hover:text-[#2B2B2B]"
+                            className="text-[color:var(--ac)] hover:text-[color:var(--ink)]"
                           >
                             Edit
                           </button>
                           <button
                             type="button"
                             onClick={() => handleRequestDelete(contact)}
-                            className="text-[#8C7A5B] hover:text-[#2B2B2B]"
+                            className="text-[color:var(--mut)] hover:text-[color:var(--ink)]"
                           >
                             Delete
                           </button>
@@ -338,7 +338,7 @@ function ContactsPageInner() {
           )}
         </div>
         {totalPages > 1 ? (
-          <div className="border-t border-[#E2DED3] px-6 py-4">
+          <div className="border-t border-[color:var(--line)] px-6 py-4">
             <Pagination
               page={page}
               totalPages={totalPages}
@@ -381,7 +381,7 @@ function ContactsPageInner() {
 export default function ContactsPage() {
   return (
     <Suspense
-      fallback={<p className="text-sm text-[#8C7A5B]">Loading contacts...</p>}
+      fallback={<p className="text-sm text-[color:var(--mut)]">Loading contacts...</p>}
     >
       <ContactsPageInner />
     </Suspense>

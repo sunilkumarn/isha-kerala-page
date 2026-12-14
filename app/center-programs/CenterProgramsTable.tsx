@@ -1,5 +1,6 @@
 "use client";
 
+import { isTripProgram } from "@/lib/trip";
 import React, { useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
@@ -21,6 +22,8 @@ type Session = {
   language?: string | null;
   registrations_allowed: boolean;
   registration_link?: string | null;
+  boarding?: string | null;
+  place?: string | null;
   programs: Program;
 };
 
@@ -58,6 +61,7 @@ export default function CenterProgramsTable({ citiesData }: Props) {
       "End Date",
       "Language",
       "Registration Link",
+      "Place",
     ];
 
     const rows: string[][] = [];
@@ -76,6 +80,7 @@ export default function CenterProgramsTable({ citiesData }: Props) {
             `"${session.end_date || ""}"`,
             `"${session.language || ""}"`,
             `"${session.registration_link || program.external_link || ""}"`,
+            `"${(session.place || "").replace(/"/g, '""')}"`,
           ]);
         });
       });
@@ -270,7 +275,8 @@ export default function CenterProgramsTable({ citiesData }: Props) {
                             {program.name}
                           </td>
                           <td className="px-4 sm:px-6 py-4 font-normal text-slate-700 text-sm">
-                            {session.venueName}
+                            {session.place ? <span className="block text-xs font-semibold text-slate-600">{session.place}</span> : null}
+                            {isTripProgram(program.name) ? `Boarding: ${session.boarding?.trim() || session.venueName || "—"}` : session.venueName || "—"}
                           </td>
                           <td className="px-4 sm:px-6 py-4 whitespace-nowrap font-medium text-slate-800 text-sm">
                             {new Date(session.start_date).toLocaleDateString("en-IN", {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 const NAV_LINKS = [
   { label: "Home", href: "/" },
@@ -10,6 +10,9 @@ const NAV_LINKS = [
 
 export default function PublicHeader() {
   const pathname = usePathname();
+  const embed = useSearchParams().get("embed") === "1";
+  // The scheduling app and the open request form (/request) have their own header; embedded previews show no site chrome.
+  if (pathname.startsWith("/scheduling") || pathname === "/request" || pathname.startsWith("/request/") || embed) return null;
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";

@@ -13,14 +13,14 @@ export default function Modal({ open, title, children, onClose }: ModalProps) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2B2B]/30 px-4">
-      <div className="flex max-h-[85vh] w-full max-w-md flex-col rounded-lg border border-[#E2DED3] bg-white p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[color:color-mix(in_srgb,var(--ink)_30%,transparent)] px-4">
+      <div className="flex max-h-[85vh] w-full max-w-md flex-col rounded-[14px] border border-[color:var(--line)] bg-[color:var(--card)] p-6">
         <div className="flex items-start justify-between">
-          <h2 className="text-lg font-medium text-[#2B2B2B]">{title}</h2>
+          <h2 className="text-lg font-medium text-[color:var(--ink)]">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full px-2 py-1 text-[#8C7A5B] hover:text-[#2B2B2B]"
+            className="rounded-full px-2 py-1 text-[color:var(--mut)] hover:text-[color:var(--ink)]"
             aria-label="Close modal"
           >
             ×

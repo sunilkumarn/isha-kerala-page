@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { isTripProgram } from "@/lib/trip";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -49,9 +50,13 @@ type Session = {
   language: string | null;
   registrations_allowed: boolean | null;
   registration_link: string | null;
+  boarding: string | null;
   open_without_registration: boolean | null;
   programs: ProgramJoin | ProgramJoin[] | null;
   venues: VenueJoin | VenueJoin[] | null;
+  cities: { name: string | null; slug: string | null } | { name: string | null; slug: string | null }[] | null;
+  contact_phone?: string | null;
+  place?: string | null;
   contacts: ContactJoin | ContactJoin[] | null;
 };
 
@@ -190,11 +195,12 @@ function getContactFromSession(session: Session) {
 }
 
 function getCityFromSession(session: Session) {
+  // The session's own centre comes first (trips have no venue). Older sessions fall back to the venue's centre.
+  const own = pickOne(session.cities);
   const venue = getVenueFromSession(session);
-  if (!venue) return null;
+  if (!own && !venue) return null;
 
-  const cities = venue.cities ?? null;
-  const city = pickOne(cities);
+  const city = own ?? pickOne(venue?.cities ?? null);
   if (!city) {
     return { name: "Other", dbSlug: null, derivedSlug: slugify("Other") };
   }
@@ -334,9 +340,13 @@ export default async function ProgramCitySessionsPage({
               language,
               registrations_allowed,
               registration_link,
+              boarding,
               open_without_registration,
               programs(name, slug, image_url, updated_at, colour, sub_text),
               venues(name, slug, google_maps_url, cities(name, slug)),
+              cities(name, slug),
+              contact_phone,
+              place,
               contacts(phone, whatsapp)
             `
           )
@@ -368,11 +378,11 @@ export default async function ProgramCitySessionsPage({
     if (!city) return false;
     const dbSlug = city.dbSlug ? normalizeSlug(city.dbSlug) : null;
     const derivedSlug = city.derivedSlug ? normalizeSlug(city.derivedSlug) : null;
-    return dbSlug === targetCitySlug || derivedSlug === targetCitySlug;
+    return dbSlug === targetCitySlug || derivedSlug === targetCitySlug || dbSlug === "all-kerala" || derivedSlug === "all-kerala";
   });
 
   const cityDisplayName = (citySessions.length > 0
-    ? getCityFromSession(citySessions[0])?.name
+    ? getCityFromSession(citySessions.find((x) => getCityFromSession(x)?.dbSlug !== "all-kerala") ?? citySessions[0])?.name
     : null) ?? citySlug;
 
   const title = isAllPrograms
@@ -433,13 +443,15 @@ export default async function ProgramCitySessionsPage({
                   const venueInfo = getVenueFromSession(session);
                   const contactInfo = getContactFromSession(session);
 
-                  const mapsHref = toSafeHttpUrl(venueInfo?.google_maps_url);
+                  const trip = isTripProgram(programInfo?.name);
+                  const placeText = trip ? (session.boarding?.trim() || venueInfo?.name || "—") : (venueInfo?.name ?? "—");
+                  const mapsHref = trip && session.boarding?.trim() ? null : toSafeHttpUrl(venueInfo?.google_maps_url);
                   const registrationsAllowed = Boolean(session.registrations_allowed);
                   const openWithoutRegistration = Boolean(
                     session.open_without_registration
                   );
                   const registrationHref = toSafeHttpUrl(session.registration_link);
-                  const phoneHref = toTelHref(contactInfo?.phone);
+                  const phoneHref = toTelHref(session.contact_phone || contactInfo?.phone);
                   const timeRange = formatSessionTimeRange(session);
                   const shareProgramSlug = isAllPrograms
                     ? (programInfo?.slug?.trim() || null)
@@ -496,6 +508,7 @@ export default async function ProgramCitySessionsPage({
                               ? "Program"
                               : program?.name ?? "Program")}
                         </h3>
+                        {session.place ? <p className="mt-0 text-sm font-medium text-slate-700">{session.place}</p> : null}
                         {programInfo?.sub_text ? (
                           <p className="mt-0 text-sm text-slate-600 line-clamp-2">
                             {programInfo.sub_text}
@@ -533,11 +546,11 @@ export default async function ProgramCitySessionsPage({
                               <path d="M12 21s7-4.5 7-10a7 7 0 1 0-14 0c0 5.5 7 10 7 10Z" />
                               <path d="M12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />
                             </svg>
-                            <span>Venue</span>
+                            <span>{trip ? "Boarding" : "Venue"}</span>
                           </dt>
                           <dd className="min-w-0 pl-2 font-medium text-slate-700 break-words whitespace-normal">
                             <div className="space-y-1">
-                              <div>{venueInfo?.name ?? "—"}</div>
+                              <div>{placeText}</div>
                               {mapsHref ? (
                                 <a
                                   href={mapsHref}
@@ -639,10 +652,10 @@ export default async function ProgramCitySessionsPage({
                           <dd className="min-w-0 pl-2 font-medium text-slate-700 break-words whitespace-normal">
                             {phoneHref ? (
                               <a href={phoneHref} className="hover:underline">
-                                {contactInfo?.phone}
+                                {session.contact_phone || contactInfo?.phone}
                               </a>
                             ) : (
-                              contactInfo?.phone ?? "—"
+                              (session.contact_phone || contactInfo?.phone) ?? "—"
                             )}
                           </dd>
                         </div>

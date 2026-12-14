@@ -1,0 +1,130 @@
+/* Program scheduling: same look as the sheets scheduling app (navy bar, gold edge, rounded cards, pill and tile choices). */
+.sch{--bg:#F2F5FA;--card:#fff;--ink:#0E1A2E;--mut:#56647A;--line:#D8E0EC;--ac:#1A4D9E;--on:#fff;--gold:#E5B94B;--chip:#E3EAF5;--warn:#B8400C;--bar:#0B2447;--bar-ink:#fff;--sel:#F6F8FC;
+  background:var(--bg);color:var(--ink);font-family:var(--font-hanken),"Noto Sans Malayalam",system-ui,sans-serif;font-size:15px;line-height:1.45;min-height:calc(100vh - 4rem)}
+@media(prefers-color-scheme:dark){.sch{--bg:#08111F;--card:#0F1C31;--ink:#E6EDF8;--mut:#9AABC4;--line:#223552;--ac:#6EA8FF;--on:#06142B;--gold:#E5B94B;--chip:#1A2B47;--warn:#FF9466;--bar:#050D1A;--bar-ink:#E6EDF8;--sel:#14233B}}
+.sch *{box-sizing:border-box}
+.sch-bar{background:var(--bar);color:var(--bar-ink);border-bottom:3px solid var(--gold)}
+.sch-bar>div{max-width:1000px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sch-brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;margin-right:12px}
+.sch-nav a{display:inline-block;padding:7px 12px;border-radius:8px;color:var(--bar-ink);font-weight:600;font-size:14px;opacity:.88;text-decoration:none}
+.sch-nav a:hover{background:rgba(255,255,255,.14);opacity:1}
+.sch-nav a.on{background:rgba(255,255,255,.18);opacity:1}
+.sch-main{max-width:1000px;margin:0 auto;padding:16px}
+.sch-form{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.sch h1{margin:0;font-size:22px;line-height:1.2;font-weight:700}
+.sch h2{margin:0;font-size:16px;font-weight:700;color:var(--ac)}
+.sch .sub{font-size:13px;color:var(--mut)}
+.sch .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.sch .stack{display:flex;flex-direction:column;gap:14px}
+.sch label.lb{font-size:13px;font-weight:600;display:block;margin-bottom:4px}
+.sch .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.sch .f.two{grid-template-columns:1fr 1fr}
+@media(max-width:560px){.sch .f.two{grid-template-columns:1fr}}
+.sch input:not([type=checkbox]):not([type=radio]),.sch select,.sch textarea{width:100%;min-height:44px;padding:9px 12px;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.sch input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac);flex:none}
+.sch input:focus-visible,.sch select:focus-visible,.sch button:focus-visible,.sch a:focus-visible,.sch textarea:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.sch .hint{font-size:13px;color:var(--mut);margin-top:4px}
+.sch .req{color:var(--warn)}
+.sch .sg{display:flex;flex-wrap:wrap;gap:8px}
+.sch .sg label{margin:0;position:relative;font-weight:600}
+.sch .sg input{position:absolute;opacity:0;width:1px;height:1px}
+.sch .sg span{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 18px;border:1.5px solid var(--line);border-radius:999px;background:var(--card);font-weight:600;font-size:15px;cursor:pointer}
+.sch .sg input:checked+span{background:var(--ac);border-color:var(--ac);color:var(--on)}
+.sch .sg input:focus-visible+span{outline:3px solid var(--ac);outline-offset:2px}
+.sch .sg.tiles span{min-height:48px;border-radius:12px;padding:0 16px;width:100%}
+.sch .sg.tiles label{flex:1 1 calc(50% - 8px)}
+.sch .hrow{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px;margin:0}
+.sch .hsub{margin:8px 0 0 30px}
+@media(max-width:560px){.sch .hsub{margin-left:0}}
+.sch .hpick{display:flex;flex-direction:column;gap:10px}
+.sch .btn{min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--ac);background:var(--ac);color:var(--on);font:600 15px inherit;font-family:inherit;cursor:pointer}
+.sch .btn.o{background:transparent;color:var(--ac)}
+.sch .btn.danger{background:transparent;border-color:var(--warn);color:var(--warn)}
+.sch .btn.ok{background:#14703A;border-color:#14703A;color:#fff}
+.sch .btn:disabled{opacity:.5;cursor:default}
+.sch .go{min-height:50px;font-size:16px;width:100%}
+.sch .err{color:var(--warn);font-weight:600;font-size:14px;padding:10px 12px;border:1.5px solid var(--warn);border-radius:10px;background:var(--card)}
+.sch .chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--chip)}
+.sch .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.sch .hide{display:none!important}
+.sch .info{background:var(--card);border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;font-size:14px}
+
+/* Control sizes: compact on a computer, so inputs and buttons sit in proportion to the 13 to 15px text. Phones keep 16px text in inputs so they do not zoom. */
+.sch.sch input:not([type=checkbox]):not([type=radio]):not([type=file]),.sch.sch select{min-height:40px;padding:7px 11px;border-width:1px}
+.sch.sch textarea{min-height:90px;padding:8px 11px;border-width:1px}
+@media (min-width:768px){
+  .sch.sch input:not([type=checkbox]):not([type=radio]):not([type=file]),.sch.sch select{min-height:36px;padding:6px 10px;font-size:14px;border-radius:8px}
+  .sch.sch textarea{min-height:84px;padding:8px 10px;font-size:14px;border-radius:8px}
+  .sch.sch button:not(.sm):not(.s):not(.cpi):not(.mll):not(.shc):not(.back):not(.tb){min-height:36px;padding:0 14px;font-size:14px;border-radius:8px;border-width:1px}
+  .sch.sch input[type=checkbox]{width:17px;height:17px}
+  .sch.sch .opt label{min-height:36px;padding:6px 11px;font-size:13px;border-radius:8px;border-width:1px}
+  .sch.sch .f label,.sch.sch label.lb{font-size:13px}
+}
+
+/* top-menu tabs keep a flat 3px underline (the compact button rule would round and thin it) */
+.sch.sch .tbar .tb,.sch.sch .tb{border-radius:0;border-width:0 0 3px;border-style:solid;padding:0 14px}
+
+/* Selected request card: a faint wash instead of the chip colour, so status chips keep their own background */
+.sch .rql .rq.sel{background:color-mix(in srgb,var(--ac) 4%,var(--card))}
+.sch .rql .rq.sel .chip,.sch .rql .rq.sel .stc:not(.wa):not(.in):not(.ok){background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+
+/* Short links page: the add/edit rows stack on a phone */
+@media(max-width:700px){.sch .spg .card .f[style*="120px"]{grid-template-columns:1fr !important}}
+
+/* Short links: filter bar, stat strip and one small card per centre */
+.sch .slx-stats{display:flex;gap:10px;flex-wrap:wrap}
+.sch .slx-stats>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;display:flex;align-items:baseline;gap:8px}
+.sch .slx-stats b{font-size:20px}
+.sch .slx-stats span{font-size:13px;color:var(--mut)}
+.sch .slx-bar{gap:12px}
+.sch .slx-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sch .slx-row>select{width:auto;min-width:170px;flex:0 1 200px}
+.sch .slx-find{position:relative;flex:1 1 220px;min-width:0}
+.sch .slx-find .ic{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--mut);pointer-events:none}
+.sch .slx-find input{padding-left:36px}
+.sch .slx-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sch .slx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.sch .slx-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.sch .slx-card header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.sch .slx-card h3{margin:0;font-size:16px;color:var(--ink)}
+.sch .slx-card header small{color:var(--mut);font-size:12px}
+.sch .slx-prog,.sch .slx-miss{display:flex;flex-direction:column;gap:4px}
+.sch .slx-pn{font-size:12px;font-weight:600;color:var(--mut)}
+.sch .slx-links{display:flex;flex-wrap:wrap;gap:6px}
+.sch .slx-pill{display:inline-flex;align-items:center;gap:6px;min-height:0;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--ac);font-size:13px;font-weight:600;max-width:100%}
+.sch .slx-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sch .slx-pill em{font-style:normal;font-size:11px;color:var(--mut);font-weight:600}
+.sch .slx-add{min-height:0;padding:3px 10px;border-radius:999px;border:1px dashed var(--line);background:none;color:var(--mut);font-size:14px;line-height:1.3}
+.sch .slx-ghost{min-height:0;padding:3px 10px;border-radius:999px;border:1px dashed var(--line);background:none;color:var(--mut);font-size:12px;font-weight:600}
+.sch .slx-pill:hover,.sch .slx-add:hover,.sch .slx-ghost:hover{border-color:var(--ac);color:var(--ac)}
+.sch .slx-ov{position:fixed;inset:0;background:rgba(8,17,31,.5);display:grid;place-items:center;padding:16px;z-index:50}
+.sch .slx-dg{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;width:100%;max-width:440px;display:flex;flex-direction:column;gap:8px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.sch .slx-dg h2{margin:0}
+.sch .slx-dg label{font-size:13px;font-weight:600;margin-top:4px}
+.sch .slx-dg .acts{margin-top:8px;flex-wrap:wrap}
+.sch .slx-open{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border:1.5px solid var(--line);border-radius:10px;text-decoration:none}
+
+/* Venue change after confirmation */
+.sch .vcb{border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 9%,var(--card));border-radius:12px;padding:12px 14px;display:grid;gap:6px}
+.sch .vct{color:var(--warn);display:flex;align-items:center;gap:6px}
+.sch .vcl{font-size:15px}
+.sch .vco{color:var(--mut);text-decoration:line-through}
+.sch .vcw{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:6px}
+.sch .vcw li{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+.sch .vcw li.dn{color:var(--ok)}
+
+/* Account menu (avatar) and grouped Settings tabs */
+.sch .acct{position:relative}
+.sch #who{border:0;cursor:pointer;padding:0;min-height:0;min-width:0}
+.sch #who:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.sch .acm{position:absolute;right:0;top:42px;z-index:30;min-width:220px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(8,17,31,.22);padding:6px;display:grid;gap:2px}
+.sch .acm .acn{padding:8px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;display:grid;gap:2px}
+.sch .acm .acn span{font-size:12px;color:var(--mut);overflow-wrap:anywhere}
+.sch .acm button{display:flex;align-items:center;gap:8px;width:100%;justify-content:flex-start;background:transparent;color:var(--ink);border:0;border-radius:8px;min-height:38px;padding:0 10px;font-weight:500;cursor:pointer}
+.sch .acm button:hover{background:var(--sel)}
+.sch .acm .ic{width:16px;height:16px}
+.sch .tbw{display:inline-flex;align-items:stretch}
+.sch .tbg{align-self:center;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--mut);padding:0 8px 0 12px;border-left:1px solid var(--line);margin-left:8px;white-space:nowrap}
+.sch .tbw:first-child .tbg{border-left:0;margin-left:0;padding-left:0}
+.sch .tbar .inr + .inr{border-top:1px solid var(--line)}
+.sch .tbar .inr + .inr .tb{min-height:40px;font-size:13px}

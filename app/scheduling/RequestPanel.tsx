@@ -1,0 +1,848 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, type RequestRow } from "@/lib/scheduling";
+import { useMe } from "./MeContext";
+import { Ic } from "./Icons";
+import ChangeRow, { LINK_BTN } from "./ChangeRow";
+import { CallBtns, persons } from "./Contact";
+import { suggestForNewVenue } from "@/lib/venueMl";
+import { cached } from "@/lib/refcache";
+import VenueMl, { type VenueMlRow } from "./VenueMl";
+import BoardingMl from "./BoardingMl";
+import VenueChange from "./VenueChange";
+import ContactChange from "./ContactChange";
+import ChangeActs from "./ChangeActs";
+import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
+
+type Hist = { id: number; at: string; by_email: string | null; action: string | null };
+type Teacher = { id: string; name: string; capabilities: string[]; tags: string[] };
+type Venue = { id: string; name: string };
+type Busy = { teacher_id: string | null; program_name: string; start_date: string | null; end_date: string | null };
+type Plan = { teacher_id: string; start_date: string; end_date: string | null; place?: string | null; label_id?: string | null };
+type PlanLabel = { id: string; label: string; program_name: string | null; days?: number | null; language?: string | null };
+
+const PKEY: Record<string, string> = {
+  "Inner Engineering": "IE", "Monthly Satsang": "SA", "Isha Sangamam": "SA", "Guru Pooja": "GP", "Hatha Yoga": "HY", "Free Yoga": "FY", "Ashram Visit": "AV",
+  "Samyama Satsang": "SA", "Bhairavi Sadhana": "SA", "Shivanga Sadhana": "SA", "Guru Purnima": "SA", "Enlightenment Day": "SA", "Sadhguru Satsang": "SA",
+  "Free Inner Engineering Intro": "FY", "Temple offerings": "AV", "Temple visit": "AV", "Maha Shivaratri at Isha": "AV", Other: "FY",
+};
+export const baseName = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function flat(v: unknown): string {
+  if (v == null || v === "") return "";
+  if (Array.isArray(v)) return v.map(flat).filter(Boolean).join(", ");
+  if (typeof v === "object") return Object.entries(v as Record<string, unknown>).map(([k, x]) => (flat(x) ? `${k}: ${flat(x)}` : "")).filter(Boolean).join(" · ");
+  return String(v);
+}
+function dayWord(s: string, withYear = false) {
+  const [y, m, d] = s.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return `${DAY[dt.getUTCDay()]} ${d} ${MON[m - 1]}${withYear ? ` ${y}` : ""}`;
+}
+const tm = (x: string) => { const [h, m] = x.split(":").map(Number); if (Number.isNaN(h)) return x; return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`; };
+function shortRange(a?: string | null, b?: string | null) {
+  if (!a) return "";
+  const [, m1, d1] = a.split("-").map(Number);
+  if (!b || b === a) return `${d1} ${MON[m1 - 1]}`;
+  const [, m2, d2] = b.split("-").map(Number);
+  return m1 === m2 ? `${d1}–${d2} ${MON[m1 - 1]}` : `${d1} ${MON[m1 - 1]}–${d2} ${MON[m2 - 1]}`;
+}
+const S = (x: unknown) => flat(x);
+// A link typed without http(s):// would open as a page of this site; add https:// when it is missing.
+const fixUrl = (u: string) => { const t = u.trim(); return t && !/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? `https://${t}` : t; };
+const inr = (v: unknown) => { const n = Number(String(v).replace(/,/g, "")); return Number.isNaN(n) ? String(v) : `₹${n.toLocaleString("en-IN")}`; };
+
+/** The full request, laid out as the sheets app's side panel: what, when, where, who to call, then what to do next. */
+/** A small copy icon beside a detail, for the web update and creative teams who paste these into the portal or a poster. */
+function Cp({ text, on }: { text: string; on: boolean }) {
+  const [ok, setOk] = useState(false);
+  if (!on || !text.trim()) return null;
+  return (
+    <button type="button" className="cpi" aria-label={`Copy ${text}`} title="Copy" onClick={(e) => { e.stopPropagation(); try { navigator.clipboard.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1200); }, () => {}); } catch { /* ignore */ } }}>
+      <Ic n={ok ? "check" : "copy"} />
+    </button>
+  );
+}
+
+/** creative: the creative team sees the same details, without the scheduling actions, history or message. */
+/** One choice for this request: an icon and name on the left, a joined switch on the right, a quiet note and an amber flag underneath. */
+function ChoiceRow({ icon, label, note, flag, first, children }: { icon: string; label: string; note?: string; flag?: string; first?: boolean; children: React.ReactNode }) {
+  return (
+    <div style={{ padding: "10px 0", borderTop: first ? 0 : "1px solid var(--line)" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600, fontSize: 13 }}><Ic n={icon} />{label}</span>
+        {children}
+      </div>
+      {note && <div className="sub" style={{ marginTop: 4 }}>{note}</div>}
+      {flag && <div style={{ marginTop: 4, fontSize: 12, color: "var(--no)", display: "flex", alignItems: "center", gap: 6 }}><Ic n="alert" />{flag}</div>}
+    </div>
+  );
+}
+function Seg({ opts, value, onPick, disabled }: { opts: [string, string][]; value: string; onPick: (v: string) => void; disabled?: boolean }) {
+  return (
+    <span role="radiogroup" style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 8, overflow: "hidden" }}>
+      {opts.map(([v, t], i) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} disabled={disabled} onClick={() => onPick(v)}
+          style={{ minHeight: 34, padding: "0 14px", border: 0, borderLeft: i ? "1px solid var(--line)" : 0, borderRadius: 0, fontSize: 13, fontWeight: value === v ? 600 : 400, background: value === v ? "#E3EDFC" : "transparent", color: value === v ? "#12356F" : "var(--mut)" }}>{t}</button>
+      ))}
+    </span>
+  );
+}
+
+export default function RequestPanel({ r, onChanged, creative = false, extra }: { r: RequestRow; onChanged: () => void; creative?: boolean; extra?: React.ReactNode }) {
+  const me = useMe();
+  const staff = !creative && isStaff(me);
+  const [showMl, setShowMl] = useState(false);
+  useEffect(() => { setShowMl(false); }, [r.id]);   // the Malayalam card opens only for the request where it was asked for
+  const sched = staff && !!me?.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling");
+  const id = r.id;
+  const d = (r.details ?? {}) as Record<string, unknown>;
+  const [hist, setHist] = useState<Hist[]>([]);
+  const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [venues, setVenues] = useState<Venue[]>([]);
+  const [busyReq, setBusyReq] = useState<Busy[]>([]);
+  const [loadedFor, setLoadedFor] = useState("");   // the request whose program setting, Ishanga list and calendar have finished loading
+  const ready = loadedFor === r.id;
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [unlinked, setUnlinked] = useState(false);
+  const [setupPub, setSetupPub] = useState(false);   // the program setting: publish on our internal website
+  const [linked, setLinked] = useState(false);        // linked to a program on the website
+  const [askAshram, setAskAshram] = useState(false);
+  const [planLabels, setPlanLabels] = useState<PlanLabel[]>([]);
+  const [slCands, setSlCands] = useState<{ place: string; url: string }[]>([]);
+  const [slUrl, setSlUrl] = useState("");
+  const [slLoaded, setSlLoaded] = useState(false);
+  const [rlOpen, setRlOpen] = useState(false);
+  const [rlVal, setRlVal] = useState("");
+  const [setupBy, setSetupBy] = useState<string>("Ashram");
+  const [canChoose, setCanChoose] = useState(false);
+  const [asgOpen, setAsgOpen] = useState(false);   // the Ishanga row on a confirmed request is open
+  const [askOver, setAskOver] = useState(false);   // the one check before Confirm when a choice differs from the centre or the program setting
+  // The scheduler's choices stay on this page and are saved once, when Confirm is pressed.
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
+  useEffect(() => { setDraft({}); setAskOver(false); setAsgOpen(false); }, [id]);
+  const ov = { ...d, ...draft } as Record<string, unknown>;
+  // Which way this request registers: the scheduler's choice, else the centre's choice (when the program lets it choose), else the program's Registration setting.
+  const centreBy = canChoose && (d.regBy === "Ashram" || d.regBy === "Centre") ? String(d.regBy) : "";
+  const baseBy = centreBy || (setupBy === "Centre" ? "Centre" : "Ashram");
+  const by = ov.schedBy === "Ashram" || ov.schedBy === "Centre" ? String(ov.schedBy) : baseBy;
+  // Publishing on our internal website starts from the program setting; the scheduler can turn it off, or on, for this request.
+  const pubOn = setupPub ? ov.webOff !== true : ov.webOn === true;
+  const webOff = !pubOn;
+  const byName = (v: string) => (v === "Centre" ? "Centre program" : "Foundation program");
+  const [optionalSetup, setOptional] = useState(true);
+  const [canSayVol, setCanSayVol] = useState(false);
+  // The centre may say a conducting volunteer is already assigned; the scheduler can change it. Yes means nobody needs to be picked.
+  const volCentre = canSayVol && (d.volAssigned === "Yes" || d.volAssigned === "No") ? String(d.volAssigned) : "";
+  const volAssigned = ov.schedVol === "Yes" || ov.schedVol === "No" ? String(ov.schedVol) : (volCentre || "No");
+  const optional = optionalSetup || (canSayVol && volAssigned === "Yes");
+  // Where the scheduler's choices differ from the centre's or from the program setting.
+  const overrideNotes: string[] = [];
+  if (centreBy && by !== centreBy) overrideNotes.push(`Registration is ${by === "Centre" ? "Centre program" : "Foundation program"}, but the centre chose ${centreBy === "Centre" ? "Centre program" : "Foundation program"}.`);
+  if (canSayVol && volCentre && volAssigned !== volCentre) overrideNotes.push(`Conducting volunteer already assigned is ${volAssigned}, but the centre said ${volCentre}.`);
+  if (setupPub && !pubOn) overrideNotes.push("You are skipping the internal website, but the program setting is to publish.");
+  if (!setupPub && pubOn) overrideNotes.push("You are publishing on the internal website, but the program setting is not to publish.");
+  const [venueOpt, setVenueOpt] = useState(false);
+  const [linkOff, setLinkOff] = useState(false);
+  const [need, setNeed] = useState<string[]>([]);
+  const [hasPriv, setHasPriv] = useState(false);
+  const [fctx, setFctx] = useState<FeeCtx | null>(null);
+  useEffect(() => { if (!staff) return; loadFeeCtx().then(setFctx).catch(() => setFctx(null)); }, [staff]);   // scheduling team only: fees and centre tiers are never loaded for a centre coordinator
+  const [cxOpen, setCxOpen] = useState(false);
+  const [pick, setPick] = useState(r.teacher_id ?? "");
+  const [pending, setPending] = useState<{ teacherId: string; plans: { id: string; label: string }[] } | null>(null);
+  const [, setCx] = useState<null | "Cancelled" | "Postponed">(null);
+  const [why, setWhy] = useState("");
+  const [showHist, setShowHist] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [delAsk, setDelAsk] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const end = r.end_date ?? r.start_date;
+  const load = useCallback(async () => {
+    // The people list and the plan labels rarely change, so they come from the cache. Program setup and everything else is read fresh, all at once.
+    const datesKnown = staff && !!r.start_date && !!end;
+    const [h, v, setup, teachersList, labels, rq, pl] = await Promise.all([
+      supabase.from("request_history").select("id, at, by_email, action").eq("request_id", id).order("at", { ascending: false }),
+      supabase.from("venues").select("id, name").eq("city_id", r.city_id).order("name"),
+      // Read fresh, never from the cache: it decides whether this request can be published, so it must always match the database.
+      supabase.from("program_setup").select("name, internal_portal, program_id, assignment, conducted_by, capabilities, venue_optional, show_reg_link, centre_can_choose, centre_can_say_assigned").in("name", [r.program_name, `${baseName(r.program_name)} (Private institution)`])
+        .then(async (x) => (x.error ? await supabase.from("program_setup").select("name, internal_portal, program_id, assignment, conducted_by, capabilities, venue_optional, show_reg_link").in("name", [r.program_name, `${baseName(r.program_name)} (Private institution)`]) : x))   // before the centre-choice column exists
+        .then((x) => (x.error ? null : ((x.data ?? []) as { name: string; internal_portal: boolean | null; program_id: string | null; assignment: string | null; conducted_by: string | null; capabilities: string[] | null; venue_optional?: boolean | null; show_reg_link?: boolean | null; centre_can_choose?: boolean | null; centre_can_say_assigned?: boolean | null }[]))),
+      staff ? cached("teachers-active", async () => {
+        const x = await supabase.from("teachers").select("id, name, capabilities, tags").eq("active", true).order("name");
+        if (x.error) throw new Error(x.error.message);
+        return (x.data ?? []) as Teacher[];
+      }).catch(() => null) : Promise.resolve(null),
+      datesKnown ? cached("plan-labels-basic", async () => {
+        const x = await supabase.from("plan_labels").select("id, label, program_name, days, language");
+        if (x.error) throw new Error(x.error.message);
+        return (x.data ?? []) as PlanLabel[];
+      }).catch(() => null) : Promise.resolve(null),
+      datesKnown ? supabase.from("requests").select("teacher_id, program_name, start_date, end_date").in("status", ACTIVE_STATUSES).neq("id", id).not("teacher_id", "is", null).lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
+      datesKnown ? supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
+    ]);
+    const ps = { data: setup?.find((x) => x.name === r.program_name) ?? null };
+    setHasPriv(!!setup?.some((x) => x.name === `${baseName(r.program_name)} (Private institution)`));
+    setHist((h.data ?? []) as Hist[]);
+    setVenues((v.data ?? []) as Venue[]);
+    setUnlinked(!!ps.data?.internal_portal && !ps.data?.program_id);
+    setSetupPub(!!ps.data?.internal_portal);
+    setLinked(!!ps.data?.program_id);
+    setSetupBy(ps.data?.conducted_by ?? "Ashram");
+    setCanChoose(!!ps.data?.centre_can_choose);
+    setCanSayVol(!!ps.data?.centre_can_say_assigned);
+    setNeed((ps.data?.capabilities ?? []).map((x) => x.toLowerCase()));
+    setOptional((ps.data?.assignment ?? "Optional") !== "Required");
+    setVenueOpt(!!ps.data?.venue_optional);
+    setLinkOff(ps.data?.show_reg_link === false);
+    if (staff) {
+      setTeachers(teachersList ?? []);
+      if (datesKnown && rq && pl) {
+        setPlanLabels(labels ?? []);
+        setBusyReq(((rq.data ?? []) as Busy[]).filter((x) => (x.end_date ?? x.start_date ?? "") >= r.start_date!));
+        setPlans(((pl.data ?? []) as Plan[]).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!));
+      }
+    }
+    setLoadedFor(id);
+  }, [id, r.city_id, r.program_name, r.language, r.start_date, end, staff, me]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setPick(r.teacher_id ?? ""); setPending(null); setCx(null); setCxOpen(false); setError(null); setDelAsk(false); }, [r.id, r.teacher_id]);
+
+  // A Monthly Satsang request for a centre and Sunday that already has a planned ishanga: pre-select that person once, for the scheduler to confirm.
+  const preset = useRef("");
+  useEffect(() => {
+    if (!staff || r.teacher_id || pick || preset.current === r.id || baseName(r.program_name) !== "Monthly Satsang" || !r.start_date) return;
+    const lab = planLabels.find((l) => l.program_name === "Monthly Satsang");
+    if (!lab) return;
+    const centre = (r.cities?.name ?? "").trim().toLowerCase();
+    const p = plans.find((x) => x.label_id === lab.id && x.start_date === r.start_date && String(x.place ?? "").trim().toLowerCase() === centre);
+    if (p && !busyReq.some((x) => x.teacher_id === p.teacher_id)) { preset.current = r.id; setPick(p.teacher_id); }
+  });
+  const done = async () => { await load(); onChanged(); };
+  const webSub = by !== "Centre" && webSubmitted(r);
+  const submitForWeb = () => change({ details: { ...d, webSubmittedAt: new Date().toISOString(), webSubmittedBy: me?.email } }, "Submitted for web update");
+  const undoSubmitted = () => change({ details: { ...d, webSubmittedAt: null, webSubmittedBy: null } }, "Submitted for web update undone");
+  const slKind = shortLinkKind(r);
+  const slSaved = String((r.details as Record<string, unknown> | null)?.shortLink ?? "").trim();
+  // When the web update question opens, look up the saved short links for this centre and program type and pre-fill the best match.
+  // The web update person sees the link on the card itself, before opening the dialog: the one already in use, or a suggested new one.
+  const showSl = !!slKind && staff && by !== "Centre" && r.status === "Awaiting Web Update";
+  const slSuggest = (() => {
+    const c = (r.cities?.name ?? "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, "");
+    if (!c || !slKind) return "";
+    const pre: Record<string, string> = { Malayalam: "", English: "eng-", "Youth Program": "ie-youth-", Institution: "ie-institution-", "Free Yoga": "fy-", "Free Inner Engineering Intro": "intro-", "Guru Pooja": "gp-", "Guru Poornima": "gurupoornima-" };
+    return `https://isha.co/${pre[slKind] ?? ""}${c}`;
+  })();
+  useEffect(() => {
+    if ((!askAshram && !showSl) || !slKind) return;
+    setSlLoaded(false);
+    (async () => {
+      const { data } = await supabase.from("short_links").select("place, url").eq("city_id", r.city_id).eq("kind", slKind).order("place");
+      const c = (data ?? []) as { place: string; url: string }[];
+      setSlCands(c);
+      setSlUrl(slSaved || c[0]?.url || slSuggest);
+      setSlLoaded(true);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askAshram, showSl, r.id]);
+  // Monthly Satsang: a full registration link that changes every month. It starts as the general Satsang page and is not kept in the short link map.
+  const isSat = baseName(r.program_name) === "Monthly Satsang";
+  const SAT_DEFAULT = "https://isha.co/satsang";
+  useEffect(() => { if (isSat && askAshram) setSlUrl(slSaved || SAT_DEFAULT); }, [isSat, askAshram, r.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const slOk = (!slKind && !isSat) || /^https?:\/\/\S+\.\S+/.test(slUrl.trim());
+  // Save the link on the request, and remember it for the next request of the same centre and program type.
+  const saveShortLink = async () => {
+    const url = slUrl.trim();
+    if ((!slKind && !isSat) || !url) return;
+    await supabase.from("requests").update({ details: { ...d, shortLink: url } }).eq("id", id);
+    if (isSat) return;
+    if (!slCands.some((c) => c.url === url)) {
+      await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: "", url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
+    }
+  };
+  // Programs the centre runs: the registration link the centre gave (or staff add later) becomes the website's Register button.
+  const regLinkSaved = String((r.details as Record<string, unknown> | null)?.regLink ?? "").trim();
+  const rlOk = !rlVal.trim() || /^https?:\/\/\S+\.\S+$/.test(fixUrl(rlVal));
+  const saveRegLink = async () => {
+    setBusy(true); setError(null);
+    const { error: e1 } = await supabase.from("requests").update({ details: { ...d, regLink: fixUrl(rlVal) }, updated_at: new Date().toISOString() }).eq("id", id);
+    if (e1) { setError(e1.message); setBusy(false); return; }
+    await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: rlVal.trim() ? "Registration link saved" : "Registration link removed" });
+    if (status === "Web updated" && canPub) { const p = await supabase.rpc("publish_request", { p_request: id }); if (p.error) setError(p.error.message); }
+    setRlOpen(false); setBusy(false); await done();
+  };
+  const change = async (patch: Record<string, unknown>, action: string) => {
+    setBusy(true); setError(null);
+    const { error } = await supabase.from("requests").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) setError(error.message);
+    else { await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action, changes: patch }); await done(); }
+    setBusy(false);
+  };
+
+  /** Blocked if already confirmed elsewhere on those dates; asks first if only planned elsewhere. Returns true when it is clear to assign. */
+  const clear = async (teacherId: string, release: boolean) => {
+    if (!teacherId || !r.start_date) return true;
+    const e = end!;
+    const [rq, pl, lb] = await Promise.all([
+      supabase.from("requests").select("id, program_name, start_date, end_date").eq("teacher_id", teacherId).in("status", ACTIVE_STATUSES).neq("id", id).lte("start_date", e),
+      supabase.from("teacher_plans").select("id, label_id, start_date, end_date, place").eq("teacher_id", teacherId).lte("start_date", e),
+      cached("plan-labels-basic", async () => {
+        const x = await supabase.from("plan_labels").select("id, label, program_name, days, language");
+        if (x.error) throw new Error(x.error.message);
+        return (x.data ?? []) as PlanLabel[];
+      }).then((data) => ({ data })).catch(async () => supabase.from("plan_labels").select("id, label, program_name, days, language")),
+    ]);
+    const clash = (rq.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
+    if (clash.length) { setError(`Already confirmed on ${clash[0].program_name} (${clash[0].start_date}). Change the person on that request first.`); return false; }
+    const labs = new Map((lb.data ?? []).map((l) => [l.id as string, l as { label: string; program_name: string | null; days?: number | null; language?: string | null }]));
+    const over = (pl.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
+    const centreName = (r.cities?.name ?? "").trim().toLowerCase();
+    // a plan for this program only counts as this request's own when it names no place, or names this centre's place
+    const reqDays = daysBetween(r.start_date!, e) + 1;
+    // a plan is this request's own only when it is the same program, language and length, and names no place or this centre's place
+    const sameKind = (l?: { program_name: string | null; days?: number | null; language?: string | null }) => !!l && l.program_name === baseName(r.program_name) && (!l.language || l.language === r.language) && (!l.days || l.days === reqDays);
+    const mine = over.filter((x) => sameKind(labs.get(x.label_id as string)) && (!x.place || String(x.place).trim().toLowerCase() === centreName));
+    const others = over.filter((x) => !mine.includes(x));
+    if (others.length && !release) {
+      setPending({ teacherId, plans: others.map((x) => ({ id: x.id as string, label: `${labs.get(x.label_id as string)?.label ?? "another plan"}${x.place ? ` at ${x.place}` : ""}` })) });
+      return false;
+    }
+    const drop = [...mine, ...others].map((x) => x.id as string);
+    if (drop.length) await supabase.from("teacher_plans").delete().in("id", drop);
+    setPending(null);
+    return true;
+  };
+  const assignOnly = async (release = false) => {
+    setBusy(true); setError(null);
+    if (await clear(pick, release)) await change({ teacher_id: pick || null }, "Teacher changed");
+    setBusy(false);
+  };
+  // Ashram-portal programs wait for the web update person (who updates the Foundation portal, which then publishes on our site).
+  // Every other program needs no web update step: Confirm publishes it on our own website straight away, or just completes it.
+  // A trip is listed on the website like any program but has no venue; the boarding point is a separate field on the request.
+  // A request is a trip or visit if it says so, has a boarding point, or has a visit-type program name. Such a request never has a venue.
+  const travel = !!(r.details as Record<string, unknown> | null)?.visitType || !!String((r.details as Record<string, unknown> | null)?.boarding ?? "").trim() || /visit$|Shivaratri at Isha/i.test(baseName(r.program_name));
+  const canPub = linked && pubOn;
+  const typedVenue = String((r.details as Record<string, unknown> | null)?.venueText ?? "").trim();
+  const instD = (r.details as Record<string, unknown> | null)?.institution as Record<string, string> | undefined;
+  const isInst = !!instD && (instD.same === "Yes" || (instD.same === undefined && !r.venue_id));   // held at the institution itself
+  const cp = creative || (staff && r.status === "Awaiting Web Update");   // copy icons where details are pasted into the portal or a poster
+  const boardMl = String((r.details as Record<string, unknown> | null)?.boardingMl ?? "").trim();
+  const isVisitRow = travel;
+  const mlName = isInst ? instD?.inml : isVisitRow ? boardMl : r.venues?.name_ml;
+  const mlAddr = isInst ? instD?.iaml : isVisitRow ? "" : r.venues?.address_ml;
+  const mlLink = (mlName || mlAddr) && (creative || staff) && r.status !== "Central"
+    ? <> · <button type="button" className="mll" title={[mlName, mlAddr].filter(Boolean).join(" · ")} aria-expanded={showMl} onClick={() => setShowMl(!showMl)}>Malayalam</button></>
+    : null;
+  // A small disclosure under the venue line: the Malayalam name and address with copy icons. No card.
+  const mlBox = showMl && (mlName || mlAddr) ? (
+    <span className="mlx" lang="ml">
+      {mlName ? <span className="mlr"><span>{mlName}</span><Cp on text={mlName} /></span> : null}
+      {mlAddr ? <span className="mlr"><span>{mlAddr}</span><Cp on text={mlAddr} /></span> : null}
+    </span>
+  ) : null;
+  const venueOk = travel || isInst || venueOpt || !!r.venue_id || !!typedVenue;
+  const toWeb = by === "Ashram";
+  const direct = !toWeb && canPub;
+  const rlEditor = staff && !toWeb && canPub && !linkOff && (r.status === "Submitted" || r.status === "Awaiting Web Update" || r.status === "Web updated");   // staff get the editable registration link row, so the plain link line is hidden for them
+  const needVenue = canPub && !venueOk;   // Ashram-portal programs too: the web update person cannot publish without a venue
+  // The creative team needs the venue in Malayalam: a scheduler must add it (or accept the suggestion) before Confirm.
+  const mlStage = (sched || (staff && r.status !== "Submitted")) && !travel && !isInst && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update");
+  const addingVenue = mlStage && !r.venue_id && !!typedVenue;
+  const needMl = mlStage && ((!!r.venue_id && !!r.venues && !r.venues.name_ml) || addingVenue);
+  // A trip or visit has a boarding point instead of a venue; it needs Malayalam too.
+  const boardEn = String((r.details as Record<string, unknown> | null)?.boarding ?? "").trim();
+  const boardStage = (sched || (staff && r.status !== "Submitted")) && travel && !!boardEn && (r.status === "Submitted" || r.status === "Awaiting Web Update");
+  const needBoardMl = boardStage && !String((r.details as Record<string, unknown> | null)?.boardingMl ?? "").trim();
+  // A venue typed by the centre is added to the venue list and selected, so staff only confirm it.
+  // Done for every request type except trips, which use a boarding point instead of a venue.
+  useEffect(() => {
+    if (!sched || travel || r.venue_id || !typedVenue) return;
+    if (r.status !== "Submitted" && r.status !== "Awaiting Web Update") return;
+    let live = true;
+    (async () => {
+      const { data: vid, error } = await supabase.rpc("adopt_typed_venue", { p_request: id });
+      if (!error) void suggestForNewVenue(vid as string | null);
+      if (live && !error) await done();
+    })();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sched, travel, r.venue_id, typedVenue, r.status, id]);
+  const confirm = async (release = false) => {
+    setBusy(true); setError(null);
+    if (unlinked && pubOn && !toWeb) { setError(`${baseName(r.program_name)} is set to publish on the website but is not linked to a website program yet. Link it first, then confirm.`); setBusy(false); return; }
+    if (needVenue) { setError("Choose a venue from the venue list first. The website listing needs it."); setBusy(false); return; }
+    if (!(await clear(pick, release))) { setBusy(false); return; }
+    const patch = { teacher_id: pick || null, status: toWeb || direct ? "Awaiting Web Update" : "Web updated", details: { ...d, schedBy: by, ...(canSayVol ? { schedVol: volAssigned } : {}), ...(setupPub ? { webOff: !pubOn } : { webOn: pubOn }) }, updated_at: new Date().toISOString() };
+    const overrides = overrideNotes.length ? `. Scheduler choices: ${overrideNotes.join(" ")}` : "";
+    const { error } = await supabase.from("requests").update(patch).eq("id", id);
+    if (error) { setError(error.message); setBusy(false); return; }
+    await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: (toWeb ? "Confirmed" : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)") + overrides, changes: patch });
+    if (direct) {
+      const pub = await supabase.rpc("publish_request", { p_request: id });
+      if (pub.error) {
+        // Publishing failed: put the request back in Requests so it does not sit in the web update tab by mistake.
+        await supabase.from("requests").update({ status: "Submitted", teacher_id: r.teacher_id ?? null, updated_at: new Date().toISOString() }).eq("id", id);
+        await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: `Not confirmed: publishing to the website failed (${pub.error.message})` });
+        setError(`Not confirmed. It could not be published to the website: ${pub.error.message}`);
+      }
+    }
+    await done();
+    setBusy(false);
+  };
+  const publish = async () => {
+    setBusy(true); setError(null);
+    const { error } = await supabase.rpc("publish_request", { p_request: id });
+    if (error) setError(error.message); else await done();
+    setBusy(false);
+  };
+  const stop = async (to: "Cancelled" | "Postponed") => {
+    if (to === "Cancelled") {
+      // The server decides which teams still have a part to do and records it with the cancellation.
+      setBusy(true); setError(null);
+      const { error } = await supabase.rpc("cancel_request", { p_request: id, p_reason: why.trim() });
+      if (error) setError(error.message); else await done();
+      setBusy(false);
+      setCx(null); setCxOpen(false); setWhy("");
+      return;
+    }
+    await change({ status: to, details: { ...d, cxReason: why.trim() } }, `Status: ${r.status} → ${to} (${why.trim()})`);
+    setCx(null); setCxOpen(false); setWhy("");
+  };
+
+  const eligible = useMemo(() => (need.length && baseName(r.program_name) !== "Free Yoga" ? teachers.filter((t) => need.some((n) => [...(t.capabilities ?? []), ...(t.tags ?? [])].some((c) => c.toLowerCase() === n))) : teachers), [teachers, need, r.program_name]);
+  const busyOf = (tid: string) => busyReq.find((x) => x.teacher_id === tid);
+  // What the Ishanga calendar already says about this person on these dates, shown beside their name in the list.
+  const planHint = (tid: string) => {
+    const p = plans.find((x) => x.teacher_id === tid);
+    if (!p) return "";
+    const lab = planLabels.find((l) => l.id === p.label_id);
+    const own = !!lab && lab.program_name === baseName(r.program_name) && (!lab.language || lab.language === r.language) && (!lab.days || lab.days === daysBetween(r.start_date!, end!) + 1) && (!p.place || String(p.place).trim().toLowerCase() === (r.cities?.name ?? "").trim().toLowerCase());
+    const what = `${lab?.label ?? "a plan"}${p.place ? ` at ${p.place}` : ""}`;
+    return own ? ` (planned for this program on the calendar)` : ` (planned on the calendar: ${what})`;
+  };
+  const free = useMemo(() => eligible.filter((t) => !busyReq.some((x) => x.teacher_id === t.id) && !plans.some((x) => x.teacher_id === t.id)), [eligible, busyReq, plans]);
+  const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  const pastProg = !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today;
+  const status = r.status;
+  const nextOk = NEXT_STATUS[status] ?? [];
+  const canStop = staff && (status === "Submitted" ? sched : (status === "Awaiting Web Update" || status === "Web updated"));
+  const dates = r.start_date ? (r.end_date && r.end_date !== r.start_date ? `${dayWord(r.start_date)} to ${dayWord(r.end_date, true)}` : dayWord(r.start_date, true)) : "Date to be decided";
+  const prog = baseName(r.program_name);
+  const visit = !!d.visitType || /visit$|Shivaratri at Isha/i.test(prog);
+  const temple = (d.temple && typeof d.temple === "object" ? d.temple : null) as Record<string, unknown> | null;
+  const inst = (d.institution && typeof d.institution === "object" ? d.institution : null) as Record<string, string> | null;
+  const hatha = prog === "Hatha Yoga";
+  const who = hatha ? "Hatha teacher" : "Ishanga";
+  const practices = (d.practices && typeof d.practices === "object" ? d.practices : null) as Record<string, { start?: string; end?: string; from?: string; to?: string }> | null;
+  const nDays = r.start_date && r.end_date ? daysBetween(r.start_date, r.end_date) + 1 : 1;
+  const expected = visit || temple ? S(d.regExpected) || S(temple?.tpe) : S(d.regExpected);
+  const meta = (visit
+    ? [S(d.visitType) || prog, !creative && expected ? `${expected} expected` : ""]
+    : temple ? [!creative && expected ? `${expected} expected` : ""]
+    : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, creative ? "" : inst ? "Private institution" : hasPriv ? "Public" : "", !creative && expected ? `${expected} expected` : ""]
+  ).filter(Boolean).join(" · ");
+  const venue = r.venues?.name ?? flat(d.venueText);
+  const hall = d.hallBooked === "Yes" ? "y" : d.hallBooked === "No" ? "n" : "";
+  const hallReq = status === "Submitted" && d.hallBooked === "No" && !visit && !temple;
+  const cre = persons(S(d.creativeName), S(d.creativePhone)).filter((x) => x.name || x.phones.length);
+  const sender = flat(d.sender);
+  const phone1 = S(visit ? d.contact1 : d.contact1);
+  const reason = flat(d.cxReason);
+  const mine = plans.find((x) => x.teacher_id === pick);
+  const lookup = (tid: string) => teachers.find((t) => t.id === tid)?.name;
+
+  return (
+    <div className={`rq pdp ${PKEY[baseName(r.program_name)] ?? "IE"}`}>
+      <div className="pdh">
+        <div className="pdt"><b>{progTitle(prog, r as never)} · {centreLabel(r)}</b>
+          <div className="pdr">
+            {(() => {
+              if (!r.created_at) return staff && sender ? <span>Sent by {sender}</span> : null;
+              const n = Math.floor((Date.now() - Date.parse(r.created_at)) / 864e5);
+              const ago = n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`;
+              const exact = `Requested on ${new Date(r.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true })}`;
+              return <span title={exact}>{staff && sender ? <>Sent by {sender} · <span className="pdago">{ago}</span></> : <>Requested <span className="pdago">{ago}</span></>}</span>;
+            })()}
+            {r.teachers?.name && status !== "Cancelled" && status !== "Postponed" && (staff || status === "Awaiting Web Update" || status === "Web updated")
+              ? <span className="pdw"><Ic n="person" />{hatha ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></span>
+              : !r.teachers?.name && status === "Submitted" && staff && !hatha && !visit ? <span className="pdw no"><Ic n="person" />No Ishanga assigned</span> : null}
+          </div></div>
+        {meta && <div className="pdm">{meta}</div>}
+      </div>
+
+      <div className="info">
+        {hatha && practices ? (
+          <div className="ln"><Ic n="clock" /><div>{Object.entries(practices).map(([n, i]) => (
+            <div key={n}><b>{[n, i.start ? shortRange(i.start, i.end) : "", i.from && i.to ? `${tm(i.from)} to ${tm(i.to)}` : ""].filter(Boolean).join(" · ")}</b></div>
+          ))}</div></div>
+        ) : visit ? (
+          <div className="ln"><Ic n="clock" /><div><b>{shortRange(r.start_date)}{d.departTime ? ` · departs ${tm(S(d.departTime))}` : ""}{d.arriveDate && d.arriveDate !== d.departDate ? `, arrives back ${shortRange(S(d.arriveDate))}${d.arriveTime ? ` ${tm(S(d.arriveTime))}` : ""}` : d.arriveTime ? `, arrives back ${tm(S(d.arriveTime))}` : ""}</b><Cp on={cp} text={shortRange(r.start_date)} /></div></div>
+        ) : (
+          <div className="ln"><Ic n="clock" /><div>
+            <b>{shortRange(r.start_date, r.end_date) || "Date to be decided"}{temple && !creative ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b><Cp on={cp} text={shortRange(r.start_date, r.end_date)} />
+            {S(d.timeFrom) && S(d.timeTo) ? <div className="wsub">{tm(S(d.timeFrom))} to {tm(S(d.timeTo))}</div> : S(d.timeFrom) ? <div className="wsub">From {tm(S(d.timeFrom))}</div> : null}
+            {Array.isArray(d.batches) && d.batches.length > 0 && <div className="wsub">Batches {(d.batches as string[]).join(" / ")}<Cp on={cp} text={(d.batches as string[]).join(" / ")} /></div>}
+          </div></div>
+        )}
+        {visit && d.boarding ? (
+          <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{d.map ? <> · <a className="lk" href={S(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}{mlLink}{mlBox}</div></div>
+        ) : inst ? (
+          <>
+            <div className="ln"><Ic n="user" /><div><span className="xk">Institution:</span> <b>{inst.in}</b><Cp on={cp} text={S(inst.in)} />{[inst.ia, inst.ip].filter(Boolean).length ? ` · ${[inst.ia, inst.ip].filter(Boolean).join(" · ")}` : ""}<Cp on={cp} text={S(inst.ia)} /></div></div>
+            <div className="ln"><Ic n="pin" /><div><span className="xk">Venue:</span> {isInst
+              ? <b>Same as the institution</b>
+              : <><b>{venue || "Not decided yet"}</b><Cp on={cp} text={S(venue)} />{[flat(d.pincode)].filter(Boolean).length ? ` · ${flat(d.pincode)}` : ""}{d.map ? <> · <a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</>}
+              {isInst && inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={S(inst.im)} /></> : null}{mlLink}{mlBox}</div></div>
+          </>
+        ) : temple ? (
+          <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
+        ) : (venue || d.pincode || d.map) ? (
+          <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={String(d.map)} /></> : null}{mlLink}{mlBox}</div></div>
+        ) : null}
+        {!!(phone1 || d.contact2) && (
+          <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div></div>
+        )}
+        {cre.map((p, i) => <div className="ln" key={`cd${i}`}><Ic n="phone" /><div><span className="xk">Creative delivery:</span> {p.name} {p.phones.map((n) => <span key={n}>{n}{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)}
+        {sched && (inst?.ic || inst?.iv) && <div className="ln"><Ic n="user" /><div>{inst?.ic ? `Institution contact: ${inst.ic}${inst.iph ? ` · ${inst.iph}` : ""}` : ""}{inst?.ic && inst?.iv ? ", " : ""}{inst?.iv ? `volunteer: ${inst.iv}${inst.ivp ? ` · ${inst.ivp}` : ""}` : ""}</div></div>}
+        {!creative && d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
+      </div>
+
+      {!creative && (() => {
+        const chips: React.ReactNode[] = [];
+        if (hall) chips.push(<span key="h" className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>);
+        if (d.feeAmt !== undefined && d.feeAmt !== "" && !visit && !temple) chips.push(<span key="fa" className="fg v"><Ic n="rupee" />Fee {inr(d.feeAmt)} per person</span>);
+        if (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple) chips.push(<span key="r" className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>);
+        let lnk: React.ReactNode = null;
+        if (status === "Submitted" && fctx) {
+          const h = hathaCheck(fctx, r), i = h ? null : ieCheck(fctx, r);
+          const edit = staff ? <Link key="fx" href={`/scheduling/${id}/edit`} className="fxl">Check fee or update</Link> : null;
+          if (h) {
+            const t = `Expected income ${rupees(h.inc)} minus hall rent ${rupees(h.rent)}${h.oe ? ` and other expenses ${rupees(h.oe)}` : ""} leaves ${rupees(h.left)} (minimum ${rupees(h.min)})`;
+            chips.push(<span key="lim" tabIndex={0} title={t} aria-label={t} className={`fg ${h.ok ? "y" : "n"} tip`}><Ic n={h.ok ? "check" : "alert"} />{h.ok ? "Covers teacher expenses" : "Short of teacher expenses"}</span>);
+            if (!h.ok) lnk = edit;
+          } else if (i) {
+            const t = `Hall rent ${rupees(i.rent)} against the limit of ${rupees(Math.round(i.lim))} (${IE_PCT}% of expected income ${rupees(i.inc)})`;
+            chips.push(<span key="lim" tabIndex={0} title={t} aria-label={t} className={`fg ${i.ok ? "y" : "n"} tip`}><Ic n={i.ok ? "check" : "alert"} />{i.ok ? `Within ${IE_PCT}% limit` : `Over ${IE_PCT}% limit`}</span>);
+            if (!i.ok) lnk = edit;
+          }
+        }
+        if (d.gamesGround && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="gg" className={`fg ${d.gamesGround === "Yes" ? "y" : "n"}`} title={d.gamesGround === "Yes" ? "Games ground available" : "No games ground"}><Ic n="ball" />Games ground</span>);
+        if (d.classMaterials && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="cm" className={`fg ${d.classMaterials === "Yes" ? "y" : "n"}`} title={d.classMaterials === "Yes" ? "Class materials arranged" : "Class materials not arranged"}><Ic n="folder" />Class materials</span>);
+        if (d.closingMorning === true || d.closingMorning === "Yes") chips.push(<span key="cl" className="fg v"><Ic n="clock" />Closing day: morning only</span>);
+        if (hatha) chips.push(<span key="rh" className="fg v"><Ic n="users" />Registration by centre</span>);
+        return chips.length ? <div className="flags" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>{chips}{lnk}</div> : null;
+      })()}
+
+      {(() => {
+        const progRows: React.ReactNode[] = [];
+        if (temple) {
+          const occ = temple.toc === "Other occasion" ? S(temple.ton) || "Other occasion" : S(temple.toc) || S(d.occasion);
+          if (occ) progRows.push(<div className="ln" key="oc"><Ic n="info" /><div><span className="xk">Occasion:</span> <b>{occ}</b></div></div>);
+          const off = Array.isArray(d.offerings) ? (d.offerings as string[]).join(", ") : "";
+          if (off && !creative) progRows.push(<div className="ln" key="of"><Ic n="info" /><div><span className="xk">Offerings:</span> <b>{off}</b></div></div>);
+          if (temple.tpe && !creative) progRows.push(<div className="ln" key="rd"><Ic n="users" /><div><span className="xk">Rudraksha Diksha:</span> <b>{S(temple.tpe)} expected</b></div></div>);
+          if (temple.tfo && !creative) progRows.push(<div className="ln" key="ls"><Ic n="users" /><div><span className="xk">Live streaming:</span> <b>{S(temple.tfo)} footfall</b></div></div>);
+          const fac = Array.isArray(temple.facilities) ? (temple.facilities as string[]).join(", ") : "";
+          if (fac && !creative) progRows.push(<div className="ln" key="fa"><Ic n="check" /><div><span className="xk">Facilities needed:</span> <b>{fac}</b></div></div>);
+          if (temple.tc && !creative) progRows.push(<div className="ln" key="tc"><Ic n="user" /><div><span className="xk">Temple contact:</span> <b>{S(temple.tc)}{temple.tph ? ` · ${S(temple.tph)}` : ""}</b></div></div>);
+        }
+        const visitRows: React.ReactNode[] = [];
+        if (visit && d.fee) visitRows.push(<div className="ln" key="vf"><Ic n="rupee" /><div><span className="xk">Fee, set by the centre:</span> <b>{inr(d.fee)} per person</b></div></div>);
+        if (d.regLink && !rlEditor) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={fixUrl(S(d.regLink))} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
+        const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
+        const secs = [
+          sec("Program", progRows), sec("Visit", visitRows),
+        ].filter(Boolean);
+        return secs.length ? <div className="xgs">{secs}</div> : null;
+      })()}
+
+      {webSub && (
+        <div className="info"><div className="ln"><Ic n="clock" /><div><b>Submitted for web update</b>{d.webSubmittedAt ? ` on ${String(d.webSubmittedAt).slice(0, 10).split("-").reverse().join("/")}` : ""}. It can take a few days to go live in the Ashram portal. The request moves to Web updated once it is marked updated.</div></div></div>
+      )}
+      {showSl && slLoaded && !slSaved && (
+        <div className="info"><div className="ln"><Ic n="ext" /><div>
+          <span className="xk">Short link for {r.cities?.name} {kindLabel(slKind!)}:</span>{" "}
+          {slCands.length ? (
+            <>
+              <b>Already in use.</b> Use this one in the Foundation portal.
+              {slCands.map((c) => <div key={c.url}><a className="lk" href={fixUrl(c.url)} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "")}</a><Cp text={c.url} on />{c.place ? <span className="sub"> · {c.place}</span> : null}</div>)}
+            </>
+          ) : (
+            <>
+              <b>New. Not used before.</b> Create this link in the Foundation portal, or choose your own.
+              <div><span>{slSuggest.replace(/^https?:\/\//, "")}</span><Cp text={slSuggest} on /> <span className="sub">suggested</span></div>
+            </>
+          )}
+        </div></div></div>
+      )}
+      {slSaved && (staff || status === "Web updated") && (
+        <div className="info"><div className="ln"><Ic n="ext" /><div><span className="xk">Registration link:</span> <a className="lk" href={fixUrl(slSaved)} target="_blank" rel="noreferrer">{slSaved.replace(/^https?:\/\//, "")}</a><Cp text={slSaved} on /></div></div></div>
+      )}
+      {rlEditor && (
+        <div className="info"><div className="ln"><Ic n="ext" /><div>
+          <span className="xk">Registration link:</span>{" "}
+          {rlOpen ? (
+            <>
+              <input className="tx" inputMode="url" placeholder="https://…" value={rlVal} onChange={(e) => setRlVal(e.target.value)} aria-label="Registration link" />
+              {!rlOk && <div className="sub">The link must start with http:// or https://.</div>}
+              <div className="acts"><button disabled={busy || !rlOk} onClick={saveRegLink}>Save link</button><button className="o" disabled={busy} onClick={() => setRlOpen(false)}>Cancel</button></div>
+            </>
+          ) : (
+            <>
+              {regLinkSaved ? <><a className="lk" href={fixUrl(regLinkSaved)} target="_blank" rel="noreferrer">{regLinkSaved.replace(/^https?:\/\//, "")}</a><Cp text={regLinkSaved} on /> </> : <span className="sub">none given. The website shows no Register button without one. </span>}
+              <button type="button" className="mll" onClick={() => { setRlVal(regLinkSaved); setRlOpen(true); }}>{regLinkSaved ? "Change" : "Add link"}</button>
+            </>
+          )}
+        </div></div></div>
+      )}
+      {!staff && !creative && (() => {
+        const c = creativeForCentre(r);
+        if (!c) return null;
+        const shown = r.creative_state === "Ready" || r.creative_state === "Shared";
+        return (
+          <div className="info">
+            <div className="ln"><Ic n="image" /><div><span className="xk">Creative:</span> <b>{c.label}</b></div></div>
+            {shown && (r.creative_links ?? []).map((l, i) => (
+              <div className="ln" key={i}><Ic n="image" /><div><a className="lk" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></div></div>
+            ))}
+          </div>
+        );
+      })()}
+
+      {reason && (status === "Cancelled" || status === "Postponed") && (
+        <div className="rb"><div className="why"><div>{status}: {reason}</div>
+          {cancelChangeOf(r) && (cancelChangeOf(r)?.needs ?? []).length ? <ChangeActs id={r.id} kind="cancel" needs={cancelChangeOf(r)?.needs} acks={cancelChangeOf(r)?.acks} onDone={() => { void done(); }} /> : null}
+        </div></div>
+      )}
+
+      {error && <div className="rb"><div className="why"><div>{error}</div></div></div>}
+
+      {sched && status === "Submitted" && (
+        <div className="rb">
+          <div className="info" style={{ background: "var(--chip)", borderRadius: 10, padding: "10px 12px", fontSize: 13 }}>
+            <div className="ln"><Ic n="person" /><div>
+              {mine && pick ? <><b>{lookup(pick)}</b> is booked for this on the Ishanga calendar, {shortRange(mine.start_date, mine.end_date)}. </> : null}
+              {optional && !pick ? `No ${who.toLowerCase()} is needed unless you choose one. ` : ""}
+              {!(mine && pick) && free.length ? <>Free{r.start_date ? ` on ${r.start_date === end ? dayWord(r.start_date).slice(4) : `${dayWord(r.start_date).slice(4)} to ${dayWord(end!).slice(4)}`}` : ""}: {free.slice(0, 5).map((t) => t.name).join(", ")}{free.length > 5 ? ` and ${free.length - 5} more` : ""}. </> : null}
+              {baseName(r.program_name) === "Monthly Satsang"
+                ? <Link href={`/scheduling/satsang?${new URLSearchParams({ ...(r.start_date ? { date: r.start_date } : {}), ...(r.cities?.name ? { centre: r.cities.name } : {}) }).toString()}`} className="lk">Plan in Satsang Ishanga Calendar</Link>
+                : <Link href={`/scheduling/ishangas?${new URLSearchParams({ ...(r.start_date ? { date: r.start_date } : {}), ...(r.end_date ? { to: r.end_date } : {}), ...(pick ? { teacher: pick } : {}) }).toString()}`} className="lk">View in Ishanga Calendar</Link>}
+            </div></div>
+          </div>
+          <div className="asg" style={{ marginTop: 10 }}>
+            <div className="asl">{who}{optional ? " (optional)" : ""}</div>
+            <div className="asr">
+              <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
+                <option value="">{ready ? `Select ${who}` : "Loading the list…"}</option>
+                {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
+                {r.teacher_id && !eligible.some((t) => t.id === r.teacher_id) && <option value={r.teacher_id}>{teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned"}</option>}
+              </select>
+            </div>
+            {sched && status === "Submitted" && (
+              <div style={{ marginTop: 14 }}>
+                <div className="sub" style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}><Ic n="sliders" />Choices for this request</div>
+                <div style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "0 12px", background: "var(--card)" }}>
+                  <ChoiceRow first icon="building" label="Registration" note={centreBy ? `The centre chose ${byName(centreBy)}.` : undefined} flag={centreBy && by !== centreBy ? "Differs from the centre's choice" : undefined}>
+                    <Seg disabled={busy} value={by} opts={[["Centre", "Centre program"], ["Ashram", "Foundation program"]]} onPick={(v) => { setAskOver(false); setDraft((q) => ({ ...q, schedBy: v })); }} />
+                  </ChoiceRow>
+                  <ChoiceRow icon="globe" label="Internal website" flag={setupPub && !pubOn ? "Program setting is to publish" : !setupPub && pubOn ? "Program setting is not to publish" : undefined}>
+                    <Seg disabled={busy} value={pubOn ? "on" : "off"} opts={[["on", "Publish"], ["off", "Skip"]]} onPick={(v) => {
+                      setAskOver(false);
+                      if (v === "on") { if (!setupPub && !linked) { setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published there.`); return; } setDraft((q) => (setupPub ? { ...q, webOff: false } : { ...q, webOn: true })); }
+                      else setDraft((q) => (setupPub ? { ...q, webOff: true } : { ...q, webOn: false }));
+                    }} />
+                  </ChoiceRow>
+                  {canSayVol && (
+                    <ChoiceRow icon="usercheck" label="Conducting volunteer assigned" note={volCentre ? `The centre said ${volCentre}.` : undefined} flag={volCentre && volAssigned !== volCentre ? "Differs from the centre's answer" : undefined}>
+                      <Seg disabled={busy} value={volAssigned} opts={[["Yes", "Yes"], ["No", "No"]]} onPick={(v) => { setAskOver(false); setDraft((q) => ({ ...q, schedVol: v })); }} />
+                    </ChoiceRow>
+                  )}
+                </div>
+              </div>
+            )}
+            {askOver && overrideNotes.length > 0 && (
+              <div className="why" style={{ marginTop: 10 }}><div><b>Before you confirm.</b> {overrideNotes.join(" ")} Do you want to continue?</div>
+                <div className="acts"><button disabled={busy} onClick={() => { setAskOver(false); void confirm(); }}>Confirm anyway</button>
+                  <button className="o" onClick={() => setAskOver(false)}>Go back</button></div></div>
+            )}
+            <div className="sub">{(optional ? "Pick a person if someone is going, or press Confirm below to go ahead without one. " : `Pick the ${who}, then press Confirm below. `) + (toWeb ? "Confirming sends the program to web update." : direct ? "Confirming publishes it on the website straight away." : "Confirming completes it. No web update is needed.")}</div>
+            {hallReq && <div className="why"><div>First mark the hall as booked in Edit request.</div></div>}
+            {needVenue && <div className="why"><div>Add the venue in Edit request first. The website listing needs it.</div></div>}
+            {addingVenue && <div className="sub">Adding the venue to the venue list…</div>}
+          </div>
+        </div>
+      )}
+
+      <VenueChange
+        part="notice"
+        r={r}
+        onDone={() => { void done(); }}
+        canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !isInst && (!r.start_date || r.start_date >= today)}
+        trip={travel}
+        needs={[
+          ...(toWeb ? ["web"] : []),
+          ...(r.creative_state ? ["creative"] : []),
+          ...(["Inner Engineering", "Monthly Satsang"].includes(baseName(r.program_name)) && (r.creative_state || r.message_delivered_at) ? ["comm"] : []),
+        ]}
+      />
+
+      <ContactChange part="notice" r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)} />
+
+      {boardStage && needBoardMl && (
+        <div className="rb"><BoardingMl r={r as unknown as { id: string; details: Record<string, unknown> | null }} canEdit required={needBoardMl} onSaved={() => { void done(); }} /></div>
+      )}
+      {mlStage && r.venue_id && r.venues && needMl && (
+        <div className="rb"><VenueMl r={r as unknown as VenueMlRow} canEdit required={needMl} onSaved={() => { void done(); }} /></div>
+      )}
+
+
+      {sched && (status === "Awaiting Web Update" || status === "Web updated") && (!r.start_date || r.start_date >= today) && (
+        <div className="rb">
+          <div className="sub" style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}><Ic n="sliders" />Changes after confirming</div>
+      <VenueChange
+        part="row"
+        r={r}
+        onDone={() => { void done(); }}
+        canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !isInst && (!r.start_date || r.start_date >= today)}
+        trip={travel}
+        needs={[
+          ...(toWeb ? ["web"] : []),
+          ...(r.creative_state ? ["creative"] : []),
+          ...(["Inner Engineering", "Monthly Satsang"].includes(baseName(r.program_name)) && (r.creative_state || r.message_delivered_at) ? ["comm"] : []),
+        ]}
+      />
+
+      <ContactChange part="row" r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)} />
+          <ChangeRow icon="usercheck" label={who} value={r.teacher_id ? lookup(r.teacher_id) ?? "" : "Not assigned"} action={r.teacher_id ? "Reassign" : "Assign"} open={asgOpen} onOpen={() => setAsgOpen(true)}>
+            <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
+              <option value="">Not assigned</option>
+              {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
+              {r.teacher_id && !eligible.some((t) => t.id === r.teacher_id) && <option value={r.teacher_id}>{teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned"}</option>}
+            </select>
+            <div className="why opt" style={{ marginTop: 8 }}>{r.teacher_id ? "Reassign" : "Assign"} anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Awaiting web update"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
+            <div className="acts" style={{ marginTop: 8 }}>
+              <button disabled={busy || pick === (r.teacher_id ?? "")} onClick={async () => { await assignOnly(); setAsgOpen(false); }}>{r.teacher_id ? "Reassign" : "Assign"}</button>
+              <button className="o" style={LINK_BTN} onClick={() => { setPick(r.teacher_id ?? ""); setAsgOpen(false); }}>Keep as it is</button>
+            </div>
+          </ChangeRow>
+        </div>
+      )}
+      {!creative && staff && (status === "Cancelled" || status === "Postponed") && r.teachers?.name && (
+        <div className="ln" style={{ marginTop: 12 }}><Ic n="person" /><div>{who} <b>{r.teachers.name}</b></div></div>
+      )}
+
+      {pending && (
+        <div className="rb">
+          <div className="why opt" style={{ color: "var(--ink)" }}>{lookup(pending.teacherId)} is planned on {pending.plans.map((x) => x.label).join(", ")} on these dates. Releasing removes that plan completely.</div>
+          <div className="acts" style={{ marginTop: 8 }}>
+            <button disabled={busy} onClick={() => (status === "Submitted" ? confirm(true) : assignOnly(true))}>Release and assign</button>
+            <button className="o" onClick={() => setPending(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {staff && status === "Awaiting Web Update" && canPub && !venueOk && (
+        <div className="rb"><div className="why"><div>This request has no venue yet. Use Add venue below. The website listing needs it.</div></div></div>
+      )}
+
+      {sched && status === "Submitted" && d.origin === "Public form" && (
+        <div className="rb">
+          {delAsk ? (
+            <div className="acts">
+              <button className="o dg" disabled={busy} style={{ marginLeft: 0 }} onClick={async () => {
+                setBusy(true); setError(null);
+                const { error } = await supabase.from("requests").delete().eq("id", id);
+                setBusy(false);
+                if (error) return setError(error.message);
+                onChanged();
+              }}>Yes, delete it</button>
+              <button className="o" onClick={() => setDelAsk(false)}>Keep it</button>
+            </div>
+          ) : (
+            <div className="acts"><button className="o dg" style={{ marginLeft: 0 }} onClick={() => setDelAsk(true)}>Delete as spam</button></div>
+          )}
+        </div>
+      )}
+
+      {!creative && (cxOpen ? (
+        <div className="rb">
+          <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>Cancel this program</div>
+          <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason (kept with the request)" aria-label="Reason" />
+          <div className="sub" style={{ marginTop: 6 }}>A cancelled program stays in Cancelled. If it happens later, the centre coordinator raises a new request.</div>
+          <div className="acts" style={{ marginTop: 8 }}>
+            <button className="o dg" disabled={busy || !why.trim()} onClick={() => stop("Cancelled")} style={{ marginLeft: 0 }}>Cancel program</button>
+            <button className="o" onClick={() => { setCx(null); setCxOpen(false); }}>Keep it</button>
+          </div>
+        </div>
+      ) : (
+        <div className="acts" style={{ marginTop: 12 }}>
+          {sched && status === "Submitted" && pastProg && <span className="sub">The program date has passed, so it cannot be confirmed. Cancel it if it did not run.</span>}
+          {sched && status === "Submitted" && !pastProg && <button disabled={busy || !ready || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => { if (overrideNotes.length && !askOver) setAskOver(true); else void confirm(); }}>Confirm</button>}
+          {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none", gap: 6 }}><Ic n="edit" />Edit request</Link>}
+          {staff && status === "Awaiting Web Update" && !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today && <span className="sub">The program date has passed, so it is no longer put on the website. Cancel it if it did not run.</span>}
+          {staff && status === "Awaiting Web Update" && !((r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today) && (askAshram
+            ? <div className="rb" style={{ width: "100%", background: "var(--chip)", borderRadius: 10, padding: 12 }}>
+                <div style={{ fontWeight: 600, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}><Ic n="globe" />Is this live in the Foundation portal?</div>
+                {isSat && (
+                  <div className="f" style={{ gridTemplateColumns: "1fr", marginBottom: 10 }}>
+                    <div>
+                      <label htmlFor="sat_u">Registration link (Monthly Satsang)</label>
+                      <input id="sat_u" inputMode="url" placeholder="https://isha.co/satsang" value={slUrl} onChange={(e) => setSlUrl(e.target.value)} />
+                      <div className="sub" style={{ marginTop: 4 }}>{slUrl.trim() === SAT_DEFAULT ? "Default link. The visitor picks their centre on that page. Paste the centre's own link here if you have one." : "Used for the Register button on the website for this program only."}</div>
+                    </div>
+                  </div>
+                )}
+                {slKind && (
+                  <div className="f" style={{ gridTemplateColumns: "1fr", marginBottom: 10 }}>
+                    <div>
+                      <label htmlFor="sl_u">Registration short link ({kindLabel(slKind)})</label>
+                      <input id="sl_u" inputMode="url" placeholder="https://isha.co/…" value={slUrl} onChange={(e) => setSlUrl(e.target.value)} />
+                      <div className="sub" style={{ marginTop: 4 }}>{slCands.some((c) => c.url === slUrl.trim()) ? "From the short link map." : "Not in the short link map yet. It is saved there for next time."}</div>
+                    </div>
+                  </div>
+                )}
+                <div className="acts" style={{ marginTop: 0 }}>
+                  <button disabled={busy || !slOk || ((!!slKind || isSat) && !slUrl.trim())} onClick={async () => { await saveShortLink(); setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
+                  <button className="o" style={LINK_BTN} onClick={() => setAskAshram(false)}>Not yet</button>
+                </div>
+              </div>
+            : <button disabled={busy || !ready || (canPub && !venueOk)} onClick={() => { if (unlinked && pubOn) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else if (webSub) setAskAshram(true); else void submitForWeb(); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{by === "Centre" ? (canPub ? "Web update" : "Mark web updated") : webSub ? "Mark web updated" : "Submitted for web update"}</button>)}
+          {staff && status === "Awaiting Web Update" && webSub && !askAshram && <button className="o" disabled={busy} onClick={() => undoSubmitted()}>Not submitted yet</button>}
+          {staff && status === "Web updated" && <button className="o" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
+          {staff && status === "Postponed" && nextOk.some((n) => n.to === "Submitted") && (
+            <button className="o" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>
+          )}
+          {!creative && (
+            <span style={{ marginLeft: "auto", display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className="o" style={{ border: 0, background: "transparent", color: "var(--mut)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setShowHist(!showHist)}><Ic n="clock" />{showHist ? "Hide history" : `History (${hist.length})`}</button>
+              {canStop && <button className="o dg" style={{ border: 0, background: "transparent", color: "var(--no)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setCxOpen(true)}><Ic n="xc" />Cancel program</button>}
+            </span>
+          )}
+          {(!staff || (!sched && status === "Submitted")) && <span className="sub">The scheduling team will confirm this request.</span>}
+        </div>
+      ))}
+
+      {extra}
+
+      {!creative && showHist && (
+      <div className="rb xg">
+        {showHist && (
+          <div style={{ marginTop: 8 }}>
+            {hist.map((h) => (
+              <div className="actr" key={h.id}><span className="when">{new Date(h.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span><span>{h.action} <span className="sub">— {h.by_email}</span></span></div>
+            ))}
+            {hist.length === 0 && <div className="sub">No history yet.</div>}
+          </div>
+        )}
+      </div>
+      )}
+    </div>
+  );
+}
