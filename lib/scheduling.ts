@@ -77,6 +77,8 @@ export type ProgramSetup = {
   assignment: string | null;
   centre_requestable: boolean;
   internal_portal?: boolean;
+  centre_can_choose?: boolean;
+  centre_can_say_assigned?: boolean;
   centre_specific: boolean;
   default_city_id: string | null;
   note: string | null;
@@ -222,7 +224,7 @@ export const cancelNoticeOf = (r: { details?: Record<string, unknown> | null }):
   const v = r.details?.cancelChange as CancelChange | undefined;
   return v && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
 };
-export const VC_TEAMS: Record<string, string> = { web: "Web update (Ashram portal)", creative: "Creative (poster)", comm: "Communication (message)" };
+export const VC_TEAMS: Record<string, string> = { web: "Web update (Foundation portal)", creative: "Creative (poster)", comm: "Communication (message)" };
 export const VC_DONE: Record<string, string> = { web: "Portal updated", creative: "Poster updated", comm: "Message resent" };
 
 

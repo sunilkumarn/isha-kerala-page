@@ -46,14 +46,14 @@ type S = {
   practices: Record<string, Practice>;
   visit: Record<string, string>; inst: Record<string, string>;
   temple: Record<string, string>; tof: string[]; tfa: string[];
-  hall: string; rent: string; reg: string; venueId: string; venueText: string; venueMl: string; pin: string; map: string; rl: string;
+  hall: string; rent: string; reg: string; venueId: string; venueText: string; venueMl: string; pin: string; map: string; rl: string; regBy: string; volAssigned: string;
   c1: string; c2: string; games: string; mats: string; cn: string; cp: string; csame: boolean; note: string;
 };
 const EMPTY: S = {
   cityId: "", place: "", sender: "", sphone: "", pg: "", sp: "", vt: "One day Ashram Visit", aud: "Public", language: "", days: "7",
   start: "", end: "", batches: [], closingMorning: false, youth: "No", practices: {},
   visit: {}, inst: {}, temple: {}, tof: [], tfa: [],
-  hall: "", rent: "", reg: "", venueId: "", venueText: "", venueMl: "", pin: "", map: "", rl: "",
+  hall: "", rent: "", reg: "", venueId: "", venueText: "", venueMl: "", pin: "", map: "", rl: "", regBy: "", volAssigned: "",
   c1: "", c2: "", games: "", mats: "", cn: "", cp: "", csame: false, note: "",
 };
 
@@ -243,7 +243,19 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const isTemple = base === "Temple offerings";
   const isHatha = base === "Hatha Yoga";
   // Programs the centre runs publish straight to the website, so the centre gives the registration link here. Ashram programs get it at the web update step.
-  const centreRegLink = !!base && !isVisit && !!chosen && chosen.conducted_by !== "Ashram" && chosen.show_reg_link !== false;
+  // When the program lets the centre choose, the centre picks Centre program or Foundation program; the program's Registration setting is what it sees first.
+  const canChoose = !!chosen?.centre_can_choose && !isVisit;
+  const defaultReg = chosen?.conducted_by === "Centre" ? "Centre" : "Ashram";
+  const regBy = canChoose ? (s.regBy === "Centre" || s.regBy === "Ashram" ? s.regBy : defaultReg) : (chosen?.conducted_by ?? "");
+  const canSayVol = !!chosen?.centre_can_say_assigned && chosen.assignment !== "None";
+  const volAssigned = s.volAssigned === "Yes" ? "Yes" : "No";
+  const prevProgram = useRef(program);
+  useEffect(() => {
+    if (prevProgram.current === program) return;
+    if (prevProgram.current) setS((p) => (p.regBy || p.volAssigned ? { ...p, regBy: "", volAssigned: "" } : p));
+    prevProgram.current = program;
+  }, [program]);
+  const centreRegLink = !!base && !isVisit && !!chosen && regBy !== "Ashram" && chosen.show_reg_link !== false;
   const meeting = !!chosen?.venue_optional;
   const isIE = base === "Inner Engineering";
   const isPrivate = program === privName;
@@ -346,6 +358,8 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       creativeName: s.cn, creativePhone: s.cp, note: s.note.trim(),
       ...(isHatha ? { practices } : {}),
       ...(!isVisit && centreRegLink ? { regLink: s.rl.trim() } : {}),
+      ...(canChoose ? { regBy } : {}),
+      ...(canSayVol ? { volAssigned } : {}),
       ...(isVisit ? { visitType: s.vt, boarding: s.visit.vb, boardingMl: (s.visit.vbm ?? "").trim(), departDate: s.visit.vdd, departTime: s.visit.vdt, arriveDate: s.visit.vad, arriveTime: s.visit.vat, regLink: s.visit.vr, fee: s.visit.vf } : {}),
       ...(isPrivate ? { institution: { ...s.inst, same: instSame ? "Yes" : "No", ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}),
       ...(isTemple ? { occasion: s.temple.toc === "Other occasion" ? s.temple.ton || "Other occasion" : s.temple.toc, offerings: s.tof, temple: { ...s.temple, facilities: s.tfa } } : {}),
@@ -645,6 +659,32 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="Games ground" hide={!isIE}><Seg name="games" list={YN} value={s.games} onChange={(v) => set("games", v)} /></Field>
               <Field label="Class materials" hide={!isIE}><Seg name="mats" list={YN} value={s.mats} onChange={(v) => set("mats", v)} /></Field>
             </div>
+          </div>
+        </section>
+      )}
+
+      {canChoose && (
+        <section className="card">
+          <h2>Centre program or Foundation program</h2>
+          <div className="stack">
+            <Field label="This program is" hint="Centre program: your centre takes the registrations. Foundation program: registration is on the Foundation portal. The scheduler may change this.">
+              <select value={regBy} onChange={(e) => set("regBy", e.target.value)}>
+                <option value="Centre">Centre program</option><option value="Ashram">Foundation program</option>
+              </select>
+            </Field>
+          </div>
+        </section>
+      )}
+
+      {canSayVol && (
+        <section className="card">
+          <h2>Conducting volunteer</h2>
+          <div className="stack">
+            <Field label="Is a conducting volunteer already assigned?" hint="Choose Yes if your centre already has the volunteer who will conduct this. The scheduler can change this when confirming.">
+              <select value={volAssigned} onChange={(e) => set("volAssigned", e.target.value)}>
+                <option value="No">No</option><option value="Yes">Yes</option>
+              </select>
+            </Field>
           </div>
         </section>
       )}

@@ -13,7 +13,7 @@ type P = { name: string; active: boolean; conducted_by: string | null; fee: stri
 type Pub = { id: string | number; name: string };
 
 const base = (n: string) => n.replace(/ \(Private institution\)$/, "");
-const web = (p: P) => (p.conducted_by === "Per request" ? "Per request" : p.conducted_by === "Ashram" ? "Ashram" : p.conducted_by === "Centre" ? "Centre" : "Per request");
+const web = (p: P) => (p.conducted_by === "Centre" ? "Centre program" : "Foundation program");
 
 /** The list only shows how each program is set up. Everything is changed on the edit page. */
 export default function ProgramSetupList() {

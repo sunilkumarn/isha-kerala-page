@@ -68,7 +68,7 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone 
             <div className="vct"><Ic n="pin" /> <b>{vc.kind === "boarding" ? "Boarding point" : "Venue"} changed on {dmy(vc.at)}</b></div>
             <div className="vcl"><span className="vco">{vc.fromName}</span> <span aria-hidden="true">→</span> <b>{vc.toName}</b></div>
             {vc.reason ? <div className="sub">Reason: {vc.reason}</div> : null}
-            {(vc.needs ?? []).includes("web") && !vc.acks?.web && r.status !== "Awaiting Web Update" ? <div className="sub">The website listing and the Ashram portal still show the old {vc.kind === "boarding" ? "boarding point" : "venue"} until the portal is updated.</div> : null}
+            {(vc.needs ?? []).includes("web") && !vc.acks?.web && r.status !== "Awaiting Web Update" ? <div className="sub">The website listing and the Foundation portal still show the old {vc.kind === "boarding" ? "boarding point" : "venue"} until the portal is updated.</div> : null}
             <ChangeActs id={r.id} kind="venue" needs={(vc.needs ?? []).filter((t) => t !== "web" || r.status !== "Awaiting Web Update")} acks={vc.acks} onDone={onDone} />
           </div>
         </div>

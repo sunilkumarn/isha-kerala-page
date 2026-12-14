@@ -13,7 +13,7 @@ import { SetPage } from "../../../SetPage";
 type Setup = {
   name: string; active: boolean; conducted_by: string; fee: string; assignment: string; capabilities: string[]; internal_portal: boolean;
   centre_requestable: boolean; note: string; form_group: string | null; ask_language: string; program_id: string | number | null;
-  regional_ok: boolean; venue_optional: boolean; show_reg_link: boolean; custom_creatives: boolean; custom_items: string[]; custom_languages: Record<string, string[]>;
+  regional_ok: boolean; venue_optional: boolean; show_reg_link: boolean; centre_can_choose: boolean; centre_can_say_assigned: boolean; custom_creatives: boolean; custom_items: string[]; custom_languages: Record<string, string[]>;
 };
 type Pub = { id: string | number; name: string; sub_text: string | null; parent_id: string | number | null; image_url: string | null; colour: string | null; details_external: boolean | null; external_link: string | null };
 type PubForm = { name: string; sub: string; parent: string; details_external: boolean; link: string; colour: string; image_url: string | null; file: File | null };
@@ -22,7 +22,7 @@ const CAPL = ["IE", "90 day", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const NEWG = "__new";
 const TABS = ["Request form", "Public website", "Fee and assignment", "Creatives"] as const;
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
-const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, ask_language: "optional", program_id: null, regional_ok: false, venue_optional: false, show_reg_link: true, custom_creatives: false, custom_items: [], custom_languages: {} };
+const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, ask_language: "optional", program_id: null, regional_ok: false, venue_optional: false, show_reg_link: true, centre_can_choose: false, centre_can_say_assigned: false, custom_creatives: false, custom_items: [], custom_languages: {} };
 const toPubForm = (p: Pub | undefined, name: string): PubForm => ({ name: p?.name ?? name, sub: p?.sub_text ?? "", parent: p?.parent_id != null ? String(p.parent_id) : "", details_external: !!p?.details_external, link: p?.external_link ?? "", colour: p?.colour ?? "", image_url: p?.image_url ?? null, file: null });
 
 export default function ProgramEditPage() {
@@ -67,7 +67,7 @@ export default function ProgramEditPage() {
         if (!r) setMsg("This program was not found.");
         else {
           setOrig(n);
-          setS({ ...EMPTY, ...r, note: r.note ?? "", fee: r.fee ?? "Free", assignment: r.assignment ?? "Optional", conducted_by: r.conducted_by ?? "Per request", capabilities: r.capabilities ?? [], ask_language: r.ask_language ?? "optional", form_group: r.form_group ?? null, regional_ok: !!r.regional_ok, venue_optional: !!r.venue_optional, show_reg_link: r.show_reg_link !== false, custom_creatives: !!r.custom_creatives, custom_items: r.custom_items ?? [], custom_languages: r.custom_languages ?? {} });
+          setS({ ...EMPTY, ...r, note: r.note ?? "", fee: r.fee ?? "Free", assignment: r.assignment ?? "Optional", conducted_by: r.conducted_by === "Centre" ? "Centre" : "Ashram", centre_can_choose: !!r.centre_can_choose || r.conducted_by === "Per request", centre_can_say_assigned: !!r.centre_can_say_assigned, capabilities: r.capabilities ?? [], ask_language: r.ask_language ?? "optional", form_group: r.form_group ?? null, regional_ok: !!r.regional_ok, venue_optional: !!r.venue_optional, show_reg_link: r.show_reg_link !== false, custom_creatives: !!r.custom_creatives, custom_items: r.custom_items ?? [], custom_languages: r.custom_languages ?? {} });
           const lk = r.program_id != null ? String(r.program_id) : "";
           setLink(lk);
           setPf(toPubForm(pl.find((x) => String(x.id) === lk), r.name));
@@ -89,7 +89,7 @@ export default function ProgramEditPage() {
     if (s.form_group === NEWG && !newGroup.trim()) return "Type the name of the new group.";
     if (link && !pf.name.trim()) return "The public program needs a name.";
     if (link && pf.details_external && !pf.link.trim()) return "Enter the details link, or untick the external details page.";
-    if (link === "" && s.internal_portal && s.conducted_by !== "Per request") return "A program that is published on the website needs a public program. Choose one on the Public website tab, or untick publishing.";
+    if (link === "" && s.internal_portal) return "A program that is published on the website needs a public program. Choose one on the Public website tab, or untick publishing.";
     return null;
   };
 
@@ -136,7 +136,7 @@ export default function ProgramEditPage() {
       const group = s.form_group === NEWG ? newGroup.trim() : s.form_group || null;
       const row = {
         active: s.active, conducted_by: s.conducted_by, assignment: s.assignment, capabilities: s.capabilities, internal_portal: s.internal_portal,
-        centre_requestable: s.centre_requestable, note: s.note.trim() || null, form_group: group, ask_language: s.ask_language, program_id: programId, regional_ok: s.regional_ok, venue_optional: s.venue_optional, show_reg_link: s.show_reg_link,
+        centre_requestable: s.centre_requestable, note: s.note.trim() || null, form_group: group, ask_language: s.ask_language, program_id: programId, regional_ok: s.regional_ok, venue_optional: s.venue_optional, show_reg_link: s.show_reg_link, centre_can_choose: s.centre_can_choose, centre_can_say_assigned: s.assignment !== "None" && s.centre_can_say_assigned,
       };
       const r = orig
         ? await supabase.from("program_setup").update(row).eq("name", orig)
@@ -197,19 +197,20 @@ export default function ProgramEditPage() {
           {tab === "Public website" && (
             <div className="f" style={{ marginTop: 12 }}>
               <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.show_reg_link} disabled={dis} onChange={(e) => set({ show_reg_link: e.target.checked })} /> Show the registration link on the website. Off: only the contact number is shown.</label>
-              <L t="Registration">
+              <L t={s.centre_can_choose ? "Default for the centre" : "Registration"}>
                 <select value={s.conducted_by} disabled={dis} onChange={(e) => set({ conducted_by: e.target.value, internal_portal: e.target.value === "Ashram" ? s.internal_portal !== false : s.internal_portal })}>
-                  <option value="Ashram">Ashram (goes through web update)</option><option value="Centre">Centre (publishes on Confirm)</option><option value="Per request">Per request (scheduler chooses)</option>
+                  <option value="Ashram">Foundation program (registration on the Foundation portal, goes through web update)</option><option value="Centre">Centre program (the centre registers, publishes on Confirm)</option>
                 </select>
               </L>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.internal_portal} disabled={dis} onChange={(e) => set({ internal_portal: e.target.checked })} /> Publish to our website</label>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.centre_can_choose} disabled={dis} onChange={(e) => set({ centre_can_choose: e.target.checked, conducted_by: e.target.checked && s.conducted_by === "Per request" ? "Ashram" : s.conducted_by })} /> Let the centre choose Centre program or Foundation program on the request form. The setting above is what the centre sees first, and the scheduler sees the centre's choice.</label>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.internal_portal} disabled={dis} onChange={(e) => set({ internal_portal: e.target.checked })} /> Publish on our internal website. This is the default for each request, and the scheduler can turn it off for one request.</label>
               <L t="Public program it publishes to">
                 <select value={link} disabled={dis} onChange={(e) => pickLink(e.target.value)}>
                   <option value="">Not linked</option>
                   {pubs.map((p) => <option key={String(p.id)} value={String(p.id)}>{p.name}</option>)}
                   <option value={NEWG}>Create a new public program…</option>
                 </select>
-                {!link && s.internal_portal && s.conducted_by !== "Per request" && <div className="sub">Needed to publish. Choose one or create a new one.</div>}
+                {!link && s.internal_portal && <div className="sub">Needed to publish. Choose one or create a new one.</div>}
               </L>
               {link && (
                 <>
@@ -283,6 +284,9 @@ export default function ProgramEditPage() {
                 <select value={s.assignment} disabled={dis} onChange={(e) => set({ assignment: e.target.value })}><option>Required</option><option>Optional</option><option>None</option></select>
                 <div className="sub">None means nobody is assigned and the Ishanga picker is not shown.</div>
               </L>
+              {s.assignment !== "None" && (
+                <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}><input type="checkbox" checked={s.centre_can_say_assigned} disabled={dis} onChange={(e) => set({ centre_can_say_assigned: e.target.checked })} /> Let the centre say on the request form whether a conducting volunteer is already assigned (Yes or No). The scheduler can change this when confirming. Yes means nobody needs to be picked.</label>
+              )}
               <L t="Can be assigned to (any one)">
                 <div>
                   {CAPL.map((c) => (

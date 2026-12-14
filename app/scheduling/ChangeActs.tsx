@@ -14,7 +14,7 @@ export default function ChangeActs({ id, kind, needs, acks, onDone }: { id: stri
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const list = needs ?? [];
-  const labels: Record<string, string> = kind === "cancel" ? { web: "Web update (Ashram portal)", creative: "Creative (stop the poster)", comm: "Communication (tell the groups)" } : VC_TEAMS;
+  const labels: Record<string, string> = kind === "cancel" ? { web: "Web update (Foundation portal)", creative: "Creative (stop the poster)", comm: "Communication (tell the groups)" } : VC_TEAMS;
   const doneTxt: Record<string, string> = kind === "cancel" ? { web: "Mark portal updated", creative: "Mark creative stopped", comm: "Mark groups told" } : Object.fromEntries(Object.entries(VC_DONE).map(([k, v]) => [k, `Mark ${v.toLowerCase()}`]));
   if (!list.length) return null;
   const go = async (t: string) => {
