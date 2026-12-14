@@ -46,14 +46,14 @@ type S = {
   practices: Record<string, Practice>;
   visit: Record<string, string>; inst: Record<string, string>;
   temple: Record<string, string>; tof: string[]; tfa: string[];
-  hall: string; rent: string; reg: string; venueId: string; venueText: string; venueMl: string; pin: string; map: string; rl: string; regBy: string; volAssigned: string;
+  hall: string; rent: string; reg: string; venueId: string; venueText: string; venueMl: string; pin: string; map: string; rl: string; regBy: string; volAssigned: string; otherName: string;
   c1: string; c2: string; games: string; mats: string; cn: string; cp: string; csame: boolean; note: string;
 };
 const EMPTY: S = {
   cityId: "", place: "", sender: "", sphone: "", pg: "", sp: "", vt: "One day Ashram Visit", aud: "Public", language: "", days: "7",
   start: "", end: "", batches: [], closingMorning: false, youth: "No", practices: {},
   visit: {}, inst: {}, temple: {}, tof: [], tfa: [],
-  hall: "", rent: "", reg: "", venueId: "", venueText: "", venueMl: "", pin: "", map: "", rl: "", regBy: "", volAssigned: "",
+  hall: "", rent: "", reg: "", venueId: "", venueText: "", venueMl: "", pin: "", map: "", rl: "", regBy: "", volAssigned: "", otherName: "",
   c1: "", c2: "", games: "", mats: "", cn: "", cp: "", csame: false, note: "",
 };
 
@@ -310,6 +310,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     if (!s.cityId) return "Choose the centre.";
     if (!program) return "Choose the program.";
     if (inGroup && !s.sp) return "Choose which program inside the group.";
+    if (base === "Other" && !s.otherName.trim()) return "Enter the name of the program.";
     if (!who && (!s.sender.trim() || s.sphone.replace(/\D/g, "").length < 10)) return `Your ${!s.sender.trim() ? "name" : "mobile number"} is missing from your profile. Ask the admin to add it under People, then reload this page.`;
     if (!s.sender.trim()) return "Enter the name of the person who asked for this program.";
     if (s.sphone.replace(/\D/g, "").length < 10) return "Enter their 10 digit contact number.";
@@ -370,6 +371,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       creativeName: s.cn, creativePhone: s.cp, note: s.note.trim(),
       ...(isHatha ? { practices } : {}),
       ...(!isVisit && centreRegLink ? { regLink: s.rl.trim() } : {}),
+      ...(base === "Other" ? { otherName: s.otherName.trim() } : {}),
       ...(canChoose ? { regBy } : {}),
       ...(canSayVol ? { volAssigned } : {}),
       ...(isVisit ? { visitType: s.vt, boarding: s.visit.vb, boardingMl: (s.visit.vbm ?? "").trim(), departDate: s.visit.vdd, departTime: s.visit.vdt, arriveDate: s.visit.vad, arriveTime: s.visit.vat, regLink: s.visit.vr, fee: s.visit.vf } : {}),
@@ -482,6 +484,11 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             </Field>
           )}
           {chosen?.note && <div className="hint">{chosen.note}</div>}
+          {base === "Other" && (
+            <Field label="Program name" req hint="What is this program called? It shows on the request as Other and this name. It is not listed on the public website.">
+              <input maxLength={80} value={s.otherName} onChange={(e) => set("otherName", e.target.value)} autoComplete="off" />
+            </Field>
+          )}
           <Field label="Conducted for" req hide={!canPrivate}>
             <Seg name="aud" list={["Public", "Private institution"]} value={s.aud} onChange={(v) => set("aud", v)} />
           </Field>

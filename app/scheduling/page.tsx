@@ -5,7 +5,7 @@ import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState }
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { centreLabel, creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, type RequestRow } from "@/lib/scheduling";
+import { centreLabel, creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, progTitle, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
@@ -83,7 +83,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; 
         <Tile r={r} />
         <div className="mid">
           <div className="cen">{centreLabel(r)}</div>
-          <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
+          <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
@@ -160,7 +160,7 @@ function Home() {
   const [adf, setAdf] = useState("all");
   const load = useCallback(async () => {
     const cols = slim
-      ? "id, city_id, program_name, status, start_date, end_date, language, teacher_id, created_at, updated_at, sender:details->>sender, place:details->>place, vc:details->venueChange, cc:details->contactChange, cxr:details->>cxReason, cities(name)"
+      ? "id, city_id, program_name, status, start_date, end_date, language, teacher_id, created_at, updated_at, sender:details->>sender, place:details->>place, otherName:details->>otherName, vc:details->venueChange, cc:details->contactChange, cxr:details->>cxReason, cities(name)"
       : "id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, name_ml, address_ml, ml_source), teachers(name)";
     // The three reads do not depend on each other, so they go out together. Program setup rarely changes, so it comes from the cache.
     const reqQ = supabase.from("requests").select(cols).order("start_date", { ascending: true, nullsFirst: false }).limit(1000);
@@ -261,7 +261,7 @@ function Home() {
       if (older && waitDays(r) <= older) return false;
       if (!needle) return true;
       const d = (r.details ?? {}) as Record<string, unknown>;
-      return [r.id, r.cities?.name, d.place, r.program_name, r.teachers?.name, r.language, d.sender, r.start_date ? fmt(r.start_date) : "", r.end_date ? fmt(r.end_date) : ""].join(" ").toLowerCase().includes(needle);
+      return [r.id, r.cities?.name, d.place, r.program_name, d.otherName, r.teachers?.name, r.language, d.sender, r.start_date ? fmt(r.start_date) : "", r.end_date ? fmt(r.end_date) : ""].join(" ").toLowerCase().includes(needle);
     });
     rs = rs.slice();
     // Each choice sorts on its own field, with the raised time as the tie-break so the order never jumps.
@@ -417,7 +417,7 @@ function Home() {
             </div>
             {aiShown.slice(0, 8).map((x) => (
               <button key={x.r.id} className={`ova k-${x.k}`} onClick={() => go(x.r.status === "Cancelled" ? "cx" : x.r.status === "Awaiting Web Update" ? "conf" : x.r.status === "Web updated" ? "live" : "req", { q: x.r.id })}>
-                <span className="ovat"><b>{baseName(x.r.program_name)} · {centreLabel(x.r)}</b><small>{x.line}</small>
+                <span className="ovat"><b>{progTitle(baseName(x.r.program_name), x.r as never)} · {centreLabel(x.r)}</b><small>{x.line}</small>
                   {x.pend && x.pend.length > 0 && <span className="ovpl">{x.pend.map((t) => <em key={t}>{t} pending</em>)}</span>}</span>
                 <span className="ovh">{x.holder}</span>
                 <span className={`ovtg t-${x.k}`}>{x.tag}</span>
@@ -559,7 +559,7 @@ function Home() {
                 const its = Array.isArray(d.items) ? d.items.join(", ") : d.item ?? "Custom creative";
                 return (
                   <div key={r.id} className="ln" style={{ justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                    <div><b>{its}</b><div className="sub">{r.program_name} · {r.cities?.name ?? ""}{r.start_date ? ` · ${fmt(r.start_date)}` : ""}</div></div>
+                    <div><b>{its}</b><div className="sub">{progTitle(r.program_name, r as never)} · {r.cities?.name ?? ""}{r.start_date ? ` · ${fmt(r.start_date)}` : ""}</div></div>
                     <span className="sub">{ccState(r)}</span>
                   </div>
                 );

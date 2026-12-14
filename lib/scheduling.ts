@@ -224,6 +224,11 @@ export const cancelNoticeOf = (r: { details?: Record<string, unknown> | null }):
   const v = r.details?.cancelChange as CancelChange | undefined;
   return v && Date.now() - Date.parse(v.at) < 14 * 864e5 ? v : null;
 };
+/** What to call a request in lists: "Other" shows the name the centre typed. */
+export const progTitle = (prog: string, r: { details?: Record<string, unknown> | null; otherName?: unknown }) => {
+  const n = String(r.details?.otherName ?? r.otherName ?? "").trim();
+  return prog === "Other" && n ? `Other: ${n}` : prog;
+};
 export const VC_TEAMS: Record<string, string> = { web: "Web update (Foundation portal)", creative: "Creative (poster)", comm: "Communication (message)" };
 export const VC_DONE: Record<string, string> = { web: "Portal updated", creative: "Poster updated", comm: "Message resent" };
 
