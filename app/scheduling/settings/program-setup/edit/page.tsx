@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Children, useEffect, useState } from "react";
+import { Children, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { isAdmin, isCreativeCoordinator } from "@/lib/scheduling";
 import { slugify } from "@/lib/slugify";
@@ -67,6 +67,8 @@ export default function ProgramEditPage() {
   const [pickedColour, setPickedColour] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const msgRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (msg) msgRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [msg]);   // the message is next to Save, so it is seen wherever the person was on the page
   const set = (p: Partial<Setup>) => setS((x) => ({ ...x, ...p }));
 
   useEffect(() => {
@@ -129,7 +131,7 @@ export default function ProgramEditPage() {
       return;
     }
     const bad = validate();
-    if (bad) return setMsg(bad);
+    if (bad) { setMsg(bad); if (/public program|details link/i.test(bad)) setTab("Public website"); msgRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
     setBusy(true); setMsg(null);
     try {
       let programId: string | number | null = link && link !== NEWG ? link : null;
@@ -161,9 +163,10 @@ export default function ProgramEditPage() {
         centre_requestable: s.centre_requestable, note: s.note.trim() || null, form_group: group, ask_language: s.ask_language, program_id: programId, regional_ok: s.regional_ok, venue_optional: s.venue_optional, show_reg_link: s.show_reg_link, centre_can_choose: s.centre_can_choose, centre_can_say_assigned: s.assignment !== "None" && s.centre_can_say_assigned,
       };
       const r = orig
-        ? await supabase.from("program_setup").update(row).eq("name", orig)
+        ? await supabase.from("program_setup").update(row).eq("name", orig).select("name")
         : await supabase.from("program_setup").insert({ ...row, name: s.name.trim(), fee: s.fee, centre_specific: false });
       if (r.error) throw new Error(r.error.code === "23505" ? "A program with this name already exists." : r.error.message);
+      if (orig && !(r.data as unknown[] | null)?.length) throw new Error("Nothing was saved. Your account may not be allowed to change program setup, or this program no longer exists.");   // an update that matches no row gives no error of its own
       if (orig || s.custom_creatives) await saveCustom(orig ?? s.name.trim());
       invalidate("ps-", "cities");
       router.push("/scheduling/settings/program-setup");
@@ -185,7 +188,6 @@ export default function ProgramEditPage() {
           <div className="tabs" role="tablist" style={{ display: "flex" }}>
             {TABS.filter((t) => !creativeOnly || t === "Creatives").map((t) => <button key={t} role="tab" aria-selected={tab === t} className={`tb${tab === t ? " on" : ""}`} onClick={() => setTab(t)}>{t}</button>)}
           </div>
-          {msg && <div className="sub" role="status" style={{ marginTop: 10 }}>{msg}</div>}
 
           {tab === "Request form" && (
             <div>
@@ -326,6 +328,7 @@ export default function ProgramEditPage() {
             </div>
           )}
 
+          {msg && <div ref={msgRef} className="why" role="alert" style={{ marginTop: 14 }}><div>{msg}</div></div>}
           <div className="acts" style={{ marginTop: 14 }}>
             {ed && <button disabled={busy} onClick={save}>{orig ? "Save changes" : "Create program"}</button>}
             <button className="o" onClick={() => router.push("/scheduling/settings/program-setup")}>{ed ? "Cancel" : "Back"}</button>

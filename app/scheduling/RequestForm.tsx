@@ -57,9 +57,11 @@ const EMPTY: S = {
   c1: "", c2: "", games: "", mats: "", cn: "", cp: "", csame: false, note: "",
 };
 
+// Two or three short options read as one joined switch; the long lists of programs stay as tiles.
 function Seg({ name, list, value, onChange, tiles }: { name: string; list: string[]; value: string; onChange: (v: string) => void; tiles?: boolean }) {
+  const joined = !tiles && list.length >= 2 && list.length <= 3;
   return (
-    <div className={`sg ${tiles ? "tiles" : ""}`} role="radiogroup">
+    <div className={`sg ${tiles ? "tiles" : joined ? "joined" : ""}`} role="radiogroup" style={joined && list.every((o) => o.length <= 4) ? { maxWidth: 220 } : undefined}>
       {list.map((o) => (
         <label key={o}>
           <input type="radio" name={name} value={o} checked={value === o} onChange={() => onChange(o)} />
@@ -92,6 +94,16 @@ function Field({ label, req, hint, children, hide }: { label: string; req?: bool
   );
 }
 
+const FORM_CSS = `
+.sch-form .sg.joined{display:flex;flex-wrap:nowrap;gap:0;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);width:100%;max-width:440px}
+.sch-form .sg.joined label{flex:1 1 0;min-width:0}
+.sch-form .sg.joined span{width:100%;border:0;border-left:1px solid var(--line);border-radius:0;min-height:40px;padding:0 10px;font-weight:500;text-align:center}
+.sch-form .sg.joined label:first-child span{border-left:0}
+.sch-form .sg.joined input:checked+span{background:#E3EDFC;color:#12356F;font-weight:700;border-color:var(--line)}
+.sch-form .csub{margin:-4px 0 12px;font-size:13px;color:var(--mut)}
+.sch-form .subbar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-top:12px}
+.sch-form .subbar .btn{width:auto;min-width:170px;margin:0}
+`;
 const MAP_HELP = "Open the place in the Google Maps app, tap Share, then Copy link, and paste it here. A good link starts with https://maps.app.goo.gl or https://www.google.com/maps. Links that start with share.google will not work.";
 const mapBad = (u?: string) => { const x = (u ?? "").trim(); return !!x && !/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(x); };
 
@@ -415,6 +427,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
   return (
     <form onSubmit={submit} className="sch-form">
+      <style>{FORM_CSS}</style>
       <div className="pghd">
         <h1>{initial ? "Edit request" : "Kerala Program Request"}</h1>
         <div className="sub">Fill this in once with everything about the program. The scheduler takes it from here.</div>
@@ -422,6 +435,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
       <section className="card">
         <h2>Who asked for this</h2>
+        <p className="csub">The centre and the person raising this program.</p>
         <div className="f">
           <div className="f two" style={{ gridColumn: "1 / -1" }}>
             <Field label="Centre" req>
@@ -452,6 +466,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
       <section className="card">
         <h2>Program</h2>
+        <p className="csub">What is being held, and when.</p>
         <div className="stack">
           <Field label="Which program" req>
             <Seg name="pg" tiles list={tiles} value={s.pg} onChange={(v) => setS((p) => ({ ...p, pg: v, sp: GR[v] ? groupItems(v)[0] ?? "" : "", aud: "Public" }))} />
@@ -525,6 +540,25 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
           </div>
         )}
       </section>
+
+      {(canChoose || canSayVol) && (
+        <section className="card">
+          <h2>How this program runs</h2>
+          <p className="csub">The scheduler can change these when confirming.</p>
+          <div className="stack">
+            {canChoose && (
+              <Field label="Registration" hint="Centre program: your centre takes the registrations. Foundation program: registration is on the Foundation portal.">
+                <Seg name="regBy" list={["Centre program", "Foundation program"]} value={regBy === "Centre" ? "Centre program" : "Foundation program"} onChange={(v) => set("regBy", v === "Centre program" ? "Centre" : "Ashram")} />
+              </Field>
+            )}
+            {canSayVol && (
+              <Field label="Is a conducting volunteer already assigned?" hint="Choose Yes if your centre already has the volunteer who will conduct this.">
+                <Seg name="volAssigned" list={["No", "Yes"]} value={volAssigned} onChange={(v) => set("volAssigned", v)} />
+              </Field>
+            )}
+          </div>
+        </section>
+      )}
 
       {isVisit && (
         <section className="card">
@@ -626,8 +660,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       )}
 
       {usesHall && base && (
+        <>
         <section className="card">
           <h2>{meeting ? "Venue (optional)" : "Venue and hall"}</h2>
+          <p className="csub">Where it will be held.</p>
           <div className="stack">
             {!meeting && <><Field label="Hall booked" req hint="If not booked yet, choose No. The scheduler will follow up with the centre coordinator.">
               <Seg name="hall" list={YN} value={s.hall} onChange={(v) => set("hall", v)} />
@@ -653,47 +689,31 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             <div className="f two">
               <Field label="Pincode"><input inputMode="numeric" maxLength={6} value={s.pin} onChange={(e) => set("pin", e.target.value)} /></Field>
               <Field label="Map link" hint={MAP_HELP}><input inputMode="url" placeholder="https://…" value={s.map} onChange={(e) => set("map", e.target.value)} /></Field>
-              <Field label="Inquiry contact 1 (primary)" req><input inputMode="numeric" maxLength={11} value={s.c1} onChange={(e) => set("c1", e.target.value)} /></Field>
-              <Field label="Inquiry contact 2 (secondary)"><input inputMode="numeric" maxLength={11} value={s.c2} onChange={(e) => set("c2", e.target.value)} /></Field>
-              {dc && <div className="sub" style={{ gridColumn: "1 / -1" }}>Filled from {dc.name}. Change it if this program has a different number. The website shows the number on this request.</div>}
               <Field label="Games ground" hide={!isIE}><Seg name="games" list={YN} value={s.games} onChange={(v) => set("games", v)} /></Field>
               <Field label="Class materials" hide={!isIE}><Seg name="mats" list={YN} value={s.mats} onChange={(v) => set("mats", v)} /></Field>
             </div>
           </div>
         </section>
-      )}
-
-      {canChoose && (
         <section className="card">
-          <h2>Centre program or Foundation program</h2>
+          <h2>Inquiry contacts</h2>
+          <p className="csub">The numbers people call to ask about this program.</p>
           <div className="stack">
-            <Field label="This program is" hint="Centre program: your centre takes the registrations. Foundation program: registration is on the Foundation portal. The scheduler may change this.">
-              <select value={regBy} onChange={(e) => set("regBy", e.target.value)}>
-                <option value="Centre">Centre program</option><option value="Ashram">Foundation program</option>
-              </select>
-            </Field>
+            <div className="f two">
+              <Field label="Inquiry contact 1 (primary)" req><input inputMode="numeric" maxLength={11} value={s.c1} onChange={(e) => set("c1", e.target.value)} /></Field>
+              <Field label="Inquiry contact 2 (secondary)"><input inputMode="numeric" maxLength={11} value={s.c2} onChange={(e) => set("c2", e.target.value)} /></Field>
+            </div>
+            {dc && <div className="hint">Filled from {dc.name}. Change it if this program has a different number. The website shows the number on this request.</div>}
           </div>
         </section>
-      )}
-
-      {canSayVol && (
-        <section className="card">
-          <h2>Conducting volunteer</h2>
-          <div className="stack">
-            <Field label="Is a conducting volunteer already assigned?" hint="Choose Yes if your centre already has the volunteer who will conduct this. The scheduler can change this when confirming.">
-              <select value={volAssigned} onChange={(e) => set("volAssigned", e.target.value)}>
-                <option value="No">No</option><option value="Yes">Yes</option>
-              </select>
-            </Field>
-          </div>
-        </section>
+        </>
       )}
 
       {centreRegLink && (
         <section className="card">
-          <h2>Registration</h2>
+          <h2>Registration link</h2>
+          <p className="csub">Optional.</p>
           <div className="stack">
-            <Field label="Registration link" hint="Only if you have one, such as a registration form. It becomes the Register button on the website. Leave it empty if people register another way.">
+            <Field label="Link to register" hint="Only if you have one, such as a registration form. It becomes the Register button on the website. Leave it empty if people register another way.">
               <input inputMode="url" placeholder="https://…" value={s.rl} onChange={(e) => set("rl", e.target.value)} />
             </Field>
           </div>
@@ -724,7 +744,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         </div>
       )}
       {error && <div className="err" role="alert">{error}</div>}
-      <button className="btn go" disabled={saving}>{saving ? "Saving…" : initial ? "Save changes" : "Submit request"}</button>
+      <div className="subbar">
+        <span className="sub">{[base, cities.find((c) => c.id === s.cityId)?.name].filter(Boolean).join(" · ") || "Fill in the details above"}</span>
+        <button className="btn go" disabled={saving}>{saving ? "Saving…" : initial ? "Save changes" : "Submit request"}</button>
+      </div>
     </form>
   );
 }
