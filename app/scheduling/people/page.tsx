@@ -21,7 +21,7 @@ const SUB_V = ["Centre communication", "Centre program coordination"];   // the 
 const FROM_ROLES = ["Team"];   // comes only from sign-in roles, never picked by hand
 const vertOfRoles = (roles: string[]) => VERTICALS.filter((v) => (v === "Team" && roles.some((r) => ["admin", "scheduling", "hatha_scheduling", "web_update", "communication", "creative_coordinator"].includes(r))) || (v === "Creatives" && roles.includes("creative_volunteer")) || (v === "Centre coordination" && roles.includes("requester")));
 type Row = { key: string; name: string; kind: "user" | "cc" | "ish" | "comm"; city?: string; verts: string[]; login: boolean; hatha?: boolean; text: string };
-type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[]; active: boolean };
+type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[]; active: boolean; email?: string | null; phone?: string | null; centre_id?: string | null };
 
 const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["admin", "Admin"]];
 const PERM_HELP: Record<string, string> = {
@@ -39,7 +39,7 @@ const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLo
 const initials = (n: string) => { const a = (n || "?").trim().split(/\s+/); return (a[0][0] + (a.length > 1 ? a[a.length - 1][0] : "")).toUpperCase(); };
 
 type UF = { orig: string | null; email: string; name: string; phone: string; active: boolean; roles: string[]; centres: string[]; hadReq: boolean; plans: string[]; fromContact?: string };
-type TF = { id: string | null; name: string; active: boolean; full: boolean; d90: boolean; caps: string[] };
+type TF = { id: string | null; name: string; active: boolean; full: boolean; d90: boolean; caps: string[]; email: string; phone: string; centre: string };
 
 export default function PeoplePage() {
   const me = useMe();
@@ -74,7 +74,7 @@ export default function PeoplePage() {
     if (commOnly) { const c0 = await supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name"); if (c0.error) setMsg(c0.error.message); setCities((c0.data ?? []) as City[]); return; }
     const [u, t, c] = await Promise.all([
       supabase.from("app_users").select("email, full_name, phone, roles, active, centre_ids, plans_for").order("email").then(async (r) => (r.error ? await supabase.from("app_users").select("email, full_name, phone, roles, active, centre_ids").order("email") : r)),
-      supabase.from("teachers").select("id, name, capabilities, full_time, tags, active").order("name"),
+      supabase.from("teachers").select("id, name, capabilities, full_time, tags, active, email, phone, centre_id").order("name").then(async (r) => (r.error ? await supabase.from("teachers").select("id, name, capabilities, full_time, tags, active").order("name") : r)),
       supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name"),
     ]);
     setCities((c.data ?? []) as City[]);
@@ -133,7 +133,7 @@ export default function PeoplePage() {
   const delCc = async (id: string) => { const res = await supabase.from("centre_coordinators").delete().eq("id", id); if (res.error) return setMsg(res.error.message); load(); };
   const saveIsh = async () => {
     if (!tf || !tf.name.trim()) return setMsg("Enter a name.");
-    const body = { name: tf.name.trim(), active: tf.active, full_time: tf.full, tags: tf.d90 ? ["90 day"] : [], capabilities: tf.caps };
+    const body = { name: tf.name.trim(), active: tf.active, full_time: tf.full, tags: tf.d90 ? ["90 day"] : [], capabilities: tf.caps, email: tf.email.trim() || null, phone: tf.phone.trim() || null, centre_id: tf.centre || null };
     const res = tf.id ? await supabase.from("teachers").update(body).eq("id", tf.id) : await supabase.from("teachers").insert(body);
     if (res.error) return setMsg(res.error.message);
     setTf(null); setMsg(null); load();
@@ -180,7 +180,7 @@ export default function PeoplePage() {
     setAddKind("");
     if (k === "login") setUf({ orig: null, email: "", name: "", phone: "", active: true, roles: ["scheduling"], centres: [], hadReq: false, plans: ["other"] });
     else if (k === "nologin") setCf({ id: null, name: "", phone: "", city_ids: [], vertical: VERTICALS.includes(who) && !FROM_ROLES.includes(who) ? who : "Centre coordination" });
-    else if (k === "ish" || k === "hatha") setTf({ id: null, name: "", active: true, full: false, d90: false, caps: k === "hatha" ? ["Hatha teacher"] : [] });
+    else if (k === "ish" || k === "hatha") setTf({ id: null, name: "", active: true, full: false, d90: false, caps: k === "hatha" ? ["Hatha teacher"] : [], email: "", phone: "", centre: "" });
     window.scrollTo(0, 0);
   };
   const ishBase = ish.filter((x) => !s || x.name.toLowerCase().includes(s));
@@ -210,14 +210,15 @@ export default function PeoplePage() {
             {x.roles.includes("scheduling") && !x.roles.includes("admin") && <div className="sub">Plans for: {PLAN_GROUPS.filter(([v]) => (x.plans_for ?? []).includes(v)).map(([, n]) => n).join(", ") || "no one"}</div>}
             <div className="chs">{r.verts.map((v) => <span key={v} className="sub">{VLABEL[v] ?? v}</span>)}{x.roles.map((cc) => <span key={cc} className="chip">{PERMS.find((p) => p[0] === cc)?.[1] ?? cc}</span>)}</div></>}
           {c && <div className="sub">{[c.phone, c.city_ids.length > 1 ? c.city_ids.map(cname).join(", ") : ""].filter(Boolean).join(" · ") || "No number"}</div>}
-          {tt && <><div className="sub">{isHatha(tt) ? "Hatha teacher" : "Ishanga"}{tt.active ? "" : " · inactive"}</div>
+          {tt && <><div className="sub">{isHatha(tt) ? "Hatha teacher" : "Ishanga"}{tt.centre_id && cname(tt.centre_id) ? ` · ${cname(tt.centre_id)}` : ""}{tt.active ? "" : " · inactive"}</div>
+            {(tt.email || tt.phone) && <div className="sub">{[tt.email, tt.phone].filter(Boolean).join(" · ")}</div>}
             <div className="chs">{tt.full_time && <span className="chip">FTV</span>}{(tt.tags ?? []).map((g) => <span key={g} className="chip">{g}</span>)}{tt.capabilities.map((cc) => <span key={cc} className="chip cp">{cc}</span>)}</div></>}
         </div>
         <span className={`pst${x && x.active ? " yes" : ""}`}>{x ? (x.active ? "Can sign in" : "Sign-in off") : "No login"}</span>
         {c && <button type="button" className="lk" style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer", whiteSpace: "nowrap" }} onClick={() => { setUf({ orig: null, email: "", name: c.name, phone: c.phone ?? "", active: true, roles: c.vertical === "Centre coordination" ? ["requester"] : [], centres: c.city_ids, hadReq: false, plans: [], fromContact: c.id }); window.scrollTo(0, 0); }}>Give login</button>}
         {x && <button className="o sm" onClick={() => { setUf({ orig: x.email, email: x.email, name: x.full_name ?? "", phone: x.phone ?? "", active: x.active, roles: x.roles, centres: x.centre_ids ?? [], hadReq: x.roles.includes("requester"), plans: x.plans_for ?? [] }); window.scrollTo(0, 0); }}>Edit</button>}
         {c && <button className="o sm" onClick={() => { setCf({ id: c.id, name: c.name, phone: c.phone ?? "", city_ids: c.city_ids, vertical: c.vertical }); window.scrollTo(0, 0); }}>Edit</button>}
-        {tt && <button className="o sm" onClick={() => { setTf({ id: tt.id, name: tt.name, active: tt.active, full: tt.full_time, d90: (tt.tags ?? []).includes("90 day"), caps: tt.capabilities }); window.scrollTo(0, 0); }}>Edit</button>}
+        {tt && <button className="o sm" onClick={() => { setTf({ id: tt.id, name: tt.name, active: tt.active, full: tt.full_time, d90: (tt.tags ?? []).includes("90 day"), caps: tt.capabilities, email: tt.email ?? "", phone: tt.phone ?? "", centre: tt.centre_id ?? "" }); window.scrollTo(0, 0); }}>Edit</button>}
       </div>
     );
   };
@@ -322,6 +323,9 @@ export default function PeoplePage() {
           <div className="f">
             <div><label htmlFor="i_n">Name</label><input id="i_n" value={tf.name} onChange={(e) => setTf({ ...tf, name: e.target.value })} /></div>
             <div><label htmlFor="i_a">Active</label><select id="i_a" value={tf.active ? "Yes" : "No"} onChange={(e) => setTf({ ...tf, active: e.target.value === "Yes" })}><option>Yes</option><option>No</option></select></div>
+            <div><label htmlFor="i_p">Phone</label><input id="i_p" inputMode="tel" value={tf.phone} onChange={(e) => setTf({ ...tf, phone: e.target.value })} /></div>
+            <div><label htmlFor="i_c">Centre</label><select id="i_c" value={tf.centre} onChange={(e) => setTf({ ...tf, centre: e.target.value })}><option value="">No centre</option>{cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+            <div><label htmlFor="i_e">Email</label><input id="i_e" type="email" value={tf.email} onChange={(e) => setTf({ ...tf, email: e.target.value })} /></div>
           </div>
           <label className="sw" style={{ margin: "8px 0" }}><input type="checkbox" checked={tf.full} onChange={(e) => setTf({ ...tf, full: e.target.checked })} /> Full-time volunteer (FTV)</label>{" "}
           <label className="sw" style={{ margin: "8px 0 8px 16px" }}><input type="checkbox" checked={tf.d90} onChange={(e) => setTf({ ...tf, d90: e.target.checked })} /> 90 day</label>
