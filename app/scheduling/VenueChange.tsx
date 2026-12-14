@@ -5,13 +5,14 @@ import { supabase } from "@/lib/supabase";
 import { VC_TEAMS, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { Ic } from "./Icons";
 import ChangeActs from "./ChangeActs";
+import ChangeRow, { LINK_BTN } from "./ChangeRow";
 
 type V = { id: string; name: string; name_ml: string | null };
 const NEW = "__new";
 const dmy = (s?: string) => (s ? new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 
 /** After a program is confirmed only its venue may change (for a trip or visit: its boarding point). This shows the open change to everyone and lets each team mark its part done. */
-export default function VenueChange({ r, canChange, trip = false, needs, onDone }: { r: RequestRow; canChange: boolean; trip?: boolean; needs: string[]; onDone: () => void }) {
+export default function VenueChange({ r, canChange, trip = false, needs, onDone, part = "both" }: { r: RequestRow; canChange: boolean; trip?: boolean; needs: string[]; onDone: () => void; part?: "notice" | "row" | "both" }) {
   const vc = venueChangeOf(r);
   const [open, setOpen] = useState(false);
   const [venues, setVenues] = useState<V[]>([]);
@@ -62,7 +63,7 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone 
   );
   return (
     <>
-      {vc && (
+      {vc && part !== "row" && (
         <div className="rb">
           <div className="vcb" role="status">
             <div className="vct"><Ic n="pin" /> <b>{vc.kind === "boarding" ? "Boarding point" : "Venue"} changed on {dmy(vc.at)}</b></div>
@@ -73,11 +74,9 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone 
           </div>
         </div>
       )}
-      {canChange && (
-        open ? (
-          <div className="rb">
-            <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>{trip ? "Change the boarding point" : none ? "Add the venue" : "Change the venue"}</div>
-            <div className="sub" style={{ marginBottom: 8 }}>Only the {word} changes. Now: <b>{trip ? curB || "not set" : r.venues?.name ?? "not set"}</b></div>
+      {canChange && part !== "notice" && (
+        <ChangeRow icon="pin" label={trip ? "Boarding point" : "Venue"} value={trip ? curB || "Not set" : r.venues?.name ?? "Not set"} action={none && !trip ? "Add" : "Change"} open={open} onOpen={openPanel}>
+          <>
             {trip ? (
               <>
                 {field(`vcb${r.id}`, "Boarding point", bd.b, (s) => setBd((p) => ({ ...p, b: s })))}
@@ -110,16 +109,14 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone 
             )}
             <label htmlFor={`vcr${r.id}`} style={{ marginTop: 8, display: "block" }}>Reason</label>
             <input id={`vcr${r.id}`} value={why} onChange={(e) => setWhy(e.target.value)} placeholder={trip ? "Why is the boarding point changing?" : none ? "Why is the venue being added now?" : "Why is the venue changing?"} />
-            <div className="why" style={{ marginTop: 8 }}><div>Are you sure? The request shows the new {word} at once. {r.status === "Web updated" ? (needs.includes("web") ? `The website listing and the Ashram portal change together, when the web update person marks the portal updated, so they never show different ${word}s.` : "The website listing changes straight away.") : `The website listing is created with the new ${word} when the request is marked Web updated.`} The teams that hold the old {word} are told automatically.</div></div>
+            <div className="why" style={{ marginTop: 8 }}><div> The request shows the new {word} at once. {r.status === "Web updated" ? (needs.includes("web") ? `The website listing and the Ashram portal change together, when the web update person marks the portal updated, so they never show different ${word}s.` : "The website listing changes straight away.") : `The website listing is created with the new ${word} when the request is marked Web updated.`} The teams that hold the old {word} are told automatically.</div></div>
             {err && <div className="sub" role="alert" style={{ color: "var(--no)", marginTop: 6 }}>{err}</div>}
             <div className="acts" style={{ marginTop: 8 }}>
-              <button disabled={busy || !why.trim() || (trip ? !bdOk : isNew ? !nvOk : !pick || noMl)} onClick={confirmChange}>{trip ? "Yes, change the boarding point" : none ? "Yes, add the venue" : "Yes, change the venue"}</button>
-              <button className="o" onClick={close}>{trip ? "Keep the current boarding point" : none ? "Not now" : "Keep the current venue"}</button>
+              <button disabled={busy || !why.trim() || (trip ? !bdOk : isNew ? !nvOk : !pick || noMl)} onClick={confirmChange}>{trip ? "Change boarding point" : none ? "Add venue" : "Change venue"}</button>
+              <button className="o" style={LINK_BTN} onClick={close}>{trip ? "Keep the current boarding point" : none ? "Not now" : "Keep the current venue"}</button>
             </div>
-          </div>
-        ) : (
-          <div className="acts" style={{ marginTop: 8 }}><button className="o" onClick={openPanel}>{trip ? "Change boarding point" : none ? "Add venue" : "Change venue"}</button></div>
-        )
+          </>
+        </ChangeRow>
       )}
     </>
   );

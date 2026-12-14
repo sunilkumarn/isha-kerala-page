@@ -5,12 +5,13 @@ import { supabase } from "@/lib/supabase";
 import { contactChangeOf, type RequestRow } from "@/lib/scheduling";
 import { Ic } from "./Icons";
 import ChangeActs from "./ChangeActs";
+import ChangeRow, { LINK_BTN } from "./ChangeRow";
 
 const dmy = (s?: string) => (s ? new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 const nums = (a?: string, b?: string) => [a, b].filter((x) => x && x.trim()).join(" · ") || "none";
 
 /** After a program is confirmed the enquiry contact numbers may still change (for example an emergency). This shows the open change and lets each team mark its part done. */
-export default function ContactChange({ r, canChange, onDone }: { r: RequestRow; canChange: boolean; onDone: () => void }) {
+export default function ContactChange({ r, canChange, onDone, part = "both" }: { r: RequestRow; canChange: boolean; onDone: () => void; part?: "notice" | "row" | "both" }) {
   const cc = contactChangeOf(r);
   const d = (r.details ?? {}) as Record<string, unknown>;
   const [open, setOpen] = useState(false);
@@ -29,7 +30,7 @@ export default function ContactChange({ r, canChange, onDone }: { r: RequestRow;
   };
   return (
     <>
-      {cc && (
+      {cc && part !== "row" && (
         <div className="rb">
           <div className="vcb" role="status">
             <div className="vct"><Ic n="phone" /> <b>Enquiry contact changed on {dmy(cc.at)}</b></div>
@@ -39,11 +40,9 @@ export default function ContactChange({ r, canChange, onDone }: { r: RequestRow;
           </div>
         </div>
       )}
-      {canChange && (
-        open ? (
-          <div className="rb">
-            <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>Change the enquiry contact</div>
-            <div className="sub" style={{ marginBottom: 8 }}>Now: <b>{nums(String(d.contact1 ?? ""), String(d.contact2 ?? ""))}</b></div>
+      {canChange && part !== "notice" && (
+        <ChangeRow icon="phone" label="Enquiry contact" value={nums(String(d.contact1 ?? ""), String(d.contact2 ?? ""))} action="Change" open={open} onOpen={start}>
+          <>
             <label htmlFor={`cc1${r.id}`}>New contact 1</label>
             <input id={`cc1${r.id}`} value={c1} inputMode="tel" onChange={(e) => setC1(e.target.value)} placeholder="10-digit number" />
             <label htmlFor={`cc2${r.id}`} style={{ marginTop: 8, display: "block" }}>New contact 2 (optional)</label>
@@ -53,13 +52,11 @@ export default function ContactChange({ r, canChange, onDone }: { r: RequestRow;
             <div className="why" style={{ marginTop: 8 }}><div>The new numbers show on the request straight away. The teams that hold the old number are told automatically.</div></div>
             {err && <div className="sub" role="alert" style={{ color: "var(--no)", marginTop: 6 }}>{err}</div>}
             <div className="acts" style={{ marginTop: 8 }}>
-              <button disabled={busy || !c1.trim() || !why.trim()} onClick={save}>Save contact change</button>
-              <button className="o" onClick={() => { setOpen(false); setErr(null); }}>Cancel</button>
+              <button disabled={busy || !c1.trim() || !why.trim()} onClick={save}>Change contact</button>
+              <button className="o" style={LINK_BTN} onClick={() => { setOpen(false); setErr(null); }}>Keep the current contact</button>
             </div>
-          </div>
-        ) : (
-          <div className="acts" style={{ marginTop: 8 }}><button className="o" onClick={start}>Change enquiry contact</button></div>
-        )
+          </>
+        </ChangeRow>
       )}
     </>
   );

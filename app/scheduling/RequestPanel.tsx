@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
+import ChangeRow, { LINK_BTN } from "./ChangeRow";
 import { CallBtns, persons } from "./Contact";
 import { suggestForNewVenue } from "@/lib/venueMl";
 import { cached } from "@/lib/refcache";
@@ -116,10 +117,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [rlVal, setRlVal] = useState("");
   const [setupBy, setSetupBy] = useState<string>("Ashram");
   const [canChoose, setCanChoose] = useState(false);
+  const [asgOpen, setAsgOpen] = useState(false);   // the Ishanga row on a confirmed request is open
   const [askOver, setAskOver] = useState(false);   // the one check before Confirm when a choice differs from the centre or the program setting
   // The scheduler's choices stay on this page and are saved once, when Confirm is pressed.
   const [draft, setDraft] = useState<Record<string, unknown>>({});
-  useEffect(() => { setDraft({}); setAskOver(false); }, [id]);
+  useEffect(() => { setDraft({}); setAskOver(false); setAsgOpen(false); }, [id]);
   const ov = { ...d, ...draft } as Record<string, unknown>;
   // Which way this request registers: the scheduler's choice, else the centre's choice (when the program lets it choose), else the program's Registration setting.
   const centreBy = canChoose && (d.regBy === "Ashram" || d.regBy === "Centre") ? String(d.regBy) : "";
@@ -673,6 +675,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       )}
 
       <VenueChange
+        part="notice"
         r={r}
         onDone={() => { void done(); }}
         canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !isInst && (!r.start_date || r.start_date >= today)}
@@ -684,7 +687,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         ]}
       />
 
-      <ContactChange r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)} />
+      <ContactChange part="notice" r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)} />
 
       {boardStage && needBoardMl && (
         <div className="rb"><BoardingMl r={r as unknown as { id: string; details: Record<string, unknown> | null }} canEdit required={needBoardMl} onSaved={() => { void done(); }} /></div>
@@ -696,18 +699,33 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       {sched && (status === "Awaiting Web Update" || status === "Web updated") && (!r.start_date || r.start_date >= today) && (
         <div className="rb">
-          <div className="asg">
-            <div className="asl">{who}</div>
-            <div className="asr">
-              <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
-                <option value="">Not assigned</option>
-                {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
-                {r.teacher_id && !eligible.some((t) => t.id === r.teacher_id) && <option value={r.teacher_id}>{teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned"}</option>}
-              </select>
-              <button disabled={busy || pick === (r.teacher_id ?? "")} onClick={() => assignOnly()}>{r.teacher_id ? "Reassign" : "Assign"}</button>
+          <div className="sub" style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}><Ic n="sliders" />Changes after confirming</div>
+      <VenueChange
+        part="row"
+        r={r}
+        onDone={() => { void done(); }}
+        canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !isInst && (!r.start_date || r.start_date >= today)}
+        trip={travel}
+        needs={[
+          ...(toWeb ? ["web"] : []),
+          ...(r.creative_state ? ["creative"] : []),
+          ...(["Inner Engineering", "Monthly Satsang"].includes(baseName(r.program_name)) && (r.creative_state || r.message_delivered_at) ? ["comm"] : []),
+        ]}
+      />
+
+      <ContactChange part="row" r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)} />
+          <ChangeRow icon="usercheck" label={who} value={r.teacher_id ? lookup(r.teacher_id) ?? "" : "Not assigned"} action={r.teacher_id ? "Reassign" : "Assign"} open={asgOpen} onOpen={() => setAsgOpen(true)}>
+            <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
+              <option value="">Not assigned</option>
+              {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
+              {r.teacher_id && !eligible.some((t) => t.id === r.teacher_id) && <option value={r.teacher_id}>{teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned"}</option>}
+            </select>
+            <div className="why opt" style={{ marginTop: 8 }}>{r.teacher_id ? "Reassign" : "Assign"} anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Awaiting web update"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
+            <div className="acts" style={{ marginTop: 8 }}>
+              <button disabled={busy || pick === (r.teacher_id ?? "")} onClick={async () => { await assignOnly(); setAsgOpen(false); }}>{r.teacher_id ? "Reassign" : "Assign"}</button>
+              <button className="o" style={LINK_BTN} onClick={() => { setPick(r.teacher_id ?? ""); setAsgOpen(false); }}>Keep as it is</button>
             </div>
-            <div className="why opt">{r.teacher_id ? "Reassign" : "Assign"} anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Awaiting web update"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
-          </div>
+          </ChangeRow>
         </div>
       )}
       {!creative && staff && (status === "Cancelled" || status === "Postponed") && r.teachers?.name && (
@@ -764,8 +782,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none", gap: 6 }}><Ic n="edit" />Edit request</Link>}
           {staff && status === "Awaiting Web Update" && !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today && <span className="sub">The program date has passed, so it is no longer put on the website. Cancel it if it did not run.</span>}
           {staff && status === "Awaiting Web Update" && !((r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today) && (askAshram
-            ? <div className="rb" style={{ width: "100%" }}>
-                <div style={{ fontWeight: 600, marginBottom: 8 }}>Is this live in the Foundation portal?</div>
+            ? <div className="rb" style={{ width: "100%", background: "var(--chip)", borderRadius: 10, padding: 12 }}>
+                <div style={{ fontWeight: 600, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}><Ic n="globe" />Is this live in the Foundation portal?</div>
                 {isSat && (
                   <div className="f" style={{ gridTemplateColumns: "1fr", marginBottom: 10 }}>
                     <div>
@@ -786,7 +804,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                 )}
                 <div className="acts" style={{ marginTop: 0 }}>
                   <button disabled={busy || !slOk || ((!!slKind || isSat) && !slUrl.trim())} onClick={async () => { await saveShortLink(); setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
-                  <button className="o" onClick={() => setAskAshram(false)}>Not yet</button>
+                  <button className="o" style={LINK_BTN} onClick={() => setAskAshram(false)}>Not yet</button>
                 </div>
               </div>
             : <button disabled={busy || (canPub && !venueOk)} onClick={() => { if (unlinked && pubOn) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else if (webSub) setAskAshram(true); else void submitForWeb(); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{by === "Centre" ? (canPub ? "Web update" : "Mark web updated") : webSub ? "Mark web updated" : "Submitted for web update"}</button>)}
