@@ -26,10 +26,10 @@ const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Fre
 const toPubForm = (p: Pub | undefined, name: string): PubForm => ({ name: p?.name ?? name, sub: p?.sub_text ?? "", parent: p?.parent_id != null ? String(p.parent_id) : "", details_external: !!p?.details_external, link: p?.external_link ?? "", colour: p?.colour ?? "", image_url: p?.image_url ?? null, file: null });
 
 /** A labelled control with its explanation on a quiet line underneath. */
-const L = ({ t, help, children }: { t: string; help?: string; children: React.ReactNode }) => <div><label>{t}</label>{children}{help && <div className="sub" style={{ marginTop: 4 }}>{help}</div>}</div>;
+const L = ({ t, help, children }: { t: string; help?: string; children: React.ReactNode }) => <div style={{ maxWidth: 480 }}><label>{t}</label>{children}{help && <div className="sub" style={{ marginTop: 4 }}>{help}</div>}</div>;
 /** A tick box: its name in bold, the explanation on a quiet line underneath. */
 const Ck = ({ t, help, checked, disabled, onChange }: { t: string; help?: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) => (
-  <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontWeight: 400, marginBottom: 0 }}>
+  <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontWeight: 400, marginBottom: 0, maxWidth: 680 }}>
     <input type="checkbox" style={{ marginTop: 3 }} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
     <span><b style={{ display: "block", fontSize: 13, fontWeight: 600 }}>{t}</b>{help && <span className="sub" style={{ display: "block", marginTop: 2 }}>{help}</span>}</span>
   </label>
