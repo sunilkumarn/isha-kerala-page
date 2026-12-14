@@ -12,7 +12,7 @@ import { hathaCheck, hathaNote, ieCheck, ieNote, loadFeeCtx, num, rupees, stdFee
 type Venue = { id: string; name: string };
 type InstRow = { id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
 type Edit = { at: string; by: string; note: string; ch: [string, string, string][] };
-type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; board: string; start: string; end: string; batches: string[]; inst: Record<string, string>; closing: boolean; games: string; mats: string };
+type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; board: string; start: string; end: string; batches: string[]; inst: Record<string, string>; closing: boolean; games: string; mats: string; fee?: string };
 const BATCHES = ["6:00 am", "10:00 am", "6:00 pm"];
 const s = (v: unknown) => (v == null ? "" : String(v));
 const dmy = (x: string) => { if (!x) return ""; const [y, m, d] = x.split("-"); return `${d}/${m}/${y}`; };
@@ -31,6 +31,7 @@ export default function EditRequestPage() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ctx, setCtx] = useState<FeeCtx | null>(null);
+  const [paid, setPaid] = useState(false);   // the program is a Paid program
   useEffect(() => { if (!isStaff(me)) return; loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, [me]);   // scheduling team only
 
   useEffect(() => {
@@ -41,6 +42,8 @@ export default function EditRequestPage() {
       const row = data as unknown as RequestRow & { venues?: { name: string } | null };
       const d = (row.details ?? {}) as Record<string, unknown>;
       setR(row);
+      const pf = await supabase.from("program_setup").select("fee").eq("name", row.program_name).maybeSingle();
+      setPaid((pf.data as { fee?: string } | null)?.fee === "Paid");
       const strs = (o: unknown) => Object.fromEntries(Object.entries((o && typeof o === "object" ? o : {}) as Record<string, unknown>).map(([k, x]) => [k, s(x)]));
       setV({
         oe: s(d.oe), regs: strs(d.regs), fees: strs(d.fees),
@@ -73,6 +76,10 @@ export default function EditRequestPage() {
   const stdOf = (n: string) => (r && ctx ? stdFee(ctx, r.city_id, `Hatha|${n}`) : null);
   const savedReg = (n: string) => s(((d.regs ?? {}) as Record<string, unknown>)[n] ?? d.regExpected);
   const savedFee = (n: string) => s(((d.fees ?? {}) as Record<string, unknown>)[n] ?? stdOf(n) ?? "");
+  // Paid programs other than Hatha (which has a fee for each practice) and the visits (whose fee the centre sets): the fee per person for this request.
+  const showFee = paid && !hatha && !visit;
+  const stdFeeAmt = r && ctx ? (isIE ? stdFee(ctx, r.city_id, `IE|${days >= 7 ? 7 : 4}|${r.language === "Malayalam" ? "Malayalam" : "English"}`) : baseName(r.program_name) === "Guru Pooja" ? stdFee(ctx, r.city_id, "GP") : null) : null;
+  const savedFeeAmt = s(d.feeAmt ?? stdFeeAmt ?? "");
   const venueName = (vid: string) => venues.find((x) => x.id === vid)?.name ?? "";
   const venueNow0 = r?.venues?.name ?? s(d.venueText);
 
@@ -105,6 +112,11 @@ export default function EditRequestPage() {
       if (v.oe.trim() !== "" && !/^[0-9]{1,7}$/.test(v.oe.trim())) bad.push("other expenses");
       else if (v.oe.trim() !== s(d.oe).trim()) ch.push(["Other expenses", inr(s(d.oe)) || "₹0", inr(v.oe.trim()) || "₹0"]);
     } else {
+      if (showFee) {
+        const fa = (v.fee ?? savedFeeAmt).trim();
+        if (fa !== "" && !/^[0-9]{1,7}$/.test(fa)) bad.push("fee per person");
+        else if (fa !== savedFeeAmt.trim()) ch.push(["Fee per person", savedFeeAmt ? inr(savedFeeAmt) : "not set", fa ? inr(fa) : "not set"]);
+      }
       num(v.reg, "expected registrations");
       if (v.reg.trim() !== s(d.regExpected).trim()) ch.push(["Expected registrations", s(d.regExpected) || "not set", v.reg.trim() || "not set"]);
     }
@@ -177,6 +189,7 @@ export default function EditRequestPage() {
       ...d, ...(hasInst ? { institution: { ...v.inst, ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}), venueText: !instSame && v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: (hasInst && instSame ? s(v.inst.ip) : v.pin).trim(), map: (hasInst && instSame ? s(v.inst.im) : v.map).trim(), ...(visit ? { boarding: v.board.trim() } : {}),
       ...(showBatches ? { batches: v.batches, closingMorning: v.closing } : {}),
       ...(isIE ? { gamesGround: v.games, classMaterials: v.mats } : {}),
+      ...(showFee && (v.fee ?? savedFeeAmt).trim() !== "" ? { feeAmt: (v.fee ?? savedFeeAmt).trim() } : {}),
       ...(hatha ? { regs: Object.fromEntries(practiceNames.map((n) => [n, (v.regs[n] ?? savedReg(n)).trim()])), fees: Object.fromEntries(practiceNames.map((n) => [n, (v.fees[n] ?? savedFee(n)).trim()])), oe: v.oe.trim() } : {}),
       sent: nextSent,
       edits: [...edits, { at: new Date().toISOString(), by: me?.email ?? "", note: note.trim(), ch: calc.ch }],
@@ -199,7 +212,7 @@ export default function EditRequestPage() {
   const effFees = Object.fromEntries(practiceNames.map((n) => [n, v.fees[n] ?? savedFee(n)]));
   const hNow = ctx && hatha ? hathaCheck(ctx, r, { regs: effRegs, fees: effFees, rent: v.rent, oe: v.oe }) : null;
   const hWas = ctx && hatha ? hathaCheck(ctx, r, { regs: Object.fromEntries(practiceNames.map((n) => [n, savedReg(n)])), fees: Object.fromEntries(practiceNames.map((n) => [n, savedFee(n)])), rent: s(d.hallRent), oe: s(d.oe) }) : null;
-  const iNow = ctx && !hatha ? ieCheck(ctx, r, { reg: v.reg, rent: v.rent }) : null;
+  const iNow = ctx && !hatha ? ieCheck(ctx, r, { reg: v.reg, rent: v.rent, fee: v.fee ?? savedFeeAmt }) : null;
   const iWas = ctx && !hatha ? ieCheck(ctx, r, {}) : null;
   const meet = (ok: boolean, note: string) => <><b className={`lbv ${ok ? "lyes" : "lno"}`}>{ok ? "Yes" : "No"}</b><div className="dvl sm">{note}</div></>;
   const feeRows: Row[] = [];
@@ -220,6 +233,16 @@ export default function EditRequestPage() {
       cell: <input inputMode="numeric" value={v.oe} onChange={(e) => set({ oe: e.target.value })} aria-label="Other expenses" /> });
     if (hNow && hWas) feeRows.push({ g: "Hall and fees", label: "Teacher expenses met", sent: meet(hWas.ok, hathaNote(hWas)), now: hNow.ok ? "Yes" : "No", cell: meet(hNow.ok, hathaNote(hNow)) });
   } else if (!hatha) {
+    if (showFee) {
+      const effF = v.fee ?? savedFeeAmt, sd = stdFeeAmt, cur = num(effF), diff = sd == null ? 0 : cur - sd, pc = sd ? Math.round((diff * 100) / sd) : 0;
+      feeRows.push({ g: "Hall and fees", label: "Fee per person", sent: savedFeeAmt ? inr(savedFeeAmt) : "not set", now: effF ? inr(effF) : "not set",
+        cell: (
+          <>
+            <input inputMode="numeric" value={effF} onChange={(e) => set({ fee: e.target.value })} aria-label="Fee per person" />
+            {sd != null && <div className={`dvl ${diff === 0 ? "dsm" : diff > 0 ? "dhi" : "dlo"}`}>{diff === 0 ? `Same as the standard (${rupees(sd)})` : `${diff > 0 ? "+" : "−"}${rupees(Math.abs(diff))} (${diff > 0 ? "+" : "−"}${Math.abs(pc)}%) ${diff > 0 ? "above" : "below"} the standard (${rupees(sd)})`}</div>}
+          </>
+        ) });
+    }
     feeRows.push({ g: "Hall and fees", label: "Expected registrations", sent: was.reg || "not set", now: v.reg || "not set",
       cell: <input inputMode="numeric" value={v.reg} onChange={(e) => set({ reg: e.target.value })} aria-label="Expected registrations" /> });
     if (iNow && iWas) feeRows.push({ g: "Hall and fees", label: `Hall rent within ${IE_PCT}% of income`, sent: meet(iWas.ok, ieNote(iWas)), now: iNow.ok ? "Yes" : "No", cell: meet(iNow.ok, ieNote(iNow)) });

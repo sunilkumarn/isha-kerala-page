@@ -77,11 +77,13 @@ export const hathaNote = (f: HathaCheck) => `${rupees(Math.max(f.left, 0))} left
 
 export type IeCheck = { inc: number; lim: number; rent: number; ok: boolean; fee: number };
 /** Inner Engineering: the hall rent within a share of the expected fee income. */
-export function ieCheck(ctx: FeeCtx, r: Req, o: { reg?: string; rent?: string } = {}): IeCheck | null {
+export function ieCheck(ctx: FeeCtx, r: Req, o: { reg?: string; rent?: string; fee?: string } = {}): IeCheck | null {
   if (base(r.program_name) !== "Inner Engineering") return null;
   const d = (r.details ?? {}) as Record<string, unknown>;
   const days = r.start_date && r.end_date ? daysBetween(r.start_date, r.end_date) + 1 : 4;
-  const fee = stdFee(ctx, r.city_id, `IE|${days >= 7 ? 7 : 4}|${r.language === "Malayalam" ? "Malayalam" : "English"}`);
+  // The fee set for this request, else the standard one.
+  const own = o.fee !== undefined ? num(o.fee) : num(d.feeAmt);
+  const fee = own > 0 ? own : stdFee(ctx, r.city_id, `IE|${days >= 7 ? 7 : 4}|${r.language === "Malayalam" ? "Malayalam" : "English"}`);
   const regRaw = o.reg ?? d.regExpected;
   if (!fee || regRaw === undefined || regRaw === null || String(regRaw).trim() === "") return null;
   const inc = num(regRaw) * fee, lim = (inc * IE_PCT) / 100, rent = num(o.rent ?? d.hallRent);

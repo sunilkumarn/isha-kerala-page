@@ -474,6 +474,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       {!creative && (() => {
         const chips: React.ReactNode[] = [];
         if (hall) chips.push(<span key="h" className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>);
+        if (d.feeAmt !== undefined && d.feeAmt !== "" && !visit && !temple) chips.push(<span key="fa" className="fg v"><Ic n="rupee" />Fee {inr(d.feeAmt)} per person</span>);
         if (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple) chips.push(<span key="r" className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>);
         let lnk: React.ReactNode = null;
         if (status === "Submitted" && fctx) {
