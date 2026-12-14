@@ -93,19 +93,23 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [setupBy, setSetupBy] = useState<string>("Ashram");
   const [canChoose, setCanChoose] = useState(false);
   const [askSched, setAskSched] = useState<null | { kind: "by" | "web"; v: string }>(null);
+  // The scheduler's choices stay on this page and are saved once, when Confirm is pressed.
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
+  useEffect(() => { setDraft({}); setAskSched(null); }, [id]);
+  const ov = { ...d, ...draft } as Record<string, unknown>;
   // Which way this request registers: the scheduler's choice, else the centre's choice (when the program lets it choose), else the program's Registration setting.
   const centreBy = canChoose && (d.regBy === "Ashram" || d.regBy === "Centre") ? String(d.regBy) : "";
   const baseBy = centreBy || (setupBy === "Centre" ? "Centre" : "Ashram");
-  const by = d.schedBy === "Ashram" || d.schedBy === "Centre" ? String(d.schedBy) : baseBy;
+  const by = ov.schedBy === "Ashram" || ov.schedBy === "Centre" ? String(ov.schedBy) : baseBy;
   // Publishing on our internal website starts from the program setting; the scheduler can turn it off, or on, for this request.
-  const pubOn = setupPub ? d.webOff !== true : d.webOn === true;
+  const pubOn = setupPub ? ov.webOff !== true : ov.webOn === true;
   const webOff = !pubOn;
   const byName = (v: string) => (v === "Centre" ? "Centre program" : "Foundation program");
   const [optionalSetup, setOptional] = useState(true);
   const [canSayVol, setCanSayVol] = useState(false);
   // The centre may say a conducting volunteer is already assigned; the scheduler can change it. Yes means nobody needs to be picked.
   const volCentre = canSayVol && (d.volAssigned === "Yes" || d.volAssigned === "No") ? String(d.volAssigned) : "";
-  const volAssigned = d.schedVol === "Yes" || d.schedVol === "No" ? String(d.schedVol) : (volCentre || "No");
+  const volAssigned = ov.schedVol === "Yes" || ov.schedVol === "No" ? String(ov.schedVol) : (volCentre || "No");
   const optional = optionalSetup || (canSayVol && volAssigned === "Yes");
   const [venueOpt, setVenueOpt] = useState(false);
   const [linkOff, setLinkOff] = useState(false);
@@ -338,10 +342,16 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     if (unlinked && pubOn && !toWeb) { setError(`${baseName(r.program_name)} is set to publish on the website but is not linked to a website program yet. Link it first, then confirm.`); setBusy(false); return; }
     if (needVenue) { setError("Choose a venue from the venue list first. The website listing needs it."); setBusy(false); return; }
     if (!(await clear(pick, release))) { setBusy(false); return; }
-    const patch = { teacher_id: pick || null, status: toWeb || direct ? "Awaiting Web Update" : "Web updated", details: { ...d, schedBy: by, ...(canSayVol ? { schedVol: volAssigned } : {}) }, updated_at: new Date().toISOString() };
+    const patch = { teacher_id: pick || null, status: toWeb || direct ? "Awaiting Web Update" : "Web updated", details: { ...d, schedBy: by, ...(canSayVol ? { schedVol: volAssigned } : {}), ...(setupPub ? { webOff: !pubOn } : { webOn: pubOn }) }, updated_at: new Date().toISOString() };
+    const notes: string[] = [];
+    if (centreBy && by !== centreBy) notes.push(`registration set to ${byName(by)}, the centre chose ${byName(centreBy)}`);
+    if (canSayVol && volCentre && volAssigned !== volCentre) notes.push(`conducting volunteer already assigned set to ${volAssigned}, the centre said ${volCentre}`);
+    if (setupPub && !pubOn) notes.push("not published on our internal website, the program setting is to publish");
+    if (!setupPub && pubOn) notes.push("published on our internal website, the program setting is not to publish");
+    const overrides = notes.length ? `. Scheduler choices: ${notes.join("; ")}` : "";
     const { error } = await supabase.from("requests").update(patch).eq("id", id);
     if (error) { setError(error.message); setBusy(false); return; }
-    await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: toWeb ? "Confirmed" : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)", changes: patch });
+    await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: (toWeb ? "Confirmed" : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)") + overrides, changes: patch });
     if (direct) {
       const pub = await supabase.rpc("publish_request", { p_request: id });
       if (pub.error) {
@@ -605,30 +615,30 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             {sched && status === "Submitted" && (
               <div className="wut"><span>Registration</span>
                 {(["Centre", "Ashram"] as const).map((v) => (
-                  <button key={v} type="button" disabled={busy} className={`wb${by === v ? " on" : ""}`} onClick={() => { if (v === by) return; if (centreBy && v !== centreBy) setAskSched({ kind: "by", v }); else void change({ details: { ...d, schedBy: v } }, `Registration set to ${byName(v)}`); }}>{byName(v)}</button>
+                  <button key={v} type="button" disabled={busy} className={`wb${by === v ? " on" : ""}`} onClick={() => { if (v === by) return; if (centreBy && v !== centreBy) setAskSched({ kind: "by", v }); else setDraft((q) => ({ ...q, schedBy: v })); }}>{byName(v)}</button>
                 ))}</div>
             )}
             {sched && status === "Submitted" && canSayVol && (
               <div className="wut"><span>Conducting volunteer already assigned</span>
                 {(["Yes", "No"] as const).map((v) => (
-                  <button key={v} type="button" disabled={busy} className={`wb${volAssigned === v ? " on" : ""}`} onClick={() => { if (v !== volAssigned) void change({ details: { ...d, schedVol: v } }, `Conducting volunteer already assigned set to ${v}`); }}>{v}</button>
+                  <button key={v} type="button" disabled={busy} className={`wb${volAssigned === v ? " on" : ""}`} onClick={() => { if (v !== volAssigned) setDraft((q) => ({ ...q, schedVol: v })); }}>{v}</button>
                 ))}</div>
             )}
             {sched && status === "Submitted" && volCentre && <div className="sub">The centre said {volCentre}.</div>}
             {sched && status === "Submitted" && centreBy && <div className="sub">The centre chose {byName(centreBy)}.</div>}
             {sched && status === "Submitted" && (
               <div className="wut"><span>Publish on our internal website</span>
-                <button type="button" disabled={busy} className={`wb${pubOn ? " on" : ""}`} onClick={() => { if (pubOn) return; if (!setupPub && !linked) { setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published there.`); return; } if (setupPub) void change({ details: { ...d, webOff: false } }, "Publishing on our internal website turned on again"); else setAskSched({ kind: "web", v: "on" }); }}>Yes</button>
-                <button type="button" disabled={busy} className={`wb${pubOn ? "" : " on"}`} onClick={() => { if (!pubOn) return; if (setupPub) setAskSched({ kind: "web", v: "off" }); else void change({ details: { ...d, webOn: false } }, "Publishing on our internal website turned off again"); }}>No</button></div>
+                <button type="button" disabled={busy} className={`wb${pubOn ? " on" : ""}`} onClick={() => { if (pubOn) return; if (!setupPub && !linked) { setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published there.`); return; } if (setupPub) setDraft((q) => ({ ...q, webOff: false })); else setAskSched({ kind: "web", v: "on" }); }}>Yes</button>
+                <button type="button" disabled={busy} className={`wb${pubOn ? "" : " on"}`} onClick={() => { if (!pubOn) return; if (setupPub) setAskSched({ kind: "web", v: "off" }); else setDraft((q) => ({ ...q, webOn: false })); }}>No</button></div>
             )}
             {askSched && askSched.kind === "by" && (
               <div className="why"><div>The centre chose {byName(centreBy)}, and you are choosing {byName(askSched.v)}. Do you want to continue?</div>
-                <div className="acts"><button disabled={busy} onClick={() => { const v = askSched.v; setAskSched(null); void change({ details: { ...d, schedBy: v } }, `Registration set to ${byName(v)} (the centre chose ${byName(centreBy)})`); }}>Continue</button>
+                <div className="acts"><button disabled={busy} onClick={() => { const v = askSched.v; setAskSched(null); setDraft((q) => ({ ...q, schedBy: v })); }}>Continue</button>
                   <button className="o" onClick={() => setAskSched(null)}>Keep the centre's choice</button></div></div>
             )}
             {askSched && askSched.kind === "web" && (
               <div className="why"><div>{askSched.v === "on" ? "This program is not set to be published on our internal website, and you are choosing to publish this request there. Do you want to continue?" : "This program is set to be published on our internal website, and you are choosing to skip that for this request. It will not be listed there. Do you want to continue?"}</div>
-                <div className="acts"><button disabled={busy} onClick={() => { const on = askSched.v === "on"; setAskSched(null); void (on ? change({ details: { ...d, webOn: true } }, "Publishing on our internal website turned on for this request (the program setting is not to publish)") : change({ details: { ...d, webOff: true } }, "Publishing on our internal website skipped for this request (the program setting is to publish)")); }}>Continue</button>
+                <div className="acts"><button disabled={busy} onClick={() => { const on = askSched.v === "on"; setAskSched(null); setDraft((q) => (on ? { ...q, webOn: true } : { ...q, webOff: true })); }}>Continue</button>
                   <button className="o" onClick={() => setAskSched(null)}>{askSched.v === "on" ? "Do not publish" : "Keep publishing"}</button></div></div>
             )}
             <div className="sub">{(optional ? "Pick a person if someone is going, or press Confirm below to go ahead without one. " : `Pick the ${who}, then press Confirm below. `) + (toWeb ? "Confirming sends the program to web update." : direct ? "Confirming publishes it on the website straight away." : "Confirming completes it. No web update is needed.")}</div>
