@@ -338,7 +338,7 @@
 .sch .rq .flags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .sch .rq .fg{display:inline-flex;gap:5px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-size:13px;background:var(--card)}
 .sch .rq .fg .ic{width:14px;height:14px;vertical-align:-2px}
-.sch .rq .fg.y{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 35%,var(--line))}
+.sch .rq .fg.y{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 9%,var(--card))}
 .sch .rq .fg.n{color:var(--no);border-color:color-mix(in srgb,var(--no) 40%,var(--line));background:color-mix(in srgb,var(--no) 7%,var(--card))}
 .sch .rq .fg.v{color:var(--ink)}
 .sch .rq .fg.v .ic{color:var(--mut)}
