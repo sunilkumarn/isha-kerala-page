@@ -1740,3 +1740,6 @@ html:has(.sch){scrollbar-gutter:stable}
 @media(max-width:800px){.sch .sfl{max-height:260px}}
 .sch .belli.k-ct .belld{background:#C98A00}
 .sch .ova.k-contact{--kc:#C98A00}
+
+/* Long links (for example a registration form address) wrap instead of widening the panel. */
+.sch .lk{max-width:100%;overflow-wrap:anywhere;word-break:break-word}
