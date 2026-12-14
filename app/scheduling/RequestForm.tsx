@@ -742,7 +742,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             <div className="hint">The creative team sends the poster and videos for this program to this person.</div>
             {!who ? <div className="hint">The creative team will send it to <b>{s.sender || "you"}</b>{s.sphone ? ` · ${s.sphone}` : ""}, from your profile.</div> : <label className="hrow">
               <input type="checkbox" checked={s.csame} onChange={(e) => setS((p) => ({ ...p, csame: e.target.checked, cn: e.target.checked ? p.sender : "", cp: e.target.checked ? p.sphone : "" }))} />
-              <span>Creative contact is the person who asked (use their name and number)</span>
+              <span>Send the creatives to the requester{s.sender.trim() ? <> <b>({s.sender.trim()}{s.sphone.trim() ? `, ${s.sphone.trim()}` : ""})</b></> : " (the name and number entered above)"}</span>
             </label>}
             {who && <div className="f two">
               <Field label="Contact name"><input maxLength={60} readOnly={s.csame} value={s.cn} onChange={(e) => set("cn", e.target.value)} /></Field>
