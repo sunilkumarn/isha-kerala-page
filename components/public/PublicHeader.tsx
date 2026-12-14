@@ -11,8 +11,8 @@ const NAV_LINKS = [
 export default function PublicHeader() {
   const pathname = usePathname();
   const embed = useSearchParams().get("embed") === "1";
-  // The scheduling app has its own header; embedded previews show no site chrome.
-  if (pathname.startsWith("/scheduling") || embed) return null;
+  // The scheduling app and the open request form (/request) have their own header; embedded previews show no site chrome.
+  if (pathname.startsWith("/scheduling") || pathname === "/request" || pathname.startsWith("/request/") || embed) return null;
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
