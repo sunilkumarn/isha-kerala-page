@@ -284,7 +284,7 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
             {!canPlan ? "No one planned" : tap ? `Place ${tById.get(tap)?.name ?? ""} here` : "Drop an ishanga here"}
           </button>
         )}
-        {r && !r.teacher_id && <Link href={`/scheduling/${r.id}`} className="lk">Request raised · {p ? "Open request" : "no ishanga yet"}</Link>}
+        {r && !r.teacher_id && <div className="sdrr"><span>{p ? "Request raised" : "Request raised, no ishanga"}</span><Link href={`/scheduling/${r.id}`} className="sdro" aria-label="Open request" title="Open request"><Ic n="chevright" /></Link></div>}
         {conf && r && <Link href={`/scheduling/${r.id}`} className="lk">Open request</Link>}
       </div>
     );
