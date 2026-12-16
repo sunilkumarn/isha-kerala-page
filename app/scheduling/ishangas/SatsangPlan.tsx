@@ -285,7 +285,7 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
           </button>
         )}
         {r && !r.teacher_id && <div className="sdrr"><span>{p ? "Request raised" : "Request raised, no ishanga"}</span><Link href={`/scheduling/${r.id}`} className="sdro" aria-label="Open request" title="Open request"><Ic n="external" /></Link></div>}
-        {conf && r && <Link href={`/scheduling/${r.id}`} className="lk">Open request</Link>}
+        {conf && r && <div className="sdrr"><span>Request raised</span><Link href={`/scheduling/${r.id}`} className="sdro" aria-label="Open request" title="Open request"><Ic n="external" /></Link></div>}
       </div>
     );
   };
