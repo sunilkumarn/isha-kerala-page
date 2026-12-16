@@ -64,6 +64,7 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
   const [dragging, setDragging] = useState(false);
   const [tap, setTap] = useState("");
   const [find, setFind] = useState("");
+  const [trayOpen, setTrayOpen] = useState<Record<string, boolean>>({});   // the free list is one quiet line until someone opens it or searches
 
   const from = `${ym}-01`;
   const to = `${ym}-${pad(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate())}`;
@@ -338,18 +339,34 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
                 onDragOver={(e) => { if (dragRef.current?.from) { e.preventDefault(); setOver(`${d}|tray`); } }}
                 onDragLeave={() => setOver((o) => (o === `${d}|tray` ? "" : o))}
                 onDrop={(e) => { e.preventDefault(); dropOnTray(d); }}>
-                <div className="sdtt"><b>Free this Sunday</b>
-                  <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find ishanga" aria-label="Find ishanga" />
-                  <span className="sub">{free.length} free{tap ? `. Now tap a centre to place ${tById.get(tap)?.name ?? ""}.` : ". Drag a name onto a centre. On a phone, tap a name, then a centre."}</span>
-                </div>
-                <div className="sdchips">
-                  {free.filter((t) => key(t.name).includes(key(find))).map((t) => (
+                {(() => {
+                  const hit = free.filter((t) => key(t.name).includes(key(find)));
+                  const typing = key(find).length > 0, open = !!trayOpen[d];
+                  const list = open ? hit : typing ? hit.slice(0, 8) : [];
+                  const chip = (t: (typeof free)[number]) => (
                     <button key={t.id} type="button" className={`sdic${tap === t.id ? " on" : ""}`} draggable disabled={busy}
                       onDragStart={(e) => { dragRef.current = { tid: t.id, from: null }; setDragging(true); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", t.name); }} onDragEnd={endDrag}
                       onClick={() => setTap(tap === t.id ? "" : t.id)}><span className="sdia">{ini(t.name)}</span>{t.name}</button>
-                  ))}
-                  {!free.length && <span className="sub">Every ishanga you can plan is placed.</span>}
-                </div>
+                  );
+                  return (
+                    <>
+                      <div className="sdtt"><b>Free this Sunday · {free.length}</b>
+                        <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find ishanga" aria-label="Find ishanga" />
+                        {free.length > 0 && <button type="button" className="o s" aria-expanded={open} onClick={() => setTrayOpen({ ...trayOpen, [d]: !open })}>{open ? "Hide list" : "Show all"}</button>}
+                        <span className="sub">{tap ? `Tap a centre to place ${tById.get(tap)?.name ?? ""}.` : "Drag a name onto a centre. On a phone, tap a name, then a centre."}</span>
+                      </div>
+                      {!free.length ? <div className="sdchips"><span className="sub">Every ishanga you can plan is placed.</span></div>
+                        : !open && !typing ? <div className="sub sdsum">{free.slice(0, 4).map((t) => t.name).join(" · ")}{free.length > 4 ? ` · +${free.length - 4} more` : ""}</div>
+                        : <>
+                          <div className={`sdchips${open ? " sdscroll" : ""}`}>
+                            {list.map(chip)}
+                            {!hit.length && <span className="sub">No free ishanga matches “{find.trim()}”.</span>}
+                          </div>
+                          {!open && hit.length > list.length && <div className="sub sdsum">{hit.length - list.length} more match. Use Show all to see them.</div>}
+                        </>}
+                    </>
+                  );
+                })()}
               </div>
             )}
             {rows.length > PER && <Pager total={rows.length} page={pg} size={PER} onPage={(n) => setPages({ ...pages, [d]: n })} label="centres" />}
