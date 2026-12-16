@@ -3,7 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { centreLabel, isStaff, type RequestRow } from "@/lib/scheduling";
+import { centreLabel, isStaff, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
 import { Ic } from "../../Icons";
 import { baseName } from "../../RequestPanel";
@@ -310,10 +310,10 @@ export default function EditRequestPage() {
         <>
           <select value={v.venueId} onChange={(e) => set({ venueId: e.target.value })} aria-label="Venue">
             <option value="">Not decided yet</option>
-            {venues.map((x) => <option key={x.id} value={x.id}>{x.name}{x.address?.trim() ? `, ${x.address.trim()}` : ""}</option>)}
+            {venues.map((x) => <option key={x.id} value={x.id}>{x.name}{venueAddr(x.name, x.address) ? `, ${venueAddr(x.name, x.address)}` : ""}</option>)}
             <option value="other">Other (type the address)</option>
           </select>
-          {v.venueId && v.venueId !== "other" && venues.find((x) => x.id === v.venueId)?.address?.trim() ? <div className="sub">{venues.find((x) => x.id === v.venueId)?.address?.trim()}</div> : null}
+          {v.venueId && v.venueId !== "other" && (() => { const xv = venues.find((x) => x.id === v.venueId); const a = venueAddr(xv?.name, xv?.address); return a ? <div className="sub">{a}</div> : null; })()}
           {v.venueId === "other" && <input className="tx" style={{ marginTop: 6 }} value={v.venueText} onChange={(e) => set({ venueText: e.target.value })} aria-label="Venue address" placeholder="Venue name and address" />}
         </>
       ) }]),

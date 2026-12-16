@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { VC_TEAMS, venueChangeOf, type RequestRow } from "@/lib/scheduling";
+import { VC_TEAMS, venueAddr, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { Ic } from "./Icons";
 import ChangeActs from "./ChangeActs";
 import ChangeRow, { LINK_BTN } from "./ChangeRow";
@@ -88,10 +88,10 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone,
                 <label htmlFor={`vcv${r.id}`}>{none ? "Venue" : "New venue"}</label>
                 <select id={`vcv${r.id}`} value={pick} onChange={(e) => setPick(e.target.value)}>
                   <option value="">Choose a venue</option>
-                  {venues.map((v) => <option key={v.id} value={v.id}>{v.name}{v.address?.trim() ? `, ${v.address.trim()}` : ""}</option>)}
+                  {venues.map((v) => <option key={v.id} value={v.id}>{v.name}{venueAddr(v.name, v.address) ? `, ${venueAddr(v.name, v.address)}` : ""}</option>)}
                   <option value={NEW}>Add a new venue…</option>
                 </select>
-                {chosen?.address?.trim() ? <div className="sub">{chosen.address.trim()}</div> : null}
+                {venueAddr(chosen?.name, chosen?.address) ? <div className="sub">{venueAddr(chosen?.name, chosen?.address)}</div> : null}
                 {isNew ? (
                   <div style={{ marginTop: 4 }}>
                     <div className="sub">The new venue is saved to this centre's venue list when you confirm.</div>

@@ -13,7 +13,7 @@ import RequestPanel, { baseName } from "../RequestPanel";
 type Link = { name: string; url: string; by?: string; added?: string };
 type Change = { by: string; note: string; at: string; done: boolean };
 type Row = {
-  id: string; city_id: string; venue_id: string | null; venues: { name: string; address: string | null; name_ml: string | null; address_ml: string | null; ml_source: string | null } | null; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
+  id: string; city_id: string; venue_id: string | null; venues: { name: string; address: string | null; pincode?: string | null; google_maps_url?: string | null; name_ml: string | null; address_ml: string | null; ml_source: string | null } | null; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string;
   creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null; creative_assignee: string | null; creative_assignee_email: string | null; creative_links: Link[] | null;
   creative_changes: Change[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; cities: { name: string } | null;
@@ -76,7 +76,7 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
     let live = true;
     (async () => {
       const q = supabase.from("requests").select("id, city_id, program_name, status, start_date, end_date, language, details, venues(name, address), cities(name)").eq("city_id", r.city_id).eq("program_name", r.program_name).in("status", ["Submitted", "Awaiting Web Update", "Web updated"]).order("start_date", { ascending: true }).limit(20);
-      const { data } = forId ? await supabase.from("requests").select("id, city_id, venue_id, venues(name, address, name_ml, address_ml, ml_source), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)").eq("id", forId) : await q;
+      const { data } = forId ? await supabase.from("requests").select("id, city_id, venue_id, venues(name, address, pincode, google_maps_url, name_ml, address_ml, ml_source), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)").eq("id", forId) : await q;
       if (live) setList((data as unknown as Cand[]) ?? []);
     })();
     return () => { live = false; };
@@ -163,7 +163,7 @@ export default function CreativesPage() {
     await supabase.rpc("spawn_central_creatives");   // a repeating central creative gets this month's request the first time the page opens
     const [r, t, sf] = await Promise.all([
       supabase.from("requests")
-        .select("id, city_id, venue_id, venues(name, address, name_ml, address_ml, ml_source), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
+        .select("id, city_id, venue_id, venues(name, address, pincode, google_maps_url, name_ml, address_ml, ml_source), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
         .in("status", ["Awaiting Web Update", "Web updated", "Cancelled", "Postponed", "Central"])
         .order("start_date", { ascending: true }),
       supabase.rpc("creative_team"),

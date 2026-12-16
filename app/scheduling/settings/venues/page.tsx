@@ -4,7 +4,7 @@ import { CityOptions, useDistricts } from "../../CityOptions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Pager, { usePageSize, useUrlState } from "../../Pager";
 import { supabase } from "@/lib/supabase";
-import { isAdmin } from "@/lib/scheduling";
+import { isAdmin, venueAddr } from "@/lib/scheduling";
 import { suggestForNewVenue, googleTranslateUrl } from "@/lib/venueMl";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
@@ -115,7 +115,7 @@ export default function VenuesPage() {
             <tbody>
               {list.slice(page * size, page * size + size).map((v) => (
                 <tr key={v.id}>
-                  <td data-l="Venue">{v.name}{v.address?.trim() ? <div className="sub">{v.address.trim()}</div> : <div className="sub">address not added</div>}{looksBoarding(v.name) ? <div className="sub">Looks like a boarding point. Boarding points go on the trip request, not in this list.</div> : null}</td>
+                  <td data-l="Venue">{v.name}{venueAddr(v.name, v.address) ? <div className="sub">{venueAddr(v.name, v.address)}</div> : <div className="sub">address not added</div>}{looksBoarding(v.name) ? <div className="sub">Looks like a boarding point. Boarding points go on the trip request, not in this list.</div> : null}</td>
                   <td data-l="Centre">{v.cities?.name}</td>
                   <td data-l="Malayalam" lang="ml">{v.name_ml || <span className="sub">not added</span>}</td>
                   <td data-l="Pincode">{v.pincode || <span className="sub">not set</span>}</td>
