@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { useMe } from "./MeContext";
@@ -475,7 +475,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const closingOnly = d.closingMorning === true || d.closingMorning === "Yes";
   const copyAll = () => {
     const txt = buildCopyText({
-      title: progTitle(prog, r as never), centre: centreLabel(r), status, reason, start: r.start_date, end: r.end_date, language: r.language,
+      title: progTitle(prog, r as never), centre: creativeCentre(r), status, reason, start: r.start_date, end: r.end_date, language: r.language,
       ishanga: r.teachers?.name ?? "", teacherRole: who, visit, hatha, venueName: venue, venueAddr: vaddr, pincode: vpin, map: vmap,
       mlName: S(mlName), mlAddr: S(mlAddr), institutionSame: isInst, details: d as Record<string, unknown>,
     });
@@ -485,7 +485,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   return (
     <div className={`rq pdp ${PKEY[baseName(r.program_name)] ?? "IE"}`}>
       <div className="pdh">
-        <div className="pdt"><b>{progTitle(prog, r as never)} · {centreLabel(r)}</b>
+        <div className="pdt"><b>{progTitle(prog, r as never)} · {creative ? creativeCentre(r) : centreLabel(r)}</b>
           <div className="pdr">
             {creative && status !== "Central" ? <button type="button" className="cpall" onClick={copyAll} aria-label="Copy details for WhatsApp" title="Copy all details as a WhatsApp message"><Ic n={copied ? "check" : "copy"} />{copied ? "Copied" : "Copy details"}</button> : null}
             {(() => {
@@ -532,6 +532,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               <div className="ln"><Ic n="clock" /><div><span className="sub">Batch times not recorded</span>{staff && !creative ? <> · <Link href={`/scheduling/${id}/edit`} className="lk">Add batches</Link></> : null}</div></div>
             ) : S(d.timeFrom) ? (
               <div className="ln"><Ic n="clock" /><div>{S(d.timeTo) ? `${tm(S(d.timeFrom))} to ${tm(S(d.timeTo))}` : `From ${tm(S(d.timeFrom))}`}</div></div>
+            ) : !temple && status !== "Central" ? (
+              <div className="ln"><Ic n="clock" /><div><span className="sub">Time not given</span>{staff && !creative ? <> · <Link href={`/scheduling/${id}/edit`} className="lk">Add time</Link></> : null}</div></div>
             ) : null}
           </>
         )}

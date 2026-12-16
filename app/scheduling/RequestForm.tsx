@@ -455,7 +455,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
                 <CityOptions cities={chosen?.default_city_id && !staff ? visCities : myCities} districts={districts} />
               </select>
             </Field>
-            <Field label="Place (optional)" hint="Select this only if you wish to show it along with the centre in creatives.">
+            <Field label="Place (optional)" hint="Fill this only if you want this place to be shown prominently instead of the centre in creatives.">
               <input list="place-list" maxLength={60} disabled={!s.cityId} placeholder={s.cityId ? "Pick or type a place" : "Choose a centre first"} value={s.place} onChange={(e) => set("place", e.target.value)} autoComplete="off" />
               <datalist id="place-list">{cityTowns.map((t) => <option key={t.name} value={t.name} />)}</datalist>
             </Field>
