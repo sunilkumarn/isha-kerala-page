@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
-import { buildCopyText } from "@/lib/requestCopy";
+import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
@@ -469,6 +469,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const mine = plans.find((x) => x.teacher_id === pick);
   const lookup = (tid: string) => teachers.find((t) => t.id === tid)?.name;
 
+  // Batch names by the hour, so the card says which batch is which.
+  const batchList = Array.isArray(d.batches) ? (d.batches as string[]).filter(Boolean) : [];
+  const batchName = (b: string) => { const m = /^(\d{1,2})(?::\d{2})?\s*(am|pm)/i.exec(b.trim()); if (!m) return ""; const h = (Number(m[1]) % 12) + (m[2].toLowerCase() === "pm" ? 12 : 0); return h < 10 ? "Morning" : h < 12 ? "Late morning" : h < 17 ? "Afternoon" : "Evening"; };
+  const closingOnly = d.closingMorning === true || d.closingMorning === "Yes";
   const copyAll = () => {
     const txt = buildCopyText({
       title: progTitle(prog, r as never), centre: centreLabel(r), status, reason, start: r.start_date, end: r.end_date, language: r.language,
@@ -500,17 +504,37 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       <div className="info">
         {hatha && practices ? (
-          <div className="ln"><Ic n="clock" /><div>{Object.entries(practices).map(([n, i]) => (
-            <div key={n}><b>{[n, i.start ? shortRange(i.start, i.end) : "", i.from && i.to ? `${tm(i.from)} to ${tm(i.to)}` : ""].filter(Boolean).join(" · ")}</b></div>
-          ))}</div></div>
+          <>{Object.entries(practices).map(([n, i]) => (
+            <div className="ln" key={n}><Ic n="calendar" /><div>
+              <b>{n}</b>{i.start ? ` · ${copyRange(i.start, i.end)}` : ""}
+              {i.from && i.to ? <div className="wsub">{tm(i.from)} to {tm(i.to)}</div> : null}
+            </div></div>
+          ))}</>
         ) : visit ? (
-          <div className="ln"><Ic n="clock" /><div><b>{shortRange(r.start_date)}{d.departTime ? ` · departs ${tm(S(d.departTime))}` : ""}{d.arriveDate && d.arriveDate !== d.departDate ? `, arrives back ${shortRange(S(d.arriveDate))}${d.arriveTime ? ` ${tm(S(d.arriveTime))}` : ""}` : d.arriveTime ? `, arrives back ${tm(S(d.arriveTime))}` : ""}</b><Cp on={cp} text={shortRange(r.start_date)} /></div></div>
+          <>
+            <div className="ln"><Ic n="calendar" /><div><b>{r.start_date ? dayWord(r.start_date, true) : "Date to be decided"}</b><Cp on={cp} text={shortRange(r.start_date)} /></div></div>
+            {(d.departTime || d.arriveTime || d.arriveDate) ? (
+              <div className="ln"><Ic n="clock" /><div>{[d.departTime ? `Departs ${tm(S(d.departTime))}` : "", d.arriveDate && d.arriveDate !== d.departDate ? `back ${dayWord(S(d.arriveDate), true)}${d.arriveTime ? `, ${tm(S(d.arriveTime))}` : ""}` : d.arriveTime ? `back ${tm(S(d.arriveTime))}` : ""].filter(Boolean).join(" · ")}</div></div>
+            ) : null}
+          </>
         ) : (
-          <div className="ln"><Ic n="clock" /><div>
-            <b>{shortRange(r.start_date, r.end_date) || "Date to be decided"}{temple && !creative ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b><Cp on={cp} text={shortRange(r.start_date, r.end_date)} />
-            {S(d.timeFrom) && S(d.timeTo) ? <div className="wsub">{tm(S(d.timeFrom))} to {tm(S(d.timeTo))}</div> : S(d.timeFrom) ? <div className="wsub">From {tm(S(d.timeFrom))}</div> : null}
-            {Array.isArray(d.batches) && d.batches.length > 0 && <div className="wsub">Batches {(d.batches as string[]).join(" / ")}<Cp on={cp} text={(d.batches as string[]).join(" / ")} /></div>}
-          </div></div>
+          <>
+            <div className="ln"><Ic n="calendar" /><div>
+              <b>{r.start_date ? dates : "Date to be decided"}{temple && !creative ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b><Cp on={cp} text={dates} />
+              {nDays > 1 ? <div className="wsub">{nDays} days</div> : null}
+            </div></div>
+            {batchList.length > 0 ? (
+              <div className="ln"><Ic n="clock" /><div>
+                <div className="bt">{batchList.map((b) => <Fragment key={b}><span className="btl">{batchName(b)}</span><span>{b.replace(/\s+/g, "")}</span></Fragment>)}</div>
+                {closingOnly ? <div className="wsub">{dayWord(r.end_date ?? r.start_date!)}, last day: morning batch only</div> : null}
+                <Cp on={cp} text={batchList.join(" / ")} />
+              </div></div>
+            ) : prog === "Inner Engineering" ? (
+              <div className="ln"><Ic n="clock" /><div><span className="sub">Batch times not recorded</span>{staff && !creative ? <> · <Link href={`/scheduling/${id}/edit`} className="lk">Add batches</Link></> : null}</div></div>
+            ) : S(d.timeFrom) ? (
+              <div className="ln"><Ic n="clock" /><div>{S(d.timeTo) ? `${tm(S(d.timeFrom))} to ${tm(S(d.timeTo))}` : `From ${tm(S(d.timeFrom))}`}</div></div>
+            ) : null}
+          </>
         )}
         {visit && d.boarding ? (
           <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{d.map ? <> · <a className="lk" href={S(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}{mlLink}{mlBox}</div></div>
@@ -556,7 +580,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         }
         if (d.gamesGround && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="gg" className={`fg ${d.gamesGround === "Yes" ? "y" : "n"}`} title={d.gamesGround === "Yes" ? "Games ground available" : "No games ground"}><Ic n="ball" />Games ground</span>);
         if (d.classMaterials && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="cm" className={`fg ${d.classMaterials === "Yes" ? "y" : "n"}`} title={d.classMaterials === "Yes" ? "Class materials arranged" : "Class materials not arranged"}><Ic n="folder" />Class materials</span>);
-        if (d.closingMorning === true || d.closingMorning === "Yes") chips.push(<span key="cl" className="fg v"><Ic n="clock" />Closing day: morning only</span>);
         if (hatha) chips.push(<span key="rh" className="fg v"><Ic n="users" />Registration by centre</span>);
         return chips.length ? <div className="flags" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>{chips}{lnk}</div> : null;
       })()}

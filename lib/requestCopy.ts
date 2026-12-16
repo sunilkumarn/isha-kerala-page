@@ -93,8 +93,11 @@ export function buildCopyText(i: CopyInput): string {
     if (tf && tt) add(`${E("⏰", "Time")}${copyTime(tf)} to ${copyTime(tt)}`);
     else if (tf) add(`${E("⏰", "Time")}From ${copyTime(tf)}`);
   }
-  if (Array.isArray(d.batches) && d.batches.length) add(`Batches: ${(d.batches as string[]).join(" / ")}`);
-  if (d.closingMorning === true || d.closingMorning === "Yes") add("Closing day: morning only");
+  if (Array.isArray(d.batches) && d.batches.length) {
+    const nm = (b: string) => { const m = /^(\d{1,2})(?::\d{2})?\s*(am|pm)/i.exec(b.trim()); if (!m) return ""; const h = (Number(m[1]) % 12) + (m[2].toLowerCase() === "pm" ? 12 : 0); return h < 10 ? "Morning" : h < 12 ? "Late morning" : h < 17 ? "Afternoon" : "Evening"; };
+    add(`${E("⏰", "Batches")}${(d.batches as string[]).map((b) => `${nm(b) ? `${nm(b)} ` : ""}${b.replace(/\s+/g, "")}`).join(" · ")}`);
+  }
+  if (d.closingMorning === true || d.closingMorning === "Yes") add(`Last day${i.end ? ` (${copyDate(i.end)})` : ""}: morning batch only`);
   if (text(d.feeAmt) && !i.visit) add(`${E("💰", "Fee")}${inr(d.feeAmt)} per person`);
 
   // Where

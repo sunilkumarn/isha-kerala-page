@@ -1805,3 +1805,11 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .ikp .ikl{margin:0;z-index:60;display:flex;flex-direction:column;box-shadow:0 10px 28px rgba(8,20,40,.18)}
 .sch .ikp .iksc{flex:1 1 auto;min-height:0;max-height:none;overflow:auto}
 .sch .ikp .iks{flex:none}
+
+/* Detail rows: the icon sits beside the first line, not centred on a tall block (a row with a copy icon used to centre it) */
+.sch .rq .ln:has(.cpi),.sch .pdp .ln:has(.cpi),.sch .pdp .info .ln:has(.cpi){align-items:flex-start}
+.sch .rq .ln:has(.cpi)>.ic,.sch .pdp .ln:has(.cpi)>.ic,.sch .pdp .info .ln:has(.cpi)>.ic{margin-top:3px}
+
+/* Inner Engineering batches: the batch name and its time, one pair per line */
+.sch .pdp .info .bt{display:grid;grid-template-columns:auto 1fr;gap:2px 14px}
+.sch .pdp .info .bt .btl{color:var(--mut);font-size:13px}
