@@ -521,7 +521,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <>
             <div className="ln"><Ic n="calendar" /><div>
               <b>{r.start_date ? dates : "Date to be decided"}{temple && !creative ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b><Cp on={cp} text={dates} />
-              {nDays > 1 ? <div className="wsub">{nDays} days</div> : null}
             </div></div>
             {batchList.length > 0 ? (
               <div className="ln"><Ic n="clock" /><div>
