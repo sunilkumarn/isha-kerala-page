@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cached } from "@/lib/refcache";
 import { supabase } from "@/lib/supabase";
-import { contactTypeForProgram, contactTypeOf, isStaff, splitPhones, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { contactTypeForProgram, contactTypeOf, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 
 type City = { id: string; name: string };
 type InstRow = { id: string; city_id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
-type Venue = { id: string; name: string; city_id: string; google_maps_url: string | null; pincode: string | null };
+type Venue = { id: string; name: string; address?: string | null; city_id: string; google_maps_url: string | null; pincode: string | null };
 
 const OTHER = "__other";
 const YN = ["Yes", "No"];
@@ -46,14 +46,14 @@ type S = {
   practices: Record<string, Practice>;
   visit: Record<string, string>; inst: Record<string, string>;
   temple: Record<string, string>; tof: string[]; tfa: string[];
-  hall: string; rent: string; reg: string; venueId: string; venueText: string; venueMl: string; pin: string; map: string; rl: string; regBy: string; volAssigned: string; otherName: string;
+  hall: string; rent: string; reg: string; venueId: string; venueText: string; vaddr: string; venueMl: string; vaddrMl: string; pin: string; map: string; rl: string; regBy: string; volAssigned: string; otherName: string;
   c1: string; c2: string; games: string; mats: string; cn: string; cp: string; csame: boolean; note: string;
 };
 const EMPTY: S = {
   cityId: "", place: "", sender: "", sphone: "", pg: "", sp: "", vt: "One day Ashram Visit", aud: "Public", language: "", days: "7",
   start: "", end: "", timeFrom: "", timeTo: "", batches: [], closingMorning: false, youth: "No", practices: {},
   visit: {}, inst: {}, temple: {}, tof: [], tfa: [],
-  hall: "", rent: "", reg: "", venueId: "", venueText: "", venueMl: "", pin: "", map: "", rl: "", regBy: "", volAssigned: "", otherName: "",
+  hall: "", rent: "", reg: "", venueId: "", venueText: "", vaddr: "", venueMl: "", vaddrMl: "", pin: "", map: "", rl: "", regBy: "", volAssigned: "", otherName: "",
   c1: "", c2: "", games: "", mats: "", cn: "", cp: "", csame: false, note: "",
 };
 
@@ -165,7 +165,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         // Centres, program setup and institutions rarely change, so they come from the cache (the settings pages clear it when they save).
         cachedList("cities", () => supabase.from("cities").select("id, name").order("name")),
         cachedList("ps-form", () => supabase.from("program_setup").select("*").eq("active", true)),
-        supabase.from("venues").select("id, name, city_id, google_maps_url, pincode").or(initial?.venue_id ? `active.is.null,active.eq.true,id.eq.${initial.venue_id}` : "active.is.null,active.eq.true").order("name"),   // removed venues (for example the temples moved to the Temples list) are not offered, except the one this request already has
+        supabase.from("venues").select("id, name, address, city_id, google_maps_url, pincode").or(initial?.venue_id ? `active.is.null,active.eq.true,id.eq.${initial.venue_id}` : "active.is.null,active.eq.true").order("name"),   // removed venues (for example the temples moved to the Temples list) are not offered, except the one this request already has
         cachedList("institutions-form", () => supabase.from("institutions").select("id, city_id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone").eq("active", true).order("name").limit(2000)),
       ]);
       const err = c.error ?? p.error ?? v.error;
@@ -344,7 +344,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       if (mt) return mt;
     }
     if (usesHall) { const mh = missing(meeting ? [[s.c1, "first inquiry contact"]] : [[s.hall, "hall booked"], [s.reg, "registrations expected"], [s.c1, "first inquiry contact"]]); if (mh) return mh; }
-    if (usesHall && !instSame && s.venueId === OTHER && (!s.venueText.trim() || !s.venueMl.trim())) return "For a new venue, give the venue name and address in English and in Malayalam.";
+    if (usesHall && !instSame && s.venueId === OTHER && (!s.venueText.trim() || !s.vaddr.trim() || !s.venueMl.trim() || !s.vaddrMl.trim())) return "For a new venue, give the venue name and address, in English and in Malayalam.";
     return null;
   };
 
@@ -366,7 +366,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       place: s.place.trim().replace(/\s+/g, " "),
       sender: s.sender.trim(), senderPhone: s.sphone.trim(),
       hallBooked: usesHall && !meeting ? s.hall : "", hallRent: s.rent, regExpected: isVisit ? s.visit.ve : s.reg,
-      venueText: !instSame && s.venueId === OTHER ? s.venueText.trim() : "", venueMl: !instSame && s.venueId === OTHER ? s.venueMl.trim() : "", pincode: s.pin, map: s.map,
+      venueText: !instSame && s.venueId === OTHER ? s.venueText.trim() : "", venueAddress: !instSame && s.venueId === OTHER ? s.vaddr.trim() : "", venueMl: !instSame && s.venueId === OTHER ? s.venueMl.trim() : "", venueAddressMl: !instSame && s.venueId === OTHER ? s.vaddrMl.trim() : "", pincode: s.pin, map: s.map,
       contact1: isVisit ? s.visit.vc : s.c1, contact2: s.c2, gamesGround: isIE ? s.games : "", classMaterials: isIE ? s.mats : "",
       batches: s.batches, closingMorning: s.closingMorning, youth: s.youth,
       ...(!isHatha && !isVisit && !isIE ? { timeFrom: s.timeFrom, timeTo: s.timeTo } : {}),
@@ -690,14 +690,17 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             <Field label="Venue" hint="Pincode and map link are filled in from the venue list." hide={instSame}>
               <select value={s.venueId} disabled={!s.cityId} onChange={(e) => pickVenue(e.target.value)}>
                 <option value="">{s.cityId ? "Not decided yet" : "Choose a centre first"}</option>
-                {cityVenues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                {cityVenues.map((v) => <option key={v.id} value={v.id}>{v.name}{venueAddr(v.name, v.address) ? `, ${venueAddr(v.name, v.address)}` : ""}</option>)}
                 {s.cityId && <option value={OTHER}>Other / new venue…</option>}
               </select>
+              {s.venueId && s.venueId !== OTHER && (() => { const cv = cityVenues.find((v) => v.id === s.venueId); const a = venueAddr(cv?.name, cv?.address); return a ? <div className="sub">{a}</div> : null; })()}
               {s.venueId === OTHER && (
                 <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
-                  <input maxLength={200} placeholder="Venue name and address, in English" value={s.venueText} onChange={(e) => set("venueText", e.target.value)} />
-                  <input lang="ml" maxLength={400} placeholder="Venue name and address, in Malayalam" value={s.venueMl} onChange={(e) => set("venueMl", e.target.value)} />
-                  {s.venueText.trim() ? <a className="lk" href={googleTranslateUrl(s.venueText.trim())} target="_blank" rel="noopener noreferrer">Open the English text in Google Translate, then copy the Malayalam here</a> : null}
+                  <input maxLength={200} placeholder="Venue name" aria-label="Venue name" value={s.venueText} onChange={(e) => set("venueText", e.target.value)} />
+                  <input maxLength={400} placeholder="Venue address" aria-label="Venue address" value={s.vaddr} onChange={(e) => set("vaddr", e.target.value)} />
+                  <input lang="ml" maxLength={200} placeholder="Venue name in Malayalam" aria-label="Venue name in Malayalam" value={s.venueMl} onChange={(e) => set("venueMl", e.target.value)} />
+                  <input lang="ml" maxLength={400} placeholder="Venue address in Malayalam" aria-label="Venue address in Malayalam" value={s.vaddrMl} onChange={(e) => set("vaddrMl", e.target.value)} />
+                  {s.venueText.trim() || s.vaddr.trim() ? <a className="lk" href={googleTranslateUrl([s.venueText.trim(), s.vaddr.trim()].filter(Boolean).join(", "))} target="_blank" rel="noopener noreferrer">Open the English text in Google Translate, then copy the Malayalam here</a> : null}
                 </div>
               )}
             </Field>

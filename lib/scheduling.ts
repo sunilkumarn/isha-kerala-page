@@ -104,7 +104,7 @@ export type RequestRow = {
   created_by: string | null;
   created_at: string;
   cities?: { name: string } | null;
-  venues?: { name: string; address?: string | null; name_ml?: string | null; address_ml?: string | null; ml_source?: string | null } | null;
+  venues?: { name: string; address?: string | null; pincode?: string | null; google_maps_url?: string | null; name_ml?: string | null; address_ml?: string | null; ml_source?: string | null } | null;
   teachers?: { name: string } | null;
   creative_state?: "Assigned" | "Review" | "Ready" | "Shared" | null;
   creative_links?: { name: string; url: string }[] | null;
@@ -285,3 +285,9 @@ export function contactTypeForProgram(base: string): string | null {
 export function splitPhones(v: string | null | undefined): string[] {
   return (v ?? "").split(/&|,|\/|\band\b/i).map((x) => { let d = x.replace(/\D/g, ""); if (d.length === 12 && d.startsWith("91")) d = d.slice(2); return d; }).filter((x) => x.length >= 10 && x.length <= 11);
 }
+
+/** A venue's address for display. Venues added from a typed request keep "name and address" in one text, so an address that only repeats the name is not shown twice. */
+export const venueAddr = (name: string | null | undefined, address: string | null | undefined): string => {
+  const a = (address ?? "").trim(), n = (name ?? "").trim();
+  return a && !(n && a.toLowerCase().startsWith(n.toLowerCase())) ? a : "";
+};

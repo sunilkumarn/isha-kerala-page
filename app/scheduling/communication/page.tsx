@@ -20,7 +20,7 @@ type Row = {
   id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string; creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null;
   creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; message_delivered_at: string | null; creative_assignee: string | null;
-  cities: City | null; venues: { name: string; name_ml: string | null; address: string | null; address_ml: string | null } | null;
+  cities: City | null; venues: { name: string; name_ml: string | null; address: string | null; address_ml: string | null; pincode?: string | null; google_maps_url?: string | null } | null;
 };
 type Tpl = { program: string; language: string; body: string };
 type Series = { id: string; title: string; program: string | null; note: string | null; send_to: string | null; send_phone: string | null; last_month: string | null };
@@ -58,7 +58,7 @@ function fill(r: Row, body: string): string {
   const v: Record<string, string> = {
     centre: centreLabel(r), program: prog, language: r.language ?? "", days: String(n),
     date: r.start_date ? (r.start_date === (r.end_date ?? r.start_date) ? fmtLong(r.start_date) : `${fmtLong(r.start_date)} to ${fmtLong(r.end_date as string)}`) : "",
-    venue: (ml ? r.venues?.name_ml || s(d.venueMl) : "") || r.venues?.name || s(d.venueText), map: s(d.map), pincode: s(d.pincode), contact: s(d.contact1),
+    venue: (ml ? r.venues?.name_ml || s(d.venueMl) : "") || r.venues?.name || s(d.venueText), map: s(d.map) || s(r.venues?.google_maps_url), pincode: s(d.pincode) || s(r.venues?.pincode), contact: s(d.contact1),
     fee: prog === "Monthly Satsang" ? (ml ? "സൗജന്യം" : "Free") : s(d.fee), time, programs: "", schedule: "",
   };
   return body.replace(/\{(\w+)\}/g, (m, k) => (v[k] !== undefined ? v[k] : m));
@@ -172,7 +172,7 @@ export default function CommunicationPage() {
     await supabase.rpc("spawn_central_creatives");
     const [r, t, sr, c, mt] = await Promise.all([
       supabase.from("requests")
-        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, cities(name, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml)")
+        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, cities(name, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
         .in("status", ["Awaiting Web Update", "Web updated", "Central", "Cancelled", "Postponed"]).order("start_date", { ascending: true }).limit(1500),
       supabase.from("communication_templates").select("program, language, body").order("program").order("language"),
       supabase.from("central_series").select("id, title, program, note, send_to, send_phone, last_month").eq("active", true).order("title"),

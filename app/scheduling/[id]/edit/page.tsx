@@ -3,16 +3,16 @@
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { centreLabel, isStaff, type RequestRow } from "@/lib/scheduling";
+import { centreLabel, isStaff, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../../MeContext";
 import { Ic } from "../../Icons";
 import { baseName } from "../../RequestPanel";
 import { hathaCheck, hathaNote, ieCheck, ieNote, loadFeeCtx, num, rupees, stdFee, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
-type Venue = { id: string; name: string };
+type Venue = { id: string; name: string; address?: string | null };
 type InstRow = { id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
 type Edit = { at: string; by: string; note: string; ch: [string, string, string][] };
-type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; board: string; start: string; end: string; tf: string; tt: string; batches: string[]; inst: Record<string, string>; closing: boolean; games: string; mats: string; fee?: string };
+type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; vaddr: string; vml: string; vaml: string; pin: string; map: string; board: string; start: string; end: string; tf: string; tt: string; batches: string[]; inst: Record<string, string>; closing: boolean; games: string; mats: string; fee?: string };
 const BATCHES = ["6:00 am", "10:00 am", "6:00 pm"];
 const s = (v: unknown) => (v == null ? "" : String(v));
 const dmy = (x: string) => { if (!x) return ""; const [y, m, d] = x.split("-"); return `${d}/${m}/${y}`; };
@@ -50,12 +50,12 @@ export default function EditRequestPage() {
       const strs = (o: unknown) => Object.fromEntries(Object.entries((o && typeof o === "object" ? o : {}) as Record<string, unknown>).map(([k, x]) => [k, s(x)]));
       setV({
         oe: s(d.oe), regs: strs(d.regs), fees: strs(d.fees),
-        hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: row.venue_id ?? (d.venueText ? "other" : ""), venueText: s(d.venueText), pin: s(d.pincode), map: s(d.map), board: s(d.boarding),
+        hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: row.venue_id ?? (d.venueText ? "other" : ""), venueText: s(d.venueText), vaddr: s(d.venueAddress), vml: s(d.venueMl), vaml: s(d.venueAddressMl), pin: s(d.pincode), map: s(d.map), board: s(d.boarding),
         start: row.start_date ?? "", end: row.end_date ?? row.start_date ?? "", tf: s(d.timeFrom), tt: s(d.timeTo), batches: Array.isArray(d.batches) ? (d.batches as string[]) : [],
         closing: d.closingMorning === true || d.closingMorning === "Yes", games: s(d.gamesGround), mats: s(d.classMaterials),
         inst: { ...strs(d.institution), same: (() => { const i = (d.institution ?? {}) as Record<string, string>; return i.same === "Yes" || (i.same === undefined && !row.venue_id) ? "Yes" : "No"; })() },
       });
-      const vn = await supabase.from("venues").select("id, name").eq("city_id", row.city_id).order("name");
+      const vn = await supabase.from("venues").select("id, name, address").eq("city_id", row.city_id).order("name");
       setVenues((vn.data ?? []) as Venue[]);
       const ins = await supabase.from("institutions").select("id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone").eq("city_id", row.city_id).eq("active", true).order("name");
       setInsts((ins.data ?? []) as InstRow[]);
@@ -157,10 +157,10 @@ export default function EditRequestPage() {
       }
     }
     if (visit && v.board.trim() !== s(d.boarding).trim()) ch.push(["Boarding point", s(d.boarding) || "not set", v.board.trim() || "not set"]);
-    const vNow = v.venueId === "other" ? v.venueText.trim() : venueName(v.venueId);
+    const vNow = v.venueId === "other" ? [v.venueText.trim(), v.vaddr.trim()].filter(Boolean).join(", ") : venueName(v.venueId);
     if (instSame) { /* the institution is the venue */ }
-    else if (v.venueId === "other" && !v.venueText.trim()) bad.push("venue address");
-    else if ((v.venueId === "other" ? "" : v.venueId) !== (r.venue_id ?? "") || (v.venueId === "other" && v.venueText.trim() !== s(d.venueText).trim())) ch.push(["Venue", venueNow0 || "not set", vNow || "not set"]);
+    else if (v.venueId === "other" && (!v.venueText.trim() || !v.vaddr.trim())) bad.push("venue name and address");
+    else if ((v.venueId === "other" ? "" : v.venueId) !== (r.venue_id ?? "") || (v.venueId === "other" && (v.venueText.trim() !== s(d.venueText).trim() || v.vaddr.trim() !== s(d.venueAddress).trim()))) ch.push(["Venue", venueNow0 || "not set", vNow || "not set"]);
     if (v.pin.trim() && !/^[0-9]{6}$/.test(v.pin.trim())) bad.push("pincode (6 digits)");
     else if (v.pin.trim() !== s(d.pincode).trim()) ch.push(["Pincode", s(d.pincode) || "not set", v.pin.trim() || "not set"]);
     if (v.map.trim() && !/^https?:\/\/\S+$/.test(v.map.trim())) bad.push("map link (starts with http:// or https://)");
@@ -202,7 +202,7 @@ export default function EditRequestPage() {
       nextSent.oe = so.oe ?? s(d.oe);
     }
     const details: Record<string, unknown> = {
-      ...d, ...(hasInst ? { institution: { ...v.inst, ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}), venueText: !instSame && v.venueId === "other" ? v.venueText.trim() : "", hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: (hasInst && instSame ? s(v.inst.ip) : v.pin).trim(), map: (hasInst && instSame ? s(v.inst.im) : v.map).trim(), ...(visit ? { boarding: v.board.trim() } : {}),
+      ...d, ...(hasInst ? { institution: { ...v.inst, ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}), venueText: !instSame && v.venueId === "other" ? v.venueText.trim() : "", ...(!instSame && v.venueId === "other" ? { venueAddress: v.vaddr.trim(), venueMl: v.vml.trim(), venueAddressMl: v.vaml.trim() } : { venueAddress: "", venueAddressMl: "" }), hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: (hasInst && instSame ? s(v.inst.ip) : v.pin).trim(), map: (hasInst && instSame ? s(v.inst.im) : v.map).trim(), ...(visit ? { boarding: v.board.trim() } : {}),
       ...(showBatches ? { batches: v.batches, closingMorning: v.closing } : {}),
       ...(timeRow ? { timeFrom: v.tf, timeTo: v.tt } : {}),
       ...(isIE ? { gamesGround: v.games, classMaterials: v.mats } : {}),
@@ -310,10 +310,18 @@ export default function EditRequestPage() {
         <>
           <select value={v.venueId} onChange={(e) => set({ venueId: e.target.value })} aria-label="Venue">
             <option value="">Not decided yet</option>
-            {venues.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            {venues.map((x) => <option key={x.id} value={x.id}>{x.name}{venueAddr(x.name, x.address) ? `, ${venueAddr(x.name, x.address)}` : ""}</option>)}
             <option value="other">Other (type the address)</option>
           </select>
-          {v.venueId === "other" && <input className="tx" style={{ marginTop: 6 }} value={v.venueText} onChange={(e) => set({ venueText: e.target.value })} aria-label="Venue address" placeholder="Venue name and address" />}
+          {v.venueId && v.venueId !== "other" && (() => { const xv = venues.find((x) => x.id === v.venueId); const a = venueAddr(xv?.name, xv?.address); return a ? <div className="sub">{a}</div> : null; })()}
+          {v.venueId === "other" && (
+            <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+              <input className="tx" value={v.venueText} onChange={(e) => set({ venueText: e.target.value })} aria-label="Venue name" placeholder="Venue name" />
+              <input className="tx" value={v.vaddr} onChange={(e) => set({ vaddr: e.target.value })} aria-label="Venue address" placeholder="Venue address" />
+              <input className="tx" lang="ml" value={v.vml} onChange={(e) => set({ vml: e.target.value })} aria-label="Venue name in Malayalam" placeholder="Venue name in Malayalam" />
+              <input className="tx" lang="ml" value={v.vaml} onChange={(e) => set({ vaml: e.target.value })} aria-label="Venue address in Malayalam" placeholder="Venue address in Malayalam" />
+            </div>
+          )}
         </>
       ) }]),
     ...(visit ? [{ g: "Boarding", label: "Boarding point", sent: was.board || "not set", now: v.board || "not set",
