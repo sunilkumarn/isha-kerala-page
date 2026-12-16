@@ -137,8 +137,17 @@ function Home() {
       put("t", tab === "dash" ? "" : tab); put("q", q); put("c", centre); put("m", month); put("o", older ? String(older) : ""); put("f", fp.join("|")); put("p", page ? String(page) : ""); put("s", sortBy === "new" ? "" : sortBy);
       const qs = u.toString();
       window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`);
+      // Remembered for this browser tab, so Home returns here from the calendars, Creatives and the other pages.
+      u.delete("open");
+      sessionStorage.setItem("sch.home", u.toString());
     } catch { /* the address is only a convenience */ }
   }, [tab, q, centre, month, older, fp, page, sortBy]);
+  // Home tapped while already on Home: back to the dashboard.
+  useEffect(() => {
+    const toDash = () => { setTab("dash"); setQ(""); setCentre(""); setMonth(""); setOlder(0); setFp([]); setFt(""); setPage(0); setSel(""); };
+    window.addEventListener("sch:dash", toDash);
+    return () => window.removeEventListener("sch:dash", toDash);
+  }, []);
   const [sel, setSel] = useState("");
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [wide, setWide] = useState(false);
