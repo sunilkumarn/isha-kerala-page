@@ -449,6 +449,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, creative ? "" : inst ? "Private institution" : hasPriv ? "Public" : "", !creative && expected ? `${expected} expected` : ""]
   ).filter(Boolean).join(" · ");
   const venue = r.venues?.name ?? flat(d.venueText);
+  const vaddr = (r.venues?.address ?? "").trim();   // the venue's full address, shown under its name so it can be copied into a poster
   const hall = d.hallBooked === "Yes" ? "y" : d.hallBooked === "No" ? "n" : "";
   const hallReq = status === "Submitted" && d.hallBooked === "No" && !visit && !temple;
   const cre = persons(S(d.creativeName), S(d.creativePhone)).filter((x) => x.name || x.phones.length);
@@ -499,12 +500,12 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             <div className="ln"><Ic n="pin" /><div><span className="xk">Venue:</span> {isInst
               ? <b>Same as the institution</b>
               : <><b>{venue || "Not decided yet"}</b><Cp on={cp} text={S(venue)} />{[flat(d.pincode)].filter(Boolean).length ? ` · ${flat(d.pincode)}` : ""}{d.map ? <> · <a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}</>}
-              {isInst && inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={S(inst.im)} /></> : null}{mlLink}{mlBox}</div></div>
+              {isInst && inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={S(inst.im)} /></> : null}{mlLink}{mlBox}{!isInst && vaddr ? <div className="wsub">{vaddr}<Cp on={cp} text={vaddr} /></div> : null}</div></div>
           </>
         ) : temple ? (
           <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : (venue || d.pincode || d.map) ? (
-          <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={String(d.map)} /></> : null}{mlLink}{mlBox}</div></div>
+          <div className="ln"><Ic n="pin" /><div>{[venue, flat(d.pincode)].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{d.map ? <>{venue || d.pincode ? " · " : ""}<a className="lk" href={String(d.map)} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={String(d.map)} /></> : null}{mlLink}{mlBox}{vaddr ? <div className="wsub">{vaddr}<Cp on={cp} text={vaddr} /></div> : null}</div></div>
         ) : null}
         {!!(phone1 || d.contact2) && (
           <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div></div>
