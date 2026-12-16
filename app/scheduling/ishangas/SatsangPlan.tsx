@@ -268,15 +268,15 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
         onDrop={(e) => { e.preventDefault(); dropOn(c, d); }}>
         <div className="sdkt">
           <span className={`sdav${conf || cur ? " ok" : ""}`}>{ini(c.name)}</span>
-          <div className="sdc"><b>{c.name}</b><span className="sub">{dOf(c)}</span></div>
+          <div className="sdc"><b>{c.name}</b>{dOf(c) && key(dOf(c)) !== key(c.name) ? <span className="sub">{dOf(c)}</span> : null}</div>
           {canSlots && !r ? <button className="sdx" aria-label={`Remove ${c.name} from this Sunday`} title="Remove this centre from the Sunday" disabled={busy} onClick={() => removeOne(c, d)}><Ic n="x" /></button> : <span className="sdx" />}
         </div>
         {conf ? (
-          <div className="sdslot conf"><span className="sdia">{ini(conf.name)}</span><b>{conf.name}</b><span className="sub">Confirmed</span></div>
+          <div className="sdslot conf" title="Confirmed"><span className="sdia">{ini(conf.name)}</span><b>{conf.name}</b><Ic n="check" /></div>
         ) : cur ? (
-          <div className={`sdslot plan${mayMove ? " grab" : ""}`} draggable={mayMove} onDragStart={(e) => { dragRef.current = { tid: cur.id, from: c.name }; setDragging(true); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", cur.name); }} onDragEnd={endDrag}
+          <div className={`sdslot plan${mayMove ? " grab" : ""}`} title="Planned" draggable={mayMove} onDragStart={(e) => { dragRef.current = { tid: cur.id, from: c.name }; setDragging(true); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", cur.name); }} onDragEnd={endDrag}
             onClick={() => { if (tap && mayMove) { /* tap on a planned centre while holding a name: swap in the held one */ placeAt(tap, null, c, d); setTap(""); } }}>
-            <span className="sdia">{ini(cur.name)}</span><b>{cur.name}</b><span className="sub">Planned</span>
+            <span className="sdia">{ini(cur.name)}</span><b>{cur.name}</b>
             {mayMove && <button className="sdx" aria-label={`Free ${cur.name}`} title="Free this ishanga" disabled={busy} onClick={(e) => { e.stopPropagation(); unplace(c, d); }}><Ic n="x" /></button>}
           </div>
         ) : (
@@ -284,7 +284,7 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
             {!canPlan ? "No one planned" : tap ? `Place ${tById.get(tap)?.name ?? ""} here` : "Drop an ishanga here"}
           </button>
         )}
-        {r && !r.teacher_id && <Link href={`/scheduling/${r.id}`} className="lk">Request raised{p ? ", ishanga will be pre-selected" : ", waiting for an ishanga"}</Link>}
+        {r && !r.teacher_id && <Link href={`/scheduling/${r.id}`} className="lk">Request raised · {p ? "Open request" : "no ishanga yet"}</Link>}
         {conf && r && <Link href={`/scheduling/${r.id}`} className="lk">Open request</Link>}
       </div>
     );

@@ -1747,3 +1747,8 @@ html:has(.sch){scrollbar-gutter:stable}
 /* The free ishanga list: a one-line summary by default, and a short box that scrolls on its own when opened. */
 .sch .sdsum{line-height:1.5}
 .sch .sdchips.sdscroll{max-height:132px;overflow-y:auto;padding-right:4px;overscroll-behavior:contain}
+
+/* A planned or confirmed ishanga shows the full name (it wraps to a second line); the fill colour already says which. */
+.sch .sdslot.plan,.sch .sdslot.conf{padding-top:6px;padding-bottom:6px}
+.sch .sdslot.plan b,.sch .sdslot.conf b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.25}
+.sch .sdslot.conf>.ic{flex:0 0 auto}
