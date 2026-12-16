@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
@@ -9,6 +9,7 @@ import { cancelNoticeOf, centreLabel, creativeChip, isoAddDays, reqChip, venueCh
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import RequestPanel, { baseName } from "../RequestPanel";
+import { CallBtns } from "../Contact";
 
 type Link = { name: string; url: string; by?: string; added?: string };
 type Change = { by: string; note: string; at: string; done: boolean };
@@ -32,6 +33,17 @@ const PK: Record<string, string> = {
   "Free Inner Engineering Intro": "FY", "Temple offerings": "AV", "Temple visit": "AV", "Maha Shivaratri at Isha": "AV", Other: "FY",
 };
 
+// The same program groups as the Requests page, so the filter reads the same on both.
+const PGROUPS = ["Programs", "Annual offerings", "Live streaming", "Free offerings", "Visits", "Other"];
+const PGTYPE: Record<string, number> = {
+  "Inner Engineering": 0, "Monthly Satsang": 0, "Guru Pooja": 0, "Hatha Yoga": 0,
+  "Isha Sangamam": 3, "Samyama Satsang": 3, "Bhairavi Sadhana": 1, "Shivanga Sadhana": 1,
+  "Guru Purnima": 2, "Enlightenment Day": 2, "Sadhguru Satsang": 2,
+  "Free Yoga": 3, "Free Inner Engineering Intro": 3, "Temple offerings": 3, "Practice Correction Session": 3,
+  "Ashram Visit": 4, "Temple visit": 4, "Maha Shivaratri at Isha": 4,
+};
+type Sort = "date" | "new";
+const monthLbl = (ym: string) => { const [y, m] = ym.split("-").map(Number); return `${MON[m - 1]} ${y}`; };
 const s = (v: unknown) => (v == null ? "" : String(v).trim());
 const ymd = (d: string) => d.split("-").map(Number);
 const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]; };
@@ -140,6 +152,12 @@ export default function CreativesPage() {
   const [q, setQ] = useState("");
   const [kindF, setKindF] = useState<"all" | "prog" | "custom" | "central">("all");
   const [page, setPage] = useState(0);
+  const [centreF, setCentreF] = useState("");
+  const [fp, setFp] = useState<string[]>([]);
+  const [ft, setFt] = useState("");
+  const [sortBy, setSortBy] = useState<Sort>("date");
+  const [ovr, setOvr] = useState<Record<string, number>>({});
+  const [urlReady, setUrlReady] = useState(false);
   const [open, setOpen] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -161,14 +179,16 @@ export default function CreativesPage() {
 
   const load = useCallback(async () => {
     await supabase.rpc("spawn_central_creatives");   // a repeating central creative gets this month's request the first time the page opens
-    const [r, t, sf] = await Promise.all([
+    const [r, t, sf, ps] = await Promise.all([
       supabase.from("requests")
         .select("id, city_id, venue_id, venues(name, address, pincode, google_maps_url, name_ml, address_ml, ml_source), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
         .in("status", ["Awaiting Web Update", "Web updated", "Cancelled", "Postponed", "Central"])
         .order("start_date", { ascending: true }),
       supabase.rpc("creative_team"),
       supabase.from("creative_sources").select("id, program, title, url, note").eq("active", true).order("title").limit(500),
+      supabase.from("program_setup").select("name, form_group"),   // programs added in Program setup carry their own group
     ]);
+    if (!ps.error) { const o: Record<string, number> = {}; ((ps.data ?? []) as { name: string; form_group: string | null }[]).forEach((x) => { if (x.form_group) { const i = PGROUPS.indexOf(x.form_group); o[x.name] = i >= 0 ? i : 5; } }); setOvr(o); }
     if (r.error) setErr(r.error.message);
     setRows((r.data ?? []) as unknown as Row[]);
     setTeam((t.data ?? []) as { name: string; email: string }[]);
@@ -225,12 +245,43 @@ export default function CreativesPage() {
   const TAG = { cx: "Cancelled", venue: "Venue changed", chg: "Changes requested", start: "Starting soon" } as const;
   const openRow = (r: Row) => { setFilter(coord ? keyOf(r) : "all"); setQ(r.program_name); setOpen(r.id); setView("list"); };
 
+  const pgOf = useCallback((n: string) => (ovr[baseName(n)] !== undefined ? ovr[baseName(n)] : PGTYPE[baseName(n)] !== undefined ? PGTYPE[baseName(n)] : 5), [ovr]);
+  // The programs and centres in this person's list, for the chips and the Centre box.
+  const names = useMemo(() => Array.from(new Set(mine.map((r) => baseName(r.program_name)))).sort(), [mine]);
+  const centres = useMemo(() => Array.from(new Set(mine.map((r) => r.cities?.name).filter(Boolean) as string[])).sort(), [mine]);
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return mine.filter((r) => (filter === "all" || keyOf(r) === filter) && (kindF === "all" || kindOf(r) === kindF) && (!needle || `${centreLabel(r)} ${r.program_name} ${s(r.details?.title)}`.toLowerCase().includes(needle)));
-  }, [mine, filter, q, kindF]);
+    const raised = (r: Row) => Date.parse(r.creative_requested_at ?? r.created_at) || 0;
+    const out = mine.filter((r) => (filter === "all" || keyOf(r) === filter) && (kindF === "all" || kindOf(r) === kindF)
+      && (!centreF || r.cities?.name === centreF) && (!fp.length || fp.includes(baseName(r.program_name)))
+      && (!needle || `${centreLabel(r)} ${r.program_name} ${s(r.details?.title)}`.toLowerCase().includes(needle)));
+    if (sortBy === "new") out.sort((a, b) => raised(b) - raised(a));
+    else out.sort((a, b) => (a.start_date ? 0 : 1) - (b.start_date ? 0 : 1) || (a.start_date ?? "").localeCompare(b.start_date ?? "") || raised(b) - raised(a));
+    return out;
+  }, [mine, filter, q, kindF, centreF, fp, sortBy]);
   const kindCount = useMemo(() => { const c = { prog: 0, custom: 0, central: 0 }; mine.forEach((r) => { c[kindOf(r)]++; }); return c; }, [mine]);
-  useEffect(() => { setPage(0); }, [filter, q, kindF]);
+  useEffect(() => { setPage(0); }, [filter, q, kindF, centreF, fp, sortBy]);
+  // The filters are kept in the address, so coming back from a card or another page returns to the same list. Read once, then written without adding history.
+  useEffect(() => {
+    try {
+      const u = new URLSearchParams(window.location.search);
+      setQ(u.get("q") ?? ""); setCentreF(u.get("c") ?? ""); setFp((u.get("f") ?? "").split("|").filter(Boolean));
+      setSortBy(u.get("s") === "new" ? "new" : "date");
+      const k = u.get("k"); if (k === "prog" || k === "custom" || k === "central") setKindF(k);
+      const t = u.get("t"); if (t && (KEYS as string[]).includes(t)) setFilter(t as Key);
+    } catch { /* defaults */ }
+    setUrlReady(true);
+  }, []);
+  useEffect(() => {
+    if (!urlReady) return;
+    try {
+      const u = new URLSearchParams(window.location.search);
+      const put = (k: string, v: string) => { if (v) u.set(k, v); else u.delete(k); };
+      put("q", q); put("c", centreF); put("f", fp.join("|")); put("s", sortBy === "new" ? "new" : ""); put("k", kindF === "all" ? "" : kindF); put("t", filter === "all" ? "" : filter);
+      const qs = u.toString();
+      window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`);
+    } catch { /* the address is only a convenience */ }
+  }, [urlReady, q, centreF, fp, sortBy, kindF, filter]);
   // The wide layout is switched on the page root, as the Requests page does.
   useEffect(() => {
     const el = document.querySelector(".sch");
@@ -426,9 +477,9 @@ export default function CreativesPage() {
         )}
         {k !== "make" && k !== "cx" && r.creative_assignee && !editable && <div className="sub">Made by {r.creative_assignee}</div>}
         {k !== "cx" && viaComm && (to.phone
-          ? <div className="ln"><Ic n="image" /><div style={{ display: "grid", gap: 6, minWidth: 0 }}>
-            <span className="xk">Delivered by the communication coordinator to the centre coordinator</span>
-            <b>{to.phone}</b>
+          ? <div className="ln"><Ic n="phone" /><div style={{ display: "grid", gap: 2, minWidth: 0 }}>
+            <span><span className="xk">Creative goes to</span> <b>Centre coordinator</b> {to.phone} <CallBtns n={to.phone} /></span>
+            <span className="sub">The communication coordinator sends it to this number.</span>
           </div></div>
           : <div className="sub">No contact was given for delivery.</div>)}
         {k !== "cx" && !viaComm && !to.phone && <div className="sub">No creative delivery contact was given.</div>}
@@ -456,24 +507,67 @@ export default function CreativesPage() {
 
   const listView = (
     <>
-      <div className="pghd"><h1>{coord && filter !== "all" ? LABEL[filter] : "Creatives"}</h1><div className="sub">{coord ? "Confirmed and web updated programs. Tap a program to assign it, add links, review or deliver it." : vol ? "The programs assigned to you. Tap one to add your Drive links, then send it for review." : "Programs that are ready to deliver."}</div></div>
+      <div className="pghd pgrow"><div className="pgt"><h1>{coord && filter !== "all" ? LABEL[filter] : "Creatives"}</h1><div className="sub">{coord ? "Confirmed and web updated programs. Tap a program to assign it, add links, review or deliver it." : vol ? "The programs assigned to you. Tap one to add your Drive links, then send it for review." : "Programs that are ready to deliver."}</div></div>
+        <label className="fsel fsort"><span>Sort by</span>
+          <select aria-label="Sort by" value={sortBy} onChange={(e) => setSortBy(e.target.value === "new" ? "new" : "date")}>
+            <option value="date">Program date</option>
+            <option value="new">Newest request</option>
+          </select></label>
+      </div>
       {!coord && <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
         {([["all", "All", mine.length], ...KEYS.filter((k) => !vol || (k !== "make" && k !== "cx")).map((k) => [k, LABEL[k], counts[k]])] as [string, string, number][]).map(([k, label, n]) => (
           <button key={k} role="tab" className={filter === k ? "on" : ""} onClick={() => setFilter(k as "all" | Key)}>{label} {n}</button>
         ))}
       </div>}
-      <div className="card rql">
-        <div className="cardh" style={{ display: "block" }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or program" aria-label="Search" style={{ width: "100%" }} />
-          {(kindCount.custom > 0 || kindCount.central > 0) && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-            {([["all", "All", mine.length], ["prog", "Programs", kindCount.prog], ["central", "Central creatives", kindCount.central], ["custom", "Custom creatives", kindCount.custom]] as const).filter(([k, , n]) => k === "all" || n > 0).map(([k, l, n]) => <button key={k} type="button" className={`o s${kindF === k ? " on" : ""}`} aria-pressed={kindF === k} onClick={() => setKindF(k)}>{l} {n}</button>)}
-          </div>}
-          {q ? <div style={{ marginTop: 6 }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear filters</a></div> : null}
-          {err && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
+      <div className="ftool">
+        <div className="fbar fb2">
+          <div className="fbg">
+            <div className="fsrch"><Ic n="search" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or program" aria-label="Search" /></div>
+            {centres.length > 1 && <label className="fsel"><span>Centre</span>
+              <select aria-label="Centre" value={centreF} onChange={(e) => setCentreF(e.target.value)}>
+                <option value="">All</option>
+                {centres.map((c) => <option key={c}>{c}</option>)}
+              </select></label>}
+            <span className="fchs">{PGROUPS.map((g, i) => {
+              const ns = names.filter((n) => pgOf(n) === i);
+              if (!ns.length) return null;
+              const on = ns.filter((n) => fp.includes(n)).length;
+              return <button key={g} type="button" className={`fch${ft === g ? " act" : ""}${on ? " on" : ""}`} onClick={() => setFt(ft === g ? "" : g)}>{g}{on ? <span className="fcn">{on}</span> : null}</button>;
+            })}</span>
+          </div>
         </div>
+        <div className="fx">
+          {(() => {
+            const gi = PGROUPS.indexOf(ft);
+            const grp = ft && gi >= 0 ? names.filter((n) => pgOf(n) === gi) : [];
+            if (!grp.length) return null;
+            const allOn = grp.every((n) => fp.includes(n));
+            const tog = (n: string) => setFp(fp.includes(n) ? fp.filter((x) => x !== n) : [...fp, n]);
+            return (
+              <div className="fxr fxs"><span className="fxsl">Pick from {ft}</span>
+                <button type="button" className={`fsb${allOn ? " on" : ""}`} onClick={() => setFp(allOn ? fp.filter((n) => !grp.includes(n)) : [...fp, ...grp.filter((n) => !fp.includes(n))])}>All {ft.toLowerCase()}</button>
+                {grp.map((n) => <button key={n} type="button" className={`fsb${fp.includes(n) ? " on" : ""}`} onClick={() => tog(n)}>{n}</button>)}
+              </div>
+            );
+          })()}
+        </div>
+      </div>
+      {(kindCount.custom > 0 || kindCount.central > 0) && <div className="fxr" style={{ display: "flex", gap: 6, margin: "0 0 10px", flexWrap: "wrap", alignItems: "center" }}>
+        <span className="fxsl">Type</span>
+        {([["all", "All", mine.length], ["prog", "Programs", kindCount.prog], ["central", "Central creatives", kindCount.central], ["custom", "Custom creatives", kindCount.custom]] as const).filter(([k, , n]) => k === "all" || n > 0).map(([k, l, n]) => <button key={k} type="button" className={`o s${kindF === k ? " on" : ""}`} aria-pressed={kindF === k} onClick={() => setKindF(k)}>{l} {n}</button>)}
+      </div>}
+      {err && <div className="why" style={{ marginBottom: 8 }}><div>{err}</div></div>}
+      <div className="card rql">
+        {(fp.length > 0 || centreF || q || kindF !== "all") && <div className="cardh">
+          <span className="appl">
+            {centreF && <button type="button" className="fch on" onClick={() => setCentreF("")}>{centreF} &times;</button>}
+            {fp.map((n) => <button key={n} type="button" className="fch on" onClick={() => setFp(fp.filter((x) => x !== n))}>{n} &times;</button>)}
+          </span>
+          <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); setCentreF(""); setFp([]); setFt(""); setKindF("all"); }}>Clear filters</a>
+        </div>}
         <Pager total={list.length} page={page} size={PAGE} onPage={setPage} label="programs" />
         <div className="rqlist">
-          {shown.map((r) => {
+          {shown.map((r, ri) => {
             const k = keyOf(r);
             const prog = baseName(r.program_name);
             const isOpen = open === r.id;
@@ -481,8 +575,11 @@ export default function CreativesPage() {
             const cc = creativeChip(k === "ready" ? "Ready" : k === "review" ? "Review" : k === "assigned" ? "Assigned" : null);
             const sc = cc.tone;
             const since = sinceText(r);
+            const mk = (x: Row) => (x.start_date ?? "").slice(0, 7);
             return (
-              <div key={r.id} className={`rq ${PK[prog] ?? "IE"}${gone(r) ? " cx" : ""} crv cmp${isOpen ? " sel" : ""}`}>
+              <Fragment key={r.id}>
+              {sortBy === "date" && (ri === 0 || mk(r) !== mk(shown[ri - 1])) && <div className="mh">{r.start_date ? monthLbl(mk(r)) : "Date to be decided"}</div>}
+              <div className={`rq ${PK[prog] ?? "IE"}${gone(r) ? " cx" : ""} crv cmp${isOpen ? " sel" : ""}`}>
                 <div className="top tg" role="button" tabIndex={0} title={isOpen ? "Tap to close" : "Tap for details"}
                   onClick={() => { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setErr(null); setChg(null); }}
                   onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
@@ -507,6 +604,7 @@ export default function CreativesPage() {
                 </div>
                 {!wide && isOpen && detail(r)}
               </div>
+              </Fragment>
             );
           })}
           {!shown.length && <div className="card"><div className="sub">{loading ? "Loading…" : "Nothing here."}</div></div>}
