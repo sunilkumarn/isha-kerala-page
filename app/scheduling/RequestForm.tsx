@@ -267,6 +267,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     if (prevProgram.current) setS((p) => (p.regBy || p.volAssigned ? { ...p, regBy: "", volAssigned: "" } : p));
     prevProgram.current = program;
   }, [program]);
+  // Usual choices, preselected on a new request: Inner Engineering runs morning and evening batches and closes on a morning session, and Monthly Satsang runs 7:30 to 9:30 am. Everything can still be changed.
+  useEffect(() => {
+    if (initial) return;
+    if (base === "Inner Engineering") setS((p) => (p.batches.length ? p : { ...p, batches: ["6:00 am", "6:00 pm"], closingMorning: true }));
+    else if (base === "Monthly Satsang") setS((p) => (p.timeFrom || p.timeTo ? p : { ...p, timeFrom: "07:30", timeTo: "09:30" }));
+    else setS((p) => (p.timeFrom === "07:30" && p.timeTo === "09:30" ? { ...p, timeFrom: "", timeTo: "" } : p));   // leaving Monthly Satsang: the preselected time goes too
+  }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
   const centreRegLink = !!base && !isVisit && !!chosen && regBy !== "Ashram" && chosen.show_reg_link !== false;
   const meeting = !!chosen?.venue_optional;
   const isIE = base === "Inner Engineering";
@@ -368,7 +375,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       hallBooked: usesHall && !meeting ? s.hall : "", hallRent: s.rent, regExpected: isVisit ? s.visit.ve : s.reg,
       venueText: !instSame && s.venueId === OTHER ? s.venueText.trim() : "", venueAddress: !instSame && s.venueId === OTHER ? s.vaddr.trim() : "", venueMl: !instSame && s.venueId === OTHER ? s.venueMl.trim() : "", venueAddressMl: !instSame && s.venueId === OTHER ? s.vaddrMl.trim() : "", pincode: s.pin, map: s.map,
       contact1: isVisit ? s.visit.vc : s.c1, contact2: s.c2, gamesGround: isIE ? s.games : "", classMaterials: isIE ? s.mats : "",
-      batches: s.batches, closingMorning: s.closingMorning, youth: s.youth,
+      batches: isIE ? s.batches : [], closingMorning: isIE ? s.closingMorning : false, youth: s.youth,
       ...(!isHatha && !isVisit && !isIE ? { timeFrom: s.timeFrom, timeTo: s.timeTo } : {}),
       creativeName: s.cn, creativePhone: s.cp, note: s.note.trim(),
       ...(isHatha ? { practices } : {}),
