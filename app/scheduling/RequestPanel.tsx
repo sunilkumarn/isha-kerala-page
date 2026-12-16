@@ -660,7 +660,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="asg" style={{ marginTop: 10 }}>
             <div className="asl">{who}{optional ? " (optional)" : ""}</div>
             <div className="asr">
-              <IshangaPicker label={who} value={pick} disabled={busy} loading={!ready} items={pickItems} noneLabel={`Select ${who}`} caption={pickCaption} onChange={(v) => { setPick(v); setPending(null); }} />
+              <IshangaPicker label={who} value={pick} disabled={busy} loading={!ready} items={pickItems} noneLabel={`Select ${who}`} clearLabel="Clear selection" caption={pickCaption} onChange={(v) => { setPick(v); setPending(null); }} />
             </div>
             {sched && status === "Submitted" && (
               <div style={{ marginTop: 14 }}>
@@ -738,7 +738,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       <ContactChange part="row" r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)} />
           <ChangeRow icon="usercheck" label={who} value={r.teacher_id ? lookup(r.teacher_id) ?? "" : "Not assigned"} action={r.teacher_id ? "Reassign" : "Assign"} open={asgOpen} onOpen={() => setAsgOpen(true)}>
-            <IshangaPicker label={who} value={pick} disabled={busy} items={pickItems} noneLabel="Not assigned" caption={pickCaption} onChange={(v) => { setPick(v); setPending(null); }} />
+            <IshangaPicker label={who} value={pick} disabled={busy} items={pickItems} noneLabel="Not assigned" clearLabel="Not assigned" caption={pickCaption} onChange={(v) => { setPick(v); setPending(null); }} />
             <div className="why opt" style={{ marginTop: 8 }}>{r.teacher_id ? "Reassign" : "Assign"} anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Awaiting web update"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
             <div className="acts" style={{ marginTop: 8 }}>
               <button disabled={busy || pick === (r.teacher_id ?? "")} onClick={async () => { await assignOnly(); setAsgOpen(false); }}>{r.teacher_id ? "Reassign" : "Assign"}</button>

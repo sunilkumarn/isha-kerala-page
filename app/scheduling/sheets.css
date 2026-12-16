@@ -1793,3 +1793,15 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .ikn{min-width:0;flex:1 1 auto}
 .sch .ikt{flex:none;max-width:48%;font-size:12px;color:var(--mut);text-align:right}
 .sch .ikr .ic,.sch .ikr svg{width:15px;height:15px;flex:none}
+/* Ishanga picker: win over the shared button, input and Assign-row rules */
+.sch .asg .ikp .ikb,.sch .ikp .ikb{height:42px;min-height:42px!important;min-width:0;padding:0 12px;font:400 15px inherit;font-family:inherit;line-height:1.2;align-self:auto;border:1px solid var(--line);background:var(--card);color:var(--ink);white-space:normal}
+.sch .asg .ikp .ikb:hover,.sch .ikp .ikb:hover{filter:none;background:var(--chip)}
+.sch .asg .ikp .ikr,.sch .ikp .ikr{align-self:auto;min-width:0;min-height:36px;padding:6px 12px;border:0;border-radius:0;background:transparent;color:var(--ink);font:400 15px inherit;font-family:inherit;white-space:normal;filter:none}
+.sch .ikp .ikr:hover{background:var(--chip);filter:none}
+.sch .ikp .ikr.sel{background:#E3EDFC;color:#12356F}
+.sch .ikp .ikr.dis{color:var(--mut)}
+.sch .ikp .iks,.sch .ikp .iks:focus{height:40px;min-height:0;font-size:15px;box-shadow:none!important;outline:0;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent}
+/* Ishanga picker: floats over the card like a select box */
+.sch .ikp .ikl{margin:0;z-index:60;display:flex;flex-direction:column;box-shadow:0 10px 28px rgba(8,20,40,.18)}
+.sch .ikp .iksc{flex:1 1 auto;min-height:0;max-height:none;overflow:auto}
+.sch .ikp .iks{flex:none}

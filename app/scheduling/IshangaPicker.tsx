@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ic } from "./Icons";
 
 export type PickItem = { id: string; name: string; group: "this" | "free" | "else" | "taken"; note?: string };
@@ -14,18 +14,32 @@ const GROUPS: { k: PickItem["group"]; label: string }[] = [
 
 /** Picks an Ishanga or Hatha teacher from one grouped list inside the card.
  *  The plan note sits in its own column, so a long name is never cut off. Names confirmed for another program are shown but cannot be picked. */
-export default function IshangaPicker({ label, value, onChange, items, noneLabel, loading, disabled, caption }: {
-  label: string; value: string; onChange: (id: string) => void; items: PickItem[]; noneLabel: string; loading?: boolean; disabled?: boolean; caption?: string;
+export default function IshangaPicker({ label, value, onChange, items, noneLabel, clearLabel, loading, disabled, caption }: {
+  label: string; value: string; onChange: (id: string) => void; items: PickItem[]; noneLabel: string; clearLabel: string; loading?: boolean; disabled?: boolean; caption?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const box = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<React.CSSProperties | null>(null);
+  // The list floats over the card like a select box: placed from the button's position, and flipped upward when there is no room below.
+  useLayoutEffect(() => {
+    if (!open || !btn.current) { setPos(null); return; }
+    const r = btn.current.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+    const up = below < 260 && above > below;
+    const room = Math.max(160, Math.min(360, up ? above : below));
+    setPos(up ? { position: "fixed", left: r.left, width: r.width, bottom: window.innerHeight - r.top + 4, maxHeight: room } : { position: "fixed", left: r.left, width: r.width, top: r.bottom + 4, maxHeight: room });
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    // A fixed list would drift if the page scrolled under it, so scrolling outside the list closes it.
+    const sc = (e: Event) => { if (box.current && e.target instanceof Node && box.current.contains(e.target)) return; setOpen(false); };
     document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+    window.addEventListener("scroll", sc, true); window.addEventListener("resize", sc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); window.removeEventListener("scroll", sc, true); window.removeEventListener("resize", sc); };
   }, [open]);
   const cur = items.find((x) => x.id === value);
   const needle = q.trim().toLowerCase();
@@ -33,16 +47,16 @@ export default function IshangaPicker({ label, value, onChange, items, noneLabel
   const pickIt = (id: string) => { onChange(id); setOpen(false); setQ(""); };
   return (
     <div className="ikp" ref={box}>
-      <button type="button" className="ikb" aria-haspopup="listbox" aria-expanded={open} aria-label={label} disabled={disabled} onClick={() => setOpen(!open)}>
+      <button type="button" ref={btn} className="ikb" aria-haspopup="listbox" aria-expanded={open} aria-label={label} disabled={disabled} onClick={() => setOpen(!open)}>
         <span className={cur ? "" : "ph"}>{loading ? "Loading the list…" : cur ? cur.name : noneLabel}</span>
         <Ic n="down" />
       </button>
       {!open && cur && caption ? <div className="ikc">{caption}</div> : null}
       {open && (
-        <div className="ikl" role="listbox" aria-label={label}>
+        <div className="ikl" role="listbox" aria-label={label} style={pos ?? { visibility: "hidden" }}>
           {items.length > 12 && <input className="iks" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${label.toLowerCase()}`} aria-label={`Search ${label}`} autoFocus />}
           <div className="iksc">
-            <button type="button" role="option" aria-selected={!value} className={`ikr${!value ? " sel" : ""}`} onClick={() => pickIt("")}><span className="ikn">{noneLabel}</span>{!value ? <Ic n="check" /> : null}</button>
+            {value ? <button type="button" role="option" aria-selected={false} className="ikr" onClick={() => pickIt("")}><span className="ikn">{clearLabel}</span></button> : null}
             {GROUPS.map((g) => {
               const rows = shown.filter((x) => x.group === g.k);
               if (!rows.length) return null;
