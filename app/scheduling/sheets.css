@@ -1811,5 +1811,5 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .rq .ln:has(.cpi)>.ic,.sch .pdp .ln:has(.cpi)>.ic,.sch .pdp .info .ln:has(.cpi)>.ic{margin-top:3px}
 
 /* Inner Engineering batches: the batch name and its time, one pair per line */
-.sch .pdp .info .bt{display:grid;grid-template-columns:auto 1fr;gap:2px 14px}
-.sch .pdp .info .bt .btl{color:var(--mut);font-size:13px}
+.sch .pdp .info .ieb{display:grid;grid-template-columns:auto 1fr;gap:2px 14px}
+.sch .pdp .info .ieb .iebl{color:var(--mut);font-size:13px}

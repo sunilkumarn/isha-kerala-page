@@ -525,7 +525,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             </div></div>
             {batchList.length > 0 ? (
               <div className="ln"><Ic n="clock" /><div>
-                <div className="bt">{batchList.map((b) => <Fragment key={b}><span className="btl">{batchName(b)}</span><span>{b.replace(/\s+/g, "")}</span></Fragment>)}</div>
+                <div className="ieb">{batchList.map((b) => <Fragment key={b}><span className="iebl">{batchName(b)}</span><span>{b.replace(/\s+/g, "")}</span></Fragment>)}</div>
                 {closingOnly ? <div className="wsub">{dayWord(r.end_date ?? r.start_date!)}, last day: morning batch only</div> : null}
                 <Cp on={cp} text={batchList.join(" / ")} />
               </div></div>
