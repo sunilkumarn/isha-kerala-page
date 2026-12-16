@@ -1768,3 +1768,8 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .vf2{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px}
 .sch .vfcol textarea{width:100%;min-height:64px;resize:vertical;font:inherit}
 @media (max-width:720px){.sch .vfg{grid-template-columns:minmax(0,1fr)}.sch .vf2{grid-template-columns:minmax(0,1fr)}}
+
+/* Copy details: one button in the request header for the creative team */
+.sch .pdh .pdr .cpall{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font-size:13px;cursor:pointer;margin-bottom:4px}
+.sch .pdh .pdr .cpall:hover{background:var(--chip)}
+.sch .pdh .pdr .cpall .ic,.sch .pdh .pdr .cpall svg{width:15px;height:15px}
