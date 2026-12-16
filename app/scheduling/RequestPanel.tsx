@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { buildCopyText } from "@/lib/requestCopy";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import ChangeRow, { LINK_BTN } from "./ChangeRow";
@@ -333,6 +334,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const instD = (r.details as Record<string, unknown> | null)?.institution as Record<string, string> | undefined;
   const isInst = !!instD && (instD.same === "Yes" || (instD.same === undefined && !r.venue_id));   // held at the institution itself
   const cp = creative || (staff && r.status === "Awaiting Web Update");   // copy icons where details are pasted into the portal or a poster
+  const [copied, setCopied] = useState(false);
   const boardMl = String((r.details as Record<string, unknown> | null)?.boardingMl ?? "").trim();
   const isVisitRow = travel;
   const mlName = isInst ? instD?.inml : isVisitRow ? boardMl : r.venues?.name_ml;
@@ -462,11 +464,21 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const mine = plans.find((x) => x.teacher_id === pick);
   const lookup = (tid: string) => teachers.find((t) => t.id === tid)?.name;
 
+  const copyAll = () => {
+    const txt = buildCopyText({
+      title: progTitle(prog, r as never), centre: centreLabel(r), status, reason, start: r.start_date, end: r.end_date, language: r.language,
+      ishanga: r.teachers?.name ?? "", teacherRole: who, visit, hatha, venueName: venue, venueAddr: vaddr, pincode: vpin, map: vmap,
+      mlName: S(mlName), mlAddr: S(mlAddr), institutionSame: isInst, details: d as Record<string, unknown>,
+    });
+    try { navigator.clipboard.writeText(txt).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }, () => {}); } catch { /* ignore */ }
+  };
+
   return (
     <div className={`rq pdp ${PKEY[baseName(r.program_name)] ?? "IE"}`}>
       <div className="pdh">
         <div className="pdt"><b>{progTitle(prog, r as never)} · {centreLabel(r)}</b>
           <div className="pdr">
+            {creative && status !== "Central" ? <button type="button" className="cpall" onClick={copyAll} aria-label="Copy details for WhatsApp" title="Copy all details as a WhatsApp message"><Ic n={copied ? "check" : "copy"} />{copied ? "Copied" : "Copy details"}</button> : null}
             {(() => {
               if (!r.created_at) return staff && sender ? <span>Sent by {sender}</span> : null;
               const n = Math.floor((Date.now() - Date.parse(r.created_at)) / 864e5);

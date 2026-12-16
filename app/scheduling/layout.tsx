@@ -176,7 +176,14 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
           </div>
           <div className="tools">
             {items.slice(0, 1).map(([icon, label, href, on]) => (
-              <button key={label} className={on ? "on" : ""} aria-current={on ? "page" : undefined} onClick={() => router.push(href)}><Ic n={icon} />{label}</button>
+              <button key={label} className={on ? "on" : ""} aria-current={on ? "page" : undefined} onClick={() => {
+                // From another page, Home returns to the tab, filters and page you left. Tapped while on Home, it goes to the dashboard.
+                if (href !== "/scheduling") { router.push(href); return; }
+                if (pathname === "/scheduling") { window.dispatchEvent(new Event("sch:dash")); return; }
+                let back = "";
+                try { back = sessionStorage.getItem("sch.home") ?? ""; } catch { /* start from the dashboard */ }
+                router.push(back ? `${href}?${back}` : href);
+              }}><Ic n={icon} />{label}</button>
             ))}
             {cal.length > 0 && menuBtn("cal", "calendar", "Calendars", cal)}
             {items.slice(1).map(([icon, label, href, on]) => (
