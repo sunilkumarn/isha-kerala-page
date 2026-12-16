@@ -449,7 +449,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, creative ? "" : inst ? "Private institution" : hasPriv ? "Public" : "", !creative && expected ? `${expected} expected` : ""]
   ).filter(Boolean).join(" · ");
   const venue = r.venues?.name ?? flat(d.venueText);
-  const vaddr = venueAddr(r.venues?.name, r.venues?.address);
+  const vaddr = venueAddr(r.venues?.name, r.venues?.address) || (!r.venue_id ? flat(d.venueAddress) : "");
   // The pincode and map link: what was saved on this request, else the venue list's current value (the venue may have been completed after the request was made).
   const vpin = flat(d.pincode) || (r.venues?.pincode ?? "").trim();
   const vmap = String(d.map || r.venues?.google_maps_url || "");   // the venue's full address, shown under its name so it can be copied into a poster

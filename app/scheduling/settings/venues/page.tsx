@@ -77,18 +77,28 @@ export default function VenuesPage() {
         <div className="card">
           <h2>{form.id ? "Edit venue" : "Add venue"}</h2>
           <div className="sub">These appear as choices on the request form for that centre. Pincode and map link fill in automatically when a venue is picked.</div>
-          <div className="f">
-            <div><label htmlFor="v_c">Centre</label>
+          <div className="vfm">
+            <div className="vfc"><label htmlFor="v_c">Centre</label>
               <select id="v_c" value={form.city_id} onChange={(e) => setForm({ ...form, city_id: e.target.value })}>
                 <option value="">Choose centre</option><CityOptions cities={cities} districts={districts} />
               </select></div>
-            <div><label htmlFor="v_n">Venue name</label><input id="v_n" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />{looksBoarding(form.name) ? <div className="sub" role="status">This looks like a boarding point. Boarding points are typed on the Ashram Visit or trip request, so they should not be added as a venue.</div> : null}</div>
-            <div><label htmlFor="v_a">Address</label><input id="v_a" maxLength={400} value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} /></div>
-            <div><label htmlFor="v_nm">Venue name in Malayalam</label><input id="v_nm" lang="ml" maxLength={200} value={form.nml} onChange={(e) => setForm({ ...form, nml: e.target.value })} />
-              {form.name.trim() ? <a href={googleTranslateUrl(form.name.trim())} target="_blank" rel="noopener noreferrer">Open the English text in Google Translate</a> : null}</div>
-            <div><label htmlFor="v_am">Address in Malayalam</label><input id="v_am" lang="ml" maxLength={400} value={form.aml} onChange={(e) => setForm({ ...form, aml: e.target.value })} /></div>
-            <div><label htmlFor="v_p">Pincode</label><input id="v_p" inputMode="numeric" maxLength={6} value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} /></div>
-            <div><label htmlFor="v_m">Map link</label><input id="v_m" inputMode="url" value={form.map} onChange={(e) => setForm({ ...form, map: e.target.value })} /></div>
+            <div className="vfg">
+              <div className="vfcol">
+                <div className="sub">English</div>
+                <div><label htmlFor="v_n">Venue name</label><input id="v_n" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />{looksBoarding(form.name) ? <div className="sub" role="status">This looks like a boarding point. Boarding points are typed on the Ashram Visit or trip request, so they should not be added as a venue.</div> : null}</div>
+                <div><label htmlFor="v_a">Address</label><textarea id="v_a" rows={3} maxLength={400} value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} /></div>
+                <div className="vf2">
+                  <div><label htmlFor="v_p">Pincode</label><input id="v_p" inputMode="numeric" maxLength={6} value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} /></div>
+                  <div><label htmlFor="v_m">Map link</label><input id="v_m" inputMode="url" value={form.map} onChange={(e) => setForm({ ...form, map: e.target.value })} /></div>
+                </div>
+              </div>
+              <div className="vfcol">
+                <div className="sub">Malayalam, for the creative team's posters</div>
+                <div><label htmlFor="v_nm">Venue name in Malayalam</label><input id="v_nm" lang="ml" maxLength={200} value={form.nml} onChange={(e) => setForm({ ...form, nml: e.target.value })} />
+                  {form.name.trim() ? <div className="sub"><a href={googleTranslateUrl(form.name.trim())} target="_blank" rel="noopener noreferrer">Open the English text in Google Translate</a></div> : null}</div>
+                <div><label htmlFor="v_am">Address in Malayalam</label><textarea id="v_am" lang="ml" rows={3} maxLength={400} value={form.aml} onChange={(e) => setForm({ ...form, aml: e.target.value })} /></div>
+              </div>
+            </div>
           </div>
           <div className="acts"><button onClick={save}>{form.id ? "Save changes" : "Add venue"}</button><button className="o" onClick={() => setForm(null)}>Cancel</button></div>
         </div>

@@ -1759,3 +1759,12 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .sdro{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;color:var(--ac);flex:0 0 auto}
 .sch .sdro:hover{background:var(--chip)}
 .sch .sdro .ic{width:16px;height:16px}
+
+/* Settings, Venues: English details on the left, Malayalam on the right. */
+.sch .vfm{display:grid;gap:14px;margin-top:10px}
+.sch .vfc{max-width:320px}
+.sch .vfg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.sch .vfcol{display:grid;gap:12px;align-content:start;min-width:0}
+.sch .vf2{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px}
+.sch .vfcol textarea{width:100%;min-height:64px;resize:vertical;font:inherit}
+@media (max-width:720px){.sch .vfg{grid-template-columns:minmax(0,1fr)}.sch .vf2{grid-template-columns:minmax(0,1fr)}}
