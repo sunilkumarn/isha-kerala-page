@@ -1773,3 +1773,35 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pdh .pdr .cpall{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font-size:13px;cursor:pointer;margin-bottom:4px}
 .sch .pdh .pdr .cpall:hover{background:var(--chip)}
 .sch .pdh .pdr .cpall .ic,.sch .pdh .pdr .cpall svg{width:15px;height:15px}
+
+/* Ishanga picker: one grouped list inside the card; the plan note has its own column */
+.sch .ikp{position:relative;width:100%}
+.sch .ikb{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:42px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.sch .ikb .ph{color:var(--mut)}
+.sch .ikb .ic,.sch .ikb svg{width:16px;height:16px;flex:none;transition:transform .12s}
+.sch .ikb[aria-expanded="true"] svg{transform:rotate(180deg)}
+.sch .ikc{font-size:12.5px;color:var(--mut);margin-top:6px}
+.sch .ikl{margin-top:6px;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+.sch .iks{display:block;width:100%!important;height:38px;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;padding:0 12px;font:inherit;background:transparent}
+.sch .iksc{max-height:240px;overflow:auto}
+.sch .ikg{display:flex;justify-content:space-between;gap:8px;padding:8px 12px 4px;font-size:12px;font-weight:600;color:var(--mut)}
+.sch .ikr{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:36px;padding:6px 12px;border:0;border-radius:0;background:transparent;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.sch .ikr:hover{background:var(--chip)}
+.sch .ikr.sel{background:#E3EDFC;color:#12356F}
+.sch .ikr.dis{color:var(--mut);cursor:not-allowed}
+.sch .ikr.dis:hover{background:transparent}
+.sch .ikn{min-width:0;flex:1 1 auto}
+.sch .ikt{flex:none;max-width:48%;font-size:12px;color:var(--mut);text-align:right}
+.sch .ikr .ic,.sch .ikr svg{width:15px;height:15px;flex:none}
+/* Ishanga picker: win over the shared button, input and Assign-row rules */
+.sch .asg .ikp .ikb,.sch .ikp .ikb{height:42px;min-height:42px!important;min-width:0;padding:0 12px;font:400 15px inherit;font-family:inherit;line-height:1.2;align-self:auto;border:1px solid var(--line);background:var(--card);color:var(--ink);white-space:normal}
+.sch .asg .ikp .ikb:hover,.sch .ikp .ikb:hover{filter:none;background:var(--chip)}
+.sch .asg .ikp .ikr,.sch .ikp .ikr{align-self:auto;min-width:0;min-height:36px;padding:6px 12px;border:0;border-radius:0;background:transparent;color:var(--ink);font:400 15px inherit;font-family:inherit;white-space:normal;filter:none}
+.sch .ikp .ikr:hover{background:var(--chip);filter:none}
+.sch .ikp .ikr.sel{background:#E3EDFC;color:#12356F}
+.sch .ikp .ikr.dis{color:var(--mut)}
+.sch .ikp .iks,.sch .ikp .iks:focus{height:40px;min-height:0;font-size:15px;box-shadow:none!important;outline:0;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent}
+/* Ishanga picker: floats over the card like a select box */
+.sch .ikp .ikl{margin:0;z-index:60;display:flex;flex-direction:column;box-shadow:0 10px 28px rgba(8,20,40,.18)}
+.sch .ikp .iksc{flex:1 1 auto;min-height:0;max-height:none;overflow:auto}
+.sch .ikp .iks{flex:none}

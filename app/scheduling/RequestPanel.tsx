@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText } from "@/lib/requestCopy";
+import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import ChangeRow, { LINK_BTN } from "./ChangeRow";
@@ -420,15 +421,19 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
   const eligible = useMemo(() => (need.length && baseName(r.program_name) !== "Free Yoga" ? teachers.filter((t) => need.some((n) => [...(t.capabilities ?? []), ...(t.tags ?? [])].some((c) => c.toLowerCase() === n))) : teachers), [teachers, need, r.program_name]);
   const busyOf = (tid: string) => busyReq.find((x) => x.teacher_id === tid);
-  // What the Ishanga calendar already says about this person on these dates, shown beside their name in the list.
-  const planHint = (tid: string) => {
-    const p = plans.find((x) => x.teacher_id === tid);
-    if (!p) return "";
+  // The picker's rows: who is planned for this program, free, planned for something else, or already assigned to another program.
+  const pickItems: PickItem[] = eligible.map((t) => {
+    const b = busyOf(t.id);
+    if (b) return { id: t.id, name: t.name, group: "taken", note: b.program_name };
+    const p = plans.find((x) => x.teacher_id === t.id);
+    if (!p) return { id: t.id, name: t.name, group: "free" };
     const lab = planLabels.find((l) => l.id === p.label_id);
     const own = !!lab && lab.program_name === baseName(r.program_name) && (!lab.language || lab.language === r.language) && (!lab.days || lab.days === daysBetween(r.start_date!, end!) + 1) && (!p.place || String(p.place).trim().toLowerCase() === (r.cities?.name ?? "").trim().toLowerCase());
-    const what = `${lab?.label ?? "a plan"}${p.place ? ` at ${p.place}` : ""}`;
-    return own ? ` (planned for this program on the calendar)` : ` (planned on the calendar: ${what})`;
-  };
+    return own ? { id: t.id, name: t.name, group: "this" } : { id: t.id, name: t.name, group: "else", note: `${lab?.label ?? "A plan"}${p.place ? `, ${p.place}` : ""}` };
+  });
+  // The person already on the request stays in the list even when they are not in the eligible set.
+  if (r.teacher_id && !eligible.some((t) => t.id === r.teacher_id)) pickItems.push({ id: r.teacher_id, name: teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned", group: "free" });
+  const pickCaption = (() => { const it = pickItems.find((x) => x.id === pick); return !it ? "" : it.group === "this" ? "Planned for this program on the calendar" : it.group === "else" && it.note ? `Planned on the calendar: ${it.note}` : ""; })();
   const free = useMemo(() => eligible.filter((t) => !busyReq.some((x) => x.teacher_id === t.id) && !plans.some((x) => x.teacher_id === t.id)), [eligible, busyReq, plans]);
   const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   const pastProg = !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today;
@@ -655,11 +660,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="asg" style={{ marginTop: 10 }}>
             <div className="asl">{who}{optional ? " (optional)" : ""}</div>
             <div className="asr">
-              <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
-                <option value="">{ready ? `Select ${who}` : "Loading the list…"}</option>
-                {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
-                {r.teacher_id && !eligible.some((t) => t.id === r.teacher_id) && <option value={r.teacher_id}>{teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned"}</option>}
-              </select>
+              <IshangaPicker label={who} value={pick} disabled={busy} loading={!ready} items={pickItems} noneLabel={`Select ${who}`} clearLabel="Clear selection" caption={pickCaption} onChange={(v) => { setPick(v); setPending(null); }} />
             </div>
             {sched && status === "Submitted" && (
               <div style={{ marginTop: 14 }}>
@@ -737,11 +738,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       <ContactChange part="row" r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)} />
           <ChangeRow icon="usercheck" label={who} value={r.teacher_id ? lookup(r.teacher_id) ?? "" : "Not assigned"} action={r.teacher_id ? "Reassign" : "Assign"} open={asgOpen} onOpen={() => setAsgOpen(true)}>
-            <select aria-label={who} value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setPending(null); }}>
-              <option value="">Not assigned</option>
-              {eligible.map((t) => { const b = busyOf(t.id); return <option key={t.id} value={t.id} disabled={!!b}>{t.name}{b ? ` (busy: ${b.program_name})` : planHint(t.id)}</option>; })}
-              {r.teacher_id && !eligible.some((t) => t.id === r.teacher_id) && <option value={r.teacher_id}>{teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned"}</option>}
-            </select>
+            <IshangaPicker label={who} value={pick} disabled={busy} items={pickItems} noneLabel="Not assigned" clearLabel="Not assigned" caption={pickCaption} onChange={(v) => { setPick(v); setPending(null); }} />
             <div className="why opt" style={{ marginTop: 8 }}>{r.teacher_id ? "Reassign" : "Assign"} anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Awaiting web update"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
             <div className="acts" style={{ marginTop: 8 }}>
               <button disabled={busy || pick === (r.teacher_id ?? "")} onClick={async () => { await assignOnly(); setAsgOpen(false); }}>{r.teacher_id ? "Reassign" : "Assign"}</button>
