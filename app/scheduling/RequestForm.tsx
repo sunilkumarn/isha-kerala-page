@@ -11,7 +11,7 @@ import { useMe } from "./MeContext";
 
 type City = { id: string; name: string };
 type InstRow = { id: string; city_id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
-type Venue = { id: string; name: string; city_id: string; google_maps_url: string | null; pincode: string | null };
+type Venue = { id: string; name: string; address?: string | null; city_id: string; google_maps_url: string | null; pincode: string | null };
 
 const OTHER = "__other";
 const YN = ["Yes", "No"];
@@ -165,7 +165,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         // Centres, program setup and institutions rarely change, so they come from the cache (the settings pages clear it when they save).
         cachedList("cities", () => supabase.from("cities").select("id, name").order("name")),
         cachedList("ps-form", () => supabase.from("program_setup").select("*").eq("active", true)),
-        supabase.from("venues").select("id, name, city_id, google_maps_url, pincode").or(initial?.venue_id ? `active.is.null,active.eq.true,id.eq.${initial.venue_id}` : "active.is.null,active.eq.true").order("name"),   // removed venues (for example the temples moved to the Temples list) are not offered, except the one this request already has
+        supabase.from("venues").select("id, name, address, city_id, google_maps_url, pincode").or(initial?.venue_id ? `active.is.null,active.eq.true,id.eq.${initial.venue_id}` : "active.is.null,active.eq.true").order("name"),   // removed venues (for example the temples moved to the Temples list) are not offered, except the one this request already has
         cachedList("institutions-form", () => supabase.from("institutions").select("id, city_id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone").eq("active", true).order("name").limit(2000)),
       ]);
       const err = c.error ?? p.error ?? v.error;
@@ -690,9 +690,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             <Field label="Venue" hint="Pincode and map link are filled in from the venue list." hide={instSame}>
               <select value={s.venueId} disabled={!s.cityId} onChange={(e) => pickVenue(e.target.value)}>
                 <option value="">{s.cityId ? "Not decided yet" : "Choose a centre first"}</option>
-                {cityVenues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                {cityVenues.map((v) => <option key={v.id} value={v.id}>{v.name}{v.address?.trim() ? `, ${v.address.trim()}` : ""}</option>)}
                 {s.cityId && <option value={OTHER}>Other / new venue…</option>}
               </select>
+              {s.venueId && s.venueId !== OTHER && cityVenues.find((v) => v.id === s.venueId)?.address?.trim() ? <div className="sub">{cityVenues.find((v) => v.id === s.venueId)?.address?.trim()}</div> : null}
               {s.venueId === OTHER && (
                 <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
                   <input maxLength={200} placeholder="Venue name and address, in English" value={s.venueText} onChange={(e) => set("venueText", e.target.value)} />

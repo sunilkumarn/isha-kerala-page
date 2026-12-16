@@ -9,7 +9,7 @@ import { Ic } from "../../Icons";
 import { baseName } from "../../RequestPanel";
 import { hathaCheck, hathaNote, ieCheck, ieNote, loadFeeCtx, num, rupees, stdFee, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
-type Venue = { id: string; name: string };
+type Venue = { id: string; name: string; address?: string | null };
 type InstRow = { id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
 type Edit = { at: string; by: string; note: string; ch: [string, string, string][] };
 type Vals = { oe: string; regs: Record<string, string>; fees: Record<string, string>; venueText: string; hall: boolean; rent: string; reg: string; venueId: string; pin: string; map: string; board: string; start: string; end: string; tf: string; tt: string; batches: string[]; inst: Record<string, string>; closing: boolean; games: string; mats: string; fee?: string };
@@ -55,7 +55,7 @@ export default function EditRequestPage() {
         closing: d.closingMorning === true || d.closingMorning === "Yes", games: s(d.gamesGround), mats: s(d.classMaterials),
         inst: { ...strs(d.institution), same: (() => { const i = (d.institution ?? {}) as Record<string, string>; return i.same === "Yes" || (i.same === undefined && !row.venue_id) ? "Yes" : "No"; })() },
       });
-      const vn = await supabase.from("venues").select("id, name").eq("city_id", row.city_id).order("name");
+      const vn = await supabase.from("venues").select("id, name, address").eq("city_id", row.city_id).order("name");
       setVenues((vn.data ?? []) as Venue[]);
       const ins = await supabase.from("institutions").select("id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone").eq("city_id", row.city_id).eq("active", true).order("name");
       setInsts((ins.data ?? []) as InstRow[]);
@@ -310,9 +310,10 @@ export default function EditRequestPage() {
         <>
           <select value={v.venueId} onChange={(e) => set({ venueId: e.target.value })} aria-label="Venue">
             <option value="">Not decided yet</option>
-            {venues.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            {venues.map((x) => <option key={x.id} value={x.id}>{x.name}{x.address?.trim() ? `, ${x.address.trim()}` : ""}</option>)}
             <option value="other">Other (type the address)</option>
           </select>
+          {v.venueId && v.venueId !== "other" && venues.find((x) => x.id === v.venueId)?.address?.trim() ? <div className="sub">{venues.find((x) => x.id === v.venueId)?.address?.trim()}</div> : null}
           {v.venueId === "other" && <input className="tx" style={{ marginTop: 6 }} value={v.venueText} onChange={(e) => set({ venueText: e.target.value })} aria-label="Venue address" placeholder="Venue name and address" />}
         </>
       ) }]),

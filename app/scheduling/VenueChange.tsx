@@ -7,7 +7,7 @@ import { Ic } from "./Icons";
 import ChangeActs from "./ChangeActs";
 import ChangeRow, { LINK_BTN } from "./ChangeRow";
 
-type V = { id: string; name: string; name_ml: string | null };
+type V = { id: string; name: string; address?: string | null; name_ml: string | null };
 const NEW = "__new";
 const dmy = (s?: string) => (s ? new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 
@@ -27,7 +27,7 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone,
   useEffect(() => {
     if (!open || trip) return;
     (async () => {
-      const { data } = await supabase.from("venues").select("id, name, name_ml").eq("city_id", r.city_id).or("active.is.null,active.eq.true").order("name").limit(1000);
+      const { data } = await supabase.from("venues").select("id, name, address, name_ml").eq("city_id", r.city_id).or("active.is.null,active.eq.true").order("name").limit(1000);
       setVenues(((data ?? []) as V[]).filter((v) => v.id !== r.venue_id));
     })();
   }, [open, trip, r.city_id, r.venue_id]);
@@ -88,9 +88,10 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone,
                 <label htmlFor={`vcv${r.id}`}>{none ? "Venue" : "New venue"}</label>
                 <select id={`vcv${r.id}`} value={pick} onChange={(e) => setPick(e.target.value)}>
                   <option value="">Choose a venue</option>
-                  {venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  {venues.map((v) => <option key={v.id} value={v.id}>{v.name}{v.address?.trim() ? `, ${v.address.trim()}` : ""}</option>)}
                   <option value={NEW}>Add a new venue…</option>
                 </select>
+                {chosen?.address?.trim() ? <div className="sub">{chosen.address.trim()}</div> : null}
                 {isNew ? (
                   <div style={{ marginTop: 4 }}>
                     <div className="sub">The new venue is saved to this centre's venue list when you confirm.</div>

@@ -11,7 +11,7 @@ import { CardH, SetPage } from "../../SetPage";
 
 // Boarding points (bus stands, stations) belong on the trip request, not in this list.
 const looksBoarding = (n: string) => /bus\s*(stand|stop|terminal)|ksrtc|railway|station|boarding/i.test(n);
-type V = { id: string; city_id: string; name: string; pincode: string | null; name_ml: string | null; address_ml: string | null; google_maps_url: string | null; cities: { name: string } | null };
+type V = { id: string; city_id: string; name: string; address: string | null; pincode: string | null; name_ml: string | null; address_ml: string | null; google_maps_url: string | null; cities: { name: string } | null };
 type C = { id: string; name: string };
 const slugOf = (n: string) => `${n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50)}-${Date.now().toString(36)}`;
 
@@ -27,12 +27,12 @@ export default function VenuesPage() {
   const setQ = (v: string) => setU({ q: v, p: "0" });
   const setMl = (b: boolean) => setU({ ml: b ? "1" : "", p: "0" });
   const setPage = (n: number) => setU({ p: String(n) });
-  const [form, setForm] = useState<{ id: string | null; city_id: string; name: string; pin: string; map: string; nml: string; aml: string } | null>(null);
+  const [form, setForm] = useState<{ id: string | null; city_id: string; name: string; addr: string; pin: string; map: string; nml: string; aml: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [v, c] = await Promise.all([
-      supabase.from("venues").select("id, city_id, name, pincode, name_ml, address_ml, google_maps_url, active, cities(name)").or("active.is.null,active.eq.true").order("name").limit(3000),
+      supabase.from("venues").select("id, city_id, name, address, pincode, name_ml, address_ml, google_maps_url, active, cities(name)").or("active.is.null,active.eq.true").order("name").limit(3000),
       supabase.from("cities").select("id, name").order("name"),
     ]);
     const err = v.error ?? c.error;
@@ -52,7 +52,7 @@ export default function VenuesPage() {
   const save = async () => {
     if (!form || !form.city_id || !form.name.trim()) return setMsg("Choose a centre and give the venue a name.");
     if (!form.id && (!form.nml.trim() || !form.aml.trim())) return setMsg("Add the venue name and the address in Malayalam as well. The creative team puts them on posters.");
-    const body = { city_id: form.city_id, name: form.name.trim(), pincode: form.pin || null, google_maps_url: form.map || null, name_ml: form.nml.trim() || null, address_ml: form.aml.trim() || null, ml_source: form.nml.trim() || form.aml.trim() ? "manual" : null };
+    const body = { city_id: form.city_id, name: form.name.trim(), address: form.addr.trim() || null, pincode: form.pin || null, google_maps_url: form.map || null, name_ml: form.nml.trim() || null, address_ml: form.aml.trim() || null, ml_source: form.nml.trim() || form.aml.trim() ? "manual" : null };
     if (form.id) {
       const res = await supabase.from("venues").update(body).eq("id", form.id);
       if (res.error) return setMsg(res.error.message);
@@ -82,7 +82,8 @@ export default function VenuesPage() {
               <select id="v_c" value={form.city_id} onChange={(e) => setForm({ ...form, city_id: e.target.value })}>
                 <option value="">Choose centre</option><CityOptions cities={cities} districts={districts} />
               </select></div>
-            <div><label htmlFor="v_n">Venue name and address</label><input id="v_n" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />{looksBoarding(form.name) ? <div className="sub" role="status">This looks like a boarding point. Boarding points are typed on the Ashram Visit or trip request, so they should not be added as a venue.</div> : null}</div>
+            <div><label htmlFor="v_n">Venue name</label><input id="v_n" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />{looksBoarding(form.name) ? <div className="sub" role="status">This looks like a boarding point. Boarding points are typed on the Ashram Visit or trip request, so they should not be added as a venue.</div> : null}</div>
+            <div><label htmlFor="v_a">Address</label><input id="v_a" maxLength={400} value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} /></div>
             <div><label htmlFor="v_nm">Venue name in Malayalam</label><input id="v_nm" lang="ml" maxLength={200} value={form.nml} onChange={(e) => setForm({ ...form, nml: e.target.value })} />
               {form.name.trim() ? <a href={googleTranslateUrl(form.name.trim())} target="_blank" rel="noopener noreferrer">Open the English text in Google Translate</a> : null}</div>
             <div><label htmlFor="v_am">Address in Malayalam</label><input id="v_am" lang="ml" maxLength={400} value={form.aml} onChange={(e) => setForm({ ...form, aml: e.target.value })} /></div>
@@ -93,7 +94,7 @@ export default function VenuesPage() {
         </div>
       )}
       <div className="card tw">
-        <CardH title="Venues" act={ed ? <button onClick={() => { setForm({ id: null, city_id: centre, name: "", pin: "", map: "", nml: "", aml: "" }); window.scrollTo(0, 0); }}>Add venue</button> : undefined} />
+        <CardH title="Venues" act={ed ? <button onClick={() => { setForm({ id: null, city_id: centre, name: "", addr: "", pin: "", map: "", nml: "", aml: "" }); window.scrollTo(0, 0); }}>Add venue</button> : undefined} />
         <div className="filt" style={{ margin: "0 0 8px" }}>
           <div><label htmlFor="vf">Centre</label>
             <select id="vf" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
@@ -114,12 +115,12 @@ export default function VenuesPage() {
             <tbody>
               {list.slice(page * size, page * size + size).map((v) => (
                 <tr key={v.id}>
-                  <td data-l="Venue">{v.name}{looksBoarding(v.name) ? <div className="sub">Looks like a boarding point. Boarding points go on the trip request, not in this list.</div> : null}</td>
+                  <td data-l="Venue">{v.name}{v.address?.trim() ? <div className="sub">{v.address.trim()}</div> : <div className="sub">address not added</div>}{looksBoarding(v.name) ? <div className="sub">Looks like a boarding point. Boarding points go on the trip request, not in this list.</div> : null}</td>
                   <td data-l="Centre">{v.cities?.name}</td>
                   <td data-l="Malayalam" lang="ml">{v.name_ml || <span className="sub">not added</span>}</td>
                   <td data-l="Pincode">{v.pincode || <span className="sub">not set</span>}</td>
                   <td data-l="Map link">{v.google_maps_url ? <a href={v.google_maps_url} target="_blank" rel="noopener noreferrer">Open</a> : <span className="sub">none</span>}</td>
-                  <td style={{ textAlign: "right" }}>{ed && <div className="acts" style={{ justifyContent: "flex-end" }}><button className="o sm" onClick={() => { setForm({ id: v.id, city_id: v.city_id, name: v.name, pin: v.pincode ?? "", map: v.google_maps_url ?? "", nml: v.name_ml ?? "", aml: v.address_ml ?? "" }); window.scrollTo(0, 0); }}>Edit</button><button className="o sm" onClick={() => remove(v)}>Remove</button></div>}</td>
+                  <td style={{ textAlign: "right" }}>{ed && <div className="acts" style={{ justifyContent: "flex-end" }}><button className="o sm" onClick={() => { setForm({ id: v.id, city_id: v.city_id, name: v.name, addr: v.address ?? "", pin: v.pincode ?? "", map: v.google_maps_url ?? "", nml: v.name_ml ?? "", aml: v.address_ml ?? "" }); window.scrollTo(0, 0); }}>Edit</button><button className="o sm" onClick={() => remove(v)}>Remove</button></div>}</td>
                 </tr>
               ))}
             </tbody>
