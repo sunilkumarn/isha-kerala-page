@@ -113,24 +113,23 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const ready = loadedFor === r.id;
   const [plans, setPlans] = useState<Plan[]>([]);
   const [unlinked, setUnlinked] = useState(false);
-  // The centre's own account email, for the web update person to enter on the portal. Only looked up for volunteers once the program is confirmed.
+  // The centre's email (Settings, Centres), for the web update person to enter on the portal. Only looked up for volunteers once the program is confirmed.
   const [centreEmail, setCentreEmail] = useState("");
   useEffect(() => {
     setCentreEmail("");
     if (!staff || (r.status !== "Awaiting Web Update" && r.status !== "Web updated")) return;
     let live = true;
     (async () => {
-      const by = (r.created_by ?? "").trim().toLowerCase();
-      if (by) {
-        const a = await supabase.from("app_users").select("email, roles").eq("email", by).maybeSingle();
-        if (live && !a.error && a.data && ((a.data.roles ?? []) as string[]).includes("requester")) { setCentreEmail(by); return; }
+      const a = await supabase.from("centre_settings").select("group_email").eq("city_id", r.city_id).maybeSingle();
+      let em = !a.error ? String(a.data?.group_email ?? "").trim() : "";
+      if (!em) {
+        const c = await supabase.from("cities").select("email").eq("id", r.city_id).maybeSingle();
+        em = !c.error ? String((c.data as { email?: string | null } | null)?.email ?? "").trim() : "";
       }
-      // Raised by a volunteer for the centre: use the centre coordinator's account for this centre.
-      const c = await supabase.from("app_users").select("email").contains("roles", ["requester"]).contains("centre_ids", [r.city_id]).eq("active", true).order("email").limit(1);
-      if (live && !c.error && c.data?.[0]?.email) setCentreEmail(String(c.data[0].email));
+      if (live && em) setCentreEmail(em);
     })();
     return () => { live = false; };
-  }, [staff, r.id, r.status, r.created_by, r.city_id]);
+  }, [staff, r.id, r.status, r.city_id]);
   const [setupPub, setSetupPub] = useState(false);   // the program setting: publish on our internal website
   const [linked, setLinked] = useState(false);        // linked to a program on the website
   const [askAshram, setAskAshram] = useState(false);
