@@ -2212,7 +2212,7 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Pin row: inline links must not stretch the first line (kept tappable with padding that does not count in the line box) */
 @media(max-width:719px){
-  .sch .pdp .lk,.sch .pdp .mll,.sch .pdp .ln a:not(.mbtn){min-height:0!important;display:inline!important;padding:8px 3px;margin:-8px -3px;line-height:inherit}
+  .sch .pdp .lk,.sch .pdp .mll,.sch .pdp .ln a:not(.mbtn):not(.cb){min-height:0!important;display:inline!important;padding:8px 3px;margin:-8px -3px;line-height:inherit}
   .sch .pdp .info .ln{line-height:1.45}
   .sch .pdp .info .ln>.ic{margin-top:3px!important}
 }
@@ -2275,4 +2275,9 @@ html:has(.sch){scrollbar-gutter:stable}
 @media(max-width:719px){
   .sch .rql .rq.cmp.sel{top:var(--barh,0px)!important}
   .sch:has(.rq.cmp.sel) .bar{z-index:200}
+}
+@media(max-width:719px){
+  .sch .pdp .cbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .sch .pdp .ln a.cb{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:42px!important;padding:0 16px!important;margin:0!important;font-size:15px;line-height:1.2;border-radius:10px;white-space:nowrap}
+  .sch .pdp .ln a.cb .tx{font-size:15px}
 }
