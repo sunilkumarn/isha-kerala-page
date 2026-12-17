@@ -163,6 +163,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const centreBy = canChoose && (d.regBy === "Ashram" || d.regBy === "Centre") ? String(d.regBy) : "";
   const baseBy = centreBy || (setupBy === "Centre" ? "Centre" : "Ashram");
   const by = ov.schedBy === "Ashram" || ov.schedBy === "Centre" ? String(ov.schedBy) : baseBy;
+  // A request that lists several programs (Hatha Yoga practices) cannot go the Foundation way: each program would need its own registration link.
+  const practiceNames = d.practices && typeof d.practices === "object" ? Object.keys(d.practices as object) : [];
+  const manyPractices = by === "Ashram" && practiceNames.length > 1;
+  const manyMsg = `This request has ${practiceNames.length} ${baseName(r.program_name)} programs. A Foundation program takes one per request. Open Edit request, keep one, and raise the others as new requests.`;
   // Publishing on our internal website starts from the program setting; the scheduler can turn it off, or on, for this request.
   const pubOn = setupPub ? ov.webOff !== true : ov.webOn === true;
   const webOff = !pubOn;
@@ -264,7 +268,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const isSat = baseName(r.program_name) === "Monthly Satsang";
   // Any Foundation program has a registration link. The known kinds keep their names; any other program and language gets its own.
   const slKnown = shortLinkKind(r);
-  const slKind = slKnown ?? (by !== "Centre" ? `${baseName(r.program_name)}${r.language ? ` ${r.language}` : ""}`.trim() : null);
+  const slKind = slKnown ?? (by !== "Centre" ? `${baseName(r.program_name)}${practiceNames.length === 1 ? ` · ${practiceNames[0]}` : ""}${r.language ? ` ${r.language}` : ""}`.trim() : null);
   const slLabel = slKind ? (slKnown ? kindLabel(slKind) : slKind) : "";
   const slSaved = String((r.details as Record<string, unknown> | null)?.shortLink ?? "").trim();
   // When the web update question opens, look up the saved short links for this centre and program type and pre-fill the best match.
@@ -370,7 +374,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   };
   // The picker: saved links for this centre and program, or a new link with its city.
   const slPicker = (withButtons: boolean) => {
-    const box: CSSProperties = { display: "flex", gap: 10, alignItems: "flex-start", border: "1px solid var(--line)", borderRadius: 10, padding: "9px 12px", marginTop: 8, cursor: "pointer" };
+    const box: CSSProperties = { display: "flex", gap: 10, alignItems: "flex-start", borderWidth: 1, borderStyle: "solid", borderColor: "var(--line)", background: "transparent", borderRadius: 10, padding: "9px 12px", marginTop: 8, cursor: "pointer" };
     const dot = (on: boolean) => <span style={{ width: 18, height: 18, borderRadius: "50%", border: `2px solid ${on ? "var(--ac)" : "var(--mut)"}`, display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none", marginTop: 1 }}>{on && <span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--ac)" }} />}</span>;
     const q = slSearch.trim().toLowerCase();
     const cands = slCands.length > 6 && q ? slCands.filter((c) => `${c.url} ${c.place}`.toLowerCase().includes(q)) : slCands;
@@ -559,6 +563,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   }, [sched, travel, r.venue_id, typedVenue, r.status, id]);
   const confirm = async (release = false) => {
     setBusy(true); setError(null);
+    if (manyPractices) { setError(manyMsg); setBusy(false); return; }
     if (unlinked && pubOn && !toWeb) { setError(`${baseName(r.program_name)} is set to publish on the website but is not linked to a website program yet. Link it first, then confirm.`); setBusy(false); return; }
     if (needVenue) { setError("Choose a venue from the venue list first. The website listing needs it."); setBusy(false); return; }
     if (!(await clear(pick, release))) { setBusy(false); return; }
@@ -891,7 +896,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               <div style={{ marginTop: 14 }}>
                 <div className="sub" style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}><Ic n="sliders" />Choices for this request</div>
                 <div className="mchb" style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "0 12px", background: "var(--card)" }}>
-                  <ChoiceRow first icon="building" label="Registration" note={centreBy ? `The centre chose ${byName(centreBy)}.` : undefined} flag={centreBy && by !== centreBy ? "Differs from the centre's choice" : undefined}>
+                  <ChoiceRow first icon="building" label="Registration" note={centreBy ? `The centre chose ${byName(centreBy)}.` : undefined} flag={manyPractices ? manyMsg : centreBy && by !== centreBy ? "Differs from the centre's choice" : undefined}>
                     <Seg disabled={busy} value={by} opts={[["Centre", "Centre program"], ["Ashram", "Foundation program"]]} onPick={(v) => { setAskOver(false); setDraft((q) => ({ ...q, schedBy: v })); }} />
                   </ChoiceRow>
                   <ChoiceRow icon="globe" label="Internal website" flag={setupPub && !pubOn ? "Program setting is to publish" : !setupPub && pubOn ? "Program setting is not to publish" : undefined}>

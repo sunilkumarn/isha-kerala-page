@@ -312,8 +312,22 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       return { ...p, venueId: id, pin: keepPin ? p.pin : (v?.pincode ?? ""), map: keepMap ? p.map : (v?.google_maps_url ?? "") };
     });
   };
+  // A Foundation program takes one Hatha Yoga program per request, so each one can have its own registration link.
+  const onePractice = isHatha && regBy === "Ashram";
   const toggleHatha = (name: string, on: boolean) =>
-    setS((p) => ({ ...p, practices: { ...p.practices, [name]: { start: "", end: "", from: "", to: "", ...(p.practices[name] as Practice | undefined), on } } }));
+    setS((p) => {
+      const others = onePractice && on ? Object.fromEntries((Object.entries(p.practices) as [string, Practice][]).map(([n, x]): [string, Practice] => [n, n === name ? x : { ...x, on: false }])) : p.practices;
+      return { ...p, practices: { ...others, [name]: { start: "", end: "", from: "", to: "", ...(others[name] as Practice | undefined), on } } };
+    });
+  // Switching to Foundation with several ticked keeps the first one.
+  useEffect(() => {
+    if (!onePractice) return;
+    setS((p) => {
+      const on = HATHA.map(([n]) => n).filter((n) => p.practices[n]?.on);
+      if (on.length <= 1) return p;
+      return { ...p, practices: Object.fromEntries((Object.entries(p.practices) as [string, Practice][]).map(([n, x]): [string, Practice] => [n, n === on[0] ? x : { ...x, on: false }])) };
+    });
+  }, [onePractice]);
   const setPractice = (name: string, k: keyof Practice, v: string) =>
     setS((p) => ({ ...p, practices: { ...p.practices, [name]: { ...p.practices[name], [k]: v } } }));
 
@@ -542,14 +556,15 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         </div>
         {isHatha && (
           <div className="stack">
-            <label className="lb">Hatha Yoga programs (pick one or more) <span className="req">*</span></label>
+            <label className="lb">{onePractice ? "Hatha Yoga program (pick one)" : "Hatha Yoga programs (pick one or more)"} <span className="req">*</span></label>
+            {onePractice && <div className="sub">Foundation programs take one program per request. Raise another request for each extra program.</div>}
             <div className="hpick">
               {HATHA.map(([name, hint]) => {
                 const p = s.practices[name];
                 return (
                   <div key={name}>
                     <label className="hrow">
-                      <input type="checkbox" checked={!!p?.on} onChange={(e) => toggleHatha(name, e.target.checked)} />
+                      <input type={onePractice ? "radio" : "checkbox"} name="hathapick" checked={!!p?.on} onChange={(e) => toggleHatha(name, e.target.checked)} />
                       <span><b>{name}</b>{hint && <span className="sub"> · usually {hint}</span>}</span>
                     </label>
                     {p?.on && (
@@ -564,7 +579,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
                 );
               })}
             </div>
-            <div className="sub">Durations are only a guide. Dates are required for each program you pick.</div>
+            <div className="sub">{onePractice ? "Durations are only a guide. Dates are required." : "Durations are only a guide. Dates are required for each program you pick."}</div>
           </div>
         )}
       </section>
