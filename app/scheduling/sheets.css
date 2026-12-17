@@ -2476,3 +2476,5 @@ html:has(.sch){scrollbar-gutter:stable}
 }
 @media(min-width:720px){.sch .msoft{display:none}.sch .mrdy .ic,.sch .mwhere .ic{display:none}}
 .sch .msoft{display:none}
+/* A chip that is hidden stays hidden (the consistent-status rule above forces display on every chip) */
+@media(max-width:719px){.sch .rq.cmp:not(.sel) .rt2 .stc.mhide{display:none!important}}
