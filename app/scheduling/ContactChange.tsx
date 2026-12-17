@@ -49,7 +49,7 @@ export default function ContactChange({ r, canChange, onDone, part = "both" }: {
             <input id={`cc2${r.id}`} value={c2} inputMode="tel" onChange={(e) => setC2(e.target.value)} placeholder="10-digit number" />
             <label htmlFor={`ccr${r.id}`} style={{ marginTop: 8, display: "block" }}>Reason</label>
             <input id={`ccr${r.id}`} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why is the contact changing?" />
-            <div className="why" style={{ marginTop: 8 }}><div>The new numbers show on the request straight away. The teams that hold the old number are told automatically.</div></div>
+            <div className="why chn" style={{ marginTop: 8 }}><div>The new numbers show on the request straight away. The teams that hold the old number are told automatically.</div></div>
             {err && <div className="sub" role="alert" style={{ color: "var(--no)", marginTop: 6 }}>{err}</div>}
             <div className="acts" style={{ marginTop: 8 }}>
               <button disabled={busy || !c1.trim() || !why.trim()} onClick={save}>Change contact</button>

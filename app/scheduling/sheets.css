@@ -2198,3 +2198,14 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .msheet .acts button{width:100%;min-height:50px;font-size:16px;margin:0!important}
   .sch .msheet .acts button.o{min-height:46px;font-size:15px}
 }
+
+/* Information notes in the change forms: plain grey, not a warning (desktop and phone) */
+.sch .why.chn{background:none;border:0;padding:0;color:var(--mut)}
+.sch .why.chn *{color:var(--mut)}
+@media(max-width:719px){
+  .sch .pdp .info .ln .sub,.sch .pdp .info .ln .mut{font-size:14.5px!important}
+  .sch .pdp .info .ln .sub:only-child,.sch .pdp .info .ln>div>.sub:first-child{font-size:15px!important}
+  .sch .pdp .info .wsub{font-size:14px!important}
+  .sch .pdp .pdh .pdr,.sch .pdp .pdr *{font-size:14px!important}
+  .sch .pdp .pdm,.sch .pdp .pdm *{font-size:14.5px!important}
+}
