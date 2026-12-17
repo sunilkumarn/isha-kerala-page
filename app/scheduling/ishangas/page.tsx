@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Who } from "../whoName";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
@@ -500,7 +501,7 @@ export default function IshangaScheduling() {
           <div className="pgtopw"><Pager total={log.length} page={logPage} size={20} onPage={setLogPage} label="changes" /></div>
           <div className="iglog">
             {pageLog.map((l) => { const k = KIND_ICON[l.kind] ?? KIND_ICON.e; return (
-              <div className="ev" key={l.id}><span className={`icn ${k[1]}`}><Ic n={k[0]} /></span><div className="bd"><time>{new Date(l.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</time><b>{l.by_email ?? ""}</b> {l.text}</div></div>
+              <div className="ev" key={l.id}><span className={`icn ${k[1]}`}><Ic n={k[0]} /></span><div className="bd"><time>{new Date(l.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</time><b><Who email={l.by_email} /></b> {l.text}</div></div>
             ); })}
           </div>
           <div className="pgbotw"><Pager total={log.length} page={logPage} size={20} onPage={(n) => { setLogPage(n); window.scrollTo({ top: 0 }); }} label="changes" /></div>

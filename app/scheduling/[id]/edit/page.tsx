@@ -1,6 +1,7 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
+import { Who } from "../../whoName";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { centreLabel, isStaff, venueAddr, type RequestRow } from "@/lib/scheduling";
@@ -408,7 +409,7 @@ export default function EditRequestPage() {
           <div className="edht2"><div className="edht">Change history</div></div>
           {edits.slice().reverse().map((x, i) => (
             <div className="edhe" key={i}>
-              <div className="edhh">{new Date(x.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · {x.by}</div>
+              <div className="edhh">{new Date(x.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · <Who email={x.by} /></div>
               <div className="edhn">{x.note}</div>
               {x.ch.map((c, j) => <div key={j} className={`edhc${j % 2 ? " z1" : ""}`}><span>{c[0]}</span><span>{c[1]} to <b>{c[2]}</b></span></div>)}
             </div>

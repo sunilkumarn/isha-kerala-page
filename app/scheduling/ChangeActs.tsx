@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Who } from "./whoName";
 import { supabase } from "@/lib/supabase";
 import { VC_DONE, VC_TEAMS } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
@@ -29,7 +30,7 @@ export default function ChangeActs({ id, kind, needs, acks, onDone }: { id: stri
       {list.map((t) => (
         <div key={t} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <span className="sub">{labels[t] ?? t}</span>
-          {acks?.[t] ? <span className="sub">Done{acks[t].by ? ` by ${acks[t].by!.split("@")[0]}` : ""}</span>
+          {acks?.[t] ? <span className="sub">Done{acks[t].by ? <> by <Who email={acks[t].by!} /></> : null}</span>
             : mine(t) ? <button className="o sm" disabled={!!busy} onClick={() => go(t)}>{doneTxt[t] ?? "Mark done"}</button>
             : <span className="sub">Waiting</span>}
         </div>
