@@ -9,7 +9,7 @@ export const LINK_BTN: CSSProperties = { border: 0, background: "transparent", c
 /** One thing that can still change after a program is confirmed: an icon and name, what it is now, and a small outlined button that opens its form right here. */
 export default function ChangeRow({ icon, label, value, action, open, onOpen, onClose, children }: { icon: string; label: string; value: string; action: string; open: boolean; onOpen: () => void; onClose?: () => void; children?: ReactNode }) {
   return (
-    <div className={open ? "chr open msheet" : "chr"} style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px", marginBottom: 8, background: "var(--card)" }}>
+    <div data-chg={label} className={open ? "chr open msheet" : "chr"} style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px", marginBottom: 8, background: "var(--card)" }}>
       {open && (
         <div className="mshh">
           <div className="mshs"><b>{action} {label.toLowerCase()}</b><span>Now: {value}</span></div>

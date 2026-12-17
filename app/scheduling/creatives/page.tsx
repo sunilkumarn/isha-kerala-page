@@ -8,8 +8,9 @@ import { supabase } from "@/lib/supabase";
 import { cancelNoticeOf, centreLabel, creativeCentre, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
+import { DetailBack, useDetailScreen } from "../useDetailScreen";
+import { HeadTop } from "../headBits";
 import RequestPanel, { baseName } from "../RequestPanel";
-import { CallBtns } from "../Contact";
 
 type Link = { name: string; url: string; by?: string; added?: string };
 type Change = { by: string; note: string; at: string; done: boolean };
@@ -159,6 +160,7 @@ export default function CreativesPage() {
   const [ovr, setOvr] = useState<Record<string, number>>({});
   const [urlReady, setUrlReady] = useState(false);
   const [open, setOpen] = useState("");
+  const closeDetail = useDetailScreen(open, setOpen);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [who, setWho] = useState("");
@@ -476,12 +478,7 @@ export default function CreativesPage() {
           </div>
         )}
         {k !== "make" && k !== "cx" && r.creative_assignee && !editable && <div className="sub">Made by {r.creative_assignee}</div>}
-        {k !== "cx" && viaComm && (to.phone
-          ? <div className="ln"><Ic n="phone" /><div style={{ display: "grid", gap: 2, minWidth: 0 }}>
-            <span><span className="xk">Creative goes to</span> <b>Centre coordinator</b> {to.phone} <CallBtns n={to.phone} /></span>
-            <span className="sub">The communication coordinator sends it to this number.</span>
-          </div></div>
-          : <div className="sub">No contact was given for delivery.</div>)}
+        {k !== "cx" && viaComm && <div className="ln"><Ic n="person" /><div className="sub">Creative goes to the centre coordinator through the Communication coordinator.</div></div>}
         {k !== "cx" && !viaComm && !to.phone && <div className="sub">No creative delivery contact was given.</div>}
 
         <div className="acts">
@@ -583,9 +580,10 @@ export default function CreativesPage() {
                 <div className="top tg" role="button" tabIndex={0} title={isOpen ? "Tap to close" : "Tap for details"}
                   onClick={() => { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setErr(null); setChg(null); }}
                   onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
+                  {isOpen ? <DetailBack onBack={closeDetail} /> : null}
                   <Tile r={r} />
                   <div className="mid">
-                    <div className="cen">{isCustom(r) ? `${s(r.details?.title)} · ${creativeCentre(r)}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : creativeCentre(r)}</div>
+                                        <div className="cen">{isCustom(r) ? `${s(r.details?.title)} · ${creativeCentre(r)}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : creativeCentre(r)}</div>
                     <div className="prog"><span className="pb" style={{ whiteSpace: "nowrap" }}><i />{prog}</span>{isCustom(r) ? <span className="pm" style={{ display: "block" }}>Custom creative{s(r.details?.sender) ? ` · asked by ${s(r.details?.sender)}` : ""}</span> : pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {since && <span className="snc">{since}</span>}
@@ -593,6 +591,7 @@ export default function CreativesPage() {
                       {(r.creative_links ?? []).length > 0 && <span className="snc">{(r.creative_links ?? []).length} link{(r.creative_links ?? []).length === 1 ? "" : "s"}</span>}
                     </div>
                   </div>
+                  {isOpen ? <HeadTop r={r} staff={false} creative /> : null}
                   <div className="rt2">
                     
                     

@@ -11,7 +11,7 @@ import { useMe } from "../../../MeContext";
 import { SetPage } from "../../../SetPage";
 
 type Setup = {
-  name: string; active: boolean; conducted_by: string; fee: string; assignment: string; capabilities: string[]; internal_portal: boolean;
+  name: string; active: boolean; conducted_by: string; fee: string; audience?: string | null; assignment: string; capabilities: string[]; internal_portal: boolean;
   centre_requestable: boolean; note: string; form_group: string | null; ask_language: string; program_id: string | number | null;
   regional_ok: boolean; venue_optional: boolean; show_reg_link: boolean; centre_can_choose: boolean; centre_can_say_assigned: boolean; custom_creatives: boolean; custom_items: string[]; custom_languages: Record<string, string[]>;
 };
@@ -159,12 +159,15 @@ export default function ProgramEditPage() {
       }
       const group = s.form_group === NEWG ? newGroup.trim() : s.form_group || null;
       const row = {
-        active: s.active, conducted_by: s.conducted_by, assignment: s.assignment, capabilities: s.capabilities, internal_portal: s.internal_portal,
+        active: s.active, conducted_by: s.conducted_by, audience: (s.audience ?? "").trim() || null, assignment: s.assignment, capabilities: s.capabilities, internal_portal: s.internal_portal,
         centre_requestable: s.centre_requestable, note: s.note.trim() || null, form_group: group, ask_language: s.ask_language, program_id: programId, regional_ok: s.regional_ok, venue_optional: s.venue_optional, show_reg_link: s.show_reg_link, centre_can_choose: s.centre_can_choose, centre_can_say_assigned: s.assignment !== "None" && s.centre_can_say_assigned,
       };
-      const r = orig
-        ? await supabase.from("program_setup").update(row).eq("name", orig).select("name")
-        : await supabase.from("program_setup").insert({ ...row, name: s.name.trim(), fee: s.fee, centre_specific: false });
+      const save = (rw: Record<string, unknown>) => orig
+        ? supabase.from("program_setup").update(rw).eq("name", orig).select("name")
+        : supabase.from("program_setup").insert({ ...rw, name: s.name.trim(), fee: s.fee, centre_specific: false });
+      let r = await save(row);
+      // Until the audience column exists in the database, save everything else rather than fail.
+      if (r.error && /audience/i.test(r.error.message)) { const { audience: _a, ...rest } = row; void _a; r = await save(rest); }
       if (r.error) throw new Error(r.error.code === "23505" ? "A program with this name already exists." : r.error.message);
       if (orig && !(r.data as unknown[] | null)?.length) throw new Error("Nothing was saved. Your account may not be allowed to change program setup, or this program no longer exists.");   // an update that matches no row gives no error of its own
       if (orig || s.custom_creatives) await saveCustom(orig ?? s.name.trim());
@@ -309,6 +312,12 @@ export default function ProgramEditPage() {
               <Sec t="Fee">
               <L t="Paid or free" help={orig ? "Fixed for each program. Fee amounts are set under Fees." : undefined}>
                 <select value={s.fee} disabled={dis || !!orig} onChange={(e) => set({ fee: e.target.value })}><option>Free</option><option>Paid</option></select>
+              </L>
+              </Sec>
+              <Sec t="Who it is for">
+              <L t="Audience" help="Shown on the request cards, for example Public or Meditators. Leave it empty to show nothing.">
+                <input list="aud-list" value={s.audience ?? ""} disabled={dis} maxLength={40} onChange={(e) => set({ audience: e.target.value })} placeholder="Public" />
+                <datalist id="aud-list"><option value="Public" /><option value="Meditators" /><option value="Volunteers" /></datalist>
               </L>
               </Sec>
               <Sec t="Who conducts it">

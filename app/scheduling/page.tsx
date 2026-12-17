@@ -6,9 +6,10 @@ import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState }
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { centreLabel, creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, progTitle, type RequestRow } from "@/lib/scheduling";
+import { centreLabel, creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, progTitle, isoAddDays, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
+import { HeadExpected, HeadTop } from "./headBits";
 import RequestPanel, { baseName } from "./RequestPanel";
 import { hathaCheck, ieCheck, loadFeeCtx, type FeeCtx } from "@/lib/feecheck";
 import { cached } from "@/lib/refcache";
@@ -64,9 +65,9 @@ function Tile({ r }: { r: Row }) {
     <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>
   );
 }
-function Chip({ s, sub = false, hide = false }: { s: string; staff?: boolean; sub?: boolean; hide?: boolean }) {
+function Chip({ s, sub = false, hide = false, cls = "" }: { s: string; staff?: boolean; sub?: boolean; hide?: boolean; cls?: string }) {
   const c = reqChip(s, sub);   // everyone sees the same word and the same colour
-  return <span className={`stc ${c.tone}${hide ? " mhide" : ""}`}><Ic n={c.icon} />{c.label}</span>;
+  return <span className={`stc ${c.tone}${c.icon === "send" ? " sfw" : ""}${hide ? " mhide" : ""}${cls ? ` ${cls}` : ""}`}><Ic n={c.icon} />{c.label}</span>;
 }
 // Phone list card: the date as words ("Sun 3 Jan", "20 to 26 Jan"). Hidden on wider screens, which show the date tile.
 function dateWords(r: Row) {
@@ -76,30 +77,67 @@ function dateWords(r: Row) {
   return a[1] === b[1] ? `${a[2]} to ${b[2]} ${MON[b[1] - 1]}` : `${a[2]} ${MON[a[1] - 1]} to ${b[2]} ${MON[b[1] - 1]}`;
 }
 
-function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; fees?: Record<string, string>; children?: React.ReactNode }) {
+function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const d = (r.details ?? {}) as Record<string, unknown>;
   const private_ = /Private institution/i.test(r.program_name);
   const setupFee = (fees ?? {})[prog] ?? "";
   const visitFee = d.fee !== undefined && d.fee !== null && String(d.fee).trim() !== "" ? (Number(String(d.fee).replace(/,/g, "")) > 0 ? "Paid" : "Free") : "";
   const payLbl = d.youth === "Yes" ? "Free" : /^paid$/i.test(setupFee) ? "Paid" : /^free$/i.test(setupFee) ? "Free" : visitFee;
-  const pm = [d.youth === "Yes" ? "Youth" : "", r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : "", private_ ? "Private institution" : "", payLbl].filter(Boolean).join(" · ");
+  // One line for every program: language, paid or free, and who it is for (Youth, Private, or the program's own audience).
+  const audLbl = d.youth === "Yes" ? "Youth" : private_ ? "Private" : (aud ?? {})[prog] ?? "";
+  // On phones the details line uses small icons and codes (rupee, gift, globe, lotus, padlock); the words stay for desktop, the open card header, screen readers and tooltips.
+  const AUD_ICON: Record<string, string> = { Public: "globe", Meditators: "lotus", Private: "lock" };
+  const pmx = (word: string, mark: React.ReactNode) => <span><span className="pmw">{word}</span><span className="pmi" role="img" aria-label={word} title={word}>{mark}</span></span>;
+  const langNode: React.ReactNode = r.language && (ps ?? {})[prog]?.lang !== false ? r.language : null;   // hidden where the program setup does not ask for a language
+  const pmParts: React.ReactNode[] = [
+    payLbl === "Paid" ? pmx("Paid", <Ic n="rupee" />) : payLbl === "Free" ? pmx("Free", <Ic n="gift" />) : payLbl,
+    AUD_ICON[audLbl] ? pmx(audLbl, <Ic n={AUD_ICON[audLbl]} />) : audLbl,
+  ].filter(Boolean);
   const gone = r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived";
+  // On phone list cards every card has three rows: centre and date, program and language, and a bottom row with the teacher (or "Not assigned yet") on the left and the fee and audience icons on the right.
+  const showCwho = staff && !!r.teachers?.name;
+  // Left side of the bottom row when nobody is named: amber "Not assigned yet" only when a teacher is required, otherwise a quiet grey line that says why there is none. A trip or visit (it has a visit type or boarding point) shows nothing.
+  const setup = (ps ?? {})[prog];
+  const tword = /hatha/i.test(prog) ? "Hatha teacher" : "Ishanga";
+  const hasRole = !d.visitType && !String(d.boarding ?? "").trim();   // a trip or visit has no teacher; every other program can have one
+  const centreSays = !!setup?.say && d.volAssigned === "Yes";
+  let soft = "", needT = false;
+  if (staff && !gone && !r.teachers?.name && hasRole) {
+    if (r.status === "Submitted") { if (centreSays) soft = "Assigned by the centre"; else if (!setup || setup.assign === "Required") needT = true; else soft = `${tword} optional`; }
+    else if (r.status === "Awaiting Web Update" || r.status === "Web updated") soft = centreSays ? "Assigned by the centre" : `No ${tword}`;
+  }
+  const showNeed = needT && !r.teacher_id;
+  const SEP = <span className="sep"> · </span>;
+  const pm = (langNode || pmParts.length) ? <>
+    {langNode ? <span className="plang">{langNode}{pmParts.length ? SEP : null}</span> : null}
+    {pmParts.length ? <span className="prest hr">{pmParts.map((x, i) => <span key={i}>{i ? SEP : null}{x}</span>)}</span> : null}
+  </> : null;
+  const rowIcons = pmParts.length ? <span className="rowicons">{pmParts.map((x, i) => <span key={i}>{x}</span>)}</span> : null;
+  // A trip or visit has no teacher; its bottom row shows the boarding point and how many are expected.
+  const boardTxt = String(d.boarding ?? "").trim(), expTxt = String(d.regExpected ?? "").trim();
+  const visNode = staff && !!(d.visitType || boardTxt) && (boardTxt || expTxt) ? <div className="msoft mvis">{boardTxt ? <span><Ic n="pin" />{boardTxt}</span> : null}{expTxt ? <span><Ic n="users" />{expTxt} expected</span> : null}{rowIcons}</div> : null;
+  const showReady = staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r);
   return (
     <div className={`rq ${PK[prog] ?? "IE"}${gone ? " cx" : ""} cmp${sel ? " sel" : ""}`}>
       <div className="top tg" role="button" tabIndex={0} onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter") onPick(); }} title={open ? "Tap to close" : "Tap for details"}>
         {open ? <button type="button" className="mback" aria-label="Back to the list" onClick={(e) => { e.stopPropagation(); onPick(); }}>&#8249;</button> : null}
         <Tile r={r} />
         <div className="mid">
-          <div className="mdl">{dateWords(r)}</div>
-          <div className="cen">{centreLabel(r)}</div>
+          {open ? null : <div className="mdl">{dateWords(r)}</div>}
+          <div className="cen">{centreLabel(r)}{open ? <HeadExpected r={r} staff={staff} /> : null}</div>
           <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
-          {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
-          {staff && !gone && r.status === "Submitted" && !r.teacher_id ? <div className="mneedl">{prog === "Hatha Yoga" ? "Teacher" : "Ishanga"} not assigned yet</div> : null}
-          {staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r) ? <div className="mrdy">Ready to submit</div> : null}
+          {showCwho && <div className="cwho"><Ic n="person" /><span className="rl">{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} </span><b>{r.teachers!.name}</b>{rowIcons}</div>}
+          {showNeed ? <div className="mneedl"><Ic n="person" />Not assigned yet{rowIcons}</div> : null}
+          {visNode}
+          {soft ? <div className="msoft"><Ic n="person" />{soft}{rowIcons}</div> : null}
+          {showReady ? <div className="mrdy"><Ic n="send" />Ready to submit for web update{showCwho || showNeed || soft || visNode ? null : rowIcons}</div> : null}
+          {!showCwho && !showNeed && !soft && !visNode && !showReady && (rowIcons || !staff) ? <div className="r3">{!staff ? <Chip s={r.status} sub={webSubmitted(r)} cls="r3c" /> : null}{rowIcons}</div> : null}
+          {staff && !gone && (r.status === "Awaiting Web Update" || r.status === "Web updated") && d.schedBy === "Ashram" && ((ipub ?? {})[prog] ? d.webOff === true : d.webOn !== true) ? <div className="mwhere"><Ic n="monitor" />Not on internal website</div> : null}
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
-        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
+        {open ? <HeadTop r={r} staff={staff} /> : null}
+        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} cls={staff ? "" : "lhide"} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}${fs.dup ? " dup" : ""}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
       </div>
       {children}
     </div>
@@ -129,6 +167,9 @@ function Home() {
   const sp = useSearchParams();
   const [rows, setRows] = useState<Row[]>([]);
   const [fees, setFees] = useState<Record<string, string>>({});
+  const [aud, setAud] = useState<Record<string, string>>({});
+  const [ipub, setIpub] = useState<Record<string, boolean>>({});
+  const [psi, setPsi] = useState<Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>>({});
   const [acts, setActs] = useState<Act[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -141,7 +182,6 @@ function Home() {
   const [fp, setFp] = useState<string[]>(() => (sp.get("f") ?? "").split("|").filter(Boolean));
   const [ft, setFt] = useState("");
   const [mfo, setMfo] = useState(false); // phone: Filters sheet
-  const [nm, setNm] = useState(false); // phone: only the requests waiting on this person
   const [page, setPage] = useState(() => Number(sp.get("p")) || 0);
   const [sortBy, setSortBy] = useState<"new" | "chg" | "date">(() => (sp.get("s") === "date" ? "date" : sp.get("s") === "chg" ? "chg" : "new"));
   useEffect(() => {
@@ -173,13 +213,14 @@ function Home() {
     const h = hathaCheck(ctx, r);
     if (h) return { ok: h.ok, text: h.ok ? "Covers expenses" : "Does not cover expenses" };
     const i = ieCheck(ctx, r);
-    if (i) return { ok: i.ok, text: i.ok ? "Covers expenses" : "Hall rent above the limit" };
+    if (i) return { ok: i.ok, text: i.ok ? "Covers expenses" : "Hall rent above the limit", dup: true };   // dup: the details already show the limit chip with the same verdict
     return null;
   };
 
   // The staff Overview only needs a few columns, so it loads those. The lists load everything.
   const slim = staff && tab === "dash";
   const [full, setFull] = useState(false);
+  const [showPast, setShowPast] = useState(false);   // Web updated shows recent programs only; the rest load when asked for
   const [assign, setAssign] = useState<Record<string, string>>({});
   const [adf, setAdf] = useState("all");
   const load = useCallback(async () => {
@@ -187,11 +228,17 @@ function Home() {
       ? "id, city_id, program_name, status, start_date, end_date, language, teacher_id, created_at, updated_at, sender:details->>sender, place:details->>place, otherName:details->>otherName, vc:details->venueChange, cc:details->contactChange, cxr:details->>cxReason, cities(name)"
       : "id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, pincode, google_maps_url, name_ml, address_ml, ml_source), teachers(name)";
     // The three reads do not depend on each other, so they go out together. Program setup rarely changes, so it comes from the cache.
-    const reqQ = supabase.from("requests").select(cols).order("start_date", { ascending: true, nullsFirst: false }).limit(1000);
+    let reqQ = supabase.from("requests").select(cols).order("start_date", { ascending: true, nullsFirst: false }).limit(1000);
+    if (!showPast) {
+      // Programs older than about four months are not loaded until asked for, so the list stays light. A request opened from a link is always loaded.
+      const cut = isoAddDays(new Date(Date.now() + 19800000).toISOString().slice(0, 10), -120);
+      const oid = new URLSearchParams(window.location.search).get("open") ?? "";
+      reqQ = reqQ.or(`end_date.gte.${cut},start_date.gte.${cut},and(start_date.is.null,end_date.is.null)${/^[\w-]+$/.test(oid) ? `,id.eq.${oid}` : ""}`);
+    }
     const setupQ = cached("ps-basic", async () => {
       const r = await supabase.from("program_setup").select("*");
       if (r.error) throw new Error(r.error.message);
-      return ((r.data ?? []) as { name: string; fee: string | null; assignment: string | null; form_group?: string | null }[]).map((x) => ({ name: x.name, fee: x.fee, assignment: x.assignment, form_group: x.form_group ?? null }));
+      return ((r.data ?? []) as { name: string; fee: string | null; audience?: string | null; internal_portal?: boolean | null; assignment: string | null; form_group?: string | null; capabilities?: string[] | null; centre_can_say_assigned?: boolean | null; ask_language?: boolean | null }[]).map((x) => ({ name: x.name, need: (x.capabilities ?? []).length > 0, say: !!x.centre_can_say_assigned, lang: (x as { ask_language?: boolean | null }).ask_language !== false, fee: x.fee, audience: x.audience ?? null, internal_portal: !!x.internal_portal, assignment: x.assignment, form_group: x.form_group ?? null }));
     }).catch(() => null);
     const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
     const [{ data, error }, setup, a] = await Promise.all([reqQ, setupQ, actQ]);
@@ -202,10 +249,13 @@ function Home() {
       setRows(slim ? list.map((x) => ({ ...x, details: { ...(x.sender ? { sender: x.sender } : {}), ...(x.place ? { place: x.place } : {}), ...(x.vc ? { venueChange: x.vc } : {}), ...(x.cc ? { contactChange: x.cc } : {}), ...(x.cxr ? { cxReason: x.cxr } : {}) } })) : list);
       setFull(!slim);
     }
-    if (!slim && setup) {
-      const m: Record<string, string> = {};
-      setup.forEach((x) => { if (x.fee) m[x.name] = x.fee; });
-      setFees(m);
+    if (setup) {
+      const m: Record<string, string> = {}, au: Record<string, string> = {}, ip: Record<string, boolean> = {};
+      setup.forEach((x) => { if (x.fee) m[x.name] = x.fee; if (x.audience) au[x.name] = x.audience; ip[x.name] = !!x.internal_portal; });
+      setFees(m); setAud(au); setIpub(ip);
+      const pi: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }> = {};
+      setup.forEach((x) => { pi[x.name] = { assign: x.assignment ?? "Optional", need: !!x.need, say: !!x.say, lang: x.lang }; });
+      setPsi(pi);
     }
     if (admin && slim) {
       const am: Record<string, string> = {};
@@ -214,7 +264,7 @@ function Home() {
       setActs(((a?.data ?? []) as Act[]));
     }
     setLoading(false);
-  }, [admin, slim]);
+  }, [admin, slim, showPast]);
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
@@ -236,12 +286,22 @@ function Home() {
     if (!wide) { try { window.history.pushState({ ...(window.history.state ?? {}), rq: 1 }, ""); } catch { /* the address is unchanged either way */ } }
   };
   // The open request starts just below the site bar, so the menu stays in reach.
+  // On a phone the page behind is locked while a request is open, and its scroll position is put back on close.
   useEffect(() => {
-    if (!sel) return;
+    if (!sel || wide) return;
     const bar = document.querySelector(".sch .bar") as HTMLElement | null;
     const root = document.querySelector(".sch") as HTMLElement | null;
     if (bar && root) root.style.setProperty("--barh", `${bar.offsetHeight}px`);
-  }, [sel]);
+    const y = window.scrollY;
+    const html = document.documentElement, body = document.body;
+    const was = [html.style.overflow, body.style.overflow];
+    window.scrollTo(0, 0);
+    html.style.overflow = "hidden"; body.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = was[0]; body.style.overflow = was[1];
+      window.scrollTo(0, y);
+    };
+  }, [sel, wide]);
   useEffect(() => { const h = () => { if (selRef.current) setSel(""); }; window.addEventListener("popstate", h); return () => window.removeEventListener("popstate", h); }, []);
   const handled = useRef("");
   const [pend, setPend] = useState("");
@@ -286,27 +346,26 @@ function Home() {
   const todayK = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   // A centre coordinator sees only upcoming programs.
   const live = useMemo(() => rows.filter((r) => r.status !== "Archived" && (staff || (r.end_date ?? r.start_date ?? todayK) >= todayK)), [rows, staff, todayK]);
-  const inStage = useCallback((s: Exclude<Tab, "dash">) => live.filter((r) => STG[s].includes(r.status)), [live]);
+  // Web updated lists programs from the last 14 days on. Older ones show when "Show past programs" is chosen.
+  const recentCut = isoAddDays(todayK, -14);
+  const inStage = useCallback((s: Exclude<Tab, "dash">) => live.filter((r) => STG[s].includes(r.status) && (s !== "live" || !staff || showPast || (r.end_date ?? r.start_date ?? todayK) >= recentCut)), [live, staff, showPast, recentCut, todayK]);
   const counts = { req: inStage("req").length, conf: inStage("conf").length, live: inStage("live").length, cx: inStage("cx").length };
 
   const stages: Exclude<Tab, "dash">[] = ["req", "conf", "live", "cx"];
   const lblOf = (s: Exclude<Tab, "dash">) => (!staff && s === "conf" ? "Awaiting web update" : STL[s]);
   const tabs: [Tab, string, number][] = [["dash", admin ? "Overview" : "Dashboard", 0] as [Tab, string, number], ...stages.map((s) => [s, lblOf(s), counts[s]] as [Tab, string, number])];
   const go = (t: Tab, f: Partial<{ q: string; centre: string; month: string; older: number; fp: string[] }> = {}) => {
-    setTab(t); setQ(f.q ?? ""); setCentre(f.centre ?? ""); setMonth(f.month ?? ""); setOlder(f.older ?? 0); setFp(f.fp ?? []); setFt(""); setNm(false); setPage(0); setSel("");
+    setTab(t); setQ(f.q ?? ""); setCentre(f.centre ?? ""); setMonth(f.month ?? ""); setOlder(f.older ?? 0); setFp(f.fp ?? []); setFt(""); setPage(0); setSel("");
     if (typeof window !== "undefined") window.scrollTo(0, 0);
   };
 
   const stage = tab === "dash" ? null : tab;
   const base = stage ? inStage(stage) : [];
   const names = useMemo(() => Array.from(new Set(live.map((r) => baseName(r.program_name)))), [live]);
-  const needsMe = (r: Row) => (stage === "req" ? !r.teacher_id : !webSubmitted(r));
-  const nmOk = staff && (stage === "req" || stage === "conf");
   const filtered = useMemo(() => {
     if (!stage) return [];
     const needle = q.toLowerCase();
     let rs = base.filter((r) => {
-      if (nm && nmOk && !needsMe(r)) return false;
       if (fp.length && !fp.includes(baseName(r.program_name))) return false;
       if (centre && r.cities?.name !== centre) return false;
       if (month && monthOf(r) !== month) return false;
@@ -324,7 +383,7 @@ function Home() {
     else if (sortBy === "chg") rs.sort((a, b) => changed(b) - changed(a) || raised(b) - raised(a));
     else rs.sort((a, b) => raised(b) - raised(a));
     return rs;
-  }, [base, stage, q, fp, centre, month, older, sortBy, nm]);
+  }, [base, stage, q, fp, centre, month, older, sortBy]);
 
   const per = wide ? 8 : 20;
   const pages = Math.max(1, Math.ceil(filtered.length / per));
@@ -526,6 +585,7 @@ function Home() {
               </select></label>
         </div>
         <div className="msum">{`${filtered.length} ${filtered.length === 1 ? "request" : "requests"} · ${sortBy === "date" ? "By program date" : sortBy === "chg" ? "Recently changed" : "Newest first"}`}</div>
+        {staff && stage === "live" ? <div className="pastnote">{showPast ? "Showing all web updated programs." : "Showing programs from the last 14 days on."} <button type="button" className="pastbtn" onClick={() => setShowPast(!showPast)}>{showPast ? "Hide past programs" : "Show past programs"}</button></div> : null}
         <div className="ftool">
           <div className="fbar fb2">
             <div className="fbg">
@@ -539,12 +599,6 @@ function Home() {
               <span className="fchs">{chips}</span>
             </div>
           </div>
-          {nmOk && (
-            <div className="mnm" role="group" aria-label="Show">
-                <button type="button" className={nm ? "" : "on"} aria-pressed={!nm} onClick={() => { setNm(false); setPage(0); }}>All {base.length}</button>
-                <button type="button" className={nm ? "on" : ""} aria-pressed={nm} onClick={() => { setNm(true); setPage(0); }}>Needs me {base.filter(needsMe).length}</button>
-            </div>
-          )}
           <div className="fx">
             {grp.length > 0 && (
               <div className="fxr fxs"><span className="fxsl">Pick from {ft}</span>
@@ -607,7 +661,7 @@ function Home() {
             {shown.map((r, i) => (
               <Fragment key={r.id}>
                 {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}
-                <RowCard r={r} staff={staff} fees={fees} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
+                <RowCard r={r} staff={staff} fees={fees} aud={aud} ipub={ipub} ps={psi} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
                   {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
                 </RowCard>
               </Fragment>

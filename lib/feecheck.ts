@@ -13,6 +13,8 @@ export type FeeCtx = {
   district: Record<string, string | null>;
   cityName: Record<string, string>;
   over: { scope: "district" | "centre"; name: string; key: string; amount: number }[];
+  /** Each program's Paid or Free setting and who registers it (Ashram = the Foundation portal), from Program setup. */
+  programs?: Record<string, { paid: boolean; by: string }>;
 };
 
 export function loadFeeCtx(): Promise<FeeCtx> {
@@ -20,10 +22,11 @@ export function loadFeeCtx(): Promise<FeeCtx> {
 }
 
 async function readFeeCtx(): Promise<FeeCtx> {
-  const [f, c, o] = await Promise.all([
+  const [f, c, o, pg] = await Promise.all([
     supabase.from("fees").select("key, amount"),
     supabase.from("centre_settings").select("city_id, tier, district, cities(name)"),
     supabase.from("fee_overrides").select("scope, name, key, amount"),
+    supabase.from("program_setup").select("name, fee, conducted_by"),
   ]);
   const bad = f.error ?? c.error ?? o.error;
   if (bad) throw new Error(bad.message);   // not cached; the caller already copes with a failed load
@@ -35,6 +38,9 @@ async function readFeeCtx(): Promise<FeeCtx> {
     ctx.cityName[x.city_id] = x.cities?.name ?? "";
   });
   ctx.over = (o.data ?? []) as FeeCtx["over"];
+  // If Program setup cannot be read, only Inner Engineering is checked (as before); nothing else breaks.
+  ctx.programs = {};
+  if (!pg.error) ((pg.data ?? []) as { name: string; fee: string | null; conducted_by: string | null }[]).forEach((x) => { ctx.programs![x.name] = { paid: /^paid$/i.test((x.fee ?? "").trim()), by: x.conducted_by ?? "" }; });
   return ctx;
 }
 
@@ -76,14 +82,25 @@ export function hathaCheck(ctx: FeeCtx, r: Req, o: { regs?: Record<string, strin
 export const hathaNote = (f: HathaCheck) => `${rupees(Math.max(f.left, 0))} left for the Hatha teacher against ${rupees(f.min)} assured (${f.left >= f.min ? `${rupees(f.left - f.min)} extra` : `${rupees(f.min - f.left)} short`})`;
 
 export type IeCheck = { inc: number; lim: number; rent: number; ok: boolean; fee: number };
-/** Inner Engineering: the hall rent within a share of the expected fee income. */
+/** The hall rent within a share of the expected fee income. It applies to Inner Engineering, and to every paid program registered on the Foundation portal
+ *  (set in Program setup; the request's own "registered by" answer wins where the centre can choose). Hatha Yoga has its own teacher-expenses check. */
+const FEE_KEY: Record<string, string> = { "Guru Pooja": "GP" };   // programs whose standard fee is in Settings > Fees under their own key
 export function ieCheck(ctx: FeeCtx, r: Req, o: { reg?: string; rent?: string; fee?: string } = {}): IeCheck | null {
-  if (base(r.program_name) !== "Inner Engineering") return null;
+  const b = base(r.program_name);
+  const isIE = b === "Inner Engineering";
   const d = (r.details ?? {}) as Record<string, unknown>;
+  if (!isIE) {
+    const p = ctx.programs?.[b];
+    const by = d.regBy === "Ashram" || d.regBy === "Centre" ? String(d.regBy) : p?.by;
+    if (b === "Hatha Yoga" || !p || !p.paid || by !== "Ashram") return null;
+    const hr = o.rent ?? d.hallRent;
+    if (hr === undefined || hr === null || String(hr).trim() === "") return null;   // no hall rent entered: nothing to check
+  }
   const days = r.start_date && r.end_date ? daysBetween(r.start_date, r.end_date) + 1 : 4;
   // The fee set for this request, else the standard one.
   const own = o.fee !== undefined ? num(o.fee) : num(d.feeAmt);
-  const fee = own > 0 ? own : stdFee(ctx, r.city_id, `IE|${days >= 7 ? 7 : 4}|${r.language === "Malayalam" ? "Malayalam" : "English"}`);
+  const std = isIE ? stdFee(ctx, r.city_id, `IE|${days >= 7 ? 7 : 4}|${r.language === "Malayalam" ? "Malayalam" : "English"}`) : FEE_KEY[b] ? stdFee(ctx, r.city_id, FEE_KEY[b]) : null;
+  const fee = own > 0 ? own : std;
   const regRaw = o.reg ?? d.regExpected;
   if (!fee || regRaw === undefined || regRaw === null || String(regRaw).trim() === "") return null;
   const inc = num(regRaw) * fee, lim = (inc * IE_PCT) / 100, rent = num(o.rent ?? d.hallRent);

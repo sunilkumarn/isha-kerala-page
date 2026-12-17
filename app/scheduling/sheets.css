@@ -2033,7 +2033,7 @@ html:has(.sch){scrollbar-gutter:stable}
 }
 
 /* Request card on phones: the main action stays in view, the rest sits behind More. Desktop keeps the full button row. */
-.sch .mmore,.sch .mneed,.sch .mneedl,.sch .mnm,.sch .mmsh{display:none}
+.sch .mmore,.sch .mneed,.sch .mneedl,.sch .mmsh{display:none}
 @media(max-width:719px){
   .sch .rq.pdp{overflow:visible}
   .sch .rq.pdp{padding-bottom:104px}
@@ -2045,9 +2045,6 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .mact .mneed{display:block;flex:1 0 100%;font-size:13px;color:var(--warn);font-weight:600}
   .sch .mneedl{display:block;margin-top:4px;font-size:13px;color:var(--warn);font-weight:600}
   .sch .cwho + .mneedl{margin-top:2px}
-  .sch .mnm{display:flex;gap:8px;margin:8px 0 2px}
-  .sch .mnm button{min-height:34px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;font-weight:600}
-  .sch .mnm button.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
   .sch .mmsh{display:block;position:fixed;inset:0;z-index:130}
   .sch .mmbk{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;background:rgba(8,20,40,.45);padding:0;min-height:0}
   .sch .mmp{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;padding:8px 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(8,20,40,.25)}
@@ -2212,7 +2209,7 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Pin row: inline links must not stretch the first line (kept tappable with padding that does not count in the line box) */
 @media(max-width:719px){
-  .sch .pdp .lk,.sch .pdp .mll,.sch .pdp .ln a:not(.mbtn){min-height:0!important;display:inline!important;padding:8px 3px;margin:-8px -3px;line-height:inherit}
+  .sch .pdp .lk,.sch .pdp .mll,.sch .pdp .ln a:not(.mbtn):not(.cb){min-height:0!important;display:inline!important;padding:8px 3px;margin:-8px -3px;line-height:inherit}
   .sch .pdp .info .ln{line-height:1.45}
   .sch .pdp .info .ln>.ic{margin-top:3px!important}
 }
@@ -2275,4 +2272,215 @@ html:has(.sch){scrollbar-gutter:stable}
 @media(max-width:719px){
   .sch .rql .rq.cmp.sel{top:var(--barh,0px)!important}
   .sch:has(.rq.cmp.sel) .bar{z-index:200}
+}
+@media(max-width:719px){
+  .sch .pdp .cbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .sch .pdp .ln a.cb{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:42px!important;padding:0 16px!important;margin:0!important;font-size:15px;line-height:1.2;border-radius:10px;white-space:nowrap}
+  .sch .pdp .ln a.cb .tx{font-size:15px}
+}
+
+/* Creative details on phones: "Requested … ago" and Copy details share one row */
+@media(max-width:719px){
+  .sch .pdp .pdh .pdr,.sch .rql .rq.sel>.rq.pdp .pdh .pdr{display:flex!important;flex-direction:row!important;flex-wrap:nowrap;align-items:center!important;justify-content:space-between;gap:10px;width:100%;max-width:none}
+  .sch .pdp .pdh .pdr>span{order:1;min-width:0}
+  .sch .pdp .pdh .pdr>.cpall{order:2;flex:none;margin:0!important;min-height:36px;padding:0 12px;font-size:14px}
+}
+
+/* Open request header on phones: date and days, who sent it, expected count. Everything the old header line and meta line said, once. */
+.mdd,.mtr,.mex{display:none}
+@media(max-width:719px){
+  .sch .rq.cmp.sel>.top .mdd{display:inline}
+  .sch .rq.cmp.sel>.top .mdl3{display:block;max-width:54%;font-weight:400}
+  .sch .rq.cmp.sel>.top .mtr{display:block;position:absolute;top:10px;right:14px;max-width:44%;font-size:13px;line-height:1.3;color:var(--mut);text-align:right}
+  .sch .rq.cmp.sel>.top .cen{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .sch .rq.cmp.sel>.top .mex{display:inline;font-size:14px;font-weight:400;color:var(--mut);white-space:nowrap}
+  .sch .pdp .pdh .pdr>span,.sch .pdp .pdh .pdm{display:none!important}
+  .sch .pdp .pdh:not(:has(.cpall)){display:none}
+  .sch .pdp .pdh .pdr,.sch .rql .rq.sel>.rq.pdp .pdh .pdr{justify-content:flex-start}
+}
+
+/* Web update: what to update, and afterwards where it went. */
+.sch .xgt{font-size:13px;font-weight:600;color:var(--mut);margin:16px 0 6px}
+.sch .wgi .ln b{font-weight:600}
+.sch .wgh{display:flex;justify-content:space-between;gap:8px}
+.sch .wgh .sub{white-space:nowrap}
+.sch .wgoff b,.sch .wgoff svg{color:var(--mut)}
+.sch .mwhere{font-size:13px;color:var(--mut);margin-top:2px}
+@media(min-width:720px){.sch .mwhere{display:none}}
+
+/* Phone detail: program and sender on top, then the centre, then language, fee and audience. The date lives in the details box. */
+.sch .pdp .phonly,.sch .pdp .chgl,.sch .pdp .mdd2{display:none!important}
+@media(max-width:719px){
+  .sch .rq.cmp.sel>.top .mid{display:flex;flex-direction:column}
+  .sch .rq.cmp.sel>.top .prog{display:contents}
+  .sch .rq.cmp.sel>.top .pb{order:-1;padding:0;font-weight:600}
+  .sch .rq.cmp.sel>.top .pb i{display:none}
+  .sch .rq.cmp.sel>.top .cen{order:0}
+  .sch .rq.cmp.sel>.top .pm{order:1;display:block;margin-top:2px;font-size:14px;color:var(--mut);white-space:normal}
+  .sch .rq.cmp.sel>.top .pm::before{content:none}
+  .sch .rq.cmp.sel>.top .cwho{order:2}
+  .sch .rq.cmp.sel>.top .mwhere,.sch .rq.cmp.sel>.top .mdl{display:none}
+  .sch .pdp .ln.phonly{display:flex!important}
+  .sch .pdp .mdd2{font-weight:400;display:inline!important}
+  .sch .pdp .dskonly{display:none!important}
+  .sch .pdp .vnh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .sch .pdp .vnh b{font-weight:600}
+  .sch .pdp .chgl{display:inline-block!important;border:0;background:none;color:var(--ac);font-weight:600;font-size:14px;min-height:0;padding:6px 2px;margin:-6px 0;white-space:nowrap;cursor:pointer}
+  .sch .pdp .nw{white-space:nowrap}
+  .sch .pdp .vmp{white-space:nowrap;font-weight:600}
+  .sch .pdp .vmp .ic{width:16px;height:16px;vertical-align:-3px;margin-right:3px}
+  .sch .pdp .mlt{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--ac);font-weight:600;font-size:14px;min-height:0;padding:8px 0 4px;cursor:pointer}
+  .sch .pdp .mlt .ic{width:16px;height:16px}
+  .sch .pdp .mlt[aria-expanded="true"] .ic{transform:rotate(180deg)}
+  /* "Changes after confirming": the rows now carry their own Change links. Only an opened form (the sheet) shows. */
+  .sch .pdp .chgbox:not(:has(.chr.open)){display:none}
+  .sch .pdp .chgbox>.sub{display:none}
+  .sch .pdp .chgbox .chr:not(.open){display:none}
+}
+@media(max-width:719px){
+  .sch .rq.cmp.sel>.top .pb{max-width:50%;white-space:normal;line-height:1.25}
+  .sch .rq.cmp.sel>.top .rt2 .stc,.sch .rq.cmp.sel>.top .rt2 .stc *{font-size:13px!important}
+}
+
+/* Web updated: recent programs only, with a quiet switch to the rest. */
+.sch .pastnote{font-size:13px;color:var(--mut);margin:4px 0 8px}
+.sch .pastbtn{border:0;background:none;color:var(--ac);font-weight:600;font-size:13px;min-height:0;padding:6px 2px;cursor:pointer}
+
+@media(max-width:719px){
+  .sch .pdp .vmp{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+  .sch .pdp .vmp .ic{margin-right:0}
+}
+
+/* List card: the label (Ishanga) stays grey, the name is the dark value. */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .cwho{color:var(--mut)!important}
+  .sch .rq.cmp:not(.sel) .cwho b{color:var(--ink)!important;font-weight:500!important}
+}
+
+/* List cards on phones: the teacher row is an icon plus the name (no "Ishanga" / "Hatha teacher" word);
+   "Not assigned yet" is the one warm-coloured line. The details line (language, fee, audience) is small and light and
+   moves to its own line as a whole when it does not fit beside the program name. */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .cwho .rl{display:none}
+  .sch .rq.cmp:not(.sel) .cwho{gap:7px!important;align-items:center!important;color:var(--ink)!important}
+  .sch .rq.cmp:not(.sel) .cwho .ic,.sch .rq.cmp:not(.sel) .cwho svg{display:block!important;width:15px;height:15px;flex:none;color:var(--mut)}
+  .sch .rq.cmp:not(.sel) .cwho b{margin-left:0!important;color:var(--ink)!important;font-weight:600!important}
+  .sch .rq.cmp:not(.sel) .mneedl{display:flex!important;align-items:center;gap:7px;color:var(--warn)!important;font-weight:600!important}
+  .sch .rq.cmp:not(.sel) .mneedl::before{content:none!important;display:none!important}
+  .sch .rq.cmp:not(.sel) .mneedl .ic,.sch .rq.cmp:not(.sel) .mneedl svg{display:block;width:15px;height:15px;flex:none;color:var(--warn)}
+  .sch .rq.cmp:not(.sel) .prog .pb{white-space:normal;margin-right:8px!important}
+  .sch .rq.cmp:not(.sel) .prog .pm{display:inline-block!important;white-space:nowrap!important;max-width:100%;margin-left:0!important;font-size:12px!important;letter-spacing:-.1px}
+  .sch .rq.cmp:not(.sel) .prog .pm::before{content:none!important}
+}
+@media(max-width:719px) and (prefers-color-scheme:light){
+  .sch .rq.cmp:not(.sel) .prog .pm{color:#66748A}
+}
+
+/* Open request on phones: for a check whose verdict is already the chip in the details (the Inner Engineering hall rent limit) the header does not repeat it; the Hatha line stays because its chip says something different. The list card keeps its one-line summary. */
+@media(max-width:719px){
+  .sch .rq.cmp.sel>.top .rt2 .fsm.dup{display:none!important}
+}
+
+/* Map link: the pin and the word stay on one line. The app's base styles make every svg a block, which pushed "Map" under the pin. */
+@media(max-width:719px){
+  .sch .pdp a.vmp{display:inline-flex!important;align-items:center;gap:3px;white-space:nowrap;vertical-align:baseline}
+  .sch .pdp a.vmp .ic,.sch .pdp a.vmp svg{display:inline-block!important;flex:none;width:16px;height:16px;margin:0!important;vertical-align:middle}
+}
+
+/* Phones: the chips (Hall booked, Within 30% limit ...) sit inside the details card as its last row instead of floating below it. */
+@media(max-width:719px){
+  .sch .pdp>.info:has(+.flags){border-bottom:0!important;border-bottom-left-radius:0!important;border-bottom-right-radius:0!important;margin-bottom:0}
+  .sch .pdp>.info:has(+.flags)>.ln:last-child{border-bottom:1px solid var(--line)!important}
+  .sch .pdp>.info+.flags{margin-top:0!important;background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:12px 14px;margin-bottom:0}
+}
+
+/* Paid and Private are icons on phones (rupee, padlock); desktop keeps the words. The teacher name on list cards is regular weight. */
+.sch .pmi{display:none}
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .pmw{display:none}
+  .sch .rq.cmp:not(.sel) .pmi{display:inline-flex;vertical-align:-1px}
+  .sch .pmi .ic,.sch .pmi svg{display:block!important;width:1.15em;height:1.15em;margin:0!important}
+  .sch .rq.cmp:not(.sel) .cwho b{font-weight:400!important}
+}
+
+/* List cards on phones: the details line (language, fee, audience) is icons and codes, right-aligned under the date so it is always in the same place.
+   The open card header keeps the words. */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .mid>.prog{display:flex!important;align-items:baseline;justify-content:space-between;gap:10px}
+  .sch .rq.cmp:not(.sel) .prog .pb{flex:1 1 auto;min-width:0;margin-right:0!important;white-space:normal!important}
+  .sch .rq.cmp:not(.sel) .prog .pm{flex:none;display:inline-block!important;text-align:right;margin:0!important;font-weight:400}
+  .sch .rq.cmp:not(.sel) .pm .pmi .ic,.sch .rq.cmp:not(.sel) .pm .pmi svg{width:12px!important;height:12px!important;stroke-width:1.6!important}
+  .sch .rq.cmp.sel .pmw{display:inline}
+  .sch .rq.cmp.sel .pmi{display:none}
+}
+
+/* List cards on phones: the language is the right end of the program row, the icons (fee, audience) are the right end of the bottom row beside the teacher, no dots.
+   Without a bottom row the icons stay on the program row after the language. */
+.sch .rowicons{display:none}
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .pm{display:inline-flex!important;align-items:center;white-space:nowrap}
+  .sch .rq.cmp:not(.sel) .pm>span,.sch .rq.cmp:not(.sel) .pm .prest>span{display:inline-flex;align-items:center}
+  .sch .rq.cmp:not(.sel) .pm .prest{gap:9px;margin-left:9px}
+  .sch .rq.cmp:not(.sel) .pm .sep,.sch .rq.cmp:not(.sel) .pm .prest>span.sep,.sch .rq.cmp:not(.sel) .pm>span.sep{display:none!important}
+  .sch .rq.cmp:not(.sel) .pm .pmi{display:inline-flex;align-items:center;vertical-align:baseline!important}
+  .sch .rq.cmp:not(.sel) .prest.hr{display:none}
+  .sch .rq.cmp:not(.sel) .rowicons{display:inline-flex;align-items:center;gap:9px;margin-left:auto;padding-left:10px;font-size:12px;font-weight:400;color:#66748A;white-space:nowrap}
+  .sch .rq.cmp:not(.sel) .rowicons>span{display:inline-flex;align-items:center}
+  .sch .rq.cmp:not(.sel) .rowicons .pmw{display:none}
+  .sch .rq.cmp:not(.sel) .rowicons .pmi{display:inline-flex;align-items:center}
+  .sch .rq.cmp:not(.sel) .rowicons .pmi .ic,.sch .rq.cmp:not(.sel) .rowicons .pmi svg{width:13px!important;height:13px!important;stroke-width:1.6!important}
+  .sch .rq.cmp:not(.sel) .cwho,.sch .rq.cmp:not(.sel) .mneedl{width:100%}
+  .sch .rq.cmp:not(.sel) .mneedl .rowicons,.sch .rq.cmp:not(.sel) .cwho .rowicons,.sch .rq.cmp:not(.sel) .mneedl .rowicons svg,.sch .rq.cmp:not(.sel) .cwho .rowicons svg{color:#66748A!important}
+  .sch .rq.cmp.sel .rowicons{display:none}
+}
+
+/* Third row on every phone list card: the icons sit at its right end even when there is no teacher row. */
+.sch .r3{display:none}
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .mid>.r3{display:flex;grid-column:1/-1;grid-row:3;justify-content:flex-end;align-items:center;min-height:22px;margin:2px 0 0}
+  .sch .rq.cmp:not(.sel) .r3 .rowicons{margin-left:0}
+  .sch .rq.cmp:not(.sel) .mrdy{display:flex!important;align-items:center;width:100%}
+  .sch .rq.cmp:not(.sel) .mrdy .rowicons{color:#66748A}
+  .sch .rq.cmp.sel .r3{display:none}
+}
+
+/* ===== Phone list cards: one consistent system for every extra line =====
+   Detail lines (teacher, "Ishanga optional", "Not on internal website", "Covers expenses"): grey, regular, 13px, small grey icon.
+   Needs-action lines: "Not assigned yet" and "Does not cover expenses" amber, "Ready to submit for web update" blue, all semi-bold.
+   Status (Submitted for web update, Web updated, Cancelled, Postponed): semi-bold, green when done, grey otherwise. No dividers. */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .mid>.cwho,.sch .rq.cmp:not(.sel) .mid>.msoft,.sch .rq.cmp:not(.sel) .mid>.mneedl,.sch .rq.cmp:not(.sel) .mid>.mrdy,.sch .rq.cmp:not(.sel) .mid>.mwhere,.sch .rq.cmp:not(.sel) .rt2 .fsm,.sch .rq.cmp:not(.sel) .rt2 .stc,.sch .rq.cmp:not(.sel) .r3 .stc{display:flex!important;align-items:center;gap:7px;font-size:13px!important;line-height:1.35;font-weight:400!important;color:var(--mut)!important;background:none!important;box-shadow:none!important;border:0!important;padding:0!important;margin:2px 0 0;white-space:normal}
+  .sch .rq.cmp:not(.sel) .mid>.cwho b{font-size:13px!important;font-weight:400!important;color:var(--mut)!important}
+  .sch .rq.cmp:not(.sel) .mid>.cwho .ic,.sch .rq.cmp:not(.sel) .mid>.msoft .ic,.sch .rq.cmp:not(.sel) .mid>.mneedl .ic,.sch .rq.cmp:not(.sel) .mid>.mrdy .ic,.sch .rq.cmp:not(.sel) .mid>.mwhere .ic,.sch .rq.cmp:not(.sel) .rt2 .fsm .ic,.sch .rq.cmp:not(.sel) .rt2 .stc .ic,.sch .rq.cmp:not(.sel) .r3 .stc .ic{display:block!important;width:14px!important;height:14px!important;flex:none;color:currentColor!important}
+  .sch .rq.cmp:not(.sel) .mid>.mneedl{color:var(--warn)!important;font-weight:600!important}
+  .sch .rq.cmp:not(.sel) .mid>.mrdy{color:var(--ac)!important;font-weight:600!important}
+  .sch .rq.cmp:not(.sel) .rt2 .fsm.n{color:var(--warn)!important;font-weight:600!important}
+  .sch .rq.cmp:not(.sel) .rt2 .fsm.y .ic{color:var(--mut)!important}
+  .sch .rq.cmp:not(.sel) .rt2 .stc,.sch .rq.cmp:not(.sel) .r3 .stc{font-weight:600!important;margin-top:4px}
+  .sch .rq.cmp:not(.sel) .rt2 .stc.ok,.sch .rq.cmp:not(.sel) .rt2 .stc.sfw,.sch .rq.cmp:not(.sel) .r3 .stc.ok,.sch .rq.cmp:not(.sel) .r3 .stc.sfw{color:#1E7A4C!important}
+  .sch .rq.cmp:not(.sel) .rt2 .stc.lhide{display:none!important}
+  .sch .rq.cmp:not(.sel) .r3 .stc{margin-top:0}
+  /* the fee and audience icons stay at the right end of the bottom row */
+  .sch .rq.cmp:not(.sel) .mid>.msoft,.sch .rq.cmp:not(.sel) .mid>.mneedl,.sch .rq.cmp:not(.sel) .mid>.cwho{grid-column:1/-1;grid-row:3;width:100%}
+  .sch .rq.cmp:not(.sel) .mid>.msoft .rowicons,.sch .rq.cmp:not(.sel) .mid>.mrdy .rowicons{margin-left:auto;color:#66748A}
+  .sch .rq.cmp:not(.sel) .mid>.mrdy{grid-column:1/-1;grid-row:3;width:100%}
+  .sch .rq.cmp:not(.sel) .mid>.cwho~.mrdy,.sch .rq.cmp:not(.sel) .mid>.mneedl~.mrdy,.sch .rq.cmp:not(.sel) .mid>.msoft~.mrdy{grid-row:4}
+  .sch .rq.cmp:not(.sel) .mid>.cwho+.mrdy{display:flex!important}
+  .sch .rq.cmp:not(.sel) .mid>.mwhere{grid-column:1/-1;grid-row:5}
+  .sch .rq.cmp:not(.sel) .mid>.r3{justify-content:space-between}
+  .sch .rq.cmp:not(.sel) .r3 .rowicons{margin-left:auto}
+  .sch .rq.cmp:not(.sel) .rt2{margin-top:2px}
+}
+@media(max-width:719px) and (prefers-color-scheme:dark){
+  .sch .rq.cmp:not(.sel) .rt2 .stc.ok,.sch .rq.cmp:not(.sel) .rt2 .stc.sfw,.sch .rq.cmp:not(.sel) .r3 .stc.ok,.sch .rq.cmp:not(.sel) .r3 .stc.sfw{color:#8FE0B5!important}
+}
+@media(min-width:720px){.sch .msoft{display:none}.sch .mrdy .ic,.sch .mwhere .ic{display:none}}
+.sch .msoft{display:none}
+/* A chip that is hidden stays hidden (the consistent-status rule above forces display on every chip) */
+@media(max-width:719px){.sch .rq.cmp:not(.sel) .rt2 .stc.mhide{display:none!important}}
+/* Visit row: boarding point and expected number, quiet like the other detail lines */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .mid>.mvis{gap:14px!important;flex-wrap:nowrap;min-width:0}
+  .sch .rq.cmp:not(.sel) .mid>.mvis>span:not(.rowicons){display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sch .rq.cmp:not(.sel) .mid>.mvis .rowicons{margin-left:auto;flex:none}
 }

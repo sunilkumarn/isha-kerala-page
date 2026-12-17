@@ -8,6 +8,7 @@ import { isoAddDays } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { baseName } from "../RequestPanel";
+import { DetailBack, useDetailScreen } from "../useDetailScreen";
 import VenueChange from "../VenueChange";
 import ContactChange from "../ContactChange";
 import Pager, { usePageSize } from "../Pager";
@@ -161,6 +162,7 @@ export default function CommunicationPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState("");
+  const closeDetail = useDetailScreen(open, setOpen);
   const [page, setPage] = useState(0);
   const [q, setQ] = useState("");
   const [cEdit, setCEdit] = useState<string | null>(null);
@@ -323,6 +325,7 @@ export default function CommunicationPage() {
     return (
       <div key={r.id} className={`rq ${prog === "Monthly Satsang" ? "SA" : "IE"} cmp${isOpen ? " sel" : ""}`}>
         <div className="top tg" role={mode === "share" ? "button" : undefined} tabIndex={mode === "share" ? 0 : undefined} onClick={() => mode === "share" && setOpen(isOpen ? "" : r.id)}>
+          {isOpen ? <DetailBack onBack={closeDetail} /> : null}
           <Tile r={r} />
           <div className="mid">
             <div className="cen">{centreLabel(r)}</div>
@@ -392,6 +395,7 @@ export default function CommunicationPage() {
             return (
               <div key={r.id} className={`rq IE cmp${isOpen ? " sel" : ""}`}>
                 <div className="top tg" role="button" tabIndex={0} onClick={() => setOpen(isOpen ? "" : r.id)}>
+                  {isOpen ? <DetailBack onBack={closeDetail} /> : null}
                   <Tile r={r} />
                   <div className="mid">
                     <div className="cen">{s(r.details?.title) || "Central creative"}</div>

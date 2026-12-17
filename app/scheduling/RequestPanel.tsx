@@ -10,6 +10,7 @@ import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import ChangeRow, { LINK_BTN } from "./ChangeRow";
 import { CallBtns, persons } from "./Contact";
+import { headBits } from "./headBits";
 import { suggestForNewVenue } from "@/lib/venueMl";
 import { cached } from "@/lib/refcache";
 import VenueMl, { type VenueMlRow } from "./VenueMl";
@@ -354,6 +355,17 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const venueOk = travel || isInst || venueOpt || !!r.venue_id || !!typedVenue;
   const toWeb = by === "Ashram";
   const direct = !toWeb && canPub;
+  // The web update person sees what the scheduler chose (Foundation portal, internal website), and afterwards where it went.
+  const ctx = staff && !creative && toWeb && (r.status === "Awaiting Web Update" || r.status === "Web updated");
+  const ctxDone = r.status === "Web updated";
+  const webEntry = ctxDone ? hist.find((h) => /→ Web updated|^Web updated/.test(h.action ?? "")) : undefined;
+  const webBy = webEntry?.by_email ? webEntry.by_email.split("@")[0].replace(/^./, (c) => c.toUpperCase()) : "";
+  const webAt = webEntry ? new Date(webEntry.at).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+  const daysTxt = headBits(r, staff, creative).days;
+  const afterConfirm = r.status === "Awaiting Web Update" || r.status === "Web updated";
+  const canEditAfter = staff && sched && afterConfirm && (!r.start_date || r.start_date >= new Date(Date.now() + 19800000).toISOString().slice(0, 10));
+  // Phones: the Change links sit in the rows themselves and press the matching hidden button, so each form still opens as its sheet.
+  const openChg = (k: string) => { (document.querySelector(`.chr[data-chg="${k}"] .chra`) as HTMLElement | null)?.click(); };
   const rlEditor = staff && !toWeb && canPub && !linkOff && (r.status === "Submitted" || r.status === "Awaiting Web Update" || r.status === "Web updated");   // staff get the editable registration link row, so the plain link line is hidden for them
   const needVenue = canPub && !venueOk;   // Ashram-portal programs too: the web update person cannot publish without a venue
   // The creative team needs the venue in Malayalam: a scheduler must add it (or accept the suggestion) before Confirm.
@@ -387,7 +399,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const overrides = overrideNotes.length ? `. Scheduler choices: ${overrideNotes.join(" ")}` : "";
     const { error } = await supabase.from("requests").update(patch).eq("id", id);
     if (error) { setError(error.message); setBusy(false); return; }
-    await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: (toWeb ? "Confirmed" : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)") + overrides, changes: patch });
+    await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: (toWeb ? `Confirmed. Foundation program, internal website ${pubOn ? "on" : "off"}` : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)") + overrides, changes: patch });
     if (direct) {
       const pub = await supabase.rpc("publish_request", { p_request: id });
       if (pub.error) {
@@ -403,7 +415,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const publish = async () => {
     setBusy(true); setError(null);
     const { error } = await supabase.rpc("publish_request", { p_request: id });
-    if (error) setError(error.message); else await done();
+    if (error) setError(error.message);
+    else {
+      if (r.status === "Awaiting Web Update") await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: "Status: Awaiting Web Update → Web updated. Portal and internal website" });
+      await done();
+    }
     setBusy(false);
   };
   const stop = async (to: "Cancelled" | "Postponed") => {
@@ -454,7 +470,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const meta = (visit
     ? [S(d.visitType) || prog, !creative && expected ? `${expected} expected` : ""]
     : temple ? [!creative && expected ? `${expected} expected` : ""]
-    : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, creative ? "" : inst ? "Private institution" : hasPriv ? "Public" : "", !creative && expected ? `${expected} expected` : ""]
+    : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, creative ? "" : inst ? "Private" : hasPriv ? "Public" : "", !creative && expected ? `${expected} expected` : ""]
   ).filter(Boolean).join(" · ");
   const venue = r.venues?.name ?? flat(d.venueText);
   const vaddr = venueAddr(r.venues?.name, r.venues?.address) || (!r.venue_id ? flat(d.venueAddress) : "");
@@ -521,7 +537,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         ) : (
           <>
             <div className="ln"><Ic n="calendar" /><div>
-              <b>{r.start_date ? dates : "Date to be decided"}{temple && !creative ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b><Cp on={cp} text={dates} />
+              <b>{r.start_date ? dates : "Date to be decided"}{daysTxt ? <span className="phonly mdd2"> · {daysTxt}</span> : null}{temple && !creative ? ` · Temple confirmations: Rudraksha Diksha ${temple.tdc === "Yes" ? "Yes" : "No"}${temple.tfo ? `, Live streaming ${temple.tlc === "Yes" ? "Yes" : "No"}` : ""}` : ""}</b><Cp on={cp} text={dates} />
             </div></div>
             {batchList.length > 0 ? (
               <div className="ln"><Ic n="clock" /><div>
@@ -551,11 +567,20 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         ) : temple ? (
           <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : (venue || vpin || vmap) ? (
-          <div className="ln"><Ic n="pin" /><div>{[venue, vpin].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{vmap ? <><span className="mlk">{venue || vpin ? " · " : ""}<a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a></span><Cp on={cp} text={vmap} /></> : null}{mlLink}{vaddr ? <div className="wsub">{vaddr}<Cp on={cp} text={vaddr} /></div> : null}{mlBox}</div>{vmap ? <a className="mbtn" href={vmap} target="_blank" rel="noreferrer">Map</a> : null}</div>
+          <>
+          <div className="ln phonly"><Ic n="home" /><div style={{ flex: 1, minWidth: 0 }}>
+            <div className="vnh"><b>{venue || vpin}</b><Cp on={cp} text={S(venue)} />{canEditAfter && !isInst ? <button type="button" className="chgl" onClick={() => openChg(travel ? "Boarding point" : "Venue")}>Change</button> : null}</div>
+            {(vaddr || (venue && vpin) || vmap) ? <div className="wsub">{vaddr}{venue && vpin && !vaddr.includes(vpin) ? <span className="nw">{vaddr ? " - " : ""}{vpin}</span> : null}{vaddr ? <Cp on={cp} text={vaddr} /> : null}{vmap ? <> <a className="lk vmp" href={vmap} target="_blank" rel="noreferrer"><Ic n="pin" />Map</a></> : null}</div> : null}
+            {(mlName || mlAddr) && (creative || staff) && status !== "Central" ? <div><button type="button" className="mlt" aria-expanded={showMl} onClick={() => setShowMl(!showMl)}>Malayalam<Ic n="down" /></button></div> : null}
+            {mlBox}
+          </div></div>
+          <div className="ln dskonly"><Ic n="pin" /><div>{[venue, vpin].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{vmap ? <><span className="mlk">{venue || vpin ? " · " : ""}<a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a></span><Cp on={cp} text={vmap} /></> : null}{mlLink}{vaddr ? <div className="wsub">{vaddr}<Cp on={cp} text={vaddr} /></div> : null}{mlBox}</div>{vmap ? <a className="mbtn" href={vmap} target="_blank" rel="noreferrer">Map</a> : null}</div>
+          </>
         ) : null}
         {!!(phone1 || d.contact2) && (
-          <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div>{phone1 ? <a className="mbtn" href={`tel:${phone1.replace(/[^0-9+]/g, "")}`}>Call</a> : null}</div>
+          <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div>{canEditAfter && !travel && !isInst ? <button type="button" className="chgl" onClick={() => openChg("Enquiry contact")}>Change</button> : null}</div>
         )}
+        {afterConfirm && !creative && !visit && (r.teachers?.name || canEditAfter) ? <div className="ln phonly"><Ic n="person" /><div style={{ flex: 1, minWidth: 0 }}><span className="xk">{who}:</span> {r.teachers?.name ?? "Not assigned"}</div>{canEditAfter ? <button type="button" className="chgl" onClick={() => openChg(who)}>{r.teacher_id ? "Reassign" : "Assign"}</button> : null}</div> : null}
         {cre.map((p, i) => <div className="ln" key={`cd${i}`}><Ic n="phone" /><div><span className="xk">Creative delivery:</span> {p.name} {p.phones.map((n) => <span key={n}>{n}{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)}
         {sched && (inst?.ic || inst?.iv) && <div className="ln"><Ic n="user" /><div>{inst?.ic ? `Institution contact: ${inst.ic}${inst.iph ? ` · ${inst.iph}` : ""}` : ""}{inst?.ic && inst?.iv ? ", " : ""}{inst?.iv ? `volunteer: ${inst.iv}${inst.ivp ? ` · ${inst.ivp}` : ""}` : ""}</div></div>}
         {!creative && d.note ? <div className="ln"><Ic n="info" /><div>{flat(d.note)}</div></div> : null}
@@ -563,9 +588,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       {!creative && (() => {
         const chips: React.ReactNode[] = [];
-        if (hall) chips.push(<span key="h" className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>);
+        const post = status === "Awaiting Web Update" || status === "Web updated";   // once confirmed, the web update person only needs what goes into the portal
+        if (hall && !post) chips.push(<span key="h" className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>);
         if (d.feeAmt !== undefined && d.feeAmt !== "" && !visit && !temple) chips.push(<span key="fa" className="fg v"><Ic n="rupee" />Fee {inr(d.feeAmt)} per person</span>);
-        if (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple) chips.push(<span key="r" className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>);
+        if (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple && !post) chips.push(<span key="r" className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>);
         let lnk: React.ReactNode = null;
         if (status === "Submitted" && fctx) {
           const h = hathaCheck(fctx, r), i = h ? null : ieCheck(fctx, r);
@@ -580,9 +606,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             if (!i.ok) lnk = edit;
           }
         }
-        if (d.gamesGround && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="gg" className={`fg ${d.gamesGround === "Yes" ? "y" : "n"}`} title={d.gamesGround === "Yes" ? "Games ground available" : "No games ground"}><Ic n="ball" />Games ground</span>);
-        if (d.classMaterials && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="cm" className={`fg ${d.classMaterials === "Yes" ? "y" : "n"}`} title={d.classMaterials === "Yes" ? "Class materials arranged" : "Class materials not arranged"}><Ic n="folder" />Class materials</span>);
-        if (hatha) chips.push(<span key="rh" className="fg v"><Ic n="users" />Registration by centre</span>);
+        if (d.gamesGround && !post && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="gg" className={`fg ${d.gamesGround === "Yes" ? "y" : "n"}`} title={d.gamesGround === "Yes" ? "Games ground available" : "No games ground"}><Ic n="ball" />Games ground</span>);
+        if (d.classMaterials && !post && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="cm" className={`fg ${d.classMaterials === "Yes" ? "y" : "n"}`} title={d.classMaterials === "Yes" ? "Class materials arranged" : "Class materials not arranged"}><Ic n="folder" />Class materials</span>);
+        if (hatha && !post) chips.push(<span key="rh" className="fg v"><Ic n="users" />Registration by centre</span>);
         return chips.length ? <div className="flags" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>{chips}{lnk}</div> : null;
       })()}
 
@@ -609,6 +635,21 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         return secs.length ? <div className="xgs">{secs}</div> : null;
       })()}
 
+      {ctx && (
+        <>
+          <div className="xgt">{ctxDone ? "Where it went" : "What to update"}</div>
+          <div className="info wgi">
+            <div className="ln"><Ic n="globe" /><div style={{ flex: 1, minWidth: 0 }}>
+              <div className="wgh"><b>Foundation portal</b><span className="sub">{ctxDone ? "Updated" : "To do"}</span></div>
+              <div className="wsub">{ctxDone ? [webBy && `By ${webBy}`, webAt].filter(Boolean).join(" · ") || "Updated" : "Create or update this program there"}</div>
+            </div></div>
+            <div className={`ln${pubOn ? "" : " wgoff"}`}><Ic n="building" /><div style={{ flex: 1, minWidth: 0 }}>
+              <div className="wgh"><b>{pubOn ? "Internal website" : "Not on internal website"}</b><span className="sub">{!pubOn ? "Skipped" : ctxDone ? "Published" : "After portal"}</span></div>
+              <div className="wsub">{!pubOn ? `The scheduler chose to skip it.${setupPub ? " Program setting is to publish." : ""}` : ctxDone ? webAt || "Published" : "Shows on the internal website once you mark it updated"}</div>
+            </div></div>
+          </div>
+        </>
+      )}
       {webSub && (
         <div className="info"><div className="ln"><Ic n="clock" /><div><b>Submitted for web update</b>{d.webSubmittedAt ? ` on ${String(d.webSubmittedAt).slice(0, 10).split("-").reverse().join("/")}` : ""}. It can take a few days to go live in the Ashram portal. The request moves to Web updated once it is marked updated.</div></div></div>
       )}
@@ -746,7 +787,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
 
       {sched && (status === "Awaiting Web Update" || status === "Web updated") && (!r.start_date || r.start_date >= today) && (
-        <div className="rb">
+        <div className="rb chgbox">
           <div className="sub" style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}><Ic n="sliders" />Changes after confirming</div>
       <VenueChange
         part="row"
@@ -855,11 +896,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                   </div>
                 )}
                 <div className="acts" style={{ marginTop: 0 }}>
-                  <button disabled={busy || !slOk || ((!!slKind || isSat) && !slUrl.trim())} onClick={async () => { await saveShortLink(); setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
+                  <button disabled={busy || !slOk || ((!!slKind || isSat) && !slUrl.trim())} onClick={async () => { await saveShortLink(); setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, `Status: Awaiting Web Update → Web updated. ${pubOn ? "Portal and internal website" : "Portal only"}`); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
                   <button className="o" style={LINK_BTN} onClick={() => setAskAshram(false)}>Not yet</button>
                 </div>
               </div>
-            : <button disabled={busy || !ready || (canPub && !venueOk)} onClick={() => { if (unlinked && pubOn) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else if (webSub) setAskAshram(true); else void submitForWeb(); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{by === "Centre" ? (canPub ? "Web update" : "Mark web updated") : webSub ? "Mark web updated" : "Submitted for web update"}</button>)}
+            : <button disabled={busy || !ready || (canPub && !venueOk)} onClick={() => { if (unlinked && pubOn) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, `Status: Awaiting Web Update → Web updated. ${pubOn ? "Portal and internal website" : "Portal only"}`); } else if (webSub) setAskAshram(true); else void submitForWeb(); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{by === "Centre" ? (canPub ? "Web update" : "Mark web updated") : webSub ? "Mark web updated" : "Mark submitted to portal"}</button>)}
           {staff && status === "Awaiting Web Update" && webSub && !askAshram && <button className="o mhid" disabled={busy} onClick={() => undoSubmitted()}>Not submitted yet</button>}
           {staff && status === "Web updated" && <button className="o mhid" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
           {staff && status === "Postponed" && nextOk.some((n) => n.to === "Submitted") && (
