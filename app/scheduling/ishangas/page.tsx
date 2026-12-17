@@ -8,6 +8,7 @@ import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff 
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { invalidate } from "@/lib/refcache";
+import { shortNames } from "@/lib/shortName";
 
 type Teacher = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
 type Label = { id: string; name: string; colour: string; kind: string; days: number; program: string; progDays: number; language: string };
@@ -48,6 +49,12 @@ export default function IshangaScheduling() {
   const okFor = (t?: Pick<Teacher, "capabilities" | "full_time" | "tags"> | null) => canPlan && !!t && canPlanFor(me, t);
   const [tab, setTab] = useState<"cal" | "log">("cal");
   const [type, setType] = useState("All");
+  const [keyOpen, setKeyOpen] = useState(false);          // phone: the "Key" note under the chips
+  const [addOwn, setAddOwn] = useState(false);            // "+ Add your own" box inside a group of programs
+  const [fromReq, setFromReq] = useState<{ a: string; b: string } | null>(null);   // opened from a request: which dates are shown
+  const [more, setMore] = useState(false);                // phone: more people to the right of the grid
+  const [hinted, setHinted] = useState(false);            // phone: the swipe hint has been used
+  const gridRef = useRef<HTMLDivElement>(null);
   const [prog, setProg] = useState<string | null>(null);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [labels, setLabels] = useState<Label[]>([]);
@@ -58,8 +65,8 @@ export default function IshangaScheduling() {
   const [logPage, setLogPage] = useState(0);
   const [comp, setComp] = useState<Comp | null>(null);
   const SW = ["#D9EAD3", "#FFD6A5", "#D9CCF5", "#D4F1F0", "#F5C6D0", "#FFE59A", "#C9D8F5", "#E8D5C4"];
-  const [pgrp, setPgrp] = useState<"c" | "r" | "o" | "x">("c");   // which group of programs the drawer shows; x = a custom program
-  const [custom, setCustom] = useState<{ name: string; kind: "c" | "r"; colour: string }>({ name: "", kind: "c", colour: SW[0] });
+  const [pgrp, setPgrp] = useState<"c" | "r" | "o">("c");   // which group of programs the drawer shows
+  const [custom, setCustom] = useState<{ name: string; colour: string }>({ name: "", colour: SW[0] });
   const [whoOpen, setWhoOpen] = useState(false);
   const [whoQ, setWhoQ] = useState("");
   const [freeOnly, setFreeOnly] = useState(false);
@@ -67,7 +74,7 @@ export default function IshangaScheduling() {
     if (!comp) return;
     const l = labels.find((q) => q.name === comp.label);
     setPgrp(l && (l.kind === "c" || l.kind === "r" || l.kind === "o") ? l.kind : "c");
-    setCustom({ name: "", kind: "c", colour: SW[0] });
+    setCustom({ name: "", colour: SW[0] }); setAddOwn(false);
     setWhoOpen(false); setWhoQ(""); setFreeOnly(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!comp, comp?.mode, comp?.id]);
@@ -86,10 +93,29 @@ export default function IshangaScheduling() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get("view") === "sat") { window.location.replace(`/scheduling/satsang?${q.toString()}`); return; }
+    const tp = q.get("type");
+    if (tp) setType(tp);
     const a = q.get("date");
     if (!a) return;
     setJump({ a, b: q.get("to") || a, t: q.get("teacher") ?? "" });
+    setFromReq({ a, b: q.get("to") || a });
   }, []);
+  // The Calendars menu sets the type while this page is already open.
+  useEffect(() => {
+    const h = (e: Event) => { const v = (e as CustomEvent<string>).detail; setType(v || "All"); setKeyOpen(false); gridRef.current?.scrollTo({ left: 0 }); };
+    window.addEventListener("sch:ctype", h);
+    return () => window.removeEventListener("sch:ctype", h);
+  }, []);
+  const chooseType = (k: string) => {
+    setType(k);
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      if (k === "All") sp.delete("type"); else sp.set("type", k);
+      const qs = sp.toString();
+      window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+    } catch { /* the address is only a convenience */ }
+    window.dispatchEvent(new CustomEvent("sch:ctypeset", { detail: k === "All" ? "" : k }));
+  };
 
   const load = useCallback(async () => {
     invalidate("teachers-", "plan-labels");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
@@ -134,6 +160,7 @@ export default function IshangaScheduling() {
     return map;
   }, [plans, reqs, labels, labelById, today, last]);
 
+  const shortNm = useMemo(() => shortNames(teachers), [teachers]);
   const types = useMemo(() => ["All", ...["Full time", "90 day", "IE", "Guru Pooja"].filter((k) => teachers.some((p) => tags(p).includes(k)))], [teachers]);
   const jumped = useRef(false);
   useEffect(() => {
@@ -145,7 +172,16 @@ export default function IshangaScheduling() {
     (cell ?? row).scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
     window.setTimeout(() => setJump(null), 4000);
   });
-  const shown = teachers.filter((p) => type === "All" || tags(p).includes(type));
+  const ty = types.includes(type) ? type : "All";
+  const shown = teachers.filter((p) => ty === "All" || tags(p).includes(ty));
+  // Phone: show a soft edge and a hint while there are more people to the right of the grid.
+  const checkMore = () => { const g = gridRef.current; if (!g) return; setMore(g.scrollLeft + g.clientWidth < g.scrollWidth - 4); };
+  useEffect(() => {
+    checkMore();
+    try { if (sessionStorage.getItem("sch.igswiped") === "1") setHinted(true); } catch { /* hint shows again */ }
+    window.addEventListener("resize", checkMore);
+    return () => window.removeEventListener("resize", checkMore);
+  }, [shown.length, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
   const usedLabels = useMemo(() => { const u = new Map<string, Label>(); cells.forEach((e) => { const l = labels.find((x) => x.name === e.label); if (l) u.set(l.name, l); }); return Array.from(u.values()); }, [cells, labels]);
 
   const planAt = (tid: string, d: string) => cells.get(`${tid}|${d}`) ?? null;
@@ -178,19 +214,19 @@ export default function IshangaScheduling() {
 
   const save = async () => {
     if (!comp) return;
-    if (pgrp !== "x" && !comp.label) return alert("Choose a program first.");
+    if (!addOwn && !comp.label) return alert("Choose a program first.");
     if (!comp.people.length) return alert("Choose at least one ishanga.");
     const blocked = comp.people.filter((n) => !okFor(teachers.find((x) => x.name === n)));
     if (blocked.length) return alert(`You are not set up to plan for ${blocked.join(", ")}. Full-time and Satsang ishangas are planned by specific people.`);
     let lab: { id: string; name: string } | undefined;
-    if (pgrp === "x") {
+    if (addOwn) {
       // A program that is not in the list (a book launch, a one-off event): saved as a new label so it can be picked again later.
       const nm = custom.name.trim();
       if (!nm) return alert("Type a name for the program.");
       const ex = labels.find((l) => l.name.toLowerCase() === nm.toLowerCase());
       if (ex) lab = ex;
       else {
-        const r = await supabase.from("plan_labels").insert({ label: nm, colour: custom.colour, kind: custom.kind, default_days: null }).select("id, label").single();
+        const r = await supabase.from("plan_labels").insert({ label: nm, colour: custom.colour, kind: pgrp, default_days: null }).select("id, label").single();
         if (r.error) return alert(r.error.message);
         lab = { id: r.data.id as string, name: r.data.label as string };
       }
@@ -256,7 +292,7 @@ export default function IshangaScheduling() {
 
   const drawer = comp && (
     <>
-      <div className="dh"><h2>{comp.mode === "edit" ? "Edit plan" : "Add program to the calendar"}</h2><button className="x" aria-label="Close" onClick={close}><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg></button></div>
+      <div className="dh"><h2>{comp.mode === "edit" ? "Edit plan" : "Add program to the calendar"}</h2><button className="x" aria-label="Close" onClick={close}><svg className="cx" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg><svg className="bk" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 3L5 9l6 6"/></svg></button></div>
       <div className="db">
         {comp.mode === "edit" && (
           <>
@@ -274,24 +310,19 @@ export default function IshangaScheduling() {
         {warn && <div className="info warnb">{warn}</div>}
         <div><span className="lb">Program</span>
           <div className="igseg igprg" role="tablist">
-            {([["c", "Centre"], ["r", "Regional or central"], ["o", "Own time"], ["x", "Custom"]] as const).map(([k, t]) => (
-              <button key={k} role="tab" aria-pressed={pgrp === k} disabled={(ro || linked) && k === "x"} onClick={() => setPgrp(k)}>{t}</button>
+            {([["c", "Centre"], ["r", "Central"], ["o", "Own time"]] as const).map(([k, t]) => (
+              <button key={k} role="tab" aria-pressed={pgrp === k} onClick={() => { setPgrp(k); setAddOwn(false); }}>{t}</button>
             ))}
           </div>
-          {pgrp !== "x" ? (
-            <div className="pg">
-              {labels.filter((l) => l.kind === pgrp).map((l) => <button key={l.id} className="pc" disabled={ro || linked} style={{ ["--c" as string]: l.colour }} aria-pressed={comp.label === l.name} onClick={() => pick(l.name)}><i />{l.name}</button>)}
-              {!labels.some((l) => l.kind === pgrp) && <div className="mut">Nothing here yet.</div>}
-            </div>
-          ) : (
+          <div className="pg">
+            {labels.filter((l) => l.kind === pgrp).map((l) => <button key={l.id} className="pc" disabled={ro || linked} style={{ ["--c" as string]: l.colour }} aria-pressed={!addOwn && comp.label === l.name} onClick={() => { setAddOwn(false); pick(l.name); }}><i />{l.name}</button>)}
+            {!ro && !linked && <button type="button" className="pc add" aria-pressed={addOwn} onClick={() => setAddOwn(!addOwn)}>+ Add your own</button>}
+            {!labels.some((l) => l.kind === pgrp) && !addOwn && (ro || linked) && <div className="mut">Nothing here yet.</div>}
+          </div>
+          {addOwn && (
             <div className="igcust">
-              <label className="lb" htmlFor="pl_cn">Name of the program</label>
+              <label className="lb" htmlFor="pl_cn">New program for {pgrp === "c" ? "a centre" : pgrp === "r" ? "central" : "own time"}</label>
               <input id="pl_cn" maxLength={60} placeholder="For example, Death book launch" value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} />
-              <span className="lb">It belongs to</span>
-              <div className="igseg" role="group">
-                <button aria-pressed={custom.kind === "c"} onClick={() => setCustom({ ...custom, kind: "c" })}>A centre</button>
-                <button aria-pressed={custom.kind === "r"} onClick={() => setCustom({ ...custom, kind: "r" })}>Regional or central</button>
-              </div>
               <span className="lb">Colour on the calendar</span>
               <div className="igsw2">{SW.map((c) => <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={custom.colour === c} style={{ background: c }} onClick={() => setCustom({ ...custom, colour: c })} />)}</div>
               <div className="mut">It is saved to the program list, so you can pick it again next time.</div>
@@ -362,8 +393,8 @@ export default function IshangaScheduling() {
           );
         })()}
       </div>
-      {canSave && !linked && (pgrp === "x" ? custom.name.trim() : comp.label) && comp.people.length > 0 && (
-        <div className="dsum"><b>{pgrp === "x" ? custom.name.trim() : comp.label}</b> · {comp.people.length > 2 ? `${comp.people.length} people` : comp.people.join(", ")} · {rng(comp.start, comp.end)} · {comp.status === "Confirmed" ? "Confirmed" : "Planned"}</div>
+      {canSave && !linked && (addOwn ? custom.name.trim() : comp.label) && comp.people.length > 0 && (
+        <div className="dsum"><b>{addOwn ? custom.name.trim() : comp.label}</b> · {comp.people.length > 2 ? `${comp.people.length} people` : comp.people.join(", ")} · {rng(comp.start, comp.end)} · {comp.status === "Confirmed" ? "Confirmed" : "Planned"}</div>
       )}
       <div className="df">
         {canSave && !linked && <button className="pri" onClick={save}>{comp.mode === "edit" ? "Save changes" : "Add to calendar"}</button>}
@@ -379,24 +410,31 @@ export default function IshangaScheduling() {
         <div className="pghd"><h1>Ishanga Calendar</h1><div className="sub">Plan where each ishanga goes. Everyone’s availability is in one view, and requests the scheduler assigns appear here.</div></div>
         {canPlan && <button className="igadd" onClick={() => openNew()}><Ic n="plus" />Add program</button>}
       </div>
-      <div className="igtabs" role="tablist">
-        <button role="tab" aria-selected={tab === "cal"} onClick={() => setTab("cal")}><Ic n="calendar" />Ishanga Calendar</button>
-        <button role="tab" aria-selected={tab === "log"} onClick={() => setTab("log")}><Ic n="clock" />Changes</button>
+      <div className="igrow">
+        <div className="igtabs" role="tablist">
+          <button role="tab" aria-selected={tab === "cal"} onClick={() => setTab("cal")}><Ic n="calendar" /><span className="tnf">Ishanga Calendar</span><span className="tnm">{ty === "All" ? "Ishanga calendar" : `${ty} calendar`}</span></button>
+          <button role="tab" aria-selected={tab === "log"} onClick={() => setTab("log")}><Ic n="clock" />Changes</button>
+        </div>
+        {canPlan && <button type="button" className="igaddm" aria-label="Add program" onClick={() => openNew()}><Ic n="plus" /></button>}
       </div>
       {err && <div className="err" role="alert">{err}</div>}
 
       {tab === "cal" ? (
         <>
           <div className="igtools">
-            <div className="igchips">{types.map((k) => <button key={k} className="igchip" aria-pressed={type === k} onClick={() => setType(k)}>{k}</button>)}</div>
-            <div className="iglegend"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span><span>{canPlan ? "Tap or drag on a date to plan. " : ""}Number under a date = ishangas free.</span></div>
+            <div className="igchips igtyp">{types.map((k) => <button key={k} className="igchip" aria-pressed={ty === k} onClick={() => chooseType(k)}>{k}</button>)}</div>
+            <div className={`iglegend${keyOpen ? " open" : ""}`}><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span><span>{canPlan ? "Tap or drag on a date to plan. " : ""}Number under a date = ishangas free.</span></div>
           </div>
           <div className="igchips igprog">
             {usedLabels.map((l) => <button key={l.id} className="igchip" style={{ ["--c" as string]: l.colour }} aria-pressed={prog === l.name} onClick={() => setProg(prog === l.name ? null : l.name)}><i />{l.name}</button>)}
+            <button type="button" className="igchip igkey" aria-pressed={keyOpen} onClick={() => setKeyOpen(!keyOpen)}>Key</button>
           </div>
-          <div className="iggrid">
+          {fromReq && <button type="button" className="igfrom" onClick={() => { setFromReq(null); gridRef.current?.scrollTo({ top: 0, left: 0 }); }}>{`Showing ${rng(fromReq.a, fromReq.b)} from the request`}<span aria-hidden="true">&times;</span></button>}
+          {more && !hinted && <div className="ighint">Swipe sideways to see more people →</div>}
+          <div className={`igwrap${more ? " more" : ""}`}>
+          <div className="iggrid" ref={gridRef} onScroll={() => { checkMore(); const g = gridRef.current; if (g && g.scrollLeft > 8 && !hinted) { setHinted(true); try { sessionStorage.setItem("sch.igswiped", "1"); } catch { /* shows again next time */ } } }}>
             <table className="igt">
-              <thead><tr><th className="corner">Date</th>{shown.map((p) => <th key={p.id}><b>{p.name}</b><i>{typeOf(p)}</i></th>)}</tr></thead>
+              <thead><tr><th className="corner">Date</th>{shown.map((p) => <th key={p.id} title={p.name}><b><span className="nfull">{p.name}</span><span className="nshort">{shortNm.get(p.id) ?? p.name}</span></b><i>{typeOf(p)}</i></th>)}</tr></thead>
               <tbody>
                 {Array.from({ length: IGN }, (_, i) => {
                   const d = day(i);
@@ -406,7 +444,7 @@ export default function IshangaScheduling() {
                   return (
                     <FragmentRow key={d} header={i === 0 || dt.getUTCDate() === 1 ? `${MONF[dt.getUTCMonth()]} ${dt.getUTCFullYear()}` : null} cols={shown.length + 1}>
                       <tr data-d={d} className={`${we ? "we " : ""}${i === 0 ? "today" : ""}`}>
-                        <th className="dc" scope="row"><b>{dt.getUTCDate()} {MON[dt.getUTCMonth()]}</b><span>{WD[w]}{i === 0 && <i className="igtb">Today</i>}</span><em className={free ? "" : "z"}>{free} free</em></th>
+                        <th className="dc" scope="row"><b>{dt.getUTCDate()} {MON[dt.getUTCMonth()]}</b><span>{WD[w]}{i === 0 && <i className="igtb">Today</i>}</span><em className={free ? "" : "z"}>{free}<small className="fw"> free</small></em></th>
                         {shown.map((p) => {
                           const x = planAt(p.id, d);
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
@@ -435,18 +473,20 @@ export default function IshangaScheduling() {
               </tbody>
             </table>
           </div>
+          </div>
           {shown.length === 0 && <div className="sub">No Ishangas match this filter.</div>}
         </>
       ) : log.length === 0 ? (
         <div className="card"><div className="sub">Nothing has changed yet. Plans you add, confirm or remove will be listed here.</div></div>
       ) : (
         <>
-          <Pager total={log.length} page={logPage} size={20} onPage={setLogPage} label="changes" />
+          <div className="pgtopw"><Pager total={log.length} page={logPage} size={20} onPage={setLogPage} label="changes" /></div>
           <div className="iglog">
             {pageLog.map((l) => { const k = KIND_ICON[l.kind] ?? KIND_ICON.e; return (
               <div className="ev" key={l.id}><span className={`icn ${k[1]}`}><Ic n={k[0]} /></span><div className="bd"><time>{new Date(l.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</time><b>{l.by_email ?? ""}</b> {l.text}</div></div>
             ); })}
           </div>
+          <div className="pgbotw"><Pager total={log.length} page={logPage} size={20} onPage={(n) => { setLogPage(n); window.scrollTo({ top: 0 }); }} label="changes" /></div>
         </>
       )}
 
@@ -460,7 +500,7 @@ export default function IshangaScheduling() {
 function FragmentRow({ header, cols, children }: { header: string | null; cols: number; children: React.ReactNode }) {
   return (
     <>
-      {header && <tr className="mrow"><td colSpan={cols}>{header}</td></tr>}
+      {header && <tr className="mrow"><td colSpan={cols}><span className="mrt">{header}</span></td></tr>}
       {children}
     </>
   );
