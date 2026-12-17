@@ -794,7 +794,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         }
         const visitRows: React.ReactNode[] = [];
         if (visit && d.fee) visitRows.push(<div className="ln" key="vf"><Ic n="rupee" /><div><span className="xk">Fee, set by the centre:</span> <b>{inr(d.fee)} per person</b></div></div>);
-        if (d.regLink && !rlEditor && !showSl) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={fixUrl(S(d.regLink))} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
+        if (d.regLink && !rlEditor && !showSl && !(slSaved && (staff || status === "Web updated"))) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={fixUrl(S(d.regLink))} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
         const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
         const secs = [
           sec("Program", progRows), sec("Visit", visitRows),
