@@ -75,8 +75,8 @@ function Cp({ text, on }: { text: string; on: boolean }) {
 /** One choice for this request: an icon and name on the left, a joined switch on the right, a quiet note and an amber flag underneath. */
 function ChoiceRow({ icon, label, note, flag, first, children }: { icon: string; label: string; note?: string; flag?: string; first?: boolean; children: React.ReactNode }) {
   return (
-    <div style={{ padding: "10px 0", borderTop: first ? 0 : "1px solid var(--line)" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+    <div className="mcr" style={{ padding: "10px 0", borderTop: first ? 0 : "1px solid var(--line)" }}>
+      <div className="mcrh" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600, fontSize: 13 }}><Ic n={icon} />{label}</span>
         {children}
       </div>
@@ -87,7 +87,7 @@ function ChoiceRow({ icon, label, note, flag, first, children }: { icon: string;
 }
 function Seg({ opts, value, onPick, disabled }: { opts: [string, string][]; value: string; onPick: (v: string) => void; disabled?: boolean }) {
   return (
-    <span role="radiogroup" style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 8, overflow: "hidden" }}>
+    <span role="radiogroup" className="mseg" style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 8, overflow: "hidden" }}>
       {opts.map(([v, t], i) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} disabled={disabled} onClick={() => onPick(v)}
           style={{ minHeight: 34, padding: "0 14px", border: 0, borderLeft: i ? "1px solid var(--line)" : 0, borderRadius: 0, fontSize: 13, fontWeight: value === v ? 600 : 400, background: value === v ? "#E3EDFC" : "transparent", color: value === v ? "#12356F" : "var(--mut)" }}>{t}</button>
@@ -690,7 +690,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             {sched && status === "Submitted" && (
               <div style={{ marginTop: 14 }}>
                 <div className="sub" style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}><Ic n="sliders" />Choices for this request</div>
-                <div style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "0 12px", background: "var(--card)" }}>
+                <div className="mchb" style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "0 12px", background: "var(--card)" }}>
                   <ChoiceRow first icon="building" label="Registration" note={centreBy ? `The centre chose ${byName(centreBy)}.` : undefined} flag={centreBy && by !== centreBy ? "Differs from the centre's choice" : undefined}>
                     <Seg disabled={busy} value={by} opts={[["Centre", "Centre program"], ["Ashram", "Foundation program"]]} onPick={(v) => { setAskOver(false); setDraft((q) => ({ ...q, schedBy: v })); }} />
                   </ChoiceRow>

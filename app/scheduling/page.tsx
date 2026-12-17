@@ -64,9 +64,16 @@ function Tile({ r }: { r: Row }) {
     <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>
   );
 }
-function Chip({ s, sub = false }: { s: string; staff?: boolean; sub?: boolean }) {
+function Chip({ s, sub = false, hide = false }: { s: string; staff?: boolean; sub?: boolean; hide?: boolean }) {
   const c = reqChip(s, sub);   // everyone sees the same word and the same colour
-  return <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span>;
+  return <span className={`stc ${c.tone}${hide ? " mhide" : ""}`}><Ic n={c.icon} />{c.label}</span>;
+}
+// Phone list card: the date as words ("Sun 3 Jan", "20 to 26 Jan"). Hidden on wider screens, which show the date tile.
+function dateWords(r: Row) {
+  if (!r.start_date) return "Date to be decided";
+  const e = r.end_date ?? r.start_date, a = ymd(r.start_date), b = ymd(e);
+  if (r.start_date === e) return `${wd(r.start_date)} ${a[2]} ${MON[a[1] - 1]}`;
+  return a[1] === b[1] ? `${a[2]} to ${b[2]} ${MON[b[1] - 1]}` : `${a[2]} ${MON[a[1] - 1]} to ${b[2]} ${MON[b[1] - 1]}`;
 }
 
 function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; fees?: Record<string, string>; children?: React.ReactNode }) {
@@ -83,13 +90,15 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; 
       <div className="top tg" role="button" tabIndex={0} onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter") onPick(); }} title={open ? "Tap to close" : "Tap for details"}>
         <Tile r={r} />
         <div className="mid">
+          <div className="mdl">{dateWords(r)}</div>
           <div className="cen">{centreLabel(r)}</div>
           <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
-          {staff && !gone && r.status === "Submitted" && !r.teacher_id ? <div className="mneedl">Needs {prog === "Hatha Yoga" ? "a teacher" : "an ishanga"}</div> : null}
+          {staff && !gone && r.status === "Submitted" && !r.teacher_id ? <div className="mneedl">{prog === "Hatha Yoga" ? "Teacher" : "Ishanga"} not assigned yet</div> : null}
+          {staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r) ? <div className="mrdy">Ready to submit</div> : null}
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
-        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
+        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
       </div>
       {children}
     </div>

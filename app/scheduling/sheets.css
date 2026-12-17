@@ -2057,3 +2057,58 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .mmr.dg{color:var(--no)}
   .sch .mmr:hover{background:none;filter:none}
 }
+
+/* Open request card on phones: full width, flat sections, large touch targets (desktop unchanged) */
+@media(max-width:719px){
+  .sch .rql .rq.cmp.sel{padding:0;overflow:hidden;border-radius:12px}
+  .sch .rql .rq.cmp.sel>.top{padding:12px 14px}
+  .sch .rql .rq.sel>.rq.pdp{margin:0;border:0!important;border-top:1px solid var(--line)!important;border-radius:0;box-shadow:none;background:var(--card);padding:12px 14px 112px;font-size:15px}
+  .sch .pdh .pdt{flex-direction:column;align-items:flex-start;gap:4px}
+  .sch .pdh .pdt>b{font-size:18px;line-height:1.25;white-space:normal;overflow:visible;text-overflow:clip;max-width:100%}
+  .sch .pdh .pdr{display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-size:13px}
+  .sch .pdp>.info{border:0;border-radius:0;padding:0;background:transparent;gap:0;margin-top:8px}
+  .sch .pdp>.info>.ln{padding:11px 0;border-bottom:1px solid var(--line);gap:12px;font-size:15px}
+  .sch .pdp>.info>.ln:last-child{border-bottom:0}
+  .sch .pdp .rb .info{margin-top:8px}
+  .sch .pdp .asg{background:transparent;border:0;border-radius:0;padding:0;gap:6px}
+  .sch .pdp .mchb{border:0!important;padding:0!important;background:transparent!important}
+  .sch .pdp .mcr{padding:14px 0 6px!important;border-top:0!important}
+  .sch .pdp .mcrh{flex-direction:column!important;align-items:stretch!important;gap:8px!important}
+  .sch .pdp .mseg{display:flex!important;width:100%;border-radius:10px!important}
+  .sch .pdp .mseg button{flex:1 1 0;min-height:46px!important;padding:0 6px!important;font-size:14px!important;line-height:1.2}
+  .sch .pdp .pdp-hint,.sch .pdp .rb .sub{font-size:13px}
+  .sch .pdp select,.sch .pdp .igp button{min-height:46px;font-size:15px}
+}
+
+/* Request list on phones: one card per request, the date in words, no repeated status (desktop unchanged) */
+.sch .mdl,.sch .mrdy{display:none}
+@media(max-width:719px){
+  .sch .rqlist .rq.cmp{margin:0 0 8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:inset 4px 0 0 var(--pc)}
+  .sch .rqlist .rq.cmp:hover{background:var(--card)}
+  .sch .rqlist .rq.cmp .top{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+  .sch .rqlist .rq.cmp .tile{display:none}
+  .sch .rqlist .rq.cmp .mdl{display:block;font-size:13px;font-weight:600;color:var(--mut)}
+  .sch .rqlist .rq.cmp .cen{font-size:18px;font-weight:700;line-height:1.25;margin-top:2px}
+  .sch .rqlist .rq.cmp .pb{font-size:14px}
+  .sch .rqlist .rq.cmp .rt2{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:6px 10px;width:100%;margin:0}
+  .sch .rqlist .rq.cmp .rt2 .mhide{display:none}
+  .sch .rqlist .rq.cmp .rt2:empty{display:none}
+  .sch .rqlist .rq.cmp .mrdy{display:block;margin-top:4px;font-size:13px;color:var(--mut)}
+  .sch .rqlist .rq.cmp.sel{padding:0;box-shadow:none;border:2px solid var(--ink);border-left:5px solid var(--pc)}
+  .sch .rqlist .rq.cmp.sel>.top{padding:12px 14px}
+}
+@media(max-width:719px){
+  .sch .card.rql{background:transparent;border:0;box-shadow:none;padding:0;gap:0;overflow:visible}
+  .sch .rqlist .mh{margin:14px 2px 8px;padding:0;background:transparent;border:0;font-size:13px;font-weight:700;color:var(--mut)}
+  .sch .rql .rq.sel>.rq.pdp .pdt>b{display:none}
+  .sch .rql .rq.sel>.rq.pdp .pdr .pdw.no{display:none}
+  .sch .rql .rq.sel>.rq.pdp .pdh .pdt{display:block}
+  .sch .rql .rq.sel>.rq.pdp .pdh .pdr{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+}
+/* Phone toggles (Registration, Internal website): the colours are set per state so text always reads on its background, in light and dark */
+@media(max-width:719px){
+  .sch .pdp .mseg{background:var(--card)!important;border:1.5px solid var(--line)!important}
+  .sch .pdp .mseg button,.sch .pdp .mseg button:hover,.sch .pdp .mseg button:active,.sch .pdp .mseg button:focus{filter:none!important;box-shadow:none;background:var(--card)!important;color:var(--ink)!important;font-weight:500!important}
+  .sch .pdp .mseg button[aria-checked="true"],.sch .pdp .mseg button[aria-checked="true"]:hover{background:color-mix(in srgb,var(--ac) 16%,var(--card))!important;color:var(--ink)!important;font-weight:700!important;box-shadow:inset 0 0 0 2px var(--ac)}
+  .sch .pdp .mseg button:disabled{opacity:.6}
+}
