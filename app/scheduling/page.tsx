@@ -6,10 +6,10 @@ import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState }
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { centreLabel, creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, progTitle, type RequestRow } from "@/lib/scheduling";
+import { centreLabel, creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, progTitle, isoAddDays, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
-import { HeadDate, HeadExpected, HeadTop } from "./headBits";
+import { HeadExpected, HeadTop } from "./headBits";
 import RequestPanel, { baseName } from "./RequestPanel";
 import { hathaCheck, ieCheck, loadFeeCtx, type FeeCtx } from "@/lib/feecheck";
 import { cached } from "@/lib/refcache";
@@ -94,7 +94,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, children }:
         {open ? <button type="button" className="mback" aria-label="Back to the list" onClick={(e) => { e.stopPropagation(); onPick(); }}>&#8249;</button> : null}
         <Tile r={r} />
         <div className="mid">
-          {open ? <HeadDate r={r} staff={staff} /> : <div className="mdl">{dateWords(r)}</div>}
+          {open ? null : <div className="mdl">{dateWords(r)}</div>}
           <div className="cen">{centreLabel(r)}{open ? <HeadExpected r={r} staff={staff} /> : null}</div>
           <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
@@ -186,6 +186,7 @@ function Home() {
   // The staff Overview only needs a few columns, so it loads those. The lists load everything.
   const slim = staff && tab === "dash";
   const [full, setFull] = useState(false);
+  const [showPast, setShowPast] = useState(false);   // Web updated shows recent programs only; the rest load when asked for
   const [assign, setAssign] = useState<Record<string, string>>({});
   const [adf, setAdf] = useState("all");
   const load = useCallback(async () => {
@@ -193,7 +194,13 @@ function Home() {
       ? "id, city_id, program_name, status, start_date, end_date, language, teacher_id, created_at, updated_at, sender:details->>sender, place:details->>place, otherName:details->>otherName, vc:details->venueChange, cc:details->contactChange, cxr:details->>cxReason, cities(name)"
       : "id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, pincode, google_maps_url, name_ml, address_ml, ml_source), teachers(name)";
     // The three reads do not depend on each other, so they go out together. Program setup rarely changes, so it comes from the cache.
-    const reqQ = supabase.from("requests").select(cols).order("start_date", { ascending: true, nullsFirst: false }).limit(1000);
+    let reqQ = supabase.from("requests").select(cols).order("start_date", { ascending: true, nullsFirst: false }).limit(1000);
+    if (!showPast) {
+      // Programs older than about four months are not loaded until asked for, so the list stays light. A request opened from a link is always loaded.
+      const cut = isoAddDays(new Date(Date.now() + 19800000).toISOString().slice(0, 10), -120);
+      const oid = new URLSearchParams(window.location.search).get("open") ?? "";
+      reqQ = reqQ.or(`end_date.gte.${cut},start_date.gte.${cut},and(start_date.is.null,end_date.is.null)${/^[\w-]+$/.test(oid) ? `,id.eq.${oid}` : ""}`);
+    }
     const setupQ = cached("ps-basic", async () => {
       const r = await supabase.from("program_setup").select("*");
       if (r.error) throw new Error(r.error.message);
@@ -220,7 +227,7 @@ function Home() {
       setActs(((a?.data ?? []) as Act[]));
     }
     setLoading(false);
-  }, [admin, slim]);
+  }, [admin, slim, showPast]);
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
@@ -302,7 +309,9 @@ function Home() {
   const todayK = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   // A centre coordinator sees only upcoming programs.
   const live = useMemo(() => rows.filter((r) => r.status !== "Archived" && (staff || (r.end_date ?? r.start_date ?? todayK) >= todayK)), [rows, staff, todayK]);
-  const inStage = useCallback((s: Exclude<Tab, "dash">) => live.filter((r) => STG[s].includes(r.status)), [live]);
+  // Web updated lists programs from the last 14 days on. Older ones show when "Show past programs" is chosen.
+  const recentCut = isoAddDays(todayK, -14);
+  const inStage = useCallback((s: Exclude<Tab, "dash">) => live.filter((r) => STG[s].includes(r.status) && (s !== "live" || !staff || showPast || (r.end_date ?? r.start_date ?? todayK) >= recentCut)), [live, staff, showPast, recentCut, todayK]);
   const counts = { req: inStage("req").length, conf: inStage("conf").length, live: inStage("live").length, cx: inStage("cx").length };
 
   const stages: Exclude<Tab, "dash">[] = ["req", "conf", "live", "cx"];
@@ -539,6 +548,7 @@ function Home() {
               </select></label>
         </div>
         <div className="msum">{`${filtered.length} ${filtered.length === 1 ? "request" : "requests"} · ${sortBy === "date" ? "By program date" : sortBy === "chg" ? "Recently changed" : "Newest first"}`}</div>
+        {staff && stage === "live" ? <div className="pastnote">{showPast ? "Showing all web updated programs." : "Showing programs from the last 14 days on."} <button type="button" className="pastbtn" onClick={() => setShowPast(!showPast)}>{showPast ? "Hide past programs" : "Show past programs"}</button></div> : null}
         <div className="ftool">
           <div className="fbar fb2">
             <div className="fbg">

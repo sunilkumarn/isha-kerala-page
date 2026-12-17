@@ -19,11 +19,10 @@ export function dateWords(r: HR) {
 
 export function headBits(r: HR, staff: boolean, creative = false) {
   const d = (r.details ?? {}) as Record<string, unknown>;
-  const prog = r.program_name.replace(/\s*\(Private institution\)\s*$/i, "");
-  const visit = !!d.visitType || /visit$|Shivaratri at Isha/i.test(prog);
+  const visit = !!d.visitType || !!flat(d.boarding);
   const temple = (d.temple && typeof d.temple === "object" ? d.temple : null) as Record<string, unknown> | null;
   const n = r.start_date && r.end_date ? Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1 : 1;
-  const days = !visit && !temple && (n > 1 || prog === "Monthly Satsang") ? `${n} ${n === 1 ? "day" : "days"}` : "";
+  const days = !visit && !temple ? `${n} ${n === 1 ? "day" : "days"}` : "";
   const exp = visit || temple ? flat(d.regExpected) || flat(temple?.tpe) : flat(d.regExpected);
   const expected = creative || !exp ? "" : `${exp} expected`;
   const sender = flat(d.sender);
