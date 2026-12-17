@@ -2497,7 +2497,7 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .pdp .mlt .ic{width:16px;height:16px}
   .sch .pdp .mlt[aria-expanded="true"] .ic{transform:rotate(180deg)}
 }
-@media(min-width:720px){.sch .pdp .ln.vblk .mlt{padding:8px 0 4px!important;min-height:0!important}}
+@media(min-width:720px){.sch .pdp .ln.vblk .mlt{padding:6px 8px!important;margin:2px 0 0 -8px;min-height:0!important;border-radius:8px}.sch .pdp .ln.vblk .mlt:hover{background:var(--chip)}}
 /* Copy buttons: the batch times button sits clear of the times, centred on both rows; the venue button follows the pincode with a gap before the Map link */
 .sch .pdp .info .ln .ieb+.cpi{margin:0;align-self:center}
 .sch .pdp .ln.vblk .wsub .cpi{margin:-6px 14px -6px 6px}
@@ -2506,3 +2506,5 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pdp .ln.vblk .wsub .cpi{margin:-8px 0 -8px 6px!important;vertical-align:middle}
 .sch .pdp .ln.vblk .wsub a.vmp{min-height:0!important;line-height:1.2;padding:0!important;margin:0 0 0 14px!important}
 .sch .pdp .ln.vblk .wsub a.vmp{position:relative;top:2px}
+/* The centre email row keeps its copy button on phones too (other copy buttons are hidden there) */
+.sch .pdp .ln.eml .cpi{display:inline-flex!important}

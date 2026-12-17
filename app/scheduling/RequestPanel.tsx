@@ -113,6 +113,23 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const ready = loadedFor === r.id;
   const [plans, setPlans] = useState<Plan[]>([]);
   const [unlinked, setUnlinked] = useState(false);
+  // The centre's email (Settings, Centres), for the web update person to enter on the portal. Only looked up for volunteers once the program is confirmed.
+  const [centreEmail, setCentreEmail] = useState("");
+  useEffect(() => {
+    setCentreEmail("");
+    if (!staff || (r.status !== "Awaiting Web Update" && r.status !== "Web updated")) return;
+    let live = true;
+    (async () => {
+      const a = await supabase.from("centre_settings").select("group_email").eq("city_id", r.city_id).maybeSingle();
+      let em = !a.error ? String(a.data?.group_email ?? "").trim() : "";
+      if (!em) {
+        const c = await supabase.from("cities").select("email").eq("id", r.city_id).maybeSingle();
+        em = !c.error ? String((c.data as { email?: string | null } | null)?.email ?? "").trim() : "";
+      }
+      if (live && em) setCentreEmail(em);
+    })();
+    return () => { live = false; };
+  }, [staff, r.id, r.status, r.city_id]);
   const [setupPub, setSetupPub] = useState(false);   // the program setting: publish on our internal website
   const [linked, setLinked] = useState(false);        // linked to a program on the website
   const [askAshram, setAskAshram] = useState(false);
@@ -584,6 +601,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         {!!(phone1 || d.contact2) && (
           <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div>{canEditAfter && !travel && !isInst ? <button type="button" className="chgl" onClick={() => openChg("Enquiry contact")}>Change</button> : null}</div>
         )}
+        {centreEmail ? <div className="ln eml"><Ic n="mail" /><div style={{ minWidth: 0, overflowWrap: "anywhere" }}>{centreEmail}<Cp on text={centreEmail} /></div></div> : null}
         {afterConfirm && !creative && !visit && (r.teachers?.name || canEditAfter) ? <div className="ln phonly"><Ic n="person" /><div style={{ flex: 1, minWidth: 0 }}><span className="xk">{who}:</span> {r.teachers?.name ?? "Not assigned"}</div>{canEditAfter ? <button type="button" className="chgl" onClick={() => openChg(who)}>{r.teacher_id ? "Reassign" : "Assign"}</button> : null}</div> : null}
         {cre.map((p, i) => <div className="ln" key={`cd${i}`}><Ic n="phone" /><div><span className="xk">Creative delivery:</span> {p.name} {p.phones.map((n) => <span key={n}>{n}{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)}
         {sched && (inst?.ic || inst?.iv) && <div className="ln"><Ic n="user" /><div>{inst?.ic ? `Institution contact: ${inst.ic}${inst.iph ? ` · ${inst.iph}` : ""}` : ""}{inst?.ic && inst?.iv ? ", " : ""}{inst?.iv ? `volunteer: ${inst.iv}${inst.ivp ? ` · ${inst.ivp}` : ""}` : ""}</div></div>}
