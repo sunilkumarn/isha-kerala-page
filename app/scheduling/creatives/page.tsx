@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 import { cancelNoticeOf, centreLabel, creativeCentre, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
+import { DetailBack, useDetailScreen } from "../useDetailScreen";
 import RequestPanel, { baseName } from "../RequestPanel";
 import { CallBtns } from "../Contact";
 
@@ -159,6 +160,7 @@ export default function CreativesPage() {
   const [ovr, setOvr] = useState<Record<string, number>>({});
   const [urlReady, setUrlReady] = useState(false);
   const [open, setOpen] = useState("");
+  const closeDetail = useDetailScreen(open, setOpen);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [who, setWho] = useState("");
@@ -583,6 +585,7 @@ export default function CreativesPage() {
                 <div className="top tg" role="button" tabIndex={0} title={isOpen ? "Tap to close" : "Tap for details"}
                   onClick={() => { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setErr(null); setChg(null); }}
                   onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
+                  {isOpen ? <DetailBack onBack={closeDetail} /> : null}
                   <Tile r={r} />
                   <div className="mid">
                     <div className="cen">{isCustom(r) ? `${s(r.details?.title)} · ${creativeCentre(r)}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : creativeCentre(r)}</div>
