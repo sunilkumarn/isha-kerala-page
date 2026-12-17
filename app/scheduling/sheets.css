@@ -2033,7 +2033,7 @@ html:has(.sch){scrollbar-gutter:stable}
 }
 
 /* Request card on phones: the main action stays in view, the rest sits behind More. Desktop keeps the full button row. */
-.sch .mmore,.sch .mneed,.sch .mneedl,.sch .mnm,.sch .mmsh{display:none}
+.sch .mmore,.sch .mneed,.sch .mneedl,.sch .mmsh{display:none}
 @media(max-width:719px){
   .sch .rq.pdp{overflow:visible}
   .sch .rq.pdp{padding-bottom:104px}
@@ -2045,9 +2045,6 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .mact .mneed{display:block;flex:1 0 100%;font-size:13px;color:var(--warn);font-weight:600}
   .sch .mneedl{display:block;margin-top:4px;font-size:13px;color:var(--warn);font-weight:600}
   .sch .cwho + .mneedl{margin-top:2px}
-  .sch .mnm{display:flex;gap:8px;margin:8px 0 2px}
-  .sch .mnm button{min-height:34px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;font-weight:600}
-  .sch .mnm button.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
   .sch .mmsh{display:block;position:fixed;inset:0;z-index:130}
   .sch .mmbk{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;background:rgba(8,20,40,.45);padding:0;min-height:0}
   .sch .mmp{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;padding:8px 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(8,20,40,.25)}

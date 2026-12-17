@@ -10,7 +10,6 @@ import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { DetailBack, useDetailScreen } from "../useDetailScreen";
 import RequestPanel, { baseName } from "../RequestPanel";
-import { CallBtns } from "../Contact";
 
 type Link = { name: string; url: string; by?: string; added?: string };
 type Change = { by: string; note: string; at: string; done: boolean };
@@ -479,10 +478,7 @@ export default function CreativesPage() {
         )}
         {k !== "make" && k !== "cx" && r.creative_assignee && !editable && <div className="sub">Made by {r.creative_assignee}</div>}
         {k !== "cx" && viaComm && (to.phone
-          ? <div className="ln"><Ic n="phone" /><div style={{ display: "grid", gap: 2, minWidth: 0 }}>
-            <span><span className="xk">Creative goes to</span> <b>Centre coordinator</b> {to.phone} <CallBtns n={to.phone} /></span>
-            <span className="sub">The communication coordinator sends it to this number.</span>
-          </div></div>
+          ? <div className="ln"><Ic n="phone" /><div className="sub">Creative goes to the centre coordinator ({to.phone}) through the Communication coordinator.</div></div>
           : <div className="sub">No contact was given for delivery.</div>)}
         {k !== "cx" && !viaComm && !to.phone && <div className="sub">No creative delivery contact was given.</div>}
 
