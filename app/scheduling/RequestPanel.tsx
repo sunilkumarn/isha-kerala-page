@@ -662,8 +662,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="xgt">{ctxDone ? "Where it went" : "What to update"}</div>
           <div className="info wgi">
             <div className="ln"><Ic n="globe" /><div style={{ flex: 1, minWidth: 0 }}>
-              <div className="wgh"><b>Foundation portal</b><span className="sub">{ctxDone ? "Updated" : "To do"}</span></div>
-              <div className="wsub">{ctxDone ? [webBy && `By ${webBy}`, webAt].filter(Boolean).join(" · ") || "Updated" : "Create or update this program there"}</div>
+              <div className="wgh"><b>Foundation portal</b><span className="sub">{ctxDone ? "Updated" : webSub ? "Submitted" : "To do"}</span></div>
+              <div className="wsub">{ctxDone ? [webBy && `By ${webBy}`, webAt].filter(Boolean).join(" · ") || "Updated" : webSub ? `Submitted${d.webSubmittedAt ? ` on ${String(d.webSubmittedAt).slice(0, 10).split("-").reverse().join("/")}` : ""}. It can take a few days to go live.` : "Create or update this program there"}</div>
             </div></div>
             <div className={`ln${pubOn ? "" : " wgoff"}`}><Ic n="building" /><div style={{ flex: 1, minWidth: 0 }}>
               <div className="wgh"><b>{pubOn ? "Internal website" : "Not on internal website"}</b><span className="sub">{!pubOn ? "Skipped" : ctxDone ? "Published" : "After portal"}</span></div>
@@ -671,9 +671,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             </div></div>
           </div>
         </>
-      )}
-      {webSub && (
-        <div className="info"><div className="ln"><Ic n="clock" /><div><b>Submitted for web update</b>{d.webSubmittedAt ? ` on ${String(d.webSubmittedAt).slice(0, 10).split("-").reverse().join("/")}` : ""}. It can take a few days to go live in the Ashram portal. The request moves to Web updated once it is marked updated.</div></div></div>
       )}
       {showSl && slLoaded && !slSaved && (
         <div className="info"><div className="ln"><Ic n="ext" /><div>
