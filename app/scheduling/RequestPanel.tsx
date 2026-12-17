@@ -280,13 +280,19 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     if ((!askAshram && !showSl) || !slKind) return;
     setSlLoaded(false);
     (async () => {
-      const { data } = await supabase.from("short_links").select("kind, place, url").eq("city_id", r.city_id).order("place");
+      // The centre's towns are the same list the request form offers for "Place"; one small extra read, only while this picker is open.
+      const [{ data }, tw] = await Promise.all([
+        supabase.from("short_links").select("kind, place, url").eq("city_id", r.city_id).order("place"),
+        supabase.from("centre_towns").select("name").eq("city_id", r.city_id).order("sort"),
+      ]);
       const all = (data ?? []) as { kind: string; place: string; url: string }[];
+      const townNames = ((tw.data ?? []) as { name: string }[]).map((x) => x.name);
+      const place0 = String((r.details as Record<string, unknown> | null)?.place ?? "").trim();   // the place the sender chose on the request
       const c = all.filter((x) => x.kind === slKind).map((x) => ({ place: x.place, url: x.url }));
       setSlCands(c);
-      setSlPlaces(Array.from(new Set(all.map((x) => x.place).filter(Boolean))).sort());
-      const pre = slSaved || c.find((x) => !x.place)?.url || c[0]?.url || "";
-      const sug = slSuggestFor("");
+      setSlPlaces(Array.from(new Set([...(place0 ? [place0] : []), ...townNames, ...all.map((x) => x.place).filter(Boolean)])));
+      const pre = slSaved || (place0 ? c.find((x) => x.place.toLowerCase() === place0.toLowerCase())?.url : "") || c.find((x) => !x.place)?.url || c[0]?.url || "";
+      const sug = slSuggestFor(place0);
       slLast.current = sug;
       setSlUrl(pre || sug);
       setSlNew(!pre || !c.some((x) => x.url === pre));
@@ -299,7 +305,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         setSlPlain(plain);
         setSlNeed(slSaved ? "yes" : plain ? "no" : c.length ? "yes" : "no");
       }
-      setSlPlace(""); setSlWarn(null); setSlEdit(false); slAck.current = { main: false, used: false };
+      setSlPlace(place0); setSlWarn(null); setSlEdit(false); slAck.current = { main: false, used: false };
       setSlLoaded(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -393,6 +399,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <>
             <input inputMode="url" placeholder="https://isha.co/…" value={slUrl} onChange={(e) => { setSlUrl(e.target.value); setSlWarn(null); slAck.current = { main: false, used: false }; }} style={{ marginTop: 8 }} />
             <div style={{ fontWeight: 600, fontSize: 13, marginTop: 12 }}>Which city is this link for?</div>
+            <div className="sub">Pick from this centre's places, or type a new one.</div>
             <input list="sl_places" placeholder="No city (whole centre)" value={slPlace} onChange={(e) => pickPlace(e.target.value)} style={{ marginTop: 6 }} />
             <datalist id="sl_places">{slPlaces.map((x) => <option key={x} value={x} />)}</datalist>
             <div className="sub" style={{ marginTop: 6 }}>{slPlace.trim() ? `Saved for ${slPlace.trim()} · ${slLabel}.` : `Without a city, this becomes the ${r.cities?.name} centre's link for ${slLabel}.`}</div>
