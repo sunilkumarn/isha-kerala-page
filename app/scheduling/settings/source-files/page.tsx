@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { plainName } from "../../whoName";
 import Pager, { usePageSize, useUrlState } from "../../Pager";
 import { supabase } from "@/lib/supabase";
 import { isCreativeCoordinator } from "@/lib/scheduling";
@@ -51,7 +52,7 @@ export default function SourceFilesPage() {
   const cnt = (p: string) => rows.filter((r) => r.active && r.program === p).length;
   const needle = pq.trim().toLowerCase();
   const plist = programs.filter((n) => !needle || n.toLowerCase().includes(needle));
-  const plistShown = needle || showAll ? plist : plist.slice(0, 10);
+  const plistShown = plist;
 
   const open = (r: Src | null) => {
     setMsg(null);
@@ -120,8 +121,7 @@ export default function SourceFilesPage() {
           {!needle && side(ALL, "Every program", cnt(ALL))}
           {!needle && side("", "All files", nActive)}
           {!needle && <div className="sfsep" />}
-          {plistShown.map((n) => side(n, n, cnt(n)))}
-          {!needle && plist.length > 10 && <button type="button" className="sfmore" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `${plist.length - 10} more programs`}</button>}
+          <div className="sfl">{plistShown.map((n) => side(n, n, cnt(n)))}</div>
           {needle && plist.length === 0 && <div className="sub">No program matches.</div>}
         </div>
         <div className="sfm">
@@ -142,7 +142,7 @@ export default function SourceFilesPage() {
                 <div style={{ minWidth: 0 }}>
                   <b>{r.title}</b>
                   {r.note && <div className="sub">{r.note}</div>}
-                  <div className="sub">{[host(r.url), !prog ? label(r.program) : "", `added ${when(r.created_at)}${r.created_by ? ` by ${r.created_by.split("@")[0]}` : ""}`, r.archived_at ? `archived ${when(r.archived_at)}` : ""].filter(Boolean).join(" · ")}</div>
+                  <div className="sub">{[host(r.url), !prog ? label(r.program) : "", `added ${when(r.created_at)}${r.created_by ? ` by ${plainName(r.created_by)}` : ""}`, r.archived_at ? `archived ${when(r.archived_at)}` : ""].filter(Boolean).join(" · ")}</div>
                 </div>
                 <span className="cbs">
                   <a className="lk" href={r.url} target="_blank" rel="noreferrer">Open</a>

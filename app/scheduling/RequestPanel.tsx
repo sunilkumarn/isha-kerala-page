@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { plainName } from "./whoName";
 import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
@@ -20,7 +21,7 @@ import ContactChange from "./ContactChange";
 import ChangeActs from "./ChangeActs";
 import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
-type Hist = { id: number; at: string; by_email: string | null; action: string | null };
+type Hist = { id: number; at: string; by_email: string | null; by_name?: string | null; action: string | null };
 type Teacher = { id: string; name: string; capabilities: string[]; tags: string[] };
 type Venue = { id: string; name: string };
 type Busy = { teacher_id: string | null; program_name: string; start_date: string | null; end_date: string | null };
@@ -189,7 +190,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     // The people list and the plan labels rarely change, so they come from the cache. Program setup and everything else is read fresh, all at once.
     const datesKnown = staff && !!r.start_date && !!end;
     const [h, v, setup, teachersList, labels, rq, pl] = await Promise.all([
-      supabase.from("request_history").select("id, at, by_email, action").eq("request_id", id).order("at", { ascending: false }),
+      supabase.from("request_history").select("id, at, by_email, by_name, action").eq("request_id", id).order("at", { ascending: false }),
       supabase.from("venues").select("id, name").eq("city_id", r.city_id).order("name"),
       // Read fresh, never from the cache: it decides whether this request can be published, so it must always match the database.
       supabase.from("program_setup").select("name, internal_portal, program_id, assignment, conducted_by, capabilities, venue_optional, show_reg_link, centre_can_choose, centre_can_say_assigned").in("name", [r.program_name, `${baseName(r.program_name)} (Private institution)`])
@@ -378,7 +379,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const ctx = staff && !creative && toWeb && (r.status === "Awaiting Web Update" || r.status === "Web updated");
   const ctxDone = r.status === "Web updated";
   const webEntry = ctxDone ? hist.find((h) => /→ Web updated|^Web updated/.test(h.action ?? "")) : undefined;
-  const webBy = webEntry?.by_email ? webEntry.by_email.split("@")[0].replace(/^./, (c) => c.toUpperCase()) : "";
+  const webBy = webEntry?.by_email ? (webEntry.by_name || plainName(webEntry.by_email)) : "";
   const webAt = webEntry ? new Date(webEntry.at).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
   const daysTxt = headBits(r, staff, creative).days;
   const afterConfirm = r.status === "Awaiting Web Update" || r.status === "Web updated";
@@ -960,7 +961,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         {showHist && (
           <div style={{ marginTop: 8 }}>
             {hist.map((h) => (
-              <div className="actr" key={h.id}><span className="when">{new Date(h.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span><span>{h.action} <span className="sub">— {h.by_email}</span></span></div>
+              <div className="actr" key={h.id}><span className="when">{new Date(h.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span><span>{h.action} <span className="sub">— {h.by_name || plainName(h.by_email)}</span></span></div>
             ))}
             {hist.length === 0 && <div className="sub">No history yet.</div>}
           </div>

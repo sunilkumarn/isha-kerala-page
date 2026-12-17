@@ -6,6 +6,7 @@ import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState }
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { plainName } from "./whoName";
 import { centreLabel, creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, progTitle, isoAddDays, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
@@ -15,7 +16,7 @@ import { hathaCheck, ieCheck, loadFeeCtx, type FeeCtx } from "@/lib/feecheck";
 import { cached } from "@/lib/refcache";
 
 type Row = RequestRow & { updated_at: string | null };
-type Act = { id: number; at: string; by_email: string | null; action: string | null };
+type Act = { id: number; at: string; by_email: string | null; by_name?: string | null; action: string | null };
 type Tab = "dash" | "req" | "conf" | "live" | "cx";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -240,7 +241,7 @@ function Home() {
       if (r.error) throw new Error(r.error.message);
       return ((r.data ?? []) as { name: string; fee: string | null; audience?: string | null; internal_portal?: boolean | null; assignment: string | null; form_group?: string | null; capabilities?: string[] | null; centre_can_say_assigned?: boolean | null; ask_language?: boolean | null }[]).map((x) => ({ name: x.name, need: (x.capabilities ?? []).length > 0, say: !!x.centre_can_say_assigned, lang: (x as { ask_language?: boolean | null }).ask_language !== false, fee: x.fee, audience: x.audience ?? null, internal_portal: !!x.internal_portal, assignment: x.assignment, form_group: x.form_group ?? null }));
     }).catch(() => null);
-    const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
+    const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, by_name, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
     const [{ data, error }, setup, a] = await Promise.all([reqQ, setupQ, actQ]);
     if (setup) { PGOVR = {}; setup.forEach((x) => { if (x.form_group) { const i = PGROUPS.indexOf(x.form_group); PGOVR[x.name] = i >= 0 ? i : 5; } }); }
     if (error) setError(error.message);
@@ -549,8 +550,8 @@ function Home() {
           <div className="card ovc"><div className="cardh"><h2>Recent activity</h2><span className="sub">Who did what</span></div>
             {acts.map((a) => (
               <div className="ovtl" key={a.id}>
-                <span className="ovav" aria-hidden="true">{(a.by_email ?? "?").charAt(0).toUpperCase()}</span>
-                <span><b>{a.by_email}</b> {a.action}<small>{ago(a.at)}</small></span>
+                <span className="ovav" aria-hidden="true">{(a.by_name || plainName(a.by_email)).charAt(0).toUpperCase()}</span>
+                <span><b>{a.by_name || plainName(a.by_email)}</b> {a.action}<small>{ago(a.at)}</small></span>
               </div>
             ))}
             {!acts.length && <div className="sub">Nothing yet. Confirming, cancelling and web updating will show here.</div>}

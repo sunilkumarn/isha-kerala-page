@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Who } from "../whoName";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Pager from "../Pager";
@@ -434,7 +435,7 @@ export default function CreativesPage() {
     return (
       <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
         {notes.map((c, i) => (
-          <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · {c.by}</b>{c.note}</div>
+          <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · <Who email={c.by} /></b>{c.note}</div>
         ))}
         {k !== "make" && (
         <div className={editable ? "pn" : ""}>

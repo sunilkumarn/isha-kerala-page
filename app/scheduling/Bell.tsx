@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Who } from "./whoName";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { Ic } from "./Icons";
 
-type Hist = { id: number; at: string; by_email: string | null; action: string | null; changes: Record<string, unknown> | null; request_id: string; requests: { program_name: string; start_date: string | null; creative_state: string | null; place: string | null; cities: { name: string } | null } | null };
+type Hist = { id: number; at: string; by_email: string | null; by_name?: string | null; action: string | null; changes: Record<string, unknown> | null; request_id: string; requests: { program_name: string; start_date: string | null; creative_state: string | null; place: string | null; cities: { name: string } | null } | null };
 type Ev = { id: number; at: string; kind: "cx" | "vn" | "ct"; title: string; line: string; reqId: string; by: string };
 
 const SEEN = "sch.bell.seen";
@@ -60,7 +61,7 @@ export default function Bell({ email, to, seenAt, startedOnly, teams }: { email:
     const since = new Date(Date.now() - DAYS * 864e5).toISOString();
     const { data, error } = await supabase
       .from("request_history")
-      .select("id, at, by_email, action, changes, request_id, requests(program_name, start_date, creative_state, place:details->>place, cities(name))")
+      .select("id, at, by_email, by_name, action, changes, request_id, requests(program_name, start_date, creative_state, place:details->>place, cities(name))")
       .or("action.ilike.%Cancelled%,action.eq.Venue changed,action.eq.Contact changed")
       .gte("at", since)
       .order("at", { ascending: false })
@@ -77,20 +78,20 @@ export default function Bell({ email, to, seenAt, startedOnly, teams }: { email:
         const need = (h.changes ?? {}) as { needs?: string[] };
         // A cancellation saved after the automatic rules says which teams hold the old plans; older ones carry no list and show to everyone.
         if (teams && teams !== "all" && Array.isArray(need.needs) && !need.needs.some((t) => teams.includes(t))) return;
-        out.push({ id: h.id, at: h.at, kind: "cx", title: place, line: st[1] ? `Reason: ${st[1]}` : "No reason given", reqId: h.request_id, by: h.by_email ?? "" }); return;
+        out.push({ id: h.id, at: h.at, kind: "cx", title: place, line: st[1] ? `Reason: ${st[1]}` : "No reason given", reqId: h.request_id, by: h.by_name || h.by_email || "" }); return;
       }
       if (h.action === "Contact changed") {
         const c = (h.changes ?? {}) as { from?: string; to?: string; needs?: string[] };
         // Schedulers hear of every change; a team hears only when the change said it holds the old number.
         if (teams && teams !== "all" && !(c.needs ?? []).some((t) => teams.includes(t))) return;
-        out.push({ id: h.id, at: h.at, kind: "ct", title: place, line: c.from && c.to ? `${c.from} to ${c.to}` : "The enquiry contact changed", reqId: h.request_id, by: h.by_email ?? "" });
+        out.push({ id: h.id, at: h.at, kind: "ct", title: place, line: c.from && c.to ? `${c.from} to ${c.to}` : "The enquiry contact changed", reqId: h.request_id, by: h.by_name || h.by_email || "" });
         return;
       }
       if (h.action === "Venue changed") {
         const c = (h.changes ?? {}) as { from?: string; to?: string; needs?: string[] };
         // Changes saved after the automatic rules say which teams hold the old venue; older ones carry no list and show to everyone.
         if (teams && teams !== "all" && Array.isArray(c.needs) && !c.needs.some((t) => teams.includes(t))) return;
-        out.push({ id: h.id, at: h.at, kind: "vn", title: place, line: c.from && c.to ? `${c.from} to ${c.to}` : "The centre changed the venue", reqId: h.request_id, by: h.by_email ?? "" });
+        out.push({ id: h.id, at: h.at, kind: "vn", title: place, line: c.from && c.to ? `${c.from} to ${c.to}` : "The centre changed the venue", reqId: h.request_id, by: h.by_name || h.by_email || "" });
       }
     });
     const evs = out.slice(0, 20);
@@ -129,7 +130,7 @@ export default function Bell({ email, to, seenAt, startedOnly, teams }: { email:
             <button key={e.id} type="button" className={`belli k-${e.kind}${seen !== null && Date.parse(e.at) > seen ? " new" : ""}`} onClick={() => { setOpen(false); markRead(); if (to.endsWith("=")) router.push(`${to}${e.reqId}`);
             else { try { sessionStorage.setItem("sch.openreq", e.reqId); } catch { /* the page still opens */ } router.push(to); window.dispatchEvent(new CustomEvent("sch:open", { detail: e.reqId })); } }}>
               <span className="belld" aria-hidden="true" />
-              <span className="bellt"><b>{KIND[e.kind]}</b> {e.title}<small>{e.line}</small><small>{ago(e.at)}{e.by ? ` · ${e.by}` : ""}</small></span>
+              <span className="bellt"><b>{KIND[e.kind]}</b> {e.title}<small>{e.line}</small><small>{ago(e.at)}{e.by ? <> · <Who email={e.by} /></> : null}</small></span>
             </button>
           ))}
         </div>
