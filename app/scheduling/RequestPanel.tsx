@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
 import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
@@ -138,6 +138,17 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [slCands, setSlCands] = useState<{ place: string; url: string }[]>([]);
   const [slUrl, setSlUrl] = useState("");
   const [slLoaded, setSlLoaded] = useState(false);
+  const [slNew, setSlNew] = useState(false);          // typing a new link instead of picking a saved one
+  const [slPlace, setSlPlace] = useState("");         // the city the new link is for ("" = the whole centre)
+  const [slPlaces, setSlPlaces] = useState<string[]>([]);
+  const [slEdit, setSlEdit] = useState(false);
+  const [slSearch, setSlSearch] = useState("");
+  const [slNeed, setSlNeed] = useState<"yes" | "no">("no");   // does this Foundation program use a short link?
+  const [slPlain, setSlPlain] = useState("");                // when not: the plain registration link for this request
+  const [slWarn, setSlWarn] = useState<{ k: "main" | "used"; t: string } | null>(null);
+  const slAck = useRef({ main: false, used: false });
+  const slInit = useRef("");                          // which request and saved link the picker was last set up for
+  const slLast = useRef("");                          // the last link the app suggested, so a typed link is never overwritten
   const [rlOpen, setRlOpen] = useState(false);
   const [rlVal, setRlVal] = useState("");
   const [setupBy, setSetupBy] = useState<string>("Ashram");
@@ -152,6 +163,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const centreBy = canChoose && (d.regBy === "Ashram" || d.regBy === "Centre") ? String(d.regBy) : "";
   const baseBy = centreBy || (setupBy === "Centre" ? "Centre" : "Ashram");
   const by = ov.schedBy === "Ashram" || ov.schedBy === "Centre" ? String(ov.schedBy) : baseBy;
+  // A request that lists several programs (Hatha Yoga practices) cannot go the Foundation way: each program would need its own registration link.
+  const practiceNames = d.practices && typeof d.practices === "object" ? Object.keys(d.practices as object) : [];
+  const manyPractices = by === "Ashram" && practiceNames.length > 1;
+  const manyMsg = `This request has ${practiceNames.length} ${baseName(r.program_name)} programs. A Foundation program takes one per request. Open Edit request, keep one, and raise the others as new requests.`;
   // Publishing on our internal website starts from the program setting; the scheduler can turn it off, or on, for this request.
   const pubOn = setupPub ? ov.webOff !== true : ov.webOn === true;
   const webOff = !pubOn;
@@ -250,43 +265,179 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const webSub = by !== "Centre" && webSubmitted(r);
   const submitForWeb = () => change({ details: { ...d, webSubmittedAt: new Date().toISOString(), webSubmittedBy: me?.email } }, "Submitted for web update");
   const undoSubmitted = () => change({ details: { ...d, webSubmittedAt: null, webSubmittedBy: null } }, "Submitted for web update undone");
-  const slKind = shortLinkKind(r);
+  const isSat = baseName(r.program_name) === "Monthly Satsang";
+  // Any Foundation program has a registration link. The known kinds keep their names; any other program and language gets its own.
+  const slKnown = shortLinkKind(r);
+  const slKind = slKnown ?? (by !== "Centre" ? `${baseName(r.program_name)}${practiceNames.length === 1 ? ` · ${practiceNames[0]}` : ""}${r.language ? ` ${r.language}` : ""}`.trim() : null);
+  const slLabel = slKind ? (slKnown ? kindLabel(slKind) : slKind) : "";
   const slSaved = String((r.details as Record<string, unknown> | null)?.shortLink ?? "").trim();
   // When the web update question opens, look up the saved short links for this centre and program type and pre-fill the best match.
   // The web update person sees the link on the card itself, before opening the dialog: the one already in use, or a suggested new one.
   const showSl = !!slKind && staff && by !== "Centre" && r.status === "Awaiting Web Update";
-  const slSuggest = (() => {
-    const c = (r.cities?.name ?? "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, "");
-    if (!c || !slKind) return "";
+  // A suggestion only: the program's usual prefix and the city (the centre when no city is given). Never the centre name as well.
+  const slSuggestFor = (place: string) => {
+    const c = (place || r.cities?.name || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, "");
+    if (!c || !slKind || !slKnown) return ""; // a program with no usual prefix gets no guess; the person types the link she created
     const pre: Record<string, string> = { Malayalam: "", English: "eng-", "Youth Program": "ie-youth-", Institution: "ie-institution-", "Free Yoga": "fy-", "Free Inner Engineering Intro": "intro-", "Guru Pooja": "gp-", "Guru Poornima": "gurupoornima-" };
     return `https://isha.co/${pre[slKind] ?? ""}${c}`;
-  })();
+  };
   useEffect(() => {
     if ((!askAshram && !showSl) || !slKind) return;
-    setSlLoaded(false);
+    const initKey = `${r.id}|${slKind}|${slSaved}`;
+    const first = slInit.current !== initKey;   // only the first time: opening the dialog must not wipe what was already typed
+    if (first) setSlLoaded(false);
     (async () => {
-      const { data } = await supabase.from("short_links").select("place, url").eq("city_id", r.city_id).eq("kind", slKind).order("place");
-      const c = (data ?? []) as { place: string; url: string }[];
+      // The centre's towns are the same list the request form offers for "Place"; one small extra read, only while this picker is open.
+      const [{ data }, tw] = await Promise.all([
+        supabase.from("short_links").select("kind, place, url").eq("city_id", r.city_id).order("place"),
+        supabase.from("centre_towns").select("name").eq("city_id", r.city_id).order("sort"),
+      ]);
+      const all = (data ?? []) as { kind: string; place: string; url: string }[];
+      const townNames = ((tw.data ?? []) as { name: string }[]).map((x) => x.name);
+      const place0 = String((r.details as Record<string, unknown> | null)?.place ?? "").trim();   // the place the sender chose on the request
+      const c = all.filter((x) => x.kind === slKind).map((x) => ({ place: x.place, url: x.url }));
       setSlCands(c);
-      setSlUrl(slSaved || c[0]?.url || slSuggest);
+      setSlPlaces(Array.from(new Set([...(place0 ? [place0] : []), ...townNames, ...all.map((x) => x.place).filter(Boolean)])));
+      if (!first) { setSlLoaded(true); return; }
+      slInit.current = initKey;
+      const pre = slSaved || (place0 ? c.find((x) => x.place.toLowerCase() === place0.toLowerCase())?.url : "") || c.find((x) => !x.place)?.url || c[0]?.url || "";
+      const sug = slSuggestFor(place0);
+      slLast.current = sug;
+      setSlUrl(pre || sug);
+      setSlNew(!pre || !c.some((x) => x.url === pre));
+      const plain = String((r.details as Record<string, unknown> | null)?.regLink ?? "").trim();
+      if (isSat) {
+        // Monthly Satsang starts on "No": its own link for the month, beginning with the general Satsang page.
+        setSlPlain(slSaved || plain || SAT_DEFAULT);
+        setSlNeed(slSaved && c.some((x) => x.url === slSaved) ? "yes" : "no");
+      } else {
+        setSlPlain(plain);
+        setSlNeed(slSaved ? "yes" : plain ? "no" : c.length ? "yes" : "no");
+      }
+      setSlPlace(place0); setSlWarn(null); setSlEdit(false); slAck.current = { main: false, used: false };
       setSlLoaded(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [askAshram, showSl, r.id]);
+  }, [askAshram, showSl, r.id, slKind]);
   // Monthly Satsang: a full registration link that changes every month. It starts as the general Satsang page and is not kept in the short link map.
-  const isSat = baseName(r.program_name) === "Monthly Satsang";
   const SAT_DEFAULT = "https://isha.co/satsang";
-  useEffect(() => { if (isSat && askAshram) setSlUrl(slSaved || SAT_DEFAULT); }, [isSat, askAshram, r.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const slOk = (!slKind && !isSat) || /^https?:\/\/\S+\.\S+/.test(slUrl.trim());
+  // Monthly Satsang always has its link. For any other Foundation program the web update person chooses: a short link (saved in Short links) or a plain link for this request only.
+  const slOk = !slKind ? true
+    : slNeed === "no" ? (isSat ? /^https?:\/\/\S+\.\S+$/.test(fixUrl(slPlain)) : (!slPlain.trim() || /^https?:\/\/\S+\.\S+$/.test(fixUrl(slPlain))))
+    : /^https?:\/\/\S+\.\S+/.test(slUrl.trim());
   // Save the link on the request, and remember it for the next request of the same centre and program type.
-  const saveShortLink = async () => {
-    const url = slUrl.trim();
-    if ((!slKind && !isSat) || !url) return;
-    await supabase.from("requests").update({ details: { ...d, shortLink: url } }).eq("id", id);
-    if (isSat) return;
-    if (!slCands.some((c) => c.url === url)) {
-      await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: "", url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
+  // Returns false when a warning needs the person's yes first (shown in the picker).
+  const saveShortLink = async (): Promise<boolean> => {
+    if (slKind && slNeed === "no") {
+      const plain = fixUrl(slPlain);
+      // Monthly Satsang also keeps it as its short link, as before, so nothing that reads it changes.
+      await supabase.from("requests").update({ details: { ...d, regLink: plain || null, shortLink: isSat ? plain || null : null } }).eq("id", id);
+      return true;
     }
+    const url = slUrl.trim();
+    if (!slKind || !url) return true;
+    if (slNew) {
+      const place = slPlace.trim();
+      const main = slCands.find((c) => !c.place);
+      if (!place && main && main.url !== url && !slAck.current.main) {
+        setSlWarn({ k: "main", t: `Every ${r.cities?.name} request for ${slLabel} without its own city link will use ${url.replace(/^https?:\/\//, "")} instead of ${main.url.replace(/^https?:\/\//, "")}.` });
+        return false;
+      }
+      if (!slAck.current.used) {
+        const norm = url.toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "").replace(/[%_]/g, "\\$&");
+        let q = await supabase.from("short_links").select("city_id, kind, place, url, cities(name)").ilike("url", `%${norm}`);
+        if (q.error) q = (await supabase.from("short_links").select("city_id, kind, place, url").ilike("url", `%${norm}`)) as typeof q;
+        const rows = (q.data ?? []) as unknown as { city_id: string; kind: string; place: string | null; url: string; cities?: { name?: string } | null }[];
+        const other = rows.find((x) => !(x.city_id === r.city_id && x.kind === slKind && String(x.place ?? "") === place));
+        if (other) {
+          setSlWarn({ k: "used", t: `Already used for ${other.cities?.name ?? "another centre"}${other.place ? ` · ${other.place}` : ""}, ${other.kind}. Using it here too means one link for more than one place or program.` });
+          return false;
+        }
+      }
+    }
+    // Short links first: if that fails the person is told, and the request is left as it was.
+    if (slNew) {
+      const up = await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: slPlace.trim(), url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
+      if (up.error) { setError(`The link could not be saved in Short links: ${up.error.message}`); return false; }
+    }
+    // One link everywhere: the short link is also the request's registration link, so an older plain link can never disagree with it.
+    const rq = await supabase.from("requests").update({ details: { ...d, shortLink: url, regLink: url } }).eq("id", id);
+    if (rq.error) { setError(rq.error.message); return false; }
+    setSlWarn(null); slAck.current = { main: false, used: false };
+    return true;
+  };
+  // Mark web updated: the link is saved first, and the confirmation (if any) is asked before anything changes.
+  const confirmWeb = async () => {
+    if (!(await saveShortLink())) return;
+    setAskAshram(false);
+    if (canPub) await publish(); else await change({ status: "Web updated" }, `Status: Awaiting Web Update → Web updated. ${pubOn ? "Portal and internal website" : "Portal only"}`);
+  };
+  // The picker: saved links for this centre and program, or a new link with its city.
+  const slPicker = (withButtons: boolean) => {
+    const box: CSSProperties = { display: "flex", gap: 10, alignItems: "flex-start", borderWidth: 1, borderStyle: "solid", borderColor: "var(--line)", background: "transparent", borderRadius: 10, padding: "9px 12px", marginTop: 8, cursor: "pointer" };
+    const dot = (on: boolean) => <span style={{ width: 18, height: 18, borderRadius: "50%", border: `2px solid ${on ? "var(--ac)" : "var(--mut)"}`, display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none", marginTop: 1 }}>{on && <span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--ac)" }} />}</span>;
+    const q = slSearch.trim().toLowerCase();
+    const cands = slCands.length > 6 && q ? slCands.filter((c) => `${c.url} ${c.place}`.toLowerCase().includes(q)) : slCands;
+    const pickPlace = (v: string) => { setSlPlace(v); setSlWarn(null); slAck.current = { main: false, used: false }; const sug = slSuggestFor(v); if (!slUrl.trim() || slUrl === slLast.current) setSlUrl(sug); slLast.current = sug; };
+    const seg = (v: "yes" | "no", t: string) => <span role="radio" aria-checked={slNeed === v} tabIndex={0} style={{ display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer", fontSize: 14 }} onClick={() => { setSlNeed(v); setSlWarn(null); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSlNeed(v); setSlWarn(null); } }}>{dot(slNeed === v)}{t}</span>;
+    return (
+      <div>
+        <div style={{ fontWeight: 600, fontSize: 13 }}>Short link needed?</div>
+        <div role="radiogroup" aria-label="Short link needed" style={{ display: "flex", gap: 22, marginTop: 8 }}>{seg("yes", "Yes")}{seg("no", "No")}</div>
+        {linkOff && <div className="sub" style={{ marginTop: 6 }}>This program does not show a registration link on the website, so a link is only kept for reference.</div>}
+        {slNeed === "no" ? (
+          linkOff ? null : withButtons ? (
+            <div className="sub" style={{ marginTop: 10 }}>You add the registration link when you mark it web updated, once the program is live in the portal.</div>
+          ) : (
+            <>
+              <input inputMode="url" placeholder="https://…" value={slPlain} onChange={(e) => setSlPlain(e.target.value)} style={{ marginTop: 10 }} />
+              <div className="sub" style={{ marginTop: 4 }}>{isSat && slPlain.trim() === SAT_DEFAULT ? "Default link. The visitor picks their centre on that page. Paste the centre's own link here if you have one." : "Used for the Register button on the website for this request only. Not kept in Short links."}</div>
+            </>
+          )
+        ) : (<>
+        <div className="sub" style={{ marginTop: 10 }}>{r.cities?.name} · {slLabel}{slCands.length ? `. ${slCands.length} saved link${slCands.length > 1 ? "s" : ""}.` : ". No link saved yet."}</div>
+        {slCands.length > 6 && <input aria-label="Search a place" placeholder="Search a place" value={slSearch} onChange={(e) => setSlSearch(e.target.value)} style={{ marginTop: 8 }} />}
+        {slCands.length > 0 && (
+          <div style={{ maxHeight: 262, overflowY: "auto", paddingRight: 2 }}>
+            {cands.map((c) => (
+              <div key={c.url + c.place} role="radio" aria-checked={!slNew && slUrl === c.url} tabIndex={0} style={{ ...box, ...(!slNew && slUrl === c.url ? { borderColor: "var(--ac)", background: "var(--chip)" } : {}) }} onClick={() => { setSlNew(false); setSlUrl(c.url); setSlWarn(null); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSlNew(false); setSlUrl(c.url); setSlWarn(null); } }}>
+                {dot(!slNew && slUrl === c.url)}
+                <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{c.url.replace(/^https?:\/\//, "")}</div><div className="sub">{c.place || "Whole centre"}</div></div>
+              </div>
+            ))}
+          </div>
+        )}
+        <div role="radio" aria-checked={slNew} tabIndex={0} style={{ ...box, ...(slNew ? { borderColor: "var(--ac)", background: "var(--chip)" } : {}) }} onClick={() => { setSlNew(true); setSlUrl(slLast.current || slSuggestFor(slPlace)); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSlNew(true); setSlUrl(slLast.current || slSuggestFor(slPlace)); } }}>
+          {dot(slNew)}<div style={{ fontWeight: 600 }}>Enter a new link</div>
+        </div>
+        {slNew && (
+          <>
+            <input inputMode="url" placeholder="https://isha.co/…" value={slUrl} onChange={(e) => { setSlUrl(e.target.value); setSlWarn(null); slAck.current = { main: false, used: false }; }} style={{ marginTop: 8 }} />
+            <div style={{ fontWeight: 600, fontSize: 13, marginTop: 12 }}>Which city is this link for?</div>
+            <div className="sub">Pick from this centre's places, or type a new one.</div>
+            <input list="sl_places" placeholder="No city (whole centre)" value={slPlace} onChange={(e) => pickPlace(e.target.value)} style={{ marginTop: 6 }} />
+            <datalist id="sl_places">{slPlaces.map((x) => <option key={x} value={x} />)}</datalist>
+            <div className="sub" style={{ marginTop: 6 }}>{slPlace.trim() ? `Saved for ${slPlace.trim()} · ${slLabel}.` : `Without a city, this becomes the ${r.cities?.name} centre's link for ${slLabel}.`}</div>
+          </>
+        )}
+        {slWarn && (
+          <div style={{ border: "1px solid var(--gold)", background: "var(--chip)", borderRadius: 10, padding: "10px 12px", marginTop: 10, fontSize: 13.5, lineHeight: 1.4 }}>
+            <b>{slWarn.k === "main" ? `This replaces the ${r.cities?.name} centre's main link.` : "This link is already used elsewhere."}</b><br />{slWarn.t}
+            <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 10 }}>
+              <button disabled={busy} onClick={async () => { slAck.current = { ...slAck.current, [slWarn.k]: true }; setSlWarn(null); if (withButtons) { if (await saveShortLink()) { setSlEdit(false); await done(); } } else await confirmWeb(); }}>{slWarn.k === "main" ? "Yes, replace it" : "Yes, use it here"}</button>
+              <button className="o" style={LINK_BTN} onClick={() => setSlWarn(null)}>{slWarn.k === "main" ? "Choose a city" : "Change link"}</button>
+            </div>
+          </div>
+        )}
+        </>)}
+        {withButtons && !slWarn && (slNeed === "yes" || slSaved || regLinkSaved) && (
+          <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 12 }}>
+            {slNeed === "yes" && <button disabled={busy || !slOk || (slNeed === "yes" && !slUrl.trim())} onClick={async () => { setBusy(true); try { if (await saveShortLink()) { setSlEdit(false); await done(); } } finally { setBusy(false); } }}>{slNew ? "Save and use" : "Use this link"}</button>}
+            {(slSaved || regLinkSaved) && <button className="o" style={LINK_BTN} onClick={() => setSlEdit(false)}>Cancel</button>}
+          </div>
+        )}
+      </div>
+    );
   };
   // Programs the centre runs: the registration link the centre gave (or staff add later) becomes the website's Register button.
   const regLinkSaved = String((r.details as Record<string, unknown> | null)?.regLink ?? "").trim();
@@ -412,6 +563,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   }, [sched, travel, r.venue_id, typedVenue, r.status, id]);
   const confirm = async (release = false) => {
     setBusy(true); setError(null);
+    if (manyPractices) { setError(manyMsg); setBusy(false); return; }
     if (unlinked && pubOn && !toWeb) { setError(`${baseName(r.program_name)} is set to publish on the website but is not linked to a website program yet. Link it first, then confirm.`); setBusy(false); return; }
     if (needVenue) { setError("Choose a venue from the venue list first. The website listing needs it."); setBusy(false); return; }
     if (!(await clear(pick, release))) { setBusy(false); return; }
@@ -650,7 +802,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         }
         const visitRows: React.ReactNode[] = [];
         if (visit && d.fee) visitRows.push(<div className="ln" key="vf"><Ic n="rupee" /><div><span className="xk">Fee, set by the centre:</span> <b>{inr(d.fee)} per person</b></div></div>);
-        if (d.regLink && !rlEditor) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={fixUrl(S(d.regLink))} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
+        if (d.regLink && !rlEditor && !showSl && !(slSaved && (staff || status === "Web updated"))) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={fixUrl(S(d.regLink))} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
         const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
         const secs = [
           sec("Program", progRows), sec("Visit", visitRows),
@@ -673,23 +825,15 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           </div>
         </>
       )}
-      {showSl && slLoaded && !slSaved && (
-        <div className="info"><div className="ln"><Ic n="ext" /><div>
-          <span className="xk">Short link for {r.cities?.name} {kindLabel(slKind!)}:</span>{" "}
-          {slCands.length ? (
-            <>
-              <b>Already in use.</b> Use this one in the Foundation portal.
-              {slCands.map((c) => <div key={c.url}><a className="lk" href={fixUrl(c.url)} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "")}</a><Cp text={c.url} on />{c.place ? <span className="sub"> · {c.place}</span> : null}</div>)}
-            </>
-          ) : (
-            <>
-              <b>New. Not used before.</b> Create this link in the Foundation portal, or choose your own.
-              <div><span>{slSuggest.replace(/^https?:\/\//, "")}</span><Cp text={slSuggest} on /> <span className="sub">suggested</span></div>
-            </>
-          )}
+      {showSl && slLoaded && !askAshram && !(webSub && !slSaved && !regLinkSaved) && (
+        <div className="info"><div className="ln reg"><Ic n="ext" /><div style={{ flex: 1, minWidth: 0 }}>
+          <div className="wgh"><b>Registration link</b>{(slSaved || regLinkSaved) && !slEdit && <button className="o" style={LINK_BTN} onClick={() => setSlEdit(true)}>Edit</button>}</div>
+          {(slSaved || regLinkSaved) && !slEdit
+            ? <div className="wsub"><a className="lk" href={fixUrl(slSaved || regLinkSaved)} target="_blank" rel="noreferrer">{(slSaved || regLinkSaved).replace(/^https?:\/\//, "")}</a><Cp text={slSaved || regLinkSaved} on /></div>
+            : slPicker(true)}
         </div></div></div>
       )}
-      {slSaved && (staff || status === "Web updated") && (
+      {slSaved && (staff || status === "Web updated") && !(showSl && slLoaded && !askAshram) && (
         <div className="info"><div className="ln"><Ic n="ext" /><div><span className="xk">Registration link:</span> <a className="lk" href={fixUrl(slSaved)} target="_blank" rel="noreferrer">{slSaved.replace(/^https?:\/\//, "")}</a><Cp text={slSaved} on /></div></div></div>
       )}
       {rlEditor && (
@@ -752,7 +896,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               <div style={{ marginTop: 14 }}>
                 <div className="sub" style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}><Ic n="sliders" />Choices for this request</div>
                 <div className="mchb" style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "0 12px", background: "var(--card)" }}>
-                  <ChoiceRow first icon="building" label="Registration" note={centreBy ? `The centre chose ${byName(centreBy)}.` : undefined} flag={centreBy && by !== centreBy ? "Differs from the centre's choice" : undefined}>
+                  <ChoiceRow first icon="building" label="Registration" note={centreBy ? `The centre chose ${byName(centreBy)}.` : undefined} flag={manyPractices ? manyMsg : centreBy && by !== centreBy ? "Differs from the centre's choice" : undefined}>
                     <Seg disabled={busy} value={by} opts={[["Centre", "Centre program"], ["Ashram", "Foundation program"]]} onPick={(v) => { setAskOver(false); setDraft((q) => ({ ...q, schedBy: v })); }} />
                   </ChoiceRow>
                   <ChoiceRow icon="globe" label="Internal website" flag={setupPub && !pubOn ? "Program setting is to publish" : !setupPub && pubOn ? "Program setting is not to publish" : undefined}>
@@ -897,26 +1041,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           {staff && status === "Awaiting Web Update" && !((r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today) && (askAshram
             ? <div className="rb" style={{ width: "100%", background: "var(--chip)", borderRadius: 10, padding: 12 }}>
                 <div style={{ fontWeight: 600, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}><Ic n="globe" />Is this live in the Foundation portal?</div>
-                {isSat && (
-                  <div className="f" style={{ gridTemplateColumns: "1fr", marginBottom: 10 }}>
-                    <div>
-                      <label htmlFor="sat_u">Registration link (Monthly Satsang)</label>
-                      <input id="sat_u" inputMode="url" placeholder="https://isha.co/satsang" value={slUrl} onChange={(e) => setSlUrl(e.target.value)} />
-                      <div className="sub" style={{ marginTop: 4 }}>{slUrl.trim() === SAT_DEFAULT ? "Default link. The visitor picks their centre on that page. Paste the centre's own link here if you have one." : "Used for the Register button on the website for this program only."}</div>
-                    </div>
-                  </div>
-                )}
-                {slKind && (
-                  <div className="f" style={{ gridTemplateColumns: "1fr", marginBottom: 10 }}>
-                    <div>
-                      <label htmlFor="sl_u">Registration short link ({kindLabel(slKind)})</label>
-                      <input id="sl_u" inputMode="url" placeholder="https://isha.co/…" value={slUrl} onChange={(e) => setSlUrl(e.target.value)} />
-                      <div className="sub" style={{ marginTop: 4 }}>{slCands.some((c) => c.url === slUrl.trim()) ? "From the short link map." : "Not in the short link map yet. It is saved there for next time."}</div>
-                    </div>
-                  </div>
-                )}
+                {slKind && <div style={{ marginBottom: 10 }}><div style={{ fontWeight: 600 }}>Registration link</div>{slPicker(false)}</div>}
                 <div className="acts" style={{ marginTop: 0 }}>
-                  <button disabled={busy || !slOk || ((!!slKind || isSat) && !slUrl.trim())} onClick={async () => { await saveShortLink(); setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, `Status: Awaiting Web Update → Web updated. ${pubOn ? "Portal and internal website" : "Portal only"}`); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
+                  <button disabled={busy || !slOk || (!!slKind && ((slNeed === "yes" && !slUrl.trim()) || (slNeed === "no" && isSat && !slPlain.trim())))} onClick={() => void confirmWeb()}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
                   <button className="o" style={LINK_BTN} onClick={() => setAskAshram(false)}>Not yet</button>
                 </div>
               </div>

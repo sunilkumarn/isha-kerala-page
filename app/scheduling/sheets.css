@@ -2511,3 +2511,6 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Desktop list: volunteers don't see the status chip repeated on every row (the tab and the open request already show it). Same rule as phones. */
 @media(min-width:720px){.sch .rqlist .rq .rt2 .stc.mhide{display:none!important}}
+
+/* Registration link row: the copy button shows on phones too, like the centre email row. */
+.sch .pdp .ln.reg .cpi{display:inline-flex!important}
