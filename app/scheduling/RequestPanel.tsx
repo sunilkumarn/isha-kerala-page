@@ -161,6 +161,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [, setCx] = useState<null | "Cancelled" | "Postponed">(null);
   const [why, setWhy] = useState("");
   const [showHist, setShowHist] = useState(false);
+  const [mmOpen, setMmOpen] = useState(false); // phone: the More sheet
   const [busy, setBusy] = useState(false);
   const [delAsk, setDelAsk] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -803,7 +804,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               <button className="o" onClick={() => setDelAsk(false)}>Keep it</button>
             </div>
           ) : (
-            <div className="acts"><button className="o dg" style={{ marginLeft: 0 }} onClick={() => setDelAsk(true)}>Delete as spam</button></div>
+            <div className="acts mhid"><button className="o dg" style={{ marginLeft: 0 }} onClick={() => setDelAsk(true)}>Delete as spam</button></div>
           )}
         </div>
       )}
@@ -819,10 +820,14 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           </div>
         </div>
       ) : (
-        <div className="acts" style={{ marginTop: 12 }}>
+        <div className="acts mact" style={{ marginTop: 12 }}>
+          {sched && status === "Submitted" && !pastProg && (() => {
+            const need = needVenue ? "Needs a venue to confirm" : hallReq ? "Needs the hall booked to confirm" : needMl || needBoardMl ? "Needs the Malayalam details to confirm" : (!pick && !optional) ? "Needs an ishanga to confirm" : !ready ? "Loading details" : "";
+            return need ? <div className="mneed">{need}</div> : null;
+          })()}
           {sched && status === "Submitted" && pastProg && <span className="sub">The program date has passed, so it cannot be confirmed. Cancel it if it did not run.</span>}
           {sched && status === "Submitted" && !pastProg && <button disabled={busy || !ready || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => { if (overrideNotes.length && !askOver) setAskOver(true); else void confirm(); }}>Confirm</button>}
-          {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none", gap: 6 }}><Ic n="edit" />Edit request</Link>}
+          {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o mhid" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none", gap: 6 }}><Ic n="edit" />Edit request</Link>}
           {staff && status === "Awaiting Web Update" && !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today && <span className="sub">The program date has passed, so it is no longer put on the website. Cancel it if it did not run.</span>}
           {staff && status === "Awaiting Web Update" && !((r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today) && (askAshram
             ? <div className="rb" style={{ width: "100%", background: "var(--chip)", borderRadius: 10, padding: 12 }}>
@@ -851,20 +856,38 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                 </div>
               </div>
             : <button disabled={busy || !ready || (canPub && !venueOk)} onClick={() => { if (unlinked && pubOn) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else if (webSub) setAskAshram(true); else void submitForWeb(); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{by === "Centre" ? (canPub ? "Web update" : "Mark web updated") : webSub ? "Mark web updated" : "Submitted for web update"}</button>)}
-          {staff && status === "Awaiting Web Update" && webSub && !askAshram && <button className="o" disabled={busy} onClick={() => undoSubmitted()}>Not submitted yet</button>}
-          {staff && status === "Web updated" && <button className="o" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
+          {staff && status === "Awaiting Web Update" && webSub && !askAshram && <button className="o mhid" disabled={busy} onClick={() => undoSubmitted()}>Not submitted yet</button>}
+          {staff && status === "Web updated" && <button className="o mhid" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
           {staff && status === "Postponed" && nextOk.some((n) => n.to === "Submitted") && (
-            <button className="o" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>
+            <button className="o mhid" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>
           )}
           {!creative && (
-            <span style={{ marginLeft: "auto", display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
+            <span className="mhid" style={{ marginLeft: "auto", display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
               <button type="button" className="o" style={{ border: 0, background: "transparent", color: "var(--mut)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setShowHist(!showHist)}><Ic n="clock" />{showHist ? "Hide history" : `History (${hist.length})`}</button>
               {canStop && <button className="o dg" style={{ border: 0, background: "transparent", color: "var(--no)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setCxOpen(true)}><Ic n="xc" />Cancel program</button>}
             </span>
           )}
           {(!staff || (!sched && status === "Submitted")) && <span className="sub">The scheduling team will confirm this request.</span>}
+          {!creative && staff && (
+            <button type="button" className="o mmore" aria-label="More actions" aria-haspopup="dialog" onClick={() => setMmOpen(true)}>More</button>
+          )}
         </div>
       ))}
+      {mmOpen && !creative && staff && (
+        <div className="mmsh" role="dialog" aria-label="More actions">
+          <button type="button" className="mmbk" aria-label="Close" onClick={() => setMmOpen(false)} />
+          <div className="mmp">
+            <div className="mmg" aria-hidden="true" />
+            {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="mmr" onClick={() => setMmOpen(false)}><Ic n="edit" />Edit request</Link>}
+            {status === "Awaiting Web Update" && webSub && <button type="button" className="mmr" disabled={busy} onClick={() => { setMmOpen(false); void undoSubmitted(); }}>Not submitted yet</button>}
+            {status === "Web updated" && <button type="button" className="mmr" disabled={busy} onClick={() => { setMmOpen(false); void change({ status: "Archived" }, "Status: Web updated → Archived"); }}>Archive</button>}
+            {status === "Postponed" && nextOk.some((n) => n.to === "Submitted") && <button type="button" className="mmr" disabled={busy} onClick={() => { setMmOpen(false); void change({ status: "Submitted" }, `Status: ${status} → Submitted`); }}>Move back to Requests</button>}
+            <button type="button" className="mmr" onClick={() => { setMmOpen(false); setShowHist(!showHist); }}><Ic n="clock" />{showHist ? "Hide history" : `History (${hist.length})`}</button>
+            {sched && status === "Submitted" && d.origin === "Public form" && !delAsk && <button type="button" className="mmr dg" onClick={() => { setMmOpen(false); setDelAsk(true); }}>Delete as spam</button>}
+            {canStop && <button type="button" className="mmr dg" onClick={() => { setMmOpen(false); setCxOpen(true); }}><Ic n="xc" />Cancel program</button>}
+          </div>
+        </div>
+      )}
 
       {extra}
 

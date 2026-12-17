@@ -86,6 +86,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; 
           <div className="cen">{centreLabel(r)}</div>
           <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
+          {staff && !gone && r.status === "Submitted" && !r.teacher_id ? <div className="mneedl">Needs {prog === "Hatha Yoga" ? "a teacher" : "an ishanga"}</div> : null}
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
         <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
@@ -130,6 +131,7 @@ function Home() {
   const [fp, setFp] = useState<string[]>(() => (sp.get("f") ?? "").split("|").filter(Boolean));
   const [ft, setFt] = useState("");
   const [mfo, setMfo] = useState(false); // phone: Filters sheet
+  const [nm, setNm] = useState(false); // phone: only the requests waiting on this person
   const [page, setPage] = useState(() => Number(sp.get("p")) || 0);
   const [sortBy, setSortBy] = useState<"new" | "chg" | "date">(() => (sp.get("s") === "date" ? "date" : sp.get("s") === "chg" ? "chg" : "new"));
   useEffect(() => {
@@ -265,17 +267,20 @@ function Home() {
   const lblOf = (s: Exclude<Tab, "dash">) => (!staff && s === "conf" ? "Awaiting web update" : STL[s]);
   const tabs: [Tab, string, number][] = [["dash", admin ? "Overview" : "Dashboard", 0] as [Tab, string, number], ...stages.map((s) => [s, lblOf(s), counts[s]] as [Tab, string, number])];
   const go = (t: Tab, f: Partial<{ q: string; centre: string; month: string; older: number; fp: string[] }> = {}) => {
-    setTab(t); setQ(f.q ?? ""); setCentre(f.centre ?? ""); setMonth(f.month ?? ""); setOlder(f.older ?? 0); setFp(f.fp ?? []); setFt(""); setPage(0); setSel("");
+    setTab(t); setQ(f.q ?? ""); setCentre(f.centre ?? ""); setMonth(f.month ?? ""); setOlder(f.older ?? 0); setFp(f.fp ?? []); setFt(""); setNm(false); setPage(0); setSel("");
     if (typeof window !== "undefined") window.scrollTo(0, 0);
   };
 
   const stage = tab === "dash" ? null : tab;
   const base = stage ? inStage(stage) : [];
   const names = useMemo(() => Array.from(new Set(live.map((r) => baseName(r.program_name)))), [live]);
+  const needsMe = (r: Row) => (stage === "req" ? !r.teacher_id : !webSubmitted(r));
+  const nmOk = staff && (stage === "req" || stage === "conf");
   const filtered = useMemo(() => {
     if (!stage) return [];
     const needle = q.toLowerCase();
     let rs = base.filter((r) => {
+      if (nm && nmOk && !needsMe(r)) return false;
       if (fp.length && !fp.includes(baseName(r.program_name))) return false;
       if (centre && r.cities?.name !== centre) return false;
       if (month && monthOf(r) !== month) return false;
@@ -293,7 +298,7 @@ function Home() {
     else if (sortBy === "chg") rs.sort((a, b) => changed(b) - changed(a) || raised(b) - raised(a));
     else rs.sort((a, b) => raised(b) - raised(a));
     return rs;
-  }, [base, stage, q, fp, centre, month, older, sortBy]);
+  }, [base, stage, q, fp, centre, month, older, sortBy, nm]);
 
   const per = wide ? 8 : 20;
   const pages = Math.max(1, Math.ceil(filtered.length / per));
@@ -506,6 +511,12 @@ function Home() {
                 </select></label>
               <span className="fchs">{chips}</span>
             </div>
+            {nmOk && (
+              <div className="mnm" role="group" aria-label="Show">
+                <button type="button" className={nm ? "" : "on"} aria-pressed={!nm} onClick={() => { setNm(false); setPage(0); }}>All {base.length}</button>
+                <button type="button" className={nm ? "on" : ""} aria-pressed={nm} onClick={() => { setNm(true); setPage(0); }}>Needs me {base.filter(needsMe).length}</button>
+              </div>
+            )}
           </div>
           <div className="fx">
             {grp.length > 0 && (
