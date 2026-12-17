@@ -128,6 +128,7 @@ function Home() {
   const [older, setOlder] = useState(() => Number(sp.get("o")) || 0);
   const [fp, setFp] = useState<string[]>(() => (sp.get("f") ?? "").split("|").filter(Boolean));
   const [ft, setFt] = useState("");
+  const [mfo, setMfo] = useState(false); // phone: Filters sheet
   const [page, setPage] = useState(() => Number(sp.get("p")) || 0);
   const [sortBy, setSortBy] = useState<"new" | "chg" | "date">(() => (sp.get("s") === "date" ? "date" : sp.get("s") === "chg" ? "chg" : "new"));
   useEffect(() => {
@@ -233,6 +234,15 @@ function Home() {
     window.addEventListener("sch:open", h);
     return () => window.removeEventListener("sch:open", h);
   }, [openReq]);
+
+  // Phone Filters sheet: Escape closes it, and the page behind does not scroll while it is open.
+  useEffect(() => {
+    if (!mfo) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setMfo(false); };
+    document.addEventListener("keydown", k);
+    const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", k); document.body.style.overflow = prev; };
+  }, [mfo]);
 
   // The close-the-picker click, as in the sheets app.
   useEffect(() => {
@@ -475,10 +485,12 @@ function Home() {
                 <option value="date">Program date</option>
               </select></label>
         </div>
+        <div className="msum">{`${filtered.length} ${filtered.length === 1 ? "request" : "requests"} · ${sortBy === "date" ? "By program date" : sortBy === "chg" ? "Recently changed" : "Newest first"}`}</div>
         <div className="ftool">
           <div className="fbar fb2">
             <div className="fbg">
               <div className="fsrch"><Ic n="search" /><input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search centre or program" aria-label="Search" /></div>
+              <button type="button" className="mfb" onClick={() => setMfo(true)} aria-haspopup="dialog"><Ic n="filter" />Filters{(centre ? 1 : 0) + fp.length > 0 && <span className="fcn">{(centre ? 1 : 0) + fp.length}</span>}</button>
               <label className="fsel"><span>Centre</span>
                 <select aria-label="Centre" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
                   <option value="">All</option>
@@ -495,17 +507,50 @@ function Home() {
               </div>
             )}
           </div>
+          {mfo && (
+            <div className="mfs" role="dialog" aria-label="Filters">
+              <div className="mfsb" onClick={() => setMfo(false)} />
+              <div className="mfsp">
+                <div className="mfsh"><b>Filters</b><button type="button" className="mfsx" onClick={() => setMfo(false)} aria-label="Close">&times;</button></div>
+                <label className="mfl"><span>Centre</span>
+                  <select aria-label="Centre" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
+                    <option value="">All centres</option>
+                    {centres.map((c) => <option key={c}>{c}</option>)}
+                  </select></label>
+                <label className="mfl"><span>Sort by</span>
+                  <select aria-label="Sort by" value={sortBy} onChange={(e) => { setSortBy(e.target.value === "date" ? "date" : e.target.value === "chg" ? "chg" : "new"); setPage(0); setSel(""); }}>
+                    <option value="new">Newest request</option>
+                    <option value="chg">Recently changed</option>
+                    <option value="date">Program date</option>
+                  </select></label>
+                <div className="mfl"><span>Type</span><span className="mfc">{chips}</span></div>
+                {grp.length > 0 && (
+                  <div className="mfl"><span>Pick from {ft}</span>
+                    <span className="mfc">
+                      <button className={`fsb${allOn ? " on" : ""}`} onClick={() => { setFp(allOn ? fp.filter((n) => !grp.includes(n)) : [...fp, ...grp.filter((n) => !fp.includes(n))]); setPage(0); }}>All {ft.toLowerCase()}</button>
+                      {grp.map((n) => <button key={n} className={`fsb${fp.includes(n) ? " on" : ""}`} onClick={() => togFp(n)}>{n}</button>)}
+                    </span>
+                  </div>
+                )}
+                <div className="mfsf">
+                  <button type="button" className="o" onClick={() => { go(s); setMfo(false); }}>Clear all</button>
+                  <button type="button" className="mfdn" onClick={() => setMfo(false)}>Show {filtered.length} {filtered.length === 1 ? "request" : "requests"}</button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
         {error && <div className="card"><div className="why"><div>{error}</div></div></div>}
         <div className="card rql">
           {anyF && <div className="cardh">
             <span className="appl">
               {month && <button className="fch on" onClick={() => setMonth("")}>{monthLbl(month)} &times;</button>}
+              {centre && <button className="fch on mctr" onClick={() => setCentre("")}>{centre} &times;</button>}
               {fp.map((n) => <button key={n} className="fch on" onClick={() => togFp(n)}>{n} &times;</button>)}
             </span>
             <a className="lk" href="#" onClick={(e) => { e.preventDefault(); go(s); }}>Clear filters</a>
           </div>}
-          <div className="rqpg">
+          <div className="rqpg pgtop">
             <span className="sub">{filtered.length ? `Showing ${pg * per + 1} to ${Math.min(filtered.length, pg * per + per)} of ${filtered.length} ${filtered.length === 1 ? "request" : "requests"}${anyF ? " matching your filters" : ""}` : "No requests" + (anyF ? " match your filters" : "")}</span>
             <div className="acts pg">
               <button className="o" disabled={pg <= 0} onClick={() => setPage(pg - 1)}>Previous</button>
@@ -523,6 +568,15 @@ function Home() {
             ))}
             {!shown.length && <div className="card"><div className="sub">{loading ? "Loading…" : s === "req" && !anyF ? "Nothing waiting. Use “New request” to raise one." : "Nothing here."}</div></div>}
           </div>
+          {filtered.length > per && (
+            <div className="rqpg pgbot">
+              <span className="sub">{`${pg * per + 1} to ${Math.min(filtered.length, pg * per + per)} of ${filtered.length}`}</span>
+              <div className="acts pg">
+                <button className="o" disabled={pg <= 0} onClick={() => { setPage(pg - 1); window.scrollTo({ top: 0 }); }}>Previous</button>
+                <button className="o" disabled={pg >= pages - 1} onClick={() => { setPage(pg + 1); window.scrollTo({ top: 0 }); }}>Next</button>
+              </div>
+            </div>
+          )}
           {wide && shown.length > 0 && (
             <div id="dtl" className={selRow ? "" : "empty"}>
               {selRow ? <RequestPanel r={selRow} onChanged={load} /> : <div className="ph">Select a request to see its details here.</div>}

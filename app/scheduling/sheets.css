@@ -1813,3 +1813,38 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Inner Engineering batches: the batch name and its time, one pair per line */
 .sch .pdp .info .ieb{display:grid;grid-template-columns:auto 1fr;gap:2px 14px}
 .sch .pdp .info .ieb .iebl{color:var(--mut);font-size:13px}
+
+/* ===== Phone lists (Requests and the other stage lists): the tab is the title, one summary line, search + Filters, pager below ===== */
+.sch .msum,.sch .mfb,.sch .mfs,.sch .pgbot,.sch .mctr{display:none}
+@media(max-width:719px){
+  .sch .pghd.pgrow{display:none}
+  .sch .msum{display:block;font-size:13px;color:var(--mut);margin:2px 0 8px}
+  .sch .ftool{margin:0 0 8px}
+  .sch .ftool .fb2{flex-wrap:nowrap}
+  .sch .fb2 .fbg{display:flex;gap:8px;width:100%;flex-wrap:nowrap;align-items:center}
+  .sch .fb2 .fbg>.fsel,.sch .fb2 .fbg>.fchs{display:none}
+  .sch .fb2 .fsrch{flex:1 1 auto;min-width:0}
+  .sch .fb2 .fsrch input{width:100%!important}
+  .sch .ftool .fx{display:none}
+  .sch .mfb{display:inline-flex;align-items:center;gap:6px;flex:none;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+  .sch .mfb .ic{width:16px;height:16px}
+  .sch .mfb .fcn{background:var(--ac);color:var(--on);border-radius:999px;font-size:11px;height:18px;line-height:18px;padding:0 5px;min-width:18px;text-align:center}
+  .sch .mctr{display:inline-flex}
+  .sch .pgtop{display:none}
+  .sch .pgbot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 0}
+  .sch .pgbot .pg{margin-left:0;width:auto;flex:none}
+  .sch .mfs{display:block;position:fixed;inset:0;z-index:120}
+  .sch .mfsb{position:absolute;inset:0;background:rgba(8,20,40,.45)}
+  .sch .mfsp{position:absolute;left:0;right:0;bottom:0;max-height:86vh;overflow-y:auto;background:var(--card);border-radius:18px 18px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(8,20,40,.25);display:flex;flex-direction:column;gap:14px}
+  .sch .mfsh{display:flex;align-items:center;justify-content:space-between;font-size:16px}
+  .sch .mfsx{border:0;background:transparent;font-size:26px;line-height:1;width:44px;height:44px;margin:-8px -10px -8px 0;color:var(--mut);cursor:pointer}
+  .sch .mfl{display:flex;flex-direction:column;gap:6px;margin:0}
+  .sch .mfl>span:first-child{font-size:12.5px;font-weight:700;color:var(--mut)}
+  .sch .mfl select{height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 12px;font:inherit;font-size:15px;color:var(--ink);width:100%}
+  .sch .mfc{display:flex;flex-wrap:wrap;gap:8px}
+  .sch .mfc .fch{min-height:38px}
+  .sch .mfc .fsb{min-height:36px;font-size:13.5px}
+  .sch .mfsf{display:flex;gap:10px;position:sticky;bottom:0;background:var(--card);padding-top:6px}
+  .sch .mfsf .o{flex:0 0 auto;min-height:44px;padding:0 16px}
+  .sch .mfsf .mfdn{flex:1 1 auto;min-height:44px;border:0;border-radius:10px;background:var(--ac);color:var(--on);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+}
