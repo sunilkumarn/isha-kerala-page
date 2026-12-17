@@ -263,7 +263,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const isSat = baseName(r.program_name) === "Monthly Satsang";
   // Any Foundation program has a registration link. The known kinds keep their names; any other program and language gets its own.
   const slKnown = shortLinkKind(r);
-  const slKind = slKnown ?? (!isSat && by !== "Centre" ? `${baseName(r.program_name)}${r.language ? ` ${r.language}` : ""}`.trim() : null);
+  const slKind = slKnown ?? (by !== "Centre" ? `${baseName(r.program_name)}${r.language ? ` ${r.language}` : ""}`.trim() : null);
   const slLabel = slKind ? (slKnown ? kindLabel(slKind) : slKind) : "";
   const slSaved = String((r.details as Record<string, unknown> | null)?.shortLink ?? "").trim();
   // When the web update question opens, look up the saved short links for this centre and program type and pre-fill the best match.
@@ -291,8 +291,14 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       setSlUrl(pre || sug);
       setSlNew(!pre || !c.some((x) => x.url === pre));
       const plain = String((r.details as Record<string, unknown> | null)?.regLink ?? "").trim();
-      setSlPlain(plain);
-      setSlNeed(slSaved ? "yes" : plain ? "no" : c.length ? "yes" : "no");
+      if (isSat) {
+        // Monthly Satsang starts on "No": its own link for the month, beginning with the general Satsang page.
+        setSlPlain(slSaved || plain || SAT_DEFAULT);
+        setSlNeed(slSaved && c.some((x) => x.url === slSaved) ? "yes" : "no");
+      } else {
+        setSlPlain(plain);
+        setSlNeed(slSaved ? "yes" : plain ? "no" : c.length ? "yes" : "no");
+      }
       setSlPlace(""); setSlWarn(null); setSlEdit(false); slAck.current = { main: false, used: false };
       setSlLoaded(true);
     })();
@@ -300,22 +306,22 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   }, [askAshram, showSl, r.id, slKind]);
   // Monthly Satsang: a full registration link that changes every month. It starts as the general Satsang page and is not kept in the short link map.
   const SAT_DEFAULT = "https://isha.co/satsang";
-  useEffect(() => { if (isSat && askAshram) setSlUrl(slSaved || SAT_DEFAULT); }, [isSat, askAshram, r.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Monthly Satsang always has its link. For any other Foundation program the web update person chooses: a short link (saved in Short links) or a plain link for this request only.
-  const slOk = isSat || !slKind
-    ? (!slKind && !isSat) || /^https?:\/\/\S+\.\S+/.test(slUrl.trim())
-    : slNeed === "no" ? (!slPlain.trim() || /^https?:\/\/\S+\.\S+$/.test(fixUrl(slPlain))) : /^https?:\/\/\S+\.\S+/.test(slUrl.trim());
+  const slOk = !slKind ? true
+    : slNeed === "no" ? (isSat ? /^https?:\/\/\S+\.\S+$/.test(fixUrl(slPlain)) : (!slPlain.trim() || /^https?:\/\/\S+\.\S+$/.test(fixUrl(slPlain))))
+    : /^https?:\/\/\S+\.\S+/.test(slUrl.trim());
   // Save the link on the request, and remember it for the next request of the same centre and program type.
   // Returns false when a warning needs the person's yes first (shown in the picker).
   const saveShortLink = async (): Promise<boolean> => {
-    if (!isSat && slKind && slNeed === "no") {
+    if (slKind && slNeed === "no") {
       const plain = fixUrl(slPlain);
-      await supabase.from("requests").update({ details: { ...d, regLink: plain || null, shortLink: null } }).eq("id", id);
+      // Monthly Satsang also keeps it as its short link, as before, so nothing that reads it changes.
+      await supabase.from("requests").update({ details: { ...d, regLink: plain || null, shortLink: isSat ? plain || null : null } }).eq("id", id);
       return true;
     }
     const url = slUrl.trim();
-    if ((!slKind && !isSat) || !url) return true;
-    if (!isSat && slNew) {
+    if (!slKind || !url) return true;
+    if (slNew) {
       const place = slPlace.trim();
       const main = slCands.find((c) => !c.place);
       if (!place && main && main.url !== url && !slAck.current.main) {
@@ -335,7 +341,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       }
     }
     await supabase.from("requests").update({ details: { ...d, shortLink: url } }).eq("id", id);
-    if (!isSat && slNew) {
+    if (slNew) {
       await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: slPlace.trim(), url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
     }
     setSlWarn(null); slAck.current = { main: false, used: false };
@@ -354,7 +360,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const q = slSearch.trim().toLowerCase();
     const cands = slCands.length > 6 && q ? slCands.filter((c) => `${c.url} ${c.place}`.toLowerCase().includes(q)) : slCands;
     const pickPlace = (v: string) => { setSlPlace(v); setSlWarn(null); slAck.current = { main: false, used: false }; const sug = slSuggestFor(v); if (!slUrl.trim() || slUrl === slLast.current) setSlUrl(sug); slLast.current = sug; };
-    const seg = (v: "yes" | "no", t: string) => <button type="button" className={slNeed === v ? "" : "o"} style={slNeed === v ? undefined : LINK_BTN} onClick={() => { setSlNeed(v); setSlWarn(null); }}>{t}</button>;
+    const seg = (v: "yes" | "no", t: string) => <button type="button" className={slNeed === v ? "" : "o"} aria-pressed={slNeed === v} onClick={() => { setSlNeed(v); setSlWarn(null); }}>{t}</button>;
     return (
       <div>
         <div style={{ fontWeight: 600, fontSize: 13 }}>Short link needed?</div>
@@ -363,8 +369,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         {slNeed === "no" ? (
           linkOff ? null : (
             <>
-              <input inputMode="url" placeholder="https://… (registration link for this request)" value={slPlain} onChange={(e) => setSlPlain(e.target.value)} style={{ marginTop: 10 }} />
-              <div className="sub" style={{ marginTop: 4 }}>Used for the Register button on the website for this request only. Not kept in Short links.</div>
+              <input inputMode="url" placeholder="https://…" value={slPlain} onChange={(e) => setSlPlain(e.target.value)} style={{ marginTop: 10 }} />
+              <div className="sub" style={{ marginTop: 4 }}>{isSat && slPlain.trim() === SAT_DEFAULT ? "Default link. The visitor picks their centre on that page. Paste the centre's own link here if you have one." : "Used for the Register button on the website for this request only. Not kept in Short links."}</div>
             </>
           )
         ) : (<>
@@ -797,7 +803,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         </>
       )}
       {showSl && slLoaded && !askAshram && (
-        <div className="info"><div className="ln"><Ic n="ext" /><div style={{ flex: 1, minWidth: 0 }}>
+        <div className="info"><div className="ln reg"><Ic n="ext" /><div style={{ flex: 1, minWidth: 0 }}>
           <div className="wgh"><b>Registration link</b>{(slSaved || regLinkSaved) && !slEdit && <button className="o" style={LINK_BTN} onClick={() => setSlEdit(true)}>Edit</button>}</div>
           {(slSaved || regLinkSaved) && !slEdit
             ? <div className="wsub"><a className="lk" href={fixUrl(slSaved || regLinkSaved)} target="_blank" rel="noreferrer">{(slSaved || regLinkSaved).replace(/^https?:\/\//, "")}</a><Cp text={slSaved || regLinkSaved} on /></div>
@@ -1012,18 +1018,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           {staff && status === "Awaiting Web Update" && !((r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today) && (askAshram
             ? <div className="rb" style={{ width: "100%", background: "var(--chip)", borderRadius: 10, padding: 12 }}>
                 <div style={{ fontWeight: 600, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}><Ic n="globe" />Is this live in the Foundation portal?</div>
-                {isSat && (
-                  <div className="f" style={{ gridTemplateColumns: "1fr", marginBottom: 10 }}>
-                    <div>
-                      <label htmlFor="sat_u">Registration link (Monthly Satsang)</label>
-                      <input id="sat_u" inputMode="url" placeholder="https://isha.co/satsang" value={slUrl} onChange={(e) => setSlUrl(e.target.value)} />
-                      <div className="sub" style={{ marginTop: 4 }}>{slUrl.trim() === SAT_DEFAULT ? "Default link. The visitor picks their centre on that page. Paste the centre's own link here if you have one." : "Used for the Register button on the website for this program only."}</div>
-                    </div>
-                  </div>
-                )}
                 {slKind && <div style={{ marginBottom: 10 }}><div style={{ fontWeight: 600 }}>Registration link</div>{slPicker(false)}</div>}
                 <div className="acts" style={{ marginTop: 0 }}>
-                  <button disabled={busy || !slOk || ((isSat || (!!slKind && slNeed === "yes")) && !slUrl.trim())} onClick={() => void confirmWeb()}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
+                  <button disabled={busy || !slOk || (!!slKind && ((slNeed === "yes" && !slUrl.trim()) || (slNeed === "no" && isSat && !slPlain.trim())))} onClick={() => void confirmWeb()}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
                   <button className="o" style={LINK_BTN} onClick={() => setAskAshram(false)}>Not yet</button>
                 </div>
               </div>
