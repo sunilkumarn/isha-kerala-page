@@ -2350,3 +2350,28 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .pdp .vmp{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
   .sch .pdp .vmp .ic{margin-right:0}
 }
+
+/* List card: the label (Ishanga) stays grey, the name is the dark value. */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .cwho{color:var(--mut)!important}
+  .sch .rq.cmp:not(.sel) .cwho b{color:var(--ink)!important;font-weight:500!important}
+}
+
+/* List cards on phones: the teacher row is an icon plus the name (no "Ishanga" / "Hatha teacher" word);
+   "Not assigned yet" is the one warm-coloured line. The details line (language, fee, audience) is small and light and
+   moves to its own line as a whole when it does not fit beside the program name. */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .cwho .rl{display:none}
+  .sch .rq.cmp:not(.sel) .cwho{gap:7px!important;align-items:center!important;color:var(--ink)!important}
+  .sch .rq.cmp:not(.sel) .cwho .ic,.sch .rq.cmp:not(.sel) .cwho svg{display:block!important;width:15px;height:15px;flex:none;color:var(--mut)}
+  .sch .rq.cmp:not(.sel) .cwho b{margin-left:0!important;color:var(--ink)!important;font-weight:600!important}
+  .sch .rq.cmp:not(.sel) .mneedl{display:flex!important;align-items:center;gap:7px;color:var(--warn)!important;font-weight:600!important}
+  .sch .rq.cmp:not(.sel) .mneedl::before{content:none!important;display:none!important}
+  .sch .rq.cmp:not(.sel) .mneedl .ic,.sch .rq.cmp:not(.sel) .mneedl svg{display:block;width:15px;height:15px;flex:none;color:var(--warn)}
+  .sch .rq.cmp:not(.sel) .prog .pb{white-space:normal;margin-right:8px!important}
+  .sch .rq.cmp:not(.sel) .prog .pm{display:inline-block!important;white-space:nowrap!important;max-width:100%;margin-left:0!important;font-size:12px!important;letter-spacing:-.1px}
+  .sch .rq.cmp:not(.sel) .prog .pm::before{content:none!important}
+}
+@media(max-width:719px) and (prefers-color-scheme:light){
+  .sch .rq.cmp:not(.sel) .prog .pm{color:#66748A}
+}
