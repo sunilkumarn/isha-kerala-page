@@ -77,7 +77,7 @@ function dateWords(r: Row) {
   return a[1] === b[1] ? `${a[2]} to ${b[2]} ${MON[b[1] - 1]}` : `${a[2]} ${MON[a[1] - 1]} to ${b[2]} ${MON[b[1] - 1]}`;
 }
 
-function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; fees?: Record<string, string>; aud?: Record<string, string>; children?: React.ReactNode }) {
+function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const d = (r.details ?? {}) as Record<string, unknown>;
   const private_ = /Private institution/i.test(r.program_name);
@@ -100,6 +100,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, children }: { r: 
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
           {staff && !gone && r.status === "Submitted" && !r.teacher_id ? <div className="mneedl">{prog === "Hatha Yoga" ? "Teacher" : "Ishanga"} not assigned yet</div> : null}
           {staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r) ? <div className="mrdy">Ready to submit</div> : null}
+          {staff && !gone && (r.status === "Awaiting Web Update" || r.status === "Web updated") && d.schedBy === "Ashram" ? <div className="mwhere">{((ipub ?? {})[prog] ? d.webOff === true : d.webOn !== true) ? "Portal only" : "Portal and internal website"}</div> : null}
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
         {open ? <HeadTop r={r} staff={staff} /> : null}
@@ -134,6 +135,7 @@ function Home() {
   const [rows, setRows] = useState<Row[]>([]);
   const [fees, setFees] = useState<Record<string, string>>({});
   const [aud, setAud] = useState<Record<string, string>>({});
+  const [ipub, setIpub] = useState<Record<string, boolean>>({});
   const [acts, setActs] = useState<Act[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -195,7 +197,7 @@ function Home() {
     const setupQ = cached("ps-basic", async () => {
       const r = await supabase.from("program_setup").select("*");
       if (r.error) throw new Error(r.error.message);
-      return ((r.data ?? []) as { name: string; fee: string | null; audience?: string | null; assignment: string | null; form_group?: string | null }[]).map((x) => ({ name: x.name, fee: x.fee, audience: x.audience ?? null, assignment: x.assignment, form_group: x.form_group ?? null }));
+      return ((r.data ?? []) as { name: string; fee: string | null; audience?: string | null; internal_portal?: boolean | null; assignment: string | null; form_group?: string | null }[]).map((x) => ({ name: x.name, fee: x.fee, audience: x.audience ?? null, internal_portal: !!x.internal_portal, assignment: x.assignment, form_group: x.form_group ?? null }));
     }).catch(() => null);
     const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
     const [{ data, error }, setup, a] = await Promise.all([reqQ, setupQ, actQ]);
@@ -207,9 +209,9 @@ function Home() {
       setFull(!slim);
     }
     if (setup) {
-      const m: Record<string, string> = {}, au: Record<string, string> = {};
-      setup.forEach((x) => { if (x.fee) m[x.name] = x.fee; if (x.audience) au[x.name] = x.audience; });
-      setFees(m); setAud(au);
+      const m: Record<string, string> = {}, au: Record<string, string> = {}, ip: Record<string, boolean> = {};
+      setup.forEach((x) => { if (x.fee) m[x.name] = x.fee; if (x.audience) au[x.name] = x.audience; ip[x.name] = !!x.internal_portal; });
+      setFees(m); setAud(au); setIpub(ip);
     }
     if (admin && slim) {
       const am: Record<string, string> = {};
@@ -612,7 +614,7 @@ function Home() {
             {shown.map((r, i) => (
               <Fragment key={r.id}>
                 {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}
-                <RowCard r={r} staff={staff} fees={fees} aud={aud} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
+                <RowCard r={r} staff={staff} fees={fees} aud={aud} ipub={ipub} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
                   {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
                 </RowCard>
               </Fragment>

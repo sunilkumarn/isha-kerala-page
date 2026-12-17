@@ -354,6 +354,13 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const venueOk = travel || isInst || venueOpt || !!r.venue_id || !!typedVenue;
   const toWeb = by === "Ashram";
   const direct = !toWeb && canPub;
+  // The web update person sees what the scheduler chose (Foundation portal, internal website), and afterwards where it went.
+  const ctx = staff && !creative && toWeb && (r.status === "Awaiting Web Update" || r.status === "Web updated");
+  const ctxDone = r.status === "Web updated";
+  const webEntry = ctxDone ? hist.find((h) => /→ Web updated|^Web updated/.test(h.action ?? "")) : undefined;
+  const webBy = webEntry?.by_email ? webEntry.by_email.split("@")[0].replace(/^./, (c) => c.toUpperCase()) : "";
+  const webAt = webEntry ? new Date(webEntry.at).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+  useEffect(() => { if (ctx) setShowHist(true); }, [ctx]);
   const rlEditor = staff && !toWeb && canPub && !linkOff && (r.status === "Submitted" || r.status === "Awaiting Web Update" || r.status === "Web updated");   // staff get the editable registration link row, so the plain link line is hidden for them
   const needVenue = canPub && !venueOk;   // Ashram-portal programs too: the web update person cannot publish without a venue
   // The creative team needs the venue in Malayalam: a scheduler must add it (or accept the suggestion) before Confirm.
@@ -387,7 +394,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const overrides = overrideNotes.length ? `. Scheduler choices: ${overrideNotes.join(" ")}` : "";
     const { error } = await supabase.from("requests").update(patch).eq("id", id);
     if (error) { setError(error.message); setBusy(false); return; }
-    await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: (toWeb ? "Confirmed" : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)") + overrides, changes: patch });
+    await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: (toWeb ? `Confirmed. Foundation program, internal website ${pubOn ? "on" : "off"}` : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)") + overrides, changes: patch });
     if (direct) {
       const pub = await supabase.rpc("publish_request", { p_request: id });
       if (pub.error) {
@@ -403,7 +410,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const publish = async () => {
     setBusy(true); setError(null);
     const { error } = await supabase.rpc("publish_request", { p_request: id });
-    if (error) setError(error.message); else await done();
+    if (error) setError(error.message);
+    else {
+      if (r.status === "Awaiting Web Update") await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: "Status: Awaiting Web Update → Web updated. Portal and internal website" });
+      await done();
+    }
     setBusy(false);
   };
   const stop = async (to: "Cancelled" | "Postponed") => {
@@ -609,6 +620,21 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         return secs.length ? <div className="xgs">{secs}</div> : null;
       })()}
 
+      {ctx && (
+        <>
+          <div className="xgt">{ctxDone ? "Where it went" : "What to update"}</div>
+          <div className="info wgi">
+            <div className="ln"><Ic n="globe" /><div style={{ flex: 1, minWidth: 0 }}>
+              <div className="wgh"><b>Foundation portal</b><span className="sub">{ctxDone ? "Updated" : "To do"}</span></div>
+              <div className="wsub">{ctxDone ? [webBy && `By ${webBy}`, webAt].filter(Boolean).join(" · ") || "Updated" : "Create or update this program there"}</div>
+            </div></div>
+            <div className={`ln${pubOn ? "" : " wgoff"}`}><Ic n="building" /><div style={{ flex: 1, minWidth: 0 }}>
+              <div className="wgh"><b>{pubOn ? "Internal website" : "Not on internal website"}</b><span className="sub">{!pubOn ? "Skipped" : ctxDone ? "Published" : "After portal"}</span></div>
+              <div className="wsub">{!pubOn ? `The scheduler chose to skip it.${setupPub ? " Program setting is to publish." : ""}` : ctxDone ? webAt || "Published" : "Shows on the internal website once you mark it updated"}</div>
+            </div></div>
+          </div>
+        </>
+      )}
       {webSub && (
         <div className="info"><div className="ln"><Ic n="clock" /><div><b>Submitted for web update</b>{d.webSubmittedAt ? ` on ${String(d.webSubmittedAt).slice(0, 10).split("-").reverse().join("/")}` : ""}. It can take a few days to go live in the Ashram portal. The request moves to Web updated once it is marked updated.</div></div></div>
       )}
@@ -855,11 +881,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                   </div>
                 )}
                 <div className="acts" style={{ marginTop: 0 }}>
-                  <button disabled={busy || !slOk || ((!!slKind || isSat) && !slUrl.trim())} onClick={async () => { await saveShortLink(); setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
+                  <button disabled={busy || !slOk || ((!!slKind || isSat) && !slUrl.trim())} onClick={async () => { await saveShortLink(); setAskAshram(false); if (canPub) await publish(); else await change({ status: "Web updated" }, `Status: Awaiting Web Update → Web updated. ${pubOn ? "Portal and internal website" : "Portal only"}`); }}>{canPub ? "Yes, publish to the website" : "Yes, mark web updated"}</button>
                   <button className="o" style={LINK_BTN} onClick={() => setAskAshram(false)}>Not yet</button>
                 </div>
               </div>
-            : <button disabled={busy || !ready || (canPub && !venueOk)} onClick={() => { if (unlinked && pubOn) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else if (webSub) setAskAshram(true); else void submitForWeb(); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{by === "Centre" ? (canPub ? "Web update" : "Mark web updated") : webSub ? "Mark web updated" : "Submitted for web update"}</button>)}
+            : <button disabled={busy || !ready || (canPub && !venueOk)} onClick={() => { if (unlinked && pubOn) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, `Status: Awaiting Web Update → Web updated. ${pubOn ? "Portal and internal website" : "Portal only"}`); } else if (webSub) setAskAshram(true); else void submitForWeb(); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{by === "Centre" ? (canPub ? "Web update" : "Mark web updated") : webSub ? "Mark web updated" : "Submitted for web update"}</button>)}
           {staff && status === "Awaiting Web Update" && webSub && !askAshram && <button className="o mhid" disabled={busy} onClick={() => undoSubmitted()}>Not submitted yet</button>}
           {staff && status === "Web updated" && <button className="o mhid" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
           {staff && status === "Postponed" && nextOk.some((n) => n.to === "Submitted") && (

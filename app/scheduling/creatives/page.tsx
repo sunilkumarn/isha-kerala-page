@@ -478,9 +478,7 @@ export default function CreativesPage() {
           </div>
         )}
         {k !== "make" && k !== "cx" && r.creative_assignee && !editable && <div className="sub">Made by {r.creative_assignee}</div>}
-        {k !== "cx" && viaComm && (to.phone
-          ? <div className="ln"><Ic n="phone" /><div className="sub">Creative goes to the centre coordinator ({to.phone}) through the Communication coordinator.</div></div>
-          : <div className="sub">No contact was given for delivery.</div>)}
+        {k !== "cx" && viaComm && <div className="ln"><Ic n="person" /><div className="sub">Creative goes to the centre coordinator through the Communication coordinator.</div></div>}
         {k !== "cx" && !viaComm && !to.phone && <div className="sub">No creative delivery contact was given.</div>}
 
         <div className="acts">

@@ -2298,3 +2298,12 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .pdp .pdh:not(:has(.cpall)){display:none}
   .sch .pdp .pdh .pdr,.sch .rql .rq.sel>.rq.pdp .pdh .pdr{justify-content:flex-start}
 }
+
+/* Web update: what to update, and afterwards where it went. */
+.sch .xgt{font-size:13px;font-weight:600;color:var(--mut);margin:16px 0 6px}
+.sch .wgi .ln b{font-weight:600}
+.sch .wgh{display:flex;justify-content:space-between;gap:8px}
+.sch .wgh .sub{white-space:nowrap}
+.sch .wgoff b,.sch .wgoff svg{color:var(--mut)}
+.sch .mwhere{font-size:13px;color:var(--mut);margin-top:2px}
+@media(min-width:720px){.sch .mwhere{display:none}}
