@@ -366,14 +366,16 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const q = slSearch.trim().toLowerCase();
     const cands = slCands.length > 6 && q ? slCands.filter((c) => `${c.url} ${c.place}`.toLowerCase().includes(q)) : slCands;
     const pickPlace = (v: string) => { setSlPlace(v); setSlWarn(null); slAck.current = { main: false, used: false }; const sug = slSuggestFor(v); if (!slUrl.trim() || slUrl === slLast.current) setSlUrl(sug); slLast.current = sug; };
-    const seg = (v: "yes" | "no", t: string) => <button type="button" className={slNeed === v ? "" : "o"} aria-pressed={slNeed === v} onClick={() => { setSlNeed(v); setSlWarn(null); }}>{t}</button>;
+    const seg = (v: "yes" | "no", t: string) => <span role="radio" aria-checked={slNeed === v} tabIndex={0} style={{ display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer", fontSize: 14 }} onClick={() => { setSlNeed(v); setSlWarn(null); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSlNeed(v); setSlWarn(null); } }}>{dot(slNeed === v)}{t}</span>;
     return (
       <div>
         <div style={{ fontWeight: 600, fontSize: 13 }}>Short link needed?</div>
-        <div style={{ display: "flex", gap: 8, marginTop: 6 }}>{seg("yes", "Yes")}{seg("no", "No")}</div>
+        <div role="radiogroup" aria-label="Short link needed" style={{ display: "flex", gap: 22, marginTop: 8 }}>{seg("yes", "Yes")}{seg("no", "No")}</div>
         {linkOff && <div className="sub" style={{ marginTop: 6 }}>This program does not show a registration link on the website, so a link is only kept for reference.</div>}
         {slNeed === "no" ? (
-          linkOff ? null : (
+          linkOff ? null : withButtons ? (
+            <div className="sub" style={{ marginTop: 10 }}>You add the registration link when you mark it web updated, once the program is live in the portal.</div>
+          ) : (
             <>
               <input inputMode="url" placeholder="https://…" value={slPlain} onChange={(e) => setSlPlain(e.target.value)} style={{ marginTop: 10 }} />
               <div className="sub" style={{ marginTop: 4 }}>{isSat && slPlain.trim() === SAT_DEFAULT ? "Default link. The visitor picks their centre on that page. Paste the centre's own link here if you have one." : "Used for the Register button on the website for this request only. Not kept in Short links."}</div>
@@ -415,9 +417,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           </div>
         )}
         </>)}
-        {withButtons && !slWarn && (
+        {withButtons && !slWarn && (slNeed === "yes" || slSaved || regLinkSaved) && (
           <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 12 }}>
-            <button disabled={busy || !slOk || (slNeed === "yes" && !slUrl.trim())} onClick={async () => { setBusy(true); try { if (await saveShortLink()) { setSlEdit(false); await done(); } } finally { setBusy(false); } }}>{slNeed === "no" ? "Save" : slNew ? "Save and use" : "Use this link"}</button>
+            {slNeed === "yes" && <button disabled={busy || !slOk || (slNeed === "yes" && !slUrl.trim())} onClick={async () => { setBusy(true); try { if (await saveShortLink()) { setSlEdit(false); await done(); } } finally { setBusy(false); } }}>{slNew ? "Save and use" : "Use this link"}</button>}
             {(slSaved || regLinkSaved) && <button className="o" style={LINK_BTN} onClick={() => setSlEdit(false)}>Cancel</button>}
           </div>
         )}
@@ -809,7 +811,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           </div>
         </>
       )}
-      {showSl && slLoaded && !askAshram && (
+      {showSl && slLoaded && !askAshram && !(webSub && !slSaved && !regLinkSaved) && (
         <div className="info"><div className="ln reg"><Ic n="ext" /><div style={{ flex: 1, minWidth: 0 }}>
           <div className="wgh"><b>Registration link</b>{(slSaved || regLinkSaved) && !slEdit && <button className="o" style={LINK_BTN} onClick={() => setSlEdit(true)}>Edit</button>}</div>
           {(slSaved || regLinkSaved) && !slEdit
