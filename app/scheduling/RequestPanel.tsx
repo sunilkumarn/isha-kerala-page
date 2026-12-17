@@ -547,7 +547,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             </div></div>
             {batchList.length > 0 ? (
               <div className="ln"><Ic n="clock" /><div>
-                <div style={{ display: "flex", alignItems: "center", gap: 2 }}><div className="ieb">{batchList.map((b) => <Fragment key={b}><span className="iebl">{batchName(b)}</span><span>{b.replace(/\s+/g, "")}</span></Fragment>)}</div><Cp on={cp} text={batchList.join(" / ")} /></div>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}><div className="ieb">{batchList.map((b) => <Fragment key={b}><span className="iebl">{batchName(b)}</span><span>{b.replace(/\s+/g, "")}</span></Fragment>)}</div><Cp on={cp} text={batchList.join(" / ")} /></div>
                 {closingOnly ? <div className="wsub">{dayWord(r.end_date ?? r.start_date!)}, last day: morning batch only</div> : null}
               </div></div>
             ) : prog === "Inner Engineering" ? (
@@ -574,8 +574,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         ) : (venue || vpin || vmap) ? (
           <>
           <div className="ln phonly vblk"><Ic n="home" /><div style={{ flex: 1, minWidth: 0 }}>
-            <div className="vnh"><b>{venue || vpin}</b><Cp on={cp} text={vcopy} />{canEditAfter && !isInst ? <button type="button" className="chgl" onClick={() => openChg(travel ? "Boarding point" : "Venue")}>Change</button> : null}</div>
-            {(vaddr || (venue && vpin) || vmap) ? <div className="wsub">{vaddrShow}{venue && vpin && !vaddr.includes(vpin) ? <span className="nw">{vaddrShow ? " - " : ""}{vpin}</span> : null}{vmap ? <> <a className="lk vmp" href={vmap} target="_blank" rel="noreferrer"><Ic n="pin" />Map</a></> : null}</div> : null}
+            <div className="vnh"><b>{venue || vpin}</b>{vaddr || (venue && vpin) ? null : <Cp on={cp} text={vcopy} />}{canEditAfter && !isInst ? <button type="button" className="chgl" onClick={() => openChg(travel ? "Boarding point" : "Venue")}>Change</button> : null}</div>
+            {(vaddr || (venue && vpin) || vmap) ? <div className="wsub">{vaddrShow}{venue && vpin && !vaddr.includes(vpin) ? <span className="nw">{vaddrShow ? " - " : ""}{vpin}</span> : null}{vaddr || (venue && vpin) ? <Cp on={cp} text={vcopy} /> : null}{vmap ? <> <a className="lk vmp" href={vmap} target="_blank" rel="noreferrer"><Ic n="pin" />Map</a></> : null}</div> : null}
             {(mlName || mlAddr) && (creative || staff) && status !== "Central" ? <div><button type="button" className="mlt" aria-expanded={showMl} onClick={() => setShowMl(!showMl)}>Malayalam<Ic n="down" /></button></div> : null}
             {mlBox}
           </div></div>
