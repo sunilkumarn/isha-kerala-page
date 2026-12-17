@@ -77,7 +77,7 @@ function dateWords(r: Row) {
   return a[1] === b[1] ? `${a[2]} to ${b[2]} ${MON[b[1] - 1]}` : `${a[2]} ${MON[a[1] - 1]} to ${b[2]} ${MON[b[1] - 1]}`;
 }
 
-function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean }>; children?: React.ReactNode }) {
+function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const d = (r.details ?? {}) as Record<string, unknown>;
   const private_ = /Private institution/i.test(r.program_name);
@@ -89,7 +89,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, childre
   // On phones the details line uses small icons and codes (rupee, gift, globe, lotus, padlock); the words stay for desktop, the open card header, screen readers and tooltips.
   const AUD_ICON: Record<string, string> = { Public: "globe", Meditators: "lotus", Private: "lock" };
   const pmx = (word: string, mark: React.ReactNode) => <span><span className="pmw">{word}</span><span className="pmi" role="img" aria-label={word} title={word}>{mark}</span></span>;
-  const langNode: React.ReactNode = r.language ? r.language : null;
+  const langNode: React.ReactNode = r.language && (ps ?? {})[prog]?.lang !== false ? r.language : null;   // hidden where the program setup does not ask for a language
   const pmParts: React.ReactNode[] = [
     payLbl === "Paid" ? pmx("Paid", <Ic n="rupee" />) : payLbl === "Free" ? pmx("Free", <Ic n="gift" />) : payLbl,
     AUD_ICON[audLbl] ? pmx(audLbl, <Ic n={AUD_ICON[audLbl]} />) : audLbl,
@@ -108,13 +108,16 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, childre
     else if (r.status === "Awaiting Web Update" || r.status === "Web updated") soft = centreSays ? "Assigned by the centre" : `No ${tword}`;
   }
   const showNeed = needT && !r.teacher_id;
-  const showReady = staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r);
   const SEP = <span className="sep"> · </span>;
   const pm = (langNode || pmParts.length) ? <>
     {langNode ? <span className="plang">{langNode}{pmParts.length ? SEP : null}</span> : null}
     {pmParts.length ? <span className="prest hr">{pmParts.map((x, i) => <span key={i}>{i ? SEP : null}{x}</span>)}</span> : null}
   </> : null;
   const rowIcons = pmParts.length ? <span className="rowicons">{pmParts.map((x, i) => <span key={i}>{x}</span>)}</span> : null;
+  // A trip or visit has no teacher; its bottom row shows the boarding point and how many are expected.
+  const boardTxt = String(d.boarding ?? "").trim(), expTxt = String(d.regExpected ?? "").trim();
+  const visNode = staff && !!(d.visitType || boardTxt) && (boardTxt || expTxt) ? <div className="msoft mvis">{boardTxt ? <span><Ic n="pin" />{boardTxt}</span> : null}{expTxt ? <span><Ic n="users" />{expTxt} expected</span> : null}{rowIcons}</div> : null;
+  const showReady = staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r);
   return (
     <div className={`rq ${PK[prog] ?? "IE"}${gone ? " cx" : ""} cmp${sel ? " sel" : ""}`}>
       <div className="top tg" role="button" tabIndex={0} onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter") onPick(); }} title={open ? "Tap to close" : "Tap for details"}>
@@ -126,9 +129,10 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, childre
           <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
           {showCwho && <div className="cwho"><Ic n="person" /><span className="rl">{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} </span><b>{r.teachers!.name}</b>{rowIcons}</div>}
           {showNeed ? <div className="mneedl"><Ic n="person" />Not assigned yet{rowIcons}</div> : null}
+          {visNode}
           {soft ? <div className="msoft"><Ic n="person" />{soft}{rowIcons}</div> : null}
-          {showReady ? <div className="mrdy"><Ic n="send" />Ready to submit for web update{showCwho || showNeed || soft ? null : rowIcons}</div> : null}
-          {!showCwho && !showNeed && !soft && !showReady && (rowIcons || !staff) ? <div className="r3">{!staff ? <Chip s={r.status} sub={webSubmitted(r)} cls="r3c" /> : null}{rowIcons}</div> : null}
+          {showReady ? <div className="mrdy"><Ic n="send" />Ready to submit for web update{showCwho || showNeed || soft || visNode ? null : rowIcons}</div> : null}
+          {!showCwho && !showNeed && !soft && !visNode && !showReady && (rowIcons || !staff) ? <div className="r3">{!staff ? <Chip s={r.status} sub={webSubmitted(r)} cls="r3c" /> : null}{rowIcons}</div> : null}
           {staff && !gone && (r.status === "Awaiting Web Update" || r.status === "Web updated") && d.schedBy === "Ashram" && ((ipub ?? {})[prog] ? d.webOff === true : d.webOn !== true) ? <div className="mwhere"><Ic n="monitor" />Not on internal website</div> : null}
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
@@ -165,7 +169,7 @@ function Home() {
   const [fees, setFees] = useState<Record<string, string>>({});
   const [aud, setAud] = useState<Record<string, string>>({});
   const [ipub, setIpub] = useState<Record<string, boolean>>({});
-  const [psi, setPsi] = useState<Record<string, { assign: string; need: boolean; say: boolean }>>({});
+  const [psi, setPsi] = useState<Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>>({});
   const [acts, setActs] = useState<Act[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -234,7 +238,7 @@ function Home() {
     const setupQ = cached("ps-basic", async () => {
       const r = await supabase.from("program_setup").select("*");
       if (r.error) throw new Error(r.error.message);
-      return ((r.data ?? []) as { name: string; fee: string | null; audience?: string | null; internal_portal?: boolean | null; assignment: string | null; form_group?: string | null; capabilities?: string[] | null; centre_can_say_assigned?: boolean | null }[]).map((x) => ({ name: x.name, need: (x.capabilities ?? []).length > 0, say: !!x.centre_can_say_assigned, fee: x.fee, audience: x.audience ?? null, internal_portal: !!x.internal_portal, assignment: x.assignment, form_group: x.form_group ?? null }));
+      return ((r.data ?? []) as { name: string; fee: string | null; audience?: string | null; internal_portal?: boolean | null; assignment: string | null; form_group?: string | null; capabilities?: string[] | null; centre_can_say_assigned?: boolean | null; ask_language?: boolean | null }[]).map((x) => ({ name: x.name, need: (x.capabilities ?? []).length > 0, say: !!x.centre_can_say_assigned, lang: (x as { ask_language?: boolean | null }).ask_language !== false, fee: x.fee, audience: x.audience ?? null, internal_portal: !!x.internal_portal, assignment: x.assignment, form_group: x.form_group ?? null }));
     }).catch(() => null);
     const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
     const [{ data, error }, setup, a] = await Promise.all([reqQ, setupQ, actQ]);
@@ -249,8 +253,8 @@ function Home() {
       const m: Record<string, string> = {}, au: Record<string, string> = {}, ip: Record<string, boolean> = {};
       setup.forEach((x) => { if (x.fee) m[x.name] = x.fee; if (x.audience) au[x.name] = x.audience; ip[x.name] = !!x.internal_portal; });
       setFees(m); setAud(au); setIpub(ip);
-      const pi: Record<string, { assign: string; need: boolean; say: boolean }> = {};
-      setup.forEach((x) => { pi[x.name] = { assign: x.assignment ?? "Optional", need: !!x.need, say: !!x.say }; });
+      const pi: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }> = {};
+      setup.forEach((x) => { pi[x.name] = { assign: x.assignment ?? "Optional", need: !!x.need, say: !!x.say, lang: x.lang }; });
       setPsi(pi);
     }
     if (admin && slim) {

@@ -2478,3 +2478,9 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .msoft{display:none}
 /* A chip that is hidden stays hidden (the consistent-status rule above forces display on every chip) */
 @media(max-width:719px){.sch .rq.cmp:not(.sel) .rt2 .stc.mhide{display:none!important}}
+/* Visit row: boarding point and expected number, quiet like the other detail lines */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .mid>.mvis{gap:14px!important;flex-wrap:nowrap;min-width:0}
+  .sch .rq.cmp:not(.sel) .mid>.mvis>span:not(.rowicons){display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sch .rq.cmp:not(.sel) .mid>.mvis .rowicons{margin-left:auto;flex:none}
+}
