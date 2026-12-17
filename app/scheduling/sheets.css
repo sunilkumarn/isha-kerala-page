@@ -2484,3 +2484,25 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .rq.cmp:not(.sel) .mid>.mvis>span:not(.rowicons){display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sch .rq.cmp:not(.sel) .mid>.mvis .rowicons{margin-left:auto;flex:none}
 }
+
+/* Venue block: the same layout on desktop as on phones (name and one copy icon, address with the pincode last and the Map link, then the Malayalam button) */
+@media(min-width:720px){
+  .sch .pdp .ln.vblk{display:flex!important}
+  .sch .pdp .vnh{display:flex;align-items:baseline;gap:8px}
+  .sch .pdp .vnh b{font-weight:600}
+  .sch .pdp .nw{white-space:nowrap}
+  .sch .pdp a.vmp{display:inline-flex!important;align-items:center;gap:3px;white-space:nowrap;vertical-align:baseline;font-weight:600}
+  .sch .pdp a.vmp .ic,.sch .pdp a.vmp svg{display:inline-block!important;flex:none;width:16px;height:16px;margin:0!important;vertical-align:middle}
+  .sch .pdp .mlt{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--ac);font-weight:600;font-size:14px;min-height:0;padding:8px 0 4px;cursor:pointer}
+  .sch .pdp .mlt .ic{width:16px;height:16px}
+  .sch .pdp .mlt[aria-expanded="true"] .ic{transform:rotate(180deg)}
+}
+@media(min-width:720px){.sch .pdp .ln.vblk .mlt{padding:8px 0 4px!important;min-height:0!important}}
+/* Copy buttons: the batch times button sits clear of the times, centred on both rows; the venue button follows the pincode with a gap before the Map link */
+.sch .pdp .info .ln .ieb+.cpi{margin:0;align-self:center}
+.sch .pdp .ln.vblk .wsub .cpi{margin:-6px 14px -6px 6px}
+/* Venue address: the copy button and the Map link must not make their line taller, so wrapped address lines stay close together */
+.sch .pdp .ln.vblk .wsub{line-height:1.4}
+.sch .pdp .ln.vblk .wsub .cpi{margin:-8px 0 -8px 6px!important;vertical-align:middle}
+.sch .pdp .ln.vblk .wsub a.vmp{min-height:0!important;line-height:1.2;padding:0!important;margin:0 0 0 14px!important}
+.sch .pdp .ln.vblk .wsub a.vmp{position:relative;top:2px}

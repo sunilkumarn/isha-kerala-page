@@ -346,10 +346,12 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     ? <> · <button type="button" className="mll" title={[mlName, mlAddr].filter(Boolean).join(" · ")} aria-expanded={showMl} onClick={() => setShowMl(!showMl)}>Malayalam</button></>
     : null;
   // A small disclosure under the venue line: the Malayalam name and address with copy icons. No card.
+  const mlPin = isInst ? S(instD?.ip) : isVisitRow ? "" : flat(d.pincode) || (r.venues?.pincode ?? "").trim();   // the pincode, shown with the Malayalam address
+  const mlAddrPin = mlAddr ? (mlPin && !mlAddr.includes(mlPin) ? `${mlAddr.replace(/[\s,;.\-]+$/, "")} - ${mlPin}` : mlAddr) : "";
   const mlBox = showMl && (mlName || mlAddr) ? (
     <span className="mlx" lang="ml">
-      {mlName ? <span className="mlr"><span>{mlName}</span><Cp on text={mlName} /></span> : null}
-      {mlAddr ? <span className="mlr"><span>{mlAddr}</span><Cp on text={mlAddr} /></span> : null}
+      {mlName ? <span className="mlr"><span>{mlName}</span>{mlAddr ? null : <Cp on text={mlName} />}</span> : null}
+      {mlAddr ? <span className="mlr"><span>{mlAddrPin}</span><Cp on text={[mlName, mlAddrPin].filter(Boolean).join(", ")} /></span> : null}
     </span>
   ) : null;
   const venueOk = travel || isInst || venueOpt || !!r.venue_id || !!typedVenue;
@@ -400,6 +402,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const { error } = await supabase.from("requests").update(patch).eq("id", id);
     if (error) { setError(error.message); setBusy(false); return; }
     await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: (toWeb ? `Confirmed. Foundation program, internal website ${pubOn ? "on" : "off"}` : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)") + overrides, changes: patch });
+    await supabase.rpc("sync_venue_from_request", { p_request: id });   // the pincode and map link on the request update the venue (does nothing until the database function exists)
     if (direct) {
       const pub = await supabase.rpc("publish_request", { p_request: id });
       if (pub.error) {
@@ -472,11 +475,14 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     : temple ? [!creative && expected ? `${expected} expected` : ""]
     : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, creative ? "" : inst ? "Private" : hasPriv ? "Public" : "", !creative && expected ? `${expected} expected` : ""]
   ).filter(Boolean).join(" · ");
-  const venue = r.venues?.name ?? flat(d.venueText);
+  const venue = (r.venues?.name ?? flat(d.venueText)).replace(/[\s,;.]+$/, "");   // a name saved with a trailing comma shows without it
   const vaddr = venueAddr(r.venues?.name, r.venues?.address) || (!r.venue_id ? flat(d.venueAddress) : "");
   // The pincode and map link: what was saved on this request, else the venue list's current value (the venue may have been completed after the request was made).
   const vpin = flat(d.pincode) || (r.venues?.pincode ?? "").trim();
   const vmap = String(d.map || r.venues?.google_maps_url || "");   // the venue's full address, shown under its name so it can be copied into a poster
+  const vaddrShow = vaddr.replace(/[\s,;.\-]+$/, "");   // address as shown: no dangling comma, so "address - pincode" reads cleanly
+  // One copy button for the whole place: name, address and pincode, exactly as shown.
+  const vcopy = [venue || vpin, [vaddrShow, venue && vpin && !vaddr.includes(vpin) ? vpin : ""].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
   const hall = d.hallBooked === "Yes" ? "y" : d.hallBooked === "No" ? "n" : "";
   const hallReq = status === "Submitted" && d.hallBooked === "No" && !visit && !temple;
   const cre = persons(S(d.creativeName), S(d.creativePhone)).filter((x) => x.name || x.phones.length);
@@ -541,9 +547,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             </div></div>
             {batchList.length > 0 ? (
               <div className="ln"><Ic n="clock" /><div>
-                <div className="ieb">{batchList.map((b) => <Fragment key={b}><span className="iebl">{batchName(b)}</span><span>{b.replace(/\s+/g, "")}</span></Fragment>)}</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}><div className="ieb">{batchList.map((b) => <Fragment key={b}><span className="iebl">{batchName(b)}</span><span>{b.replace(/\s+/g, "")}</span></Fragment>)}</div><Cp on={cp} text={batchList.join(" / ")} /></div>
                 {closingOnly ? <div className="wsub">{dayWord(r.end_date ?? r.start_date!)}, last day: morning batch only</div> : null}
-                <Cp on={cp} text={batchList.join(" / ")} />
               </div></div>
             ) : prog === "Inner Engineering" ? (
               <div className="ln"><Ic n="clock" /><div><span className="sub">Batch times not recorded</span>{staff && !creative && status === "Submitted" ? <> · <Link href={`/scheduling/${id}/edit`} className="lk">Add batches</Link></> : null}</div></div>
@@ -558,23 +563,22 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{d.map ? <> · <a className="lk" href={S(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}{mlLink}{mlBox}</div></div>
         ) : inst ? (
           <>
-            <div className="ln"><Ic n="user" /><div><span className="xk">Institution:</span> <b>{inst.in}</b><Cp on={cp} text={S(inst.in)} />{[inst.ia, inst.ip].filter(Boolean).length ? ` · ${[inst.ia, inst.ip].filter(Boolean).join(" · ")}` : ""}<Cp on={cp} text={S(inst.ia)} /></div></div>
+            <div className="ln"><Ic n="user" /><div><span className="xk">Institution:</span> <b>{inst.in}</b>{[inst.ia, inst.ip].filter(Boolean).length ? ` · ${[inst.ia, inst.ip].filter(Boolean).join(" · ")}` : ""}<Cp on={cp} text={[S(inst.in), S(inst.ia), S(inst.ip)].filter(Boolean).join(", ")} /></div></div>
             <div className="ln"><Ic n="pin" /><div><span className="xk">Venue:</span> {isInst
               ? <b>Same as the institution</b>
-              : <><b>{venue || "Not decided yet"}</b><Cp on={cp} text={S(venue)} />{vpin ? ` · ${vpin}` : ""}{vmap ? <> · <a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a></> : null}</>}
-              {isInst && inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={S(inst.im)} /></> : null}{mlLink}{!isInst && vaddr ? <div className="wsub">{vaddr}<Cp on={cp} text={vaddr} /></div> : null}{mlBox}</div></div>
+              : <><b>{venue || "Not decided yet"}</b>{vcopy ? <Cp on={cp} text={vcopy} /> : null}{vmap ? <> · <a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a></> : null}</>}
+              {isInst && inst.im ? <> · <a className="lk" href={inst.im} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={S(inst.im)} /></> : null}{mlLink}{!isInst && (vaddr || (venue && vpin)) ? <div className="wsub">{vaddrShow}{venue && vpin && !vaddr.includes(vpin) ? <span className="nw">{vaddrShow ? " - " : ""}{vpin}</span> : null}</div> : null}{mlBox}</div></div>
           </>
         ) : temple ? (
           <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : (venue || vpin || vmap) ? (
           <>
-          <div className="ln phonly"><Ic n="home" /><div style={{ flex: 1, minWidth: 0 }}>
-            <div className="vnh"><b>{venue || vpin}</b><Cp on={cp} text={S(venue)} />{canEditAfter && !isInst ? <button type="button" className="chgl" onClick={() => openChg(travel ? "Boarding point" : "Venue")}>Change</button> : null}</div>
-            {(vaddr || (venue && vpin) || vmap) ? <div className="wsub">{vaddr}{venue && vpin && !vaddr.includes(vpin) ? <span className="nw">{vaddr ? " - " : ""}{vpin}</span> : null}{vaddr ? <Cp on={cp} text={vaddr} /> : null}{vmap ? <> <a className="lk vmp" href={vmap} target="_blank" rel="noreferrer"><Ic n="pin" />Map</a></> : null}</div> : null}
+          <div className="ln phonly vblk"><Ic n="home" /><div style={{ flex: 1, minWidth: 0 }}>
+            <div className="vnh"><b>{venue || vpin}</b>{vaddr || (venue && vpin) ? null : <Cp on={cp} text={vcopy} />}{canEditAfter && !isInst ? <button type="button" className="chgl" onClick={() => openChg(travel ? "Boarding point" : "Venue")}>Change</button> : null}</div>
+            {(vaddr || (venue && vpin) || vmap) ? <div className="wsub">{vaddrShow}{venue && vpin && !vaddr.includes(vpin) ? <span className="nw">{vaddrShow ? " - " : ""}{vpin}</span> : null}{vaddr || (venue && vpin) ? <Cp on={cp} text={vcopy} /> : null}{vmap ? <> <a className="lk vmp" href={vmap} target="_blank" rel="noreferrer"><Ic n="pin" />Map</a></> : null}</div> : null}
             {(mlName || mlAddr) && (creative || staff) && status !== "Central" ? <div><button type="button" className="mlt" aria-expanded={showMl} onClick={() => setShowMl(!showMl)}>Malayalam<Ic n="down" /></button></div> : null}
             {mlBox}
           </div></div>
-          <div className="ln dskonly"><Ic n="pin" /><div>{[venue, vpin].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{vmap ? <><span className="mlk">{venue || vpin ? " · " : ""}<a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a></span><Cp on={cp} text={vmap} /></> : null}{mlLink}{vaddr ? <div className="wsub">{vaddr}<Cp on={cp} text={vaddr} /></div> : null}{mlBox}</div>{vmap ? <a className="mbtn" href={vmap} target="_blank" rel="noreferrer">Map</a> : null}</div>
           </>
         ) : null}
         {!!(phone1 || d.contact2) && (
