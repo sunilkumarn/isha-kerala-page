@@ -346,10 +346,12 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     ? <> · <button type="button" className="mll" title={[mlName, mlAddr].filter(Boolean).join(" · ")} aria-expanded={showMl} onClick={() => setShowMl(!showMl)}>Malayalam</button></>
     : null;
   // A small disclosure under the venue line: the Malayalam name and address with copy icons. No card.
+  const mlPin = isInst ? S(instD?.ip) : isVisitRow ? "" : flat(d.pincode) || (r.venues?.pincode ?? "").trim();   // the pincode, shown with the Malayalam address
+  const mlAddrPin = mlAddr ? (mlPin && !mlAddr.includes(mlPin) ? `${mlAddr.replace(/[\s,;.\-]+$/, "")} - ${mlPin}` : mlAddr) : "";
   const mlBox = showMl && (mlName || mlAddr) ? (
     <span className="mlx" lang="ml">
-      {mlName ? <span className="mlr"><span>{mlName}</span><Cp on text={mlName} /></span> : null}
-      {mlAddr ? <span className="mlr"><span>{mlAddr}</span><Cp on text={mlAddr} /></span> : null}
+      {mlName ? <span className="mlr"><span>{mlName}</span>{mlAddr ? null : <Cp on text={mlName} />}</span> : null}
+      {mlAddr ? <span className="mlr"><span>{mlAddrPin}</span><Cp on text={[mlName, mlAddrPin].filter(Boolean).join(", ")} /></span> : null}
     </span>
   ) : null;
   const venueOk = travel || isInst || venueOpt || !!r.venue_id || !!typedVenue;
@@ -400,6 +402,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const { error } = await supabase.from("requests").update(patch).eq("id", id);
     if (error) { setError(error.message); setBusy(false); return; }
     await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: (toWeb ? `Confirmed. Foundation program, internal website ${pubOn ? "on" : "off"}` : direct ? "Confirmed and published to website" : "Confirmed (no web update needed)") + overrides, changes: patch });
+    await supabase.rpc("sync_venue_from_request", { p_request: id });   // the pincode and map link on the request update the venue (does nothing until the database function exists)
     if (direct) {
       const pub = await supabase.rpc("publish_request", { p_request: id });
       if (pub.error) {
@@ -571,13 +574,12 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : (venue || vpin || vmap) ? (
           <>
-          <div className="ln phonly"><Ic n="home" /><div style={{ flex: 1, minWidth: 0 }}>
+          <div className="ln phonly vblk"><Ic n="home" /><div style={{ flex: 1, minWidth: 0 }}>
             <div className="vnh"><b>{venue || vpin}</b><Cp on={cp} text={vcopy} />{canEditAfter && !isInst ? <button type="button" className="chgl" onClick={() => openChg(travel ? "Boarding point" : "Venue")}>Change</button> : null}</div>
             {(vaddr || (venue && vpin) || vmap) ? <div className="wsub">{vaddrShow}{venue && vpin && !vaddr.includes(vpin) ? <span className="nw">{vaddrShow ? " - " : ""}{vpin}</span> : null}{vmap ? <> <a className="lk vmp" href={vmap} target="_blank" rel="noreferrer"><Ic n="pin" />Map</a></> : null}</div> : null}
             {(mlName || mlAddr) && (creative || staff) && status !== "Central" ? <div><button type="button" className="mlt" aria-expanded={showMl} onClick={() => setShowMl(!showMl)}>Malayalam<Ic n="down" /></button></div> : null}
             {mlBox}
           </div></div>
-          <div className="ln dskonly"><Ic n="pin" /><div>{venue || vpin}<Cp on={cp} text={vcopy} />{vmap ? <><span className="mlk">{venue || vpin ? " · " : ""}<a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a></span><Cp on={cp} text={vmap} /></> : null}{mlLink}{vaddr || (venue && vpin) ? <div className="wsub">{vaddrShow}{venue && vpin && !vaddr.includes(vpin) ? <span className="nw">{vaddrShow ? " - " : ""}{vpin}</span> : null}</div> : null}{mlBox}</div>{vmap ? <a className="mbtn" href={vmap} target="_blank" rel="noreferrer">Map</a> : null}</div>
           </>
         ) : null}
         {!!(phone1 || d.contact2) && (

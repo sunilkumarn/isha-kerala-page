@@ -2484,3 +2484,17 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .rq.cmp:not(.sel) .mid>.mvis>span:not(.rowicons){display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sch .rq.cmp:not(.sel) .mid>.mvis .rowicons{margin-left:auto;flex:none}
 }
+
+/* Venue block: the same layout on desktop as on phones (name and one copy icon, address with the pincode last and the Map link, then the Malayalam button) */
+@media(min-width:720px){
+  .sch .pdp .ln.vblk{display:flex!important}
+  .sch .pdp .vnh{display:flex;align-items:baseline;gap:8px}
+  .sch .pdp .vnh b{font-weight:600}
+  .sch .pdp .nw{white-space:nowrap}
+  .sch .pdp a.vmp{display:inline-flex!important;align-items:center;gap:3px;white-space:nowrap;vertical-align:baseline;font-weight:600}
+  .sch .pdp a.vmp .ic,.sch .pdp a.vmp svg{display:inline-block!important;flex:none;width:16px;height:16px;margin:0!important;vertical-align:middle}
+  .sch .pdp .mlt{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--ac);font-weight:600;font-size:14px;min-height:0;padding:8px 0 4px;cursor:pointer}
+  .sch .pdp .mlt .ic{width:16px;height:16px}
+  .sch .pdp .mlt[aria-expanded="true"] .ic{transform:rotate(180deg)}
+}
+@media(min-width:720px){.sch .pdp .ln.vblk .mlt{padding:8px 0 4px!important;min-height:0!important}}

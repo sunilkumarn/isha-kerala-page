@@ -304,7 +304,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   };
   const pickVenue = (id: string) => {
     const v = venues.find((x) => x.id === id);
-    setS((p) => ({ ...p, venueId: id, pin: v?.pincode ?? "", map: v?.google_maps_url ?? "" }));
+    // The pincode and map link follow the venue only while the person has not typed their own: a typed value is kept when the venue is picked or changed.
+    setS((p) => {
+      const old = venues.find((x) => x.id === p.venueId);
+      const keepPin = p.pin.trim() !== "" && p.pin.trim() !== (old?.pincode ?? "").trim();
+      const keepMap = p.map.trim() !== "" && p.map.trim() !== (old?.google_maps_url ?? "").trim();
+      return { ...p, venueId: id, pin: keepPin ? p.pin : (v?.pincode ?? ""), map: keepMap ? p.map : (v?.google_maps_url ?? "") };
+    });
   };
   const toggleHatha = (name: string, on: boolean) =>
     setS((p) => ({ ...p, practices: { ...p.practices, [name]: { start: "", end: "", from: "", to: "", ...(p.practices[name] as Practice | undefined), on } } }));
