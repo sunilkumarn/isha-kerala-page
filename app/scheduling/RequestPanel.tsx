@@ -147,6 +147,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [slPlain, setSlPlain] = useState("");                // when not: the plain registration link for this request
   const [slWarn, setSlWarn] = useState<{ k: "main" | "used"; t: string } | null>(null);
   const slAck = useRef({ main: false, used: false });
+  const slInit = useRef("");                          // which request and saved link the picker was last set up for
   const slLast = useRef("");                          // the last link the app suggested, so a typed link is never overwritten
   const [rlOpen, setRlOpen] = useState(false);
   const [rlVal, setRlVal] = useState("");
@@ -278,7 +279,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   };
   useEffect(() => {
     if ((!askAshram && !showSl) || !slKind) return;
-    setSlLoaded(false);
+    const initKey = `${r.id}|${slKind}|${slSaved}`;
+    const first = slInit.current !== initKey;   // only the first time: opening the dialog must not wipe what was already typed
+    if (first) setSlLoaded(false);
     (async () => {
       // The centre's towns are the same list the request form offers for "Place"; one small extra read, only while this picker is open.
       const [{ data }, tw] = await Promise.all([
@@ -291,6 +294,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       const c = all.filter((x) => x.kind === slKind).map((x) => ({ place: x.place, url: x.url }));
       setSlCands(c);
       setSlPlaces(Array.from(new Set([...(place0 ? [place0] : []), ...townNames, ...all.map((x) => x.place).filter(Boolean)])));
+      if (!first) { setSlLoaded(true); return; }
+      slInit.current = initKey;
       const pre = slSaved || (place0 ? c.find((x) => x.place.toLowerCase() === place0.toLowerCase())?.url : "") || c.find((x) => !x.place)?.url || c[0]?.url || "";
       const sug = slSuggestFor(place0);
       slLast.current = sug;
@@ -346,7 +351,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         }
       }
     }
-    await supabase.from("requests").update({ details: { ...d, shortLink: url } }).eq("id", id);
+    // One link everywhere: the short link is also the request's registration link, so an older plain link can never disagree with it.
+    await supabase.from("requests").update({ details: { ...d, shortLink: url, regLink: url } }).eq("id", id);
     if (slNew) {
       await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: slPlace.trim(), url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
     }
@@ -788,7 +794,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         }
         const visitRows: React.ReactNode[] = [];
         if (visit && d.fee) visitRows.push(<div className="ln" key="vf"><Ic n="rupee" /><div><span className="xk">Fee, set by the centre:</span> <b>{inr(d.fee)} per person</b></div></div>);
-        if (d.regLink && !rlEditor) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={fixUrl(S(d.regLink))} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
+        if (d.regLink && !rlEditor && !showSl) visitRows.push(<div className="ln" key="vr"><Ic n="ext" /><div><a className="lk" href={fixUrl(S(d.regLink))} target="_blank" rel="noreferrer">{S(d.regLink).replace(/^https?:\/\//, "")}</a></div></div>);
         const sec = (title: string, body: React.ReactNode[]) => (body.length ? <div className="xg" key={title}><div className="xh">{title}</div>{body}</div> : null);
         const secs = [
           sec("Program", progRows), sec("Visit", visitRows),
