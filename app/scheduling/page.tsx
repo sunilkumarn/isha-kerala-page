@@ -77,7 +77,7 @@ function dateWords(r: Row) {
   return a[1] === b[1] ? `${a[2]} to ${b[2]} ${MON[b[1] - 1]}` : `${a[2]} ${MON[a[1] - 1]} to ${b[2]} ${MON[b[1] - 1]}`;
 }
 
-function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; children?: React.ReactNode }) {
+function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const d = (r.details ?? {}) as Record<string, unknown>;
   const private_ = /Private institution/i.test(r.program_name);
@@ -104,7 +104,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, children }:
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
         {open ? <HeadTop r={r} staff={staff} /> : null}
-        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
+        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}${fs.dup ? " dup" : ""}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
       </div>
       {children}
     </div>
@@ -179,7 +179,7 @@ function Home() {
     const h = hathaCheck(ctx, r);
     if (h) return { ok: h.ok, text: h.ok ? "Covers expenses" : "Does not cover expenses" };
     const i = ieCheck(ctx, r);
-    if (i) return { ok: i.ok, text: i.ok ? "Covers expenses" : "Hall rent above the limit" };
+    if (i) return { ok: i.ok, text: i.ok ? "Covers expenses" : "Hall rent above the limit", dup: true };   // dup: the details already show the limit chip with the same verdict
     return null;
   };
 

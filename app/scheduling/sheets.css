@@ -2375,3 +2375,14 @@ html:has(.sch){scrollbar-gutter:stable}
 @media(max-width:719px) and (prefers-color-scheme:light){
   .sch .rq.cmp:not(.sel) .prog .pm{color:#66748A}
 }
+
+/* Open request on phones: for a check whose verdict is already the chip in the details (the Inner Engineering hall rent limit) the header does not repeat it; the Hatha line stays because its chip says something different. The list card keeps its one-line summary. */
+@media(max-width:719px){
+  .sch .rq.cmp.sel>.top .rt2 .fsm.dup{display:none!important}
+}
+
+/* Map link: the pin and the word stay on one line. The app's base styles make every svg a block, which pushed "Map" under the pin. */
+@media(max-width:719px){
+  .sch .pdp a.vmp{display:inline-flex!important;align-items:center;gap:3px;white-space:nowrap;vertical-align:baseline}
+  .sch .pdp a.vmp .ic,.sch .pdp a.vmp svg{display:inline-block!important;flex:none;width:16px;height:16px;margin:0!important;vertical-align:middle}
+}
