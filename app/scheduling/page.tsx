@@ -1,5 +1,6 @@
 "use client";
 
+import { KW, isKw } from "./CityOptions";
 import Link from "next/link";
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -315,7 +316,13 @@ function Home() {
     return () => el?.classList.remove("mdp");
   }, [wide, tab, shown.length]);
 
-  const centres = useMemo(() => Array.from(new Set(base.map((r) => r.cities?.name).filter(Boolean) as string[])).sort(), [base]);
+  const centres = useMemo(() => Array.from(new Set(base.map((r) => r.cities?.name).filter(Boolean) as string[])).sort((a, b) => Number(isKw(a)) - Number(isKw(b)) || a.localeCompare(b)), [base]);
+  const centreOpts = centres.some(isKw) ? (
+    <>
+      <optgroup label="Centres">{centres.filter((c) => !isKw(c)).map((c) => <option key={c}>{c}</option>)}</optgroup>
+      <optgroup label={KW}>{centres.filter(isKw).map((c) => <option key={c}>{c}</option>)}</optgroup>
+    </>
+  ) : centres.map((c) => <option key={c}>{c}</option>);
   const hint: Record<string, string> = {
     req: `${base.filter((r) => !r.teacher_id).length} to assign and confirm, ${base.filter((r) => r.teacher_id).length} to confirm. Oldest request first. Choosing the person and pressing Confirm is one step.`,
     conf: "Confirmed by the scheduler, waiting for the web update person. Ashram programs show Submitted for web update once entered in the portal, and stay here until marked web updated. Soonest program first.",
@@ -495,7 +502,7 @@ function Home() {
               <label className="fsel"><span>Centre</span>
                 <select aria-label="Centre" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
                   <option value="">All</option>
-                  {centres.map((c) => <option key={c}>{c}</option>)}
+                  {centreOpts}
                 </select></label>
               <span className="fchs">{chips}</span>
             </div>
@@ -516,7 +523,7 @@ function Home() {
                 <label className="mfl"><span>Centre</span>
                   <select aria-label="Centre" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
                     <option value="">All centres</option>
-                    {centres.map((c) => <option key={c}>{c}</option>)}
+                    {centreOpts}
                   </select></label>
                 <label className="mfl"><span>Sort by</span>
                   <select aria-label="Sort by" value={sortBy} onChange={(e) => { setSortBy(e.target.value === "date" ? "date" : e.target.value === "chg" ? "chg" : "new"); setPage(0); setSel(""); }}>

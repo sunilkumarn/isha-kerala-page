@@ -6,7 +6,7 @@ import Pager from "../Pager";
 import { Ic } from "../Icons";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES } from "@/lib/scheduling";
-import { DORDER, useDistricts } from "../CityOptions";
+import { DORDER, KW, isKw, useDistricts } from "../CityOptions";
 import { shortNames } from "@/lib/shortName";
 
 type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
@@ -134,8 +134,8 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
     return r ? `${r.program_name} at ${cityName.get(r.city_id) ?? "a centre"}` : null;
   };
 
-  const order = [...DORDER, "Other"];
-  const dOf = (c: City) => districts[c.id] || "Other";
+  const order = [...DORDER, "Other", KW];
+  const dOf = (c: City) => (isKw(c.name) ? KW : districts[c.id] || "Other");
   const sun = useMemo(() => sundays(ym), [ym]);
 
   /** Centres on a Sunday: the ones marked, plus any with a plan or a request that day. */
