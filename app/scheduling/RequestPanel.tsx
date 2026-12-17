@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, kindLabel, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { useMe } from "./MeContext";
@@ -75,8 +75,8 @@ function Cp({ text, on }: { text: string; on: boolean }) {
 /** One choice for this request: an icon and name on the left, a joined switch on the right, a quiet note and an amber flag underneath. */
 function ChoiceRow({ icon, label, note, flag, first, children }: { icon: string; label: string; note?: string; flag?: string; first?: boolean; children: React.ReactNode }) {
   return (
-    <div style={{ padding: "10px 0", borderTop: first ? 0 : "1px solid var(--line)" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+    <div className="mcr" style={{ padding: "10px 0", borderTop: first ? 0 : "1px solid var(--line)" }}>
+      <div className="mcrh" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600, fontSize: 13 }}><Ic n={icon} />{label}</span>
         {children}
       </div>
@@ -87,7 +87,7 @@ function ChoiceRow({ icon, label, note, flag, first, children }: { icon: string;
 }
 function Seg({ opts, value, onPick, disabled }: { opts: [string, string][]; value: string; onPick: (v: string) => void; disabled?: boolean }) {
   return (
-    <span role="radiogroup" style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 8, overflow: "hidden" }}>
+    <span role="radiogroup" className="mseg" style={{ display: "inline-flex", border: "1px solid var(--line)", borderRadius: 8, overflow: "hidden" }}>
       {opts.map(([v, t], i) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} disabled={disabled} onClick={() => onPick(v)}
           style={{ minHeight: 34, padding: "0 14px", border: 0, borderLeft: i ? "1px solid var(--line)" : 0, borderRadius: 0, fontSize: 13, fontWeight: value === v ? 600 : 400, background: value === v ? "#E3EDFC" : "transparent", color: value === v ? "#12356F" : "var(--mut)" }}>{t}</button>
@@ -161,6 +161,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [, setCx] = useState<null | "Cancelled" | "Postponed">(null);
   const [why, setWhy] = useState("");
   const [showHist, setShowHist] = useState(false);
+  const [mmOpen, setMmOpen] = useState(false); // phone: the More sheet
   const [busy, setBusy] = useState(false);
   const [delAsk, setDelAsk] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -475,7 +476,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const closingOnly = d.closingMorning === true || d.closingMorning === "Yes";
   const copyAll = () => {
     const txt = buildCopyText({
-      title: progTitle(prog, r as never), centre: centreLabel(r), status, reason, start: r.start_date, end: r.end_date, language: r.language,
+      title: progTitle(prog, r as never), centre: creativeCentre(r), status, reason, start: r.start_date, end: r.end_date, language: r.language,
       ishanga: r.teachers?.name ?? "", teacherRole: who, visit, hatha, venueName: venue, venueAddr: vaddr, pincode: vpin, map: vmap,
       mlName: S(mlName), mlAddr: S(mlAddr), institutionSame: isInst, details: d as Record<string, unknown>,
     });
@@ -485,7 +486,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   return (
     <div className={`rq pdp ${PKEY[baseName(r.program_name)] ?? "IE"}`}>
       <div className="pdh">
-        <div className="pdt"><b>{progTitle(prog, r as never)} · {centreLabel(r)}</b>
+        <div className="pdt"><b>{progTitle(prog, r as never)} · {creative ? creativeCentre(r) : centreLabel(r)}</b>
           <div className="pdr">
             {creative && status !== "Central" ? <button type="button" className="cpall" onClick={copyAll} aria-label="Copy details for WhatsApp" title="Copy all details as a WhatsApp message"><Ic n={copied ? "check" : "copy"} />{copied ? "Copied" : "Copy details"}</button> : null}
             {(() => {
@@ -529,9 +530,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                 <Cp on={cp} text={batchList.join(" / ")} />
               </div></div>
             ) : prog === "Inner Engineering" ? (
-              <div className="ln"><Ic n="clock" /><div><span className="sub">Batch times not recorded</span>{staff && !creative ? <> · <Link href={`/scheduling/${id}/edit`} className="lk">Add batches</Link></> : null}</div></div>
+              <div className="ln"><Ic n="clock" /><div><span className="sub">Batch times not recorded</span>{staff && !creative && status === "Submitted" ? <> · <Link href={`/scheduling/${id}/edit`} className="lk">Add batches</Link></> : null}</div></div>
             ) : S(d.timeFrom) ? (
               <div className="ln"><Ic n="clock" /><div>{S(d.timeTo) ? `${tm(S(d.timeFrom))} to ${tm(S(d.timeTo))}` : `From ${tm(S(d.timeFrom))}`}</div></div>
+            ) : !temple && status !== "Central" ? (
+              <div className="ln"><Ic n="clock" /><div><span className="sub">Time not given</span>{staff && !creative && status === "Submitted" ? <span className="mlk"> · <Link href={`/scheduling/${id}/edit`} className="lk">Add time</Link></span> : null}</div>{staff && !creative && status === "Submitted" ? <Link href={`/scheduling/${id}/edit`} className="mbtn">Add time</Link> : null}</div>
             ) : null}
           </>
         )}
@@ -548,10 +551,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         ) : temple ? (
           <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : (venue || vpin || vmap) ? (
-          <div className="ln"><Ic n="pin" /><div>{[venue, vpin].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{vmap ? <>{venue || vpin ? " · " : ""}<a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={vmap} /></> : null}{mlLink}{vaddr ? <div className="wsub">{vaddr}<Cp on={cp} text={vaddr} /></div> : null}{mlBox}</div></div>
+          <div className="ln"><Ic n="pin" /><div>{[venue, vpin].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{vmap ? <><span className="mlk">{venue || vpin ? " · " : ""}<a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a></span><Cp on={cp} text={vmap} /></> : null}{mlLink}{vaddr ? <div className="wsub">{vaddr}<Cp on={cp} text={vaddr} /></div> : null}{mlBox}</div>{vmap ? <a className="mbtn" href={vmap} target="_blank" rel="noreferrer">Map</a> : null}</div>
         ) : null}
         {!!(phone1 || d.contact2) && (
-          <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div></div>
+          <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div>{phone1 ? <a className="mbtn" href={`tel:${phone1.replace(/[^0-9+]/g, "")}`}>Call</a> : null}</div>
         )}
         {cre.map((p, i) => <div className="ln" key={`cd${i}`}><Ic n="phone" /><div><span className="xk">Creative delivery:</span> {p.name} {p.phones.map((n) => <span key={n}>{n}{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)}
         {sched && (inst?.ic || inst?.iv) && <div className="ln"><Ic n="user" /><div>{inst?.ic ? `Institution contact: ${inst.ic}${inst.iph ? ` · ${inst.iph}` : ""}` : ""}{inst?.ic && inst?.iv ? ", " : ""}{inst?.iv ? `volunteer: ${inst.iv}${inst.ivp ? ` · ${inst.ivp}` : ""}` : ""}</div></div>}
@@ -687,7 +690,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             {sched && status === "Submitted" && (
               <div style={{ marginTop: 14 }}>
                 <div className="sub" style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}><Ic n="sliders" />Choices for this request</div>
-                <div style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "0 12px", background: "var(--card)" }}>
+                <div className="mchb" style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "0 12px", background: "var(--card)" }}>
                   <ChoiceRow first icon="building" label="Registration" note={centreBy ? `The centre chose ${byName(centreBy)}.` : undefined} flag={centreBy && by !== centreBy ? "Differs from the centre's choice" : undefined}>
                     <Seg disabled={busy} value={by} opts={[["Centre", "Centre program"], ["Ashram", "Foundation program"]]} onPick={(v) => { setAskOver(false); setDraft((q) => ({ ...q, schedBy: v })); }} />
                   </ChoiceRow>
@@ -759,7 +762,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       />
 
       <ContactChange part="row" r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)} />
-          <ChangeRow icon="usercheck" label={who} value={r.teacher_id ? lookup(r.teacher_id) ?? "" : "Not assigned"} action={r.teacher_id ? "Reassign" : "Assign"} open={asgOpen} onOpen={() => setAsgOpen(true)}>
+          <ChangeRow icon="usercheck" label={who} value={r.teacher_id ? lookup(r.teacher_id) ?? "" : "Not assigned"} action={r.teacher_id ? "Reassign" : "Assign"} open={asgOpen} onOpen={() => setAsgOpen(true)} onClose={() => { setPick(r.teacher_id ?? ""); setAsgOpen(false); }}>
             <IshangaPicker label={who} value={pick} disabled={busy} items={pickItems} noneLabel="Not assigned" clearLabel="Not assigned" caption={pickCaption} onChange={(v) => { setPick(v); setPending(null); }} />
             <div className="why opt" style={{ marginTop: 8 }}>{r.teacher_id ? "Reassign" : "Assign"} anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Awaiting web update"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
             <div className="acts" style={{ marginTop: 8 }}>
@@ -801,14 +804,18 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               <button className="o" onClick={() => setDelAsk(false)}>Keep it</button>
             </div>
           ) : (
-            <div className="acts"><button className="o dg" style={{ marginLeft: 0 }} onClick={() => setDelAsk(true)}>Delete as spam</button></div>
+            <div className="acts mhid"><button className="o dg" style={{ marginLeft: 0 }} onClick={() => setDelAsk(true)}>Delete as spam</button></div>
           )}
         </div>
       )}
 
       {!creative && (cxOpen ? (
-        <div className="rb">
-          <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>Cancel this program</div>
+        <div className="rb msheet">
+          <div className="mshh">
+            <div className="mshs"><b>Cancel this program</b></div>
+            <button type="button" className="mshx" aria-label="Close" onClick={() => { setCx(null); setCxOpen(false); }}>✕</button>
+          </div>
+          <div className="asl mshdt" style={{ fontWeight: 700, marginBottom: 6 }}>Cancel this program</div>
           <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason (kept with the request)" aria-label="Reason" />
           <div className="sub" style={{ marginTop: 6 }}>A cancelled program stays in Cancelled. If it happens later, the centre coordinator raises a new request.</div>
           <div className="acts" style={{ marginTop: 8 }}>
@@ -817,10 +824,14 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           </div>
         </div>
       ) : (
-        <div className="acts" style={{ marginTop: 12 }}>
+        <div className="acts mact" style={{ marginTop: 12 }}>
+          {sched && status === "Submitted" && !pastProg && (() => {
+            const need = needVenue ? "Needs a venue to confirm" : hallReq ? "Needs the hall booked to confirm" : needMl || needBoardMl ? "Needs the Malayalam details to confirm" : (!pick && !optional) ? "Needs an ishanga to confirm" : !ready ? "Loading details" : "";
+            return need ? <div className="mneed">{need}</div> : null;
+          })()}
           {sched && status === "Submitted" && pastProg && <span className="sub">The program date has passed, so it cannot be confirmed. Cancel it if it did not run.</span>}
           {sched && status === "Submitted" && !pastProg && <button disabled={busy || !ready || hallReq || needVenue || needMl || needBoardMl || (!pick && !optional)} onClick={() => { if (overrideNotes.length && !askOver) setAskOver(true); else void confirm(); }}>Confirm</button>}
-          {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none", gap: 6 }}><Ic n="edit" />Edit request</Link>}
+          {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="o mhid" style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid var(--ac)", color: "var(--ac)", fontWeight: 600, fontSize: 14, textDecoration: "none", gap: 6 }}><Ic n="edit" />Edit request</Link>}
           {staff && status === "Awaiting Web Update" && !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today && <span className="sub">The program date has passed, so it is no longer put on the website. Cancel it if it did not run.</span>}
           {staff && status === "Awaiting Web Update" && !((r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today) && (askAshram
             ? <div className="rb" style={{ width: "100%", background: "var(--chip)", borderRadius: 10, padding: 12 }}>
@@ -849,20 +860,38 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                 </div>
               </div>
             : <button disabled={busy || !ready || (canPub && !venueOk)} onClick={() => { if (unlinked && pubOn) setError(`${baseName(r.program_name)} is not linked to a website program yet, so it cannot be published.`); else if (by === "Centre") { if (canPub) void publish(); else void change({ status: "Web updated" }, "Status: Awaiting Web Update → Web updated"); } else if (webSub) setAskAshram(true); else void submitForWeb(); }} title={canPub && !venueOk ? "Choose a venue from the list first" : ""}>{by === "Centre" ? (canPub ? "Web update" : "Mark web updated") : webSub ? "Mark web updated" : "Submitted for web update"}</button>)}
-          {staff && status === "Awaiting Web Update" && webSub && !askAshram && <button className="o" disabled={busy} onClick={() => undoSubmitted()}>Not submitted yet</button>}
-          {staff && status === "Web updated" && <button className="o" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
+          {staff && status === "Awaiting Web Update" && webSub && !askAshram && <button className="o mhid" disabled={busy} onClick={() => undoSubmitted()}>Not submitted yet</button>}
+          {staff && status === "Web updated" && <button className="o mhid" disabled={busy} onClick={() => change({ status: "Archived" }, "Status: Web updated → Archived")}>Archive</button>}
           {staff && status === "Postponed" && nextOk.some((n) => n.to === "Submitted") && (
-            <button className="o" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>
+            <button className="o mhid" disabled={busy} onClick={() => change({ status: "Submitted" }, `Status: ${status} → Submitted`)}>Move back to Requests</button>
           )}
           {!creative && (
-            <span style={{ marginLeft: "auto", display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
+            <span className="mhid" style={{ marginLeft: "auto", display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
               <button type="button" className="o" style={{ border: 0, background: "transparent", color: "var(--mut)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setShowHist(!showHist)}><Ic n="clock" />{showHist ? "Hide history" : `History (${hist.length})`}</button>
               {canStop && <button className="o dg" style={{ border: 0, background: "transparent", color: "var(--no)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setCxOpen(true)}><Ic n="xc" />Cancel program</button>}
             </span>
           )}
           {(!staff || (!sched && status === "Submitted")) && <span className="sub">The scheduling team will confirm this request.</span>}
+          {!creative && staff && (
+            <button type="button" className="o mmore" aria-label="More actions" aria-haspopup="dialog" onClick={() => setMmOpen(true)}>More</button>
+          )}
         </div>
       ))}
+      {mmOpen && !creative && staff && (
+        <div className="mmsh" role="dialog" aria-label="More actions">
+          <button type="button" className="mmbk" aria-label="Close" onClick={() => setMmOpen(false)} />
+          <div className="mmp">
+            <div className="mmg" aria-hidden="true" />
+            {sched && status === "Submitted" && <Link href={`/scheduling/${id}/edit`} className="mmr" onClick={() => setMmOpen(false)}><Ic n="edit" />Edit request</Link>}
+            {status === "Awaiting Web Update" && webSub && <button type="button" className="mmr" disabled={busy} onClick={() => { setMmOpen(false); void undoSubmitted(); }}>Not submitted yet</button>}
+            {status === "Web updated" && <button type="button" className="mmr" disabled={busy} onClick={() => { setMmOpen(false); void change({ status: "Archived" }, "Status: Web updated → Archived"); }}>Archive</button>}
+            {status === "Postponed" && nextOk.some((n) => n.to === "Submitted") && <button type="button" className="mmr" disabled={busy} onClick={() => { setMmOpen(false); void change({ status: "Submitted" }, `Status: ${status} → Submitted`); }}>Move back to Requests</button>}
+            <button type="button" className="mmr" onClick={() => { setMmOpen(false); setShowHist(!showHist); }}><Ic n="clock" />{showHist ? "Hide history" : `History (${hist.length})`}</button>
+            {sched && status === "Submitted" && d.origin === "Public form" && !delAsk && <button type="button" className="mmr dg" onClick={() => { setMmOpen(false); setDelAsk(true); }}>Delete as spam</button>}
+            {canStop && <button type="button" className="mmr dg" onClick={() => { setMmOpen(false); setCxOpen(true); }}><Ic n="xc" />Cancel program</button>}
+          </div>
+        </div>
+      )}
 
       {extra}
 

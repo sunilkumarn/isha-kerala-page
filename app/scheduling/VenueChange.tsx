@@ -75,7 +75,7 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone,
         </div>
       )}
       {canChange && part !== "notice" && (
-        <ChangeRow icon="pin" label={trip ? "Boarding point" : "Venue"} value={trip ? curB || "Not set" : r.venues?.name ?? "Not set"} action={none && !trip ? "Add" : "Change"} open={open} onOpen={openPanel}>
+        <ChangeRow icon="pin" label={trip ? "Boarding point" : "Venue"} value={trip ? curB || "Not set" : r.venues?.name ?? "Not set"} action={none && !trip ? "Add" : "Change"} open={open} onOpen={openPanel} onClose={close}>
           <>
             {trip ? (
               <>
@@ -110,7 +110,7 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone,
             )}
             <label htmlFor={`vcr${r.id}`} style={{ marginTop: 8, display: "block" }}>Reason</label>
             <input id={`vcr${r.id}`} value={why} onChange={(e) => setWhy(e.target.value)} placeholder={trip ? "Why is the boarding point changing?" : none ? "Why is the venue being added now?" : "Why is the venue changing?"} />
-            <div className="why" style={{ marginTop: 8 }}><div> The request shows the new {word} at once. {r.status === "Web updated" ? (needs.includes("web") ? `The website listing and the Ashram portal change together, when the web update person marks the portal updated, so they never show different ${word}s.` : "The website listing changes straight away.") : `The website listing is created with the new ${word} when the request is marked Web updated.`} The teams that hold the old {word} are told automatically.</div></div>
+            <div className="why chn" style={{ marginTop: 8 }}><div> The request shows the new {word} at once. {r.status === "Web updated" ? (needs.includes("web") ? `The website listing and the Ashram portal change together, when the web update person marks the portal updated, so they never show different ${word}s.` : "The website listing changes straight away.") : `The website listing is created with the new ${word} when the request is marked Web updated.`} The teams that hold the old {word} are told automatically.</div></div>
             {err && <div className="sub" role="alert" style={{ color: "var(--no)", marginTop: 6 }}>{err}</div>}
             <div className="acts" style={{ marginTop: 8 }}>
               <button disabled={busy || !why.trim() || (trip ? !bdOk : isNew ? !nvOk : !pick || noMl)} onClick={confirmChange}>{trip ? "Change boarding point" : none ? "Add venue" : "Change venue"}</button>

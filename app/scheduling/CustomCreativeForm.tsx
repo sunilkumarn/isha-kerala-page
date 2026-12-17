@@ -191,7 +191,7 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
                   <label className="lb">Place (optional)</label>
                   <input list="custom-place-list" value={place} maxLength={80} disabled={!cityId} placeholder={cityId ? "Pick or type a place" : "Choose a centre first"} onChange={(e) => setPlace(e.target.value)} />
                   <datalist id="custom-place-list">{towns.filter((x) => x.city_id === cityId).map((x) => <option key={x.name} value={x.name} />)}</datalist>
-                  <div className="hint">Fill this only if you wish to show it along with the centre in creatives.</div>
+                  <div className="hint">Fill this only if you want this place to be shown prominently instead of the centre in creatives.</div>
                 </div>
               )}
             </div>

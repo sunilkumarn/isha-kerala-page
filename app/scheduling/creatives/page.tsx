@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { createPortal } from "react-dom";
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
-import { cancelNoticeOf, centreLabel, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
+import { cancelNoticeOf, centreLabel, creativeCentre, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import RequestPanel, { baseName } from "../RequestPanel";
@@ -398,7 +398,7 @@ export default function CreativesPage() {
           <div className="cardh"><h2>Needs attention</h2><span className="sub">{attn.length ? `${attn.length} to look at` : ""}</span></div>
           {attn.length === 0 ? <div className="sub">Nothing needs attention right now.</div> : attn.slice(0, 8).map((a, i) => {
             const sty = { boxShadow: `inset 3px 0 0 ${stripe[a.tag]}`, borderRadius: 0, paddingLeft: 12 };
-            const head = <span style={{ flex: 1, minWidth: 0 }}><b>{TAG[a.tag]}</b> · {baseName(a.r.program_name)}, {centreLabel(a.r)}<span className="sub" style={{ display: "block" }}>{a.text}</span></span>;
+            const head = <span style={{ flex: 1, minWidth: 0 }}><b>{TAG[a.tag]}</b> · {baseName(a.r.program_name)}, {creativeCentre(a.r)}<span className="sub" style={{ display: "block" }}>{a.text}</span></span>;
             return a.tag === "cx"
               ? <div key={`${a.r.id}${a.tag}${i}`} className="ova" style={{ ...sty, cursor: "default" }}>{head}</div>
               : <button key={`${a.r.id}${a.tag}${i}`} type="button" className="ova" onClick={() => openRow(a.r)} style={sty}>{head}</button>;
@@ -585,7 +585,7 @@ export default function CreativesPage() {
                   onKeyDown={(e) => { if (e.key === "Enter") { setOpen(isOpen && !wide ? "" : r.id); setWho(r.creative_assignee_email ?? ""); setChg(null); } }}>
                   <Tile r={r} />
                   <div className="mid">
-                    <div className="cen">{isCustom(r) ? `${s(r.details?.title)} · ${centreLabel(r)}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : centreLabel(r)}</div>
+                    <div className="cen">{isCustom(r) ? `${s(r.details?.title)} · ${creativeCentre(r)}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : creativeCentre(r)}</div>
                     <div className="prog"><span className="pb" style={{ whiteSpace: "nowrap" }}><i />{prog}</span>{isCustom(r) ? <span className="pm" style={{ display: "block" }}>Custom creative{s(r.details?.sender) ? ` · asked by ${s(r.details?.sender)}` : ""}</span> : pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                       {since && <span className="snc">{since}</span>}

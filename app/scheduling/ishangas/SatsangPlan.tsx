@@ -6,7 +6,8 @@ import Pager from "../Pager";
 import { Ic } from "../Icons";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES } from "@/lib/scheduling";
-import { DORDER, useDistricts } from "../CityOptions";
+import { DORDER, KW, isKw, useDistricts } from "../CityOptions";
+import { shortNames } from "@/lib/shortName";
 
 type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
 type City = { id: string; name: string };
@@ -64,6 +65,15 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
   const [dragging, setDragging] = useState(false);
   const [tap, setTap] = useState("");
   const [find, setFind] = useState("");
+  // Phone: months list, one Sunday as a page, a sheet to pick an ishanga, and a page to choose centres.
+  const [phone, setPhone] = useState(false);
+  const [openSun, setOpenSun] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<{ c: City; d: string } | null>(null);
+  const [sheetQ, setSheetQ] = useState("");
+  const [rowQ, setRowQ] = useState("");
+  const [needOnly, setNeedOnly] = useState(false);
+  const [selOnly, setSelOnly] = useState(false);
+  const opened = useRef(false);
   const [trayOpen, setTrayOpen] = useState<Record<string, boolean>>({});   // the free list is one quiet line until someone opens it or searches
 
   const from = `${ym}-01`;
@@ -89,6 +99,18 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
     setSlots(s.error ? [] : ((s.data ?? []) as Slot[]));
   }, [from, to]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const m = window.matchMedia("(max-width:719px)");
+    const f = () => setPhone(m.matches);
+    f(); m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, []);
+  // The pages and sheets sit over the screen, so the page behind does not scroll.
+  useEffect(() => {
+    if (!phone || !(openSun || pick)) return;
+    const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [phone, openSun, pick]);
 
   const satLabel = labels.find((l) => l.program_name === "Monthly Satsang") ?? null;
   const labelName = useMemo(() => new Map(labels.map((l) => [l.id, l.label])), [labels]);
@@ -96,6 +118,7 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
   const cityByName = useMemo(() => new Map(cities.map((c) => [key(c.name), c])), [cities]);
   const tById = useMemo(() => new Map(teachers.map((t) => [t.id, t])), [teachers]);
   const satTeachers = useMemo(() => teachers.filter(isSat), [teachers]);
+  const sn = useMemo(() => shortNames(satTeachers), [satTeachers]);
   const isSatPlan = useCallback((p: P) => !!p.label_id && labels.find((l) => l.id === p.label_id)?.program_name === "Monthly Satsang", [labels]);
   const isSatReq = (r: R) => r.program_name.replace(/\s*\(Private institution\)\s*$/i, "") === "Monthly Satsang";
 
@@ -111,8 +134,8 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
     return r ? `${r.program_name} at ${cityName.get(r.city_id) ?? "a centre"}` : null;
   };
 
-  const order = [...DORDER, "Other"];
-  const dOf = (c: City) => districts[c.id] || "Other";
+  const order = [...DORDER, "Other", KW];
+  const dOf = (c: City) => (isKw(c.name) ? KW : districts[c.id] || "Other");
   const sun = useMemo(() => sundays(ym), [ym]);
 
   /** Centres on a Sunday: the ones marked, plus any with a plan or a request that day. */
@@ -377,10 +400,191 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
     );
   };
 
+  // ---- Phone ----
+  const todayIso = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  const stateOf = (c: City, d: string) => {
+    const p = planAt(c, d), r = reqAt(c, d);
+    const conf = r && r.teacher_id ? tById.get(r.teacher_id) : undefined;
+    const cur = p ? tById.get(p.teacher_id) : undefined;
+    return { p, r, conf, cur };
+  };
+  const haveOn = (d: string) => rowsOn(d).filter((c) => { const x = stateOf(c, d); return x.cur || x.conf; }).length;
+
+  const phoneMonth = () => {
+    const nextSun = ym === thisMonth ? sun.find((d) => d >= todayIso) : undefined;
+    return (
+      <div className="smp">
+        {!canSlots && <div className="smi">You can see the plans. Only people allowed to plan Satsang ishangas can change them.</div>}
+        <div className="smn">
+          <button className="o" aria-label="Previous month" onClick={() => { setYm(addMonth(ym, -1)); setPick(null); }}><Ic n="chevleft" /></button>
+          <b>{title}</b>
+          <button className="o" aria-label="Next month" onClick={() => { setYm(addMonth(ym, 1)); setPick(null); }}><Ic n="chevright" /></button>
+        </div>
+        {ym !== thisMonth && <button className="smt" onClick={() => { setYm(thisMonth); setPick(null); }}>This month</button>}
+        {sun.map((d) => {
+          const rows = rowsOn(d), have = haveOn(d), need = rows.length - have;
+          return (
+            <div key={d} className={`smr${d < todayIso ? " past" : ""}`} role="button" tabIndex={0} onClick={() => setOpenSun(d)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenSun(d); } }}>
+              <div className="smd"><b>{day(d)}</b>Sun</div>
+              <div className="smx2">
+                {rows.length ? (
+                  <>
+                    <b>{need === 0 ? `All ${rows.length} have an ishanga` : `${need} still need an ishanga`}</b>
+                    <span className="sub">{rows.length} {rows.length === 1 ? "centre" : "centres"}{d === nextSun ? " · Next" : ""}</span>
+                    <div className="sdbar"><i style={{ width: `${Math.round((have / rows.length) * 100)}%` }} /></div>
+                  </>
+                ) : <span className="sub">No centres yet{d === nextSun ? " · Next" : ""}</span>}
+              </div>
+              {rows.length ? <span className="smc" aria-hidden="true"><Ic n="chevright" /></span>
+                : canSlots ? <button type="button" className="o s" onClick={(e) => { e.stopPropagation(); setOpenSun(d); openPick(d); }}>Choose</button> : null}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const closeSun = () => { setOpenSun(null); setPick(null); setSheet(null); setRowQ(""); setNeedOnly(false); setSelOnly(false); };
+
+  const phoneSunday = (d: string) => {
+    const rows = rowsOn(d), have = haveOn(d), need = rows.length - have;
+    const free = satTeachers.filter((t) => okFor(t) && !busyOn(t.id, d));
+    const q = key(rowQ);
+    const list = rows.filter((c) => (!q || key(c.name).includes(q)) && (!needOnly || !(stateOf(c, d).cur || stateOf(c, d).conf)));
+    return (
+      <div className="smo" role="dialog" aria-label={longDate(d)}>
+        <div className="smh"><button type="button" className="smb" aria-label="Back to the month" onClick={closeSun}><Ic n="chevleft" /></button><b>{short(d)} {d.slice(0, 4)}</b></div>
+        <div className="smbody">
+          {msg && <div className="err" role="alert">{msg}</div>}
+          {!canSlots && <div className="smi">You can see the plans. Only people allowed to plan Satsang ishangas can change them.</div>}
+          {rows.length === 0 ? (
+            <div className="sme"><b>No centres marked yet</b><span className="sub">Choose the centres that have Satsang this Sunday, then add an ishanga to each.</span>
+              {canSlots && <button type="button" className="smeb" onClick={() => openPick(d)}><Ic n="map" />Choose centres</button>}</div>
+          ) : (
+            <>
+              <div className="smsum"><b>{need === 0 ? `All ${rows.length} centres have an ishanga` : `${have} of ${rows.length} centres have an ishanga`}</b><div className="sdbar"><i style={{ width: `${Math.round((have / rows.length) * 100)}%` }} /></div></div>
+              {canSlots && <button type="button" className="smeb" onClick={() => openPick(d)}><Ic n="map" />Edit centres</button>}
+              {rows.length > 8 && (
+                <div className="smf">
+                  <input value={rowQ} onChange={(e) => setRowQ(e.target.value)} placeholder="Search centre" aria-label="Search centre" />
+                  <div className="smfc">
+                    <button type="button" className={`fch${!needOnly ? " act" : ""}`} onClick={() => setNeedOnly(false)}>All {rows.length}</button>
+                    <button type="button" className={`fch${needOnly ? " act" : ""}`} onClick={() => setNeedOnly(true)}>Needs an ishanga {need}</button>
+                  </div>
+                </div>
+              )}
+              {list.map((c) => {
+                const { r, conf, cur } = stateOf(c, d);
+                const mayMove = canPlan && !!cur && okFor(cur);
+                const tappable = !conf && canPlan && (!cur || mayMove);
+                const hl = (!!r && !r.teacher_id && !cur) || key(c.name) === key(initialCentre ?? "");
+                return (
+                  <div key={c.id} data-c={c.id} className={`smcr2${hl ? " hl" : ""}${tappable ? " tap" : ""}`} role={tappable ? "button" : undefined} tabIndex={tappable ? 0 : undefined}
+                    onClick={tappable ? () => { setSheet({ c, d }); setSheetQ(""); } : undefined}
+                    onKeyDown={tappable ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSheet({ c, d }); setSheetQ(""); } } : undefined}>
+                    <div className="smt3"><b>{c.name}</b>
+                      {r && <span className="sub">{conf || cur ? "Request raised" : "No ishanga on request"} · <Link href={`/scheduling/${r.id}`} className="smol" onClick={(e) => e.stopPropagation()}>Open request ↗</Link></span>}
+                    </div>
+                    {conf ? <span className="smsl ok" title={conf.name}>{sn.get(conf.id) ?? conf.name}<Ic n="check" /></span>
+                      : cur ? <span className="smsl pl" title={cur.name}>{sn.get(cur.id) ?? cur.name}</span>
+                      : canPlan ? <span className="smsl em">+ Add</span>
+                      : <span className="sub">No one planned</span>}
+                  </div>
+                );
+              })}
+              {!list.length && <div className="sub" style={{ padding: "12px 4px" }}>No centres match.</div>}
+            </>
+          )}
+        </div>
+        {sheet && sheet.d === d && (() => {
+          const c = sheet.c;
+          const { cur } = stateOf(c, d);
+          const hit = free.filter((t) => key(t.name).includes(key(sheetQ)));
+          return (
+            <div className="sms" role="dialog" aria-label={`Ishanga for ${c.name}`}>
+              <div className="smsb" onClick={() => setSheet(null)} />
+              <div className="smsp">
+                <div className="smsh"><b>{c.name} · {day(d)} {MON[+d.split("-")[1] - 1]}</b><button type="button" className="smx" aria-label="Close" onClick={() => setSheet(null)}>&times;</button></div>
+                {cur && <div className="sub">{cur.name} is planned here. Pick someone else to change, or free them below.</div>}
+                <input className="smin" value={sheetQ} onChange={(e) => setSheetQ(e.target.value)} placeholder="Search name" aria-label="Search name" />
+                <div className="sub">Free on this Sunday · {hit.length}</div>
+                <div className="smlist">
+                  {hit.map((t) => <button key={t.id} type="button" className="smpr" disabled={busy} onClick={async () => { await placeAt(t.id, null, c, d); setSheet(null); }}><span className="sdia">{ini(t.name)}</span>{t.name}</button>)}
+                  {!hit.length && <div className="sub">{sheetQ ? "No free ishanga matches." : "Every ishanga you can plan is placed."}</div>}
+                </div>
+                {cur && okFor(cur) && canPlan && <button type="button" className="smdg" disabled={busy} onClick={async () => { await unplace(c, d); setSheet(null); }}>Free {cur.name} from this centre</button>}
+                {canSlots && !reqAt(c, d) && <button type="button" className="smdg" disabled={busy} onClick={async () => { setSheet(null); await removeOne(c, d); }}>Remove this centre from the Sunday</button>}
+              </div>
+            </div>
+          );
+        })()}
+      </div>
+    );
+  };
+
+  const phonePick = () => {
+    if (!pick) return null;
+    const d = pick.d, q = key(pick.q);
+    const list = cities.filter((c) => key(c.name).includes(q) && (!selOnly || pick.ids.includes(c.id) || !!reqAt(c, d)));
+    const fixedIds = cities.filter((c) => !!reqAt(c, d)).map((c) => c.id);
+    return (
+      <div className="smo smpk" role="dialog" aria-label="Choose centres">
+        <div className="smh"><button type="button" className="smb" aria-label="Back" onClick={() => setPick(null)}><Ic n="chevleft" /></button><b>Centres · {short(d)}</b></div>
+        <div className="smbody">
+          <div className="smf">
+            <input value={pick.q} onChange={(e) => setPick({ ...pick, q: e.target.value })} placeholder="Search centre" aria-label="Search centre" />
+            <div className="smfc">
+              <button type="button" className={`fch${!selOnly ? " act" : ""}`} onClick={() => setSelOnly(false)}>All {cities.length}</button>
+              <button type="button" className={`fch${selOnly ? " act" : ""}`} onClick={() => setSelOnly(true)}>Selected {pick.ids.length}</button>
+              <button type="button" className="smcl" onClick={() => setPick({ ...pick, ids: fixedIds })}>Clear</button>
+            </div>
+          </div>
+          {order.filter((g) => list.some((c) => dOf(c) === g)).map((g) => {
+            const gl = list.filter((c) => dOf(c) === g).sort((a, b) => a.name.localeCompare(b.name));
+            const free2 = gl.filter((c) => !reqAt(c, d));
+            const all = free2.length > 0 && free2.every((c) => pick.ids.includes(c.id));
+            return (
+              <div key={g}>
+                <div className="smgh"><b>{g}</b>{free2.length > 0 && <button type="button" className="lk" onClick={() => setPick({ ...pick, ids: all ? pick.ids.filter((id) => !free2.some((c) => c.id === id)) : Array.from(new Set([...pick.ids, ...free2.map((c) => c.id)])) })}>{all ? "Clear" : "Select all"}</button>}</div>
+                {gl.map((c) => {
+                  const on = pick.ids.includes(c.id), fixed = !!reqAt(c, d);
+                  return (
+                    <label key={c.id} className="smck">
+                      <input type="checkbox" checked={on || fixed} disabled={fixed} onChange={() => setPick({ ...pick, ids: on ? pick.ids.filter((id) => id !== c.id) : [...pick.ids, c.id] })} />
+                      <span>{c.name}{fixed && <small>Has a request, stays selected</small>}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            );
+          })}
+          {!list.length && <div className="sub" style={{ padding: "12px 4px" }}>No centre matches.</div>}
+        </div>
+        <div className="smfoot"><button type="button" className="smsave" disabled={busy} onClick={savePick}>Save centres · {pick.ids.length} selected</button></div>
+      </div>
+    );
+  };
+
+  // Opened from a request on a phone: go straight to that Sunday, with the centre highlighted.
+  useEffect(() => {
+    if (!phone || opened.current || !initialDate || !cities.length) return;
+    if (!sun.includes(initialDate)) return;
+    opened.current = true;
+    setOpenSun(initialDate);
+    window.setTimeout(() => document.querySelector(`[data-c="${cityByName.get(key(initialCentre ?? ""))?.id ?? ""}"]`)?.scrollIntoView({ block: "center" }), 200);
+  });
+
   return (
     <div className="sdp">
       {msg && <div className="err" role="alert">{msg}</div>}
       {!slotsOk && <div className="err" role="alert">Marking centres for a Sunday needs the latest database update. Ask the admin to run SQL 97.</div>}
+      {phone ? (
+        <>
+          {phoneMonth()}
+          {openSun && phoneSunday(openSun)}
+          {pick && phonePick()}
+        </>
+      ) : (<>
       <div className="sdbarr">
         <div className="sdmn">
           <button className="o" aria-label="Previous month" onClick={() => { setYm(addMonth(ym, -1)); setPick(null); }}><Ic n="chevleft" /></button>
@@ -391,6 +595,7 @@ export default function SatsangPlan({ okFor, canPlan, canSlots, email, initialDa
         {!canSlots && <span className="sub">You can see the plans. Only people allowed to plan Satsang ishangas can change them.</span>}
       </div>
       {sun.map(card)}
+      </>)}
       <div className={`igtoast${toast ? " on" : ""}`} role="status">{toast}</div>
     </div>
   );

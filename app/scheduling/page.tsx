@@ -1,5 +1,6 @@
 "use client";
 
+import { KW, isKw } from "./CityOptions";
 import Link from "next/link";
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -63,9 +64,16 @@ function Tile({ r }: { r: Row }) {
     <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>
   );
 }
-function Chip({ s, sub = false }: { s: string; staff?: boolean; sub?: boolean }) {
+function Chip({ s, sub = false, hide = false }: { s: string; staff?: boolean; sub?: boolean; hide?: boolean }) {
   const c = reqChip(s, sub);   // everyone sees the same word and the same colour
-  return <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span>;
+  return <span className={`stc ${c.tone}${hide ? " mhide" : ""}`}><Ic n={c.icon} />{c.label}</span>;
+}
+// Phone list card: the date as words ("Sun 3 Jan", "20 to 26 Jan"). Hidden on wider screens, which show the date tile.
+function dateWords(r: Row) {
+  if (!r.start_date) return "Date to be decided";
+  const e = r.end_date ?? r.start_date, a = ymd(r.start_date), b = ymd(e);
+  if (r.start_date === e) return `${wd(r.start_date)} ${a[2]} ${MON[a[1] - 1]}`;
+  return a[1] === b[1] ? `${a[2]} to ${b[2]} ${MON[b[1] - 1]}` : `${a[2]} ${MON[a[1] - 1]} to ${b[2]} ${MON[b[1] - 1]}`;
 }
 
 function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; fees?: Record<string, string>; children?: React.ReactNode }) {
@@ -80,14 +88,18 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; 
   return (
     <div className={`rq ${PK[prog] ?? "IE"}${gone ? " cx" : ""} cmp${sel ? " sel" : ""}`}>
       <div className="top tg" role="button" tabIndex={0} onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter") onPick(); }} title={open ? "Tap to close" : "Tap for details"}>
+        {open ? <button type="button" className="mback" aria-label="Back to the list" onClick={(e) => { e.stopPropagation(); onPick(); }}>&#8249;</button> : null}
         <Tile r={r} />
         <div className="mid">
+          <div className="mdl">{dateWords(r)}</div>
           <div className="cen">{centreLabel(r)}</div>
           <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
+          {staff && !gone && r.status === "Submitted" && !r.teacher_id ? <div className="mneedl">{prog === "Hatha Yoga" ? "Teacher" : "Ishanga"} not assigned yet</div> : null}
+          {staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r) ? <div className="mrdy">Ready to submit</div> : null}
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
-        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
+        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
       </div>
       {children}
     </div>
@@ -128,6 +140,8 @@ function Home() {
   const [older, setOlder] = useState(() => Number(sp.get("o")) || 0);
   const [fp, setFp] = useState<string[]>(() => (sp.get("f") ?? "").split("|").filter(Boolean));
   const [ft, setFt] = useState("");
+  const [mfo, setMfo] = useState(false); // phone: Filters sheet
+  const [nm, setNm] = useState(false); // phone: only the requests waiting on this person
   const [page, setPage] = useState(() => Number(sp.get("p")) || 0);
   const [sortBy, setSortBy] = useState<"new" | "chg" | "date">(() => (sp.get("s") === "date" ? "date" : sp.get("s") === "chg" ? "chg" : "new"));
   useEffect(() => {
@@ -151,6 +165,7 @@ function Home() {
   const [sel, setSel] = useState("");
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [wide, setWide] = useState(false);
+  const [narrow, setNarrow] = useState(false);   // phone: a shorter search hint, so the box is not cut off beside the Filters button
   const [ctx, setCtx] = useState<FeeCtx | null>(null);
   useEffect(() => { if (!staff || tab === "dash" || ctx) return; loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, [tab, staff, ctx]);   // fees and centre tiers are for the scheduling team only: a centre coordinator never loads or caches them
   const fsOf = (r: Row) => {
@@ -204,7 +219,7 @@ function Home() {
 
   useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
   useEffect(() => {
-    const f = () => setWide(window.innerWidth >= 1280);
+    const f = () => { setWide(window.innerWidth >= 1280); setNarrow(window.innerWidth < 720); };
     f(); window.addEventListener("resize", f);
     return () => window.removeEventListener("resize", f);
   }, []);
@@ -212,6 +227,22 @@ function Home() {
   // Deep link from a notification or after saving: /scheduling?open=<id>
   const openId = sp.get("open");
   const rowsRef = useRef(rows); rowsRef.current = rows;
+  const selRef = useRef(""); 
+  // On a phone a request opens as its own screen. It takes one history step, so the phone's Back button returns to the list.
+  const closeSel = () => { if (typeof window !== "undefined" && window.history.state?.rq) window.history.back(); else setSel(""); };
+  const pickRow = (id: string) => {
+    if (sel === id && !wide) return closeSel();
+    setSel(id);
+    if (!wide) { try { window.history.pushState({ ...(window.history.state ?? {}), rq: 1 }, ""); } catch { /* the address is unchanged either way */ } }
+  };
+  // The open request starts just below the site bar, so the menu stays in reach.
+  useEffect(() => {
+    if (!sel) return;
+    const bar = document.querySelector(".sch .bar") as HTMLElement | null;
+    const root = document.querySelector(".sch") as HTMLElement | null;
+    if (bar && root) root.style.setProperty("--barh", `${bar.offsetHeight}px`);
+  }, [sel]);
+  useEffect(() => { const h = () => { if (selRef.current) setSel(""); }; window.addEventListener("popstate", h); return () => window.removeEventListener("popstate", h); }, []);
   const handled = useRef("");
   const [pend, setPend] = useState("");
   // Open one request: clear the search and filters that could hide it, go to its stage, select it, then find its page.
@@ -234,6 +265,15 @@ function Home() {
     return () => window.removeEventListener("sch:open", h);
   }, [openReq]);
 
+  // Phone Filters sheet: Escape closes it, and the page behind does not scroll while it is open.
+  useEffect(() => {
+    if (!mfo) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setMfo(false); };
+    document.addEventListener("keydown", k);
+    const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", k); document.body.style.overflow = prev; };
+  }, [mfo]);
+
   // The close-the-picker click, as in the sheets app.
   useEffect(() => {
     if (!ft) return;
@@ -253,17 +293,20 @@ function Home() {
   const lblOf = (s: Exclude<Tab, "dash">) => (!staff && s === "conf" ? "Awaiting web update" : STL[s]);
   const tabs: [Tab, string, number][] = [["dash", admin ? "Overview" : "Dashboard", 0] as [Tab, string, number], ...stages.map((s) => [s, lblOf(s), counts[s]] as [Tab, string, number])];
   const go = (t: Tab, f: Partial<{ q: string; centre: string; month: string; older: number; fp: string[] }> = {}) => {
-    setTab(t); setQ(f.q ?? ""); setCentre(f.centre ?? ""); setMonth(f.month ?? ""); setOlder(f.older ?? 0); setFp(f.fp ?? []); setFt(""); setPage(0); setSel("");
+    setTab(t); setQ(f.q ?? ""); setCentre(f.centre ?? ""); setMonth(f.month ?? ""); setOlder(f.older ?? 0); setFp(f.fp ?? []); setFt(""); setNm(false); setPage(0); setSel("");
     if (typeof window !== "undefined") window.scrollTo(0, 0);
   };
 
   const stage = tab === "dash" ? null : tab;
   const base = stage ? inStage(stage) : [];
   const names = useMemo(() => Array.from(new Set(live.map((r) => baseName(r.program_name)))), [live]);
+  const needsMe = (r: Row) => (stage === "req" ? !r.teacher_id : !webSubmitted(r));
+  const nmOk = staff && (stage === "req" || stage === "conf");
   const filtered = useMemo(() => {
     if (!stage) return [];
     const needle = q.toLowerCase();
     let rs = base.filter((r) => {
+      if (nm && nmOk && !needsMe(r)) return false;
       if (fp.length && !fp.includes(baseName(r.program_name))) return false;
       if (centre && r.cities?.name !== centre) return false;
       if (month && monthOf(r) !== month) return false;
@@ -281,12 +324,13 @@ function Home() {
     else if (sortBy === "chg") rs.sort((a, b) => changed(b) - changed(a) || raised(b) - raised(a));
     else rs.sort((a, b) => raised(b) - raised(a));
     return rs;
-  }, [base, stage, q, fp, centre, month, older, sortBy]);
+  }, [base, stage, q, fp, centre, month, older, sortBy, nm]);
 
   const per = wide ? 8 : 20;
   const pages = Math.max(1, Math.ceil(filtered.length / per));
   const pg = Math.min(page, pages - 1);
   const shown = filtered.slice(pg * per, pg * per + per);
+  selRef.current = sel;
   const selRow = shown.find((r) => r.id === sel) ?? null;
   const anyF = !!(q || fp.length || centre || month || older);
   useEffect(() => {
@@ -304,7 +348,13 @@ function Home() {
     return () => el?.classList.remove("mdp");
   }, [wide, tab, shown.length]);
 
-  const centres = useMemo(() => Array.from(new Set(base.map((r) => r.cities?.name).filter(Boolean) as string[])).sort(), [base]);
+  const centres = useMemo(() => Array.from(new Set(base.map((r) => r.cities?.name).filter(Boolean) as string[])).sort((a, b) => Number(isKw(a)) - Number(isKw(b)) || a.localeCompare(b)), [base]);
+  const centreOpts = centres.some(isKw) ? (
+    <>
+      <optgroup label="Centres">{centres.filter((c) => !isKw(c)).map((c) => <option key={c}>{c}</option>)}</optgroup>
+      <optgroup label={KW}>{centres.filter(isKw).map((c) => <option key={c}>{c}</option>)}</optgroup>
+    </>
+  ) : centres.map((c) => <option key={c}>{c}</option>);
   const hint: Record<string, string> = {
     req: `${base.filter((r) => !r.teacher_id).length} to assign and confirm, ${base.filter((r) => r.teacher_id).length} to confirm. Oldest request first. Choosing the person and pressing Confirm is one step.`,
     conf: "Confirmed by the scheduler, waiting for the web update person. Ashram programs show Submitted for web update once entered in the portal, and stay here until marked web updated. Soonest program first.",
@@ -475,18 +525,26 @@ function Home() {
                 <option value="date">Program date</option>
               </select></label>
         </div>
+        <div className="msum">{`${filtered.length} ${filtered.length === 1 ? "request" : "requests"} · ${sortBy === "date" ? "By program date" : sortBy === "chg" ? "Recently changed" : "Newest first"}`}</div>
         <div className="ftool">
           <div className="fbar fb2">
             <div className="fbg">
-              <div className="fsrch"><Ic n="search" /><input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search centre or program" aria-label="Search" /></div>
+              <div className="fsrch"><Ic n="search" /><input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder={narrow ? "Search" : "Search centre or program"} aria-label="Search" /></div>
+              <button type="button" className="mfb" onClick={() => setMfo(true)} aria-haspopup="dialog"><Ic n="filter" />Filters{(centre ? 1 : 0) + fp.length > 0 && <span className="fcn">{(centre ? 1 : 0) + fp.length}</span>}</button>
               <label className="fsel"><span>Centre</span>
                 <select aria-label="Centre" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
                   <option value="">All</option>
-                  {centres.map((c) => <option key={c}>{c}</option>)}
+                  {centreOpts}
                 </select></label>
               <span className="fchs">{chips}</span>
             </div>
           </div>
+          {nmOk && (
+            <div className="mnm" role="group" aria-label="Show">
+                <button type="button" className={nm ? "" : "on"} aria-pressed={!nm} onClick={() => { setNm(false); setPage(0); }}>All {base.length}</button>
+                <button type="button" className={nm ? "on" : ""} aria-pressed={nm} onClick={() => { setNm(true); setPage(0); }}>Needs me {base.filter(needsMe).length}</button>
+            </div>
+          )}
           <div className="fx">
             {grp.length > 0 && (
               <div className="fxr fxs"><span className="fxsl">Pick from {ft}</span>
@@ -495,17 +553,50 @@ function Home() {
               </div>
             )}
           </div>
+          {mfo && (
+            <div className="mfs" role="dialog" aria-label="Filters">
+              <div className="mfsb" onClick={() => setMfo(false)} />
+              <div className="mfsp">
+                <div className="mfsh"><b>Filters</b><button type="button" className="mfsx" onClick={() => setMfo(false)} aria-label="Close">&times;</button></div>
+                <label className="mfl"><span>Centre</span>
+                  <select aria-label="Centre" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
+                    <option value="">All centres</option>
+                    {centreOpts}
+                  </select></label>
+                <label className="mfl"><span>Sort by</span>
+                  <select aria-label="Sort by" value={sortBy} onChange={(e) => { setSortBy(e.target.value === "date" ? "date" : e.target.value === "chg" ? "chg" : "new"); setPage(0); setSel(""); }}>
+                    <option value="new">Newest request</option>
+                    <option value="chg">Recently changed</option>
+                    <option value="date">Program date</option>
+                  </select></label>
+                <div className="mfl"><span>Type</span><span className="mfc">{chips}</span></div>
+                {grp.length > 0 && (
+                  <div className="mfl"><span>Pick from {ft}</span>
+                    <span className="mfc">
+                      <button className={`fsb${allOn ? " on" : ""}`} onClick={() => { setFp(allOn ? fp.filter((n) => !grp.includes(n)) : [...fp, ...grp.filter((n) => !fp.includes(n))]); setPage(0); }}>All {ft.toLowerCase()}</button>
+                      {grp.map((n) => <button key={n} className={`fsb${fp.includes(n) ? " on" : ""}`} onClick={() => togFp(n)}>{n}</button>)}
+                    </span>
+                  </div>
+                )}
+                <div className="mfsf">
+                  <button type="button" className="o" onClick={() => { go(s); setMfo(false); }}>Clear all</button>
+                  <button type="button" className="mfdn" onClick={() => setMfo(false)}>Show {filtered.length} {filtered.length === 1 ? "request" : "requests"}</button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
         {error && <div className="card"><div className="why"><div>{error}</div></div></div>}
         <div className="card rql">
           {anyF && <div className="cardh">
             <span className="appl">
               {month && <button className="fch on" onClick={() => setMonth("")}>{monthLbl(month)} &times;</button>}
+              {centre && <button className="fch on mctr" onClick={() => setCentre("")}>{centre} &times;</button>}
               {fp.map((n) => <button key={n} className="fch on" onClick={() => togFp(n)}>{n} &times;</button>)}
             </span>
             <a className="lk" href="#" onClick={(e) => { e.preventDefault(); go(s); }}>Clear filters</a>
           </div>}
-          <div className="rqpg">
+          <div className="rqpg pgtop">
             <span className="sub">{filtered.length ? `Showing ${pg * per + 1} to ${Math.min(filtered.length, pg * per + per)} of ${filtered.length} ${filtered.length === 1 ? "request" : "requests"}${anyF ? " matching your filters" : ""}` : "No requests" + (anyF ? " match your filters" : "")}</span>
             <div className="acts pg">
               <button className="o" disabled={pg <= 0} onClick={() => setPage(pg - 1)}>Previous</button>
@@ -516,13 +607,22 @@ function Home() {
             {shown.map((r, i) => (
               <Fragment key={r.id}>
                 {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}
-                <RowCard r={r} staff={staff} fees={fees} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => setSel(sel === r.id && !wide ? "" : r.id)}>
+                <RowCard r={r} staff={staff} fees={fees} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
                   {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
                 </RowCard>
               </Fragment>
             ))}
             {!shown.length && <div className="card"><div className="sub">{loading ? "Loading…" : s === "req" && !anyF ? "Nothing waiting. Use “New request” to raise one." : "Nothing here."}</div></div>}
           </div>
+          {filtered.length > per && (
+            <div className="rqpg pgbot">
+              <span className="sub">{`${pg * per + 1} to ${Math.min(filtered.length, pg * per + per)} of ${filtered.length}`}</span>
+              <div className="acts pg">
+                <button className="o" disabled={pg <= 0} onClick={() => { setPage(pg - 1); window.scrollTo({ top: 0 }); }}>Previous</button>
+                <button className="o" disabled={pg >= pages - 1} onClick={() => { setPage(pg + 1); window.scrollTo({ top: 0 }); }}>Next</button>
+              </div>
+            </div>
+          )}
           {wide && shown.length > 0 && (
             <div id="dtl" className={selRow ? "" : "empty"}>
               {selRow ? <RequestPanel r={selRow} onChanged={load} /> : <div className="ph">Select a request to see its details here.</div>}

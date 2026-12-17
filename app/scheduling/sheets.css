@@ -1813,3 +1813,466 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Inner Engineering batches: the batch name and its time, one pair per line */
 .sch .pdp .info .ieb{display:grid;grid-template-columns:auto 1fr;gap:2px 14px}
 .sch .pdp .info .ieb .iebl{color:var(--mut);font-size:13px}
+
+/* ===== Phone lists (Requests and the other stage lists): the tab is the title, one summary line, search + Filters, pager below ===== */
+.sch .msum,.sch .mfb,.sch .mfs,.sch .pgbot,.sch .mctr{display:none}
+@media(max-width:719px){
+  .sch .pghd.pgrow{display:none}
+  .sch .msum{display:block;font-size:13px;color:var(--mut);margin:2px 0 8px}
+  .sch .ftool{margin:0 0 8px}
+  .sch .ftool .fb2{flex-wrap:nowrap}
+  .sch .fb2 .fbg{display:flex;gap:8px;width:100%;flex-wrap:nowrap;align-items:center}
+  .sch .fb2 .fbg>.fsel,.sch .fb2 .fbg>.fchs{display:none}
+  .sch .fb2 .fsrch{flex:1 1 auto;min-width:0}
+  .sch .fb2 .fsrch input{width:100%!important}
+  .sch .ftool .fx{display:none}
+  .sch .mfb{display:inline-flex;align-items:center;gap:6px;flex:none;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+  .sch .mfb .ic{width:16px;height:16px}
+  .sch .mfb .fcn{background:var(--ac);color:var(--on);border-radius:999px;font-size:11px;height:18px;line-height:18px;padding:0 5px;min-width:18px;text-align:center}
+  .sch .mctr{display:inline-flex}
+  .sch .pgtop{display:none}
+  .sch .pgbot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 0}
+  .sch .pgbot .pg{margin-left:0;width:auto;flex:none}
+  .sch .mfs{display:block;position:fixed;inset:0;z-index:120}
+  .sch .mfsb{position:absolute;inset:0;background:rgba(8,20,40,.45)}
+  .sch .mfsp{position:absolute;left:0;right:0;bottom:0;max-height:86vh;overflow-y:auto;background:var(--card);border-radius:18px 18px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(8,20,40,.25);display:flex;flex-direction:column;gap:14px}
+  .sch .mfsh{display:flex;align-items:center;justify-content:space-between;font-size:16px}
+  .sch .mfsx{border:0;background:transparent;font-size:26px;line-height:1;width:44px;height:44px;margin:-8px -10px -8px 0;color:var(--mut);cursor:pointer}
+  .sch .mfl{display:flex;flex-direction:column;gap:6px;margin:0}
+  .sch .mfl>span:first-child{font-size:12.5px;font-weight:700;color:var(--mut)}
+  .sch .mfl select{height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 12px;font:inherit;font-size:15px;color:var(--ink);width:100%}
+  .sch .mfc{display:flex;flex-wrap:wrap;gap:8px}
+  .sch .mfc .fch{min-height:38px}
+  .sch .mfc .fsb{min-height:36px;font-size:13.5px}
+  .sch .mfsf{display:flex;gap:10px;position:sticky;bottom:0;background:var(--card);padding-top:6px}
+  .sch .mfsf .o{flex:0 0 auto;min-height:44px;padding:0 16px}
+  .sch .mfsf .mfdn{flex:1 1 auto;min-height:44px;border:0;border-radius:10px;background:var(--ac);color:var(--on);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+}
+
+/* Ishanga calendar: the month band spans every column, so its own text scrolled away on a sideways swipe. The text is now pinned to the left edge of what is visible. */
+.sch .igt tr.mrow td{position:static}
+.sch .igt tr.mrow .mrt{position:sticky;left:0;display:inline-block;padding-right:12px}
+
+/* Ishanga calendar column heads: a long name was centred and clipped on both sides, so only its last part showed. On phones the first name is shown; the full name stays in the tooltip and on wider screens. */
+.sch .igt thead th .nshort{display:none}
+@media(max-width:719px){
+  .sch .igt thead th .nfull{display:none}
+  .sch .igt thead th .nshort{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+
+/* ===== Ishanga Calendar and Add program: phones (desktop keeps its layout) ===== */
+.sch .igrow{display:block}
+.sch .igaddm,.sch .igkey,.sch .ighint,.sch .igfrom,.sch .tnm,.sch .pgbotw,.sch .igdr .bk{display:none}
+.sch .igwrap{position:relative}
+.sch .igt .dc em small{font-size:inherit}
+.sch .igdr .pc.add{border-style:dashed;color:var(--ac);background:transparent;box-shadow:none}
+.sch .igdr .pg .pc.add[aria-pressed="true"]{background:var(--chip);color:var(--ink);border-style:solid;border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
+.sch .igdr .igcust{margin-top:10px;padding:10px 12px;background:var(--chip);border-radius:12px}
+@media(max-width:719px){
+  .sch .igtop{display:none}
+  .sch .igrow{display:flex;gap:8px;align-items:center;margin:0 0 8px}
+  .sch .igrow .igtabs{flex:1 1 auto;margin:0;width:auto;min-width:0}
+  .sch .igrow .igtabs button{flex:1 1 0;justify-content:center;padding:0 8px;min-height:36px;font-size:13.5px}
+  .sch .igrow .igtabs .ic{display:none}
+  .sch .tnf{display:none}
+  .sch .tnm{display:inline}
+  .sch .igaddm{display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;border:0;border-radius:10px;background:var(--ac);color:var(--on);cursor:pointer}
+  .sch .igaddm .ic{width:18px;height:18px}
+  .sch .igtools{margin:0}
+  .sch .igtyp{display:none}
+  .sch .iglegend{display:none}
+  .sch .iglegend.open{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:8px 10px;margin:0 0 8px;background:var(--chip);border-radius:10px}
+  .sch .igprog{margin:0 0 6px}
+  .sch .igkey{display:inline-flex}
+  .sch .ighint{display:block;font-size:12.5px;color:var(--mut);margin:0 0 6px}
+  .sch .igfrom{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin:0 0 6px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--chip);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+  .sch .igwrap.more::after{content:"";position:absolute;top:0;bottom:0;right:0;width:26px;pointer-events:none;border-radius:0 14px 14px 0;background:linear-gradient(90deg,transparent,rgba(15,37,71,.28))}
+  .sch .iggrid{max-height:calc(100vh - 190px);min-height:300px}
+  .sch .igt thead th,.sch .igt td.c{min-width:100px}
+  .sch .igt thead th.corner{min-width:104px}
+  .sch .igt .dc{min-width:104px;width:104px;padding:3px 6px;white-space:nowrap;vertical-align:middle}
+  .sch .igt .dc b,.sch .igt .dc span{display:inline;font-size:12.5px}
+  .sch .igt .dc span{margin-left:3px}
+  .sch .igt .dc .igtb{display:none}
+  .sch .igt .dc em{display:inline-block;margin:0 0 0 4px;vertical-align:middle}
+  .sch .igt .dc em .fw{display:none}
+  .sch .igt td.c{height:46px}
+  .sch .igt .ch{min-height:38px}
+  /* Add program opens as a full page, not a sheet */
+  .sch .igbk{display:none!important}
+  .sch .igdr{top:0;bottom:0;left:0;right:0;width:100%;max-height:none;height:100%;border-radius:0;z-index:130}
+  .sch .igdr .dh{flex-direction:row-reverse;justify-content:flex-end;gap:6px;padding:8px 10px;background:var(--bar);color:var(--bar-ink)}
+  .sch .igdr .dh h2{font-size:16px;color:inherit}
+  .sch .igdr .x{border:0;background:transparent;color:inherit}
+  .sch .igdr .x .cx{display:none}
+  .sch .igdr .x .bk{display:block}
+  .sch .igdr .df{flex-wrap:nowrap;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  .sch .igdr .df .pri{flex:1 1 auto}
+  /* Changes: the pager sits below the list */
+  .sch .pgtopw{display:none}
+  .sch .pgbotw{display:block;margin-top:8px}
+}
+
+/* Calendars menu: the Ishanga Calendar types sit indented under it */
+.sch .tmenu button.sub{padding-left:38px;min-height:36px}
+
+/* ===== Satsang Ishanga Calendar: phones (months list, a Sunday as a page, a sheet to pick, a page to choose centres) ===== */
+@media(max-width:719px){
+  .sch .igtoast{z-index:200}
+  .sch .smp{display:flex;flex-direction:column}
+  .sch .smi{margin:0 0 10px;padding:8px 10px;background:var(--chip);border-radius:10px;font-size:13px}
+  .sch .smn{display:flex;align-items:center;justify-content:space-between;margin:0 0 6px}
+  .sch .smn b{font-size:16px;font-weight:600}
+  .sch .smn .o{width:40px;height:40px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+  .sch .smt{align-self:center;margin:0 0 6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .sch .smr{display:flex;align-items:center;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line);cursor:pointer;min-height:64px}
+  .sch .smr.past{opacity:.55}
+  .sch .smd{width:40px;flex:none;text-align:center;line-height:1.15;font-size:12px;color:var(--mut)}
+  .sch .smd b{display:block;font-size:20px;font-weight:600;color:var(--ink)}
+  .sch .smx2{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .sch .smx2>b{font-weight:600;font-size:15px}
+  .sch .smx2 .sdbar{margin-top:5px}
+  .sch .smc{color:var(--mut);display:inline-flex}
+  .sch .smc .ic{width:18px;height:18px}
+  .sch .smr .o.s{flex:none;min-height:36px;padding:0 14px}
+  /* a Sunday, over the screen */
+  .sch .smo{position:fixed;inset:0;z-index:130;background:var(--bg);display:flex;flex-direction:column}
+  .sch .smo.smpk{z-index:140}
+  .sch .smh{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--bar);color:var(--bar-ink);font-size:16px}
+  .sch .smb{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:0;background:transparent;color:inherit;cursor:pointer}
+  .sch .smb .ic{width:20px;height:20px}
+  .sch .smbody{flex:1;overflow-y:auto;padding:12px 14px 24px}
+  .sch .smsum{display:flex;flex-direction:column;gap:6px;margin-bottom:10px;font-size:14.5px}
+  .sch .smeb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:42px;margin:0 0 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+  .sch .smeb .ic{width:16px;height:16px}
+  .sch .sme{display:flex;flex-direction:column;gap:10px;align-items:stretch;text-align:center;padding:40px 8px}
+  .sch .sme b{font-size:16px}
+  .sch .smf{display:flex;flex-direction:column;gap:8px;margin:0 0 6px}
+  .sch .smf input{height:42px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 12px;font:inherit;color:var(--ink);width:100%}
+  .sch .smfc{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .sch .smcl{margin-left:auto;border:0;background:transparent;color:var(--ac);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .sch .smcr2{display:flex;align-items:center;gap:10px;padding:12px 2px;border-bottom:1px solid var(--line);min-height:58px}
+  .sch .smcr2.tap{cursor:pointer}
+  .sch .smcr2.hl{background:var(--chip);margin:0 -14px;padding-left:16px;padding-right:16px}
+  .sch .smt3{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .sch .smt3>b{font-weight:600;font-size:15px}
+  .sch .smt3 .sub{font-size:12.5px}
+  .sch .smol{color:var(--ac);text-decoration:underline;font-weight:600}
+  .sch .smsl{display:inline-flex;align-items:center;gap:5px;flex:none;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:7px 12px;border-radius:999px;font-size:13.5px;font-weight:600}
+  .sch .smsl .ic{width:14px;height:14px}
+  .sch .smsl.ok{background:var(--ok-b);color:var(--ok-t)}
+  .sch .smsl.pl{border:1.5px dashed var(--ok);color:var(--ok-t)}
+  .sch .smsl.em{border:1.5px dashed var(--line);color:var(--mut)}
+  /* the sheet to pick an ishanga */
+  .sch .sms{position:fixed;inset:0;z-index:150}
+  .sch .smsb{position:absolute;inset:0;background:rgba(5,12,25,.45)}
+  .sch .smsp{position:absolute;left:0;right:0;bottom:0;max-height:82vh;display:flex;flex-direction:column;gap:8px;background:var(--card);border-radius:18px 18px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(8,20,40,.25)}
+  .sch .smsh{display:flex;align-items:center;justify-content:space-between;font-size:16px}
+  .sch .smx{border:0;background:transparent;font-size:26px;line-height:1;width:44px;height:44px;margin:-8px -10px -8px 0;color:var(--mut);cursor:pointer}
+  .sch .smin{height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font:inherit;color:var(--ink);width:100%}
+  .sch .smlist{overflow-y:auto;min-height:80px;flex:1}
+  .sch .smpr{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 4px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+  .sch .smpr .sdia{width:30px;height:30px}
+  .sch .smdg{min-height:46px;border:0;background:transparent;color:var(--no);font:inherit;font-weight:600;text-align:left;padding:0 4px;cursor:pointer}
+  /* choose centres */
+  .sch .smgh{display:flex;align-items:center;justify-content:space-between;margin:12px -14px 0;padding:8px 14px;background:var(--chip);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:14px}
+  .sch .smgh .lk{border:0;background:transparent;color:var(--ac);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .sch .smck{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 2px;border-bottom:1px solid var(--line);font-size:15px}
+  .sch .smck input{width:20px;height:20px;flex:none}
+  .sch .smck small{display:block;color:var(--mut);font-size:12px}
+  .sch .smfoot{padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--card)}
+  .sch .smsave{width:100%;min-height:46px;border:0;border-radius:10px;background:var(--ac);color:var(--on);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+}
+@media(max-width:719px){
+  .sch .igrow .igtabs button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sch .smfc .fch{min-height:36px;font-size:13px}
+  .sch .smfc .fch.act{background:var(--chip);border-color:var(--ac);color:var(--ink)}
+}
+@media(max-width:719px){
+  /* Ishanga calendar: a narrow date column (the date on one line, the weekday and free count under it), so more people fit */
+  .sch .igt .dc{min-width:68px;width:68px;padding:3px 6px}
+  .sch .igt thead th.corner{min-width:68px;padding-left:8px}
+  .sch .igt .dc b{display:block;line-height:1.2}
+  .sch .igt .dc span{margin-left:0}
+  .sch .igt .dc em{margin-left:5px}
+  .sch .igt thead th,.sch .igt td.c{min-width:96px}
+}
+
+/* Ishanga calendar, phones: the programs row is folded into a Key panel opened from the info button */
+.sch .igkeyb,.sch .igkp{display:none}
+@media(max-width:719px){
+  .sch .igprog{display:none}
+  .sch .igkeyb{display:inline-flex;align-items:center;justify-content:center;position:relative;flex:none;width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
+  .sch .igkeyb.on{border-color:var(--ac);background:var(--chip);color:var(--ac)}
+  .sch .igkeyb .ic{width:18px;height:18px}
+  .sch .igdot{position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--warn);border:2px solid var(--bg)}
+  .sch .igkp{display:flex;flex-direction:column;gap:6px;margin:0 0 8px;padding:10px 12px;background:var(--chip);border-radius:12px;font-size:13px}
+  .sch .igkp>b{font-weight:600}
+  .sch .igkp .igkh{margin-top:6px}
+  .sch .igkl{display:flex;flex-direction:column;gap:4px;color:var(--ink)}
+  .sch .igkl span{display:flex;align-items:center;gap:8px}
+  .sch .igkpr{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+  .sch .igkpr i{width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.25);flex:none}
+  .sch .igkpr[aria-pressed="true"]{border-color:var(--ac);background:var(--card);box-shadow:inset 0 0 0 1px var(--ac)}
+}
+
+/* Programs shown in the Ishanga calendar: all on by default; a program switched off is dimmed in the grid */
+.sch .igt td.dim{opacity:.4}
+.sch .igprog .igchip[aria-pressed="true"]{box-shadow:none;border-color:var(--line);background:var(--card)}
+.sch .igprog .igchip[aria-pressed="false"]{opacity:.5;text-decoration:line-through}
+.sch .igdot{display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:10px;font-weight:700;color:#fff;line-height:1}
+@media(max-width:719px){
+  .sch .igdot{top:-5px;right:-5px;width:auto;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--warn);border:2px solid var(--bg)}
+  .sch .igkhr{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+  .sch .igkhr .igkh{margin:0}
+  .sch .igkall{border:0;background:transparent;color:var(--ac);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:6px 0}
+  .sch .igkpr .igkc{width:20px;height:20px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--line);border-radius:5px;background:var(--card);color:#fff;font-size:13px;line-height:1}
+  .sch .igkpr[aria-pressed="true"]{border-color:var(--line);box-shadow:none}
+  .sch .igkpr[aria-pressed="true"] .igkc{background:var(--ac);border-color:var(--ac)}
+  .sch .igkpr[aria-pressed="false"]{color:var(--mut)}
+}
+
+/* Request card on phones: the main action stays in view, the rest sits behind More. Desktop keeps the full button row. */
+.sch .mmore,.sch .mneed,.sch .mneedl,.sch .mnm,.sch .mmsh{display:none}
+@media(max-width:719px){
+  .sch .rq.pdp{overflow:visible}
+  .sch .rq.pdp{padding-bottom:104px}
+  .sch .mact{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0!important;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 16px rgba(8,20,40,.08)}
+  .sch .mact .mhid{display:none!important}
+  .sch .mact>button:not(.mmore):not(.o){flex:1 1 0;min-height:46px;font-size:15px}
+  .sch .mact .sub{flex:1 0 100%;margin:0}
+  .sch .mact .mmore{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:46px;min-width:76px;padding:0 14px;font-size:15px;font-weight:600}
+  .sch .mact .mneed{display:block;flex:1 0 100%;font-size:13px;color:var(--warn);font-weight:600}
+  .sch .mneedl{display:block;margin-top:4px;font-size:13px;color:var(--warn);font-weight:600}
+  .sch .cwho + .mneedl{margin-top:2px}
+  .sch .mnm{display:flex;gap:8px;margin:8px 0 2px}
+  .sch .mnm button{min-height:34px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;font-weight:600}
+  .sch .mnm button.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
+  .sch .mmsh{display:block;position:fixed;inset:0;z-index:130}
+  .sch .mmbk{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;background:rgba(8,20,40,.45);padding:0;min-height:0}
+  .sch .mmp{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;padding:8px 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(8,20,40,.25)}
+  .sch .mmg{width:36px;height:4px;border-radius:2px;background:var(--line);margin:2px auto 6px}
+  .sch .mmr{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:0 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:var(--ink);font-size:16px;font-weight:500;text-align:left;text-decoration:none;justify-content:flex-start}
+  .sch .mmr:last-child{border-bottom:0}
+  .sch .mmr.dg{color:var(--no)}
+  .sch .mmr:hover{background:none;filter:none}
+}
+
+/* Open request card on phones: full width, flat sections, large touch targets (desktop unchanged) */
+@media(max-width:719px){
+  .sch .rql .rq.cmp.sel{padding:0;overflow:hidden;border-radius:12px}
+  .sch .rql .rq.cmp.sel>.top{padding:12px 14px}
+  .sch .rql .rq.sel>.rq.pdp{margin:0;border:0!important;border-top:1px solid var(--line)!important;border-radius:0;box-shadow:none;background:var(--card);padding:12px 14px 112px;font-size:15px}
+  .sch .pdh .pdt{flex-direction:column;align-items:flex-start;gap:4px}
+  .sch .pdh .pdt>b{font-size:18px;line-height:1.25;white-space:normal;overflow:visible;text-overflow:clip;max-width:100%}
+  .sch .pdh .pdr{display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-size:13px}
+  .sch .pdp>.info{border:0;border-radius:0;padding:0;background:transparent;gap:0;margin-top:8px}
+  .sch .pdp>.info>.ln{padding:11px 0;border-bottom:1px solid var(--line);gap:12px;font-size:15px}
+  .sch .pdp>.info>.ln:last-child{border-bottom:0}
+  .sch .pdp .rb .info{margin-top:8px}
+  .sch .pdp .asg{background:transparent;border:0;border-radius:0;padding:0;gap:6px}
+  .sch .pdp .mchb{border:0!important;padding:0!important;background:transparent!important}
+  .sch .pdp .mcr{padding:14px 0 6px!important;border-top:0!important}
+  .sch .pdp .mcrh{flex-direction:column!important;align-items:stretch!important;gap:8px!important}
+  .sch .pdp .mseg{display:flex!important;width:100%;border-radius:10px!important}
+  .sch .pdp .mseg button{flex:1 1 0;min-height:46px!important;padding:0 6px!important;font-size:14px!important;line-height:1.2}
+  .sch .pdp .pdp-hint,.sch .pdp .rb .sub{font-size:13px}
+  .sch .pdp select,.sch .pdp .igp button{min-height:46px;font-size:15px}
+}
+
+/* Request list on phones: one card per request, the date in words, no repeated status (desktop unchanged) */
+.sch .mdl,.sch .mrdy{display:none}
+@media(max-width:719px){
+  .sch .rqlist .rq.cmp{margin:0 0 8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:inset 4px 0 0 var(--pc)}
+  .sch .rqlist .rq.cmp:hover{background:var(--card)}
+  .sch .rqlist .rq.cmp .top{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+  .sch .rqlist .rq.cmp .tile{display:none}
+  .sch .rqlist .rq.cmp .mdl{display:block;font-size:13px;font-weight:600;color:var(--mut)}
+  .sch .rqlist .rq.cmp .cen{font-size:18px;font-weight:700;line-height:1.25;margin-top:2px}
+  .sch .rqlist .rq.cmp .pb{font-size:14px}
+  .sch .rqlist .rq.cmp .rt2{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:6px 10px;width:100%;margin:0}
+  .sch .rqlist .rq.cmp .rt2 .mhide{display:none}
+  .sch .rqlist .rq.cmp .rt2:empty{display:none}
+  .sch .rqlist .rq.cmp .mrdy{display:block;margin-top:4px;font-size:13px;color:var(--mut)}
+  .sch .rqlist .rq.cmp.sel{padding:0;box-shadow:none;border:2px solid var(--ink);border-left:5px solid var(--pc)}
+  .sch .rqlist .rq.cmp.sel>.top{padding:12px 14px}
+}
+@media(max-width:719px){
+  .sch .card.rql{background:transparent;border:0;box-shadow:none;padding:0;gap:0;overflow:visible}
+  .sch .rqlist .mh{margin:14px 2px 8px;padding:0;background:transparent;border:0;font-size:13px;font-weight:700;color:var(--mut)}
+  .sch .rql .rq.sel>.rq.pdp .pdt>b{display:none}
+  .sch .rql .rq.sel>.rq.pdp .pdr .pdw.no{display:none}
+  .sch .rql .rq.sel>.rq.pdp .pdh .pdt{display:block}
+  .sch .rql .rq.sel>.rq.pdp .pdh .pdr{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+}
+/* Phone toggles (Registration, Internal website): the colours are set per state so text always reads on its background, in light and dark */
+@media(max-width:719px){
+  .sch .pdp .mseg{background:var(--card)!important;border:1.5px solid var(--line)!important}
+  .sch .pdp .mseg button,.sch .pdp .mseg button:hover,.sch .pdp .mseg button:active,.sch .pdp .mseg button:focus{filter:none!important;box-shadow:none;background:var(--card)!important;color:var(--ink)!important;font-weight:500!important}
+  .sch .pdp .mseg button[aria-checked="true"],.sch .pdp .mseg button[aria-checked="true"]:hover{background:color-mix(in srgb,var(--ac) 16%,var(--card))!important;color:var(--ink)!important;font-weight:700!important;box-shadow:inset 0 0 0 2px var(--ac)}
+  .sch .pdp .mseg button:disabled{opacity:.6}
+}
+/* Phone list cards: shorter, so more requests fit on screen */
+@media(max-width:719px){
+  .sch .rqlist .rq.cmp{padding:10px 14px;margin-bottom:6px}
+  .sch .rqlist .rq.cmp .top{gap:1px}
+  .sch .rqlist .rq.cmp .cen{font-size:17px;margin-top:0}
+  .sch .rqlist .rq.cmp .snc.rqs{display:none}
+  .sch .rqlist .rq.cmp .cwho{display:inline-flex;margin:3px 0 0;font-size:13px}
+  .sch .rqlist .rq.cmp .cwho + .mrdy{display:inline-block;white-space:nowrap;margin:0}
+  .sch .rqlist .rq.cmp .mrdy,.sch .rqlist .rq.cmp .mneedl{margin-top:3px}
+  .sch .rqlist .rq.cmp .rt2{margin-top:2px}
+}
+@media(max-width:719px){
+  .sch .rqlist .rq.cmp .cwho{gap:0;align-items:baseline;padding:0}
+  .sch .rqlist .rq.cmp .cwho .ic,.sch .rqlist .rq.cmp .cwho svg{display:none}
+  .sch .rqlist .rq.cmp .cwho b{margin-left:5px}
+  .sch .rqlist .rq.cmp .cwho{margin-right:10px}
+  .sch .rqlist .rq.cmp .mid>*{margin-left:0}
+}
+/* Phone list cards, compact: date beside the centre, program under it, one detail line at most (about 3 lines) */
+@media(max-width:719px){
+  .sch .rqlist .rq.cmp:not(.sel){padding:9px 14px}
+  .sch .rqlist .rq.cmp:not(.sel) .mid{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:0;align-items:baseline}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>*{grid-column:1/-1}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.cen{grid-column:1;grid-row:1;font-size:16px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.mdl{grid-column:2;grid-row:1;font-size:12.5px;font-weight:600;white-space:nowrap}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.prog{grid-row:2;margin-top:0;font-size:13px}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.cwho{grid-row:3;display:flex;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.mrdy,.sch .rqlist .rq.cmp:not(.sel) .mid>.mneedl{grid-row:3;margin:2px 0 0}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.cwho + .mrdy{display:none}
+  .sch .rqlist .rq.cmp:not(.sel) .top{gap:0}
+  .sch .rqlist .rq.cmp:not(.sel) .rt2{margin-top:4px}
+}
+
+/* Open request card on phones, round 2: each fact once, no copy icons, readable sizes, changes as full-width rows */
+@media(max-width:719px){
+  .sch .rq.cmp.sel>.top .cwho,.sch .rq.cmp.sel>.top .mrdy,.sch .rq.cmp.sel>.top .mneedl,.sch .rq.cmp.sel>.top .snc{display:none}
+  .sch .pdp .cpi{display:none}
+  .sch .pdp .pdr .pdw{display:none}
+  .sch .pdp .pdh .pdr span,.sch .pdp .pdr{font-size:13px;color:var(--mut)}
+  .sch .pdp>.info>.ln{font-size:15px;min-height:52px;align-items:center}
+  .sch .pdp .wsub,.sch .pdp .info .sub,.sch .pdp .sub{font-size:13px}
+  .sch .pdp .xk{font-size:13px}
+  .sch .pdp .lk,.sch .pdp .mll{font-size:14px;min-height:36px;display:inline-flex;align-items:center}
+  .sch .pdp .fg,.sch .pdp .flags .fg{font-size:13px;padding:6px 12px}
+  .sch .pdp .chr{display:block;padding:0!important;margin:0 0 8px!important}
+  .sch .pdp .chrh{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l b" "v b";gap:2px 12px!important;align-items:center;padding:10px 12px}
+  .sch .pdp .chrl{grid-area:l;min-width:0!important;font-size:14px!important}
+  .sch .pdp .chrv{grid-area:v;font-size:14px;color:var(--mut)}
+  .sch .pdp .chra{grid-area:b;min-height:44px;min-width:88px;font-size:14px}
+}
+@media(max-width:719px){.sch .pdp .chr>div:not(.chrh){margin:0 12px 12px!important}}
+
+/* Open card on phones: readable sizes that beat the inline 13px on the real markup */
+@media(max-width:719px){
+  .sch .pdp .info{font-size:15px!important}
+  .sch .pdp .info .ln,.sch .pdp .info .ln *{font-size:inherit}
+  .sch .pdp .info .ln{min-height:52px;align-items:center}
+  .sch .pdp .info .wsub,.sch .pdp .info .sub{font-size:13.5px!important}
+  .sch .pdp .mchb span,.sch .pdp .mcrh>span:first-child{font-size:14px!important}
+  .sch .pdp .mseg button{font-size:15px!important}
+  .sch .pdp .mchb .sub,.sch .pdp .mcr .sub{font-size:13.5px!important}
+  .sch .pdp .mneed{font-size:14px}
+  .sch .pdp .asg,.sch .pdp .asg *{font-size:14px}
+  .sch .pdp select,.sch .pdp input,.sch .pdp textarea{font-size:16px!important}
+}
+
+/* Inline change forms open as a bottom sheet on phones */
+.mshh{display:none}
+@media(max-width:719px){
+  .sch .msheet{position:fixed!important;left:0;right:0;bottom:0;z-index:140;max-height:88vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--card)!important;border:0!important;border-radius:16px 16px 0 0!important;margin:0!important;padding:0 16px calc(16px + env(safe-area-inset-bottom,0px))!important;box-shadow:0 0 0 100vmax rgba(15,23,42,.5),0 -6px 24px rgba(15,23,42,.18)}
+  .sch .msheet .mshh{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;position:sticky;top:0;background:var(--card);padding:14px 0 8px;z-index:1}
+  .sch .msheet .mshh::before{content:"";position:absolute;top:6px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--line)}
+  .sch .msheet .mshs{display:flex;flex-direction:column;gap:2px;padding-top:8px;min-width:0}
+  .sch .msheet .mshs b{font-size:18px;font-weight:600;color:var(--ink)}
+  .sch .msheet .mshs span{font-size:14px;color:var(--mut);overflow-wrap:anywhere}
+  .sch .msheet .mshx{flex:none;width:44px;height:44px;min-height:44px;padding:0;border:0;background:transparent;font-size:20px;color:var(--mut)}
+  .sch .msheet .mshdt{display:none}
+  .sch .msheet.chr .chrh{display:none!important}
+  .sch .msheet .mshb{margin:0!important;padding:0!important;background:transparent!important}
+  .sch .msheet label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+  .sch .msheet input,.sch .msheet select,.sch .msheet textarea{width:100%;min-height:48px;font-size:16px!important;box-sizing:border-box}
+  .sch .msheet .sub,.sch .msheet .why,.sch .msheet .why *{font-size:13.5px!important;line-height:1.45}
+  .sch .msheet .acts{display:flex;flex-direction:column;gap:6px;margin-top:14px!important}
+  .sch .msheet .acts button{width:100%;min-height:50px;font-size:16px;margin:0!important}
+  .sch .msheet .acts button.o{min-height:46px;font-size:15px}
+}
+
+/* Information notes in the change forms: plain grey, not a warning (desktop and phone) */
+.sch .why.chn{background:none;border:0;padding:0;color:var(--mut)}
+.sch .why.chn *{color:var(--mut)}
+@media(max-width:719px){
+  .sch .pdp .info .ln .sub,.sch .pdp .info .ln .mut{font-size:14.5px!important}
+  .sch .pdp .info .ln .sub:only-child,.sch .pdp .info .ln>div>.sub:first-child{font-size:15px!important}
+  .sch .pdp .info .wsub{font-size:14px!important}
+  .sch .pdp .pdh .pdr,.sch .pdp .pdr *{font-size:14px!important}
+  .sch .pdp .pdm,.sch .pdp .pdm *{font-size:14.5px!important}
+}
+
+/* Pin row: inline links must not stretch the first line (kept tappable with padding that does not count in the line box) */
+@media(max-width:719px){
+  .sch .pdp .lk,.sch .pdp .mll,.sch .pdp .ln a:not(.mbtn){min-height:0!important;display:inline!important;padding:8px 3px;margin:-8px -3px;line-height:inherit}
+  .sch .pdp .info .ln{line-height:1.45}
+  .sch .pdp .info .ln>.ic{margin-top:3px!important}
+}
+@media(max-width:719px){
+  .sch .pdp .info>.ln{min-height:0!important;padding-top:14px!important;padding-bottom:14px!important;align-items:flex-start!important}
+  .sch .pdp .info>.ln:has(.cpi),.sch .pdp .info>.ln:has(.cpi)>.ic{align-items:flex-start!important}
+}
+
+/* A request opens as its own full screen on phones; desktop is untouched */
+.mback,.mbtn{display:none}
+@media(max-width:719px){
+  .sch .rql .rq.cmp.sel{position:fixed!important;inset:0;z-index:150;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;margin:0!important;border:0!important;border-radius:0!important;background:var(--bg)!important;box-shadow:none!important;padding:0!important}
+  .sch .rq.cmp.sel>.top{position:sticky;top:0;z-index:5;pointer-events:none;background:var(--card)!important;border-bottom:1px solid var(--line);border-top:4px solid var(--pc,var(--ac));padding:8px 14px 10px 58px!important;min-height:64px;box-shadow:none!important}
+  .sch .rq.cmp.sel>.top .mback{display:flex;align-items:center;justify-content:center;pointer-events:auto;position:absolute;left:4px;top:8px;width:48px;height:48px;min-height:48px;padding:0;border:0;background:transparent;font-size:34px;line-height:1;color:var(--ink)}
+  .sch .rq.cmp.sel>.top .cen{font-size:19px}
+  .sch .rq.cmp.sel>.top .mdl{font-size:14px}
+  .sch .rq.cmp.sel>.rq.pdp{background:transparent!important;border:0!important;padding:10px 12px 120px!important}
+  .sch .pdp .pdh{padding:0 4px}
+  .sch .pdp>.info{background:var(--card)!important;border:1px solid var(--line);border-radius:12px;padding:0 14px!important;margin-top:12px}
+  .sch .pdp .info>.ln{gap:12px}
+  .sch .pdp .info>.ln:last-child{border-bottom:0!important}
+  .sch .pdp .mlk{display:none}
+  .sch .pdp .mbtn{display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:center;min-height:42px;padding:0 16px;border:1px solid var(--ac);border-radius:10px;color:var(--ac);background:var(--card);font-size:15px;font-weight:600;text-decoration:none}
+  .sch .pdp .info>.ln:has(>.mbtn){align-items:center!important;padding-top:10px!important;padding-bottom:10px!important}
+  .sch .pdp .info>.ln:has(>.mbtn)>.ic{margin-top:0!important}
+  .sch .pdp .info>.ln>div{flex:1;min-width:0}
+  .sch .pdp .rb{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
+}
+@media(max-width:719px){.sch .pdp .mbtn{min-width:84px;font-weight:600}}
+/* List cards on phones: nothing under 13px */
+@media(max-width:719px){
+  .sch .rqlist .mh{font-size:14px!important}
+  .sch .rq.cmp:not(.sel) .mdl{font-size:14px!important}
+  .sch .rq.cmp:not(.sel) .cen{font-size:17px!important}
+  .sch .rq.cmp:not(.sel) .pb{font-size:15px!important}
+  .sch .rq.cmp:not(.sel) .pm{font-size:13.5px!important}
+  .sch .rq.cmp:not(.sel) .cwho,.sch .rq.cmp:not(.sel) .mneedl,.sch .rq.cmp:not(.sel) .mrdy{font-size:14px!important}
+  .sch .rq.cmp:not(.sel) .stc,.sch .rq.cmp:not(.sel) .rt2 .chip,.sch .rq.cmp:not(.sel) .rt2 *{font-size:13px!important}
+}
+
+/* List cards on phones: one colour only (the left rail). Text stays ink and grey. */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .pb{color:var(--ink)!important;font-weight:600}
+  .sch .rq.cmp:not(.sel) .pb i{display:none}
+  .sch .rq.cmp:not(.sel) .mneedl,.sch .rq.cmp:not(.sel) .mrdy{color:var(--ink)!important;font-weight:600}
+  .sch .rq.cmp:not(.sel) .mneedl::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mut);margin-right:7px;vertical-align:1px}
+  .sch .rq.cmp:not(.sel) .cwho{color:var(--mut)}
+  .sch .rq.cmp:not(.sel) .cwho b{color:var(--ink)}
+}
+
+/* List cards on phones, quiet version: only the centre is bold; only "not assigned yet" is emphasised */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .mdl{font-weight:400!important;color:var(--mut)!important}
+  .sch .rq.cmp:not(.sel) .pb{font-weight:400!important}
+  .sch .rq.cmp:not(.sel) .cwho b{font-weight:400!important;color:var(--mut)!important}
+  .sch .rq.cmp:not(.sel) .rt2 .stc,.sch .rq.cmp:not(.sel) .rt2 .chip{background:none!important;border:0!important;padding:0!important;color:var(--mut)!important;font-weight:400!important;font-size:14px!important;border-radius:0!important;box-shadow:none!important}
+}
+
+/* The open request sits below the site bar (menu stays visible and usable) */
+@media(max-width:719px){
+  .sch .rql .rq.cmp.sel{top:var(--barh,0px)!important}
+  .sch:has(.rq.cmp.sel) .bar{z-index:200}
+}
