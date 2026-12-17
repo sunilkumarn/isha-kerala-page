@@ -415,19 +415,32 @@ export default function IshangaScheduling() {
           <button role="tab" aria-selected={tab === "cal"} onClick={() => setTab("cal")}><Ic n="calendar" /><span className="tnf">Ishanga Calendar</span><span className="tnm">{ty === "All" ? "Ishanga calendar" : `${ty} calendar`}</span></button>
           <button role="tab" aria-selected={tab === "log"} onClick={() => setTab("log")}><Ic n="clock" />Changes</button>
         </div>
+        <button type="button" className={`igkeyb${keyOpen ? " on" : ""}`} aria-label="Key and programs" aria-expanded={keyOpen} onClick={() => setKeyOpen(!keyOpen)}><Ic n="info" />{prog && <i className="igdot" aria-hidden="true" />}</button>
         {canPlan && <button type="button" className="igaddm" aria-label="Add program" onClick={() => openNew()}><Ic n="plus" /></button>}
       </div>
+      {tab === "cal" && keyOpen && (
+        <div className="igkp">
+          <b>What the colours mean</b>
+          <div className="igkl"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span></div>
+          <div className="mut">Number under a date = ishangas free.{canPlan ? " Tap a date to plan." : ""}</div>
+          {usedLabels.length > 0 && <b className="igkh">Highlight a program</b>}
+          {usedLabels.map((l) => (
+            <button key={l.id} type="button" className="igkpr" aria-pressed={prog === l.name} onClick={() => setProg(prog === l.name ? null : l.name)}>
+              <i style={{ background: l.colour }} />{l.name}{prog === l.name && <span>Showing ✓</span>}
+            </button>
+          ))}
+        </div>
+      )}
       {err && <div className="err" role="alert">{err}</div>}
 
       {tab === "cal" ? (
         <>
           <div className="igtools">
             <div className="igchips igtyp">{types.map((k) => <button key={k} className="igchip" aria-pressed={ty === k} onClick={() => chooseType(k)}>{k}</button>)}</div>
-            <div className={`iglegend${keyOpen ? " open" : ""}`}><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span><span>{canPlan ? "Tap or drag on a date to plan. " : ""}Number under a date = ishangas free.</span></div>
+            <div className="iglegend"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span><span>{canPlan ? "Tap or drag on a date to plan. " : ""}Number under a date = ishangas free.</span></div>
           </div>
           <div className="igchips igprog">
             {usedLabels.map((l) => <button key={l.id} className="igchip" style={{ ["--c" as string]: l.colour }} aria-pressed={prog === l.name} onClick={() => setProg(prog === l.name ? null : l.name)}><i />{l.name}</button>)}
-            <button type="button" className="igchip igkey" aria-pressed={keyOpen} onClick={() => setKeyOpen(!keyOpen)}>Key</button>
           </div>
           {fromReq && <button type="button" className="igfrom" onClick={() => { setFromReq(null); gridRef.current?.scrollTo({ top: 0, left: 0 }); }}>{`Showing ${rng(fromReq.a, fromReq.b)} from the request`}<span aria-hidden="true">&times;</span></button>}
           {more && !hinted && <div className="ighint">Swipe sideways to see more people →</div>}
