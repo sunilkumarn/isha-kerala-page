@@ -472,11 +472,12 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     : temple ? [!creative && expected ? `${expected} expected` : ""]
     : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, creative ? "" : inst ? "Private" : hasPriv ? "Public" : "", !creative && expected ? `${expected} expected` : ""]
   ).filter(Boolean).join(" · ");
-  const venue = r.venues?.name ?? flat(d.venueText);
+  const venue = (r.venues?.name ?? flat(d.venueText)).replace(/[\s,;.]+$/, "");   // a name saved with a trailing comma shows without it
   const vaddr = venueAddr(r.venues?.name, r.venues?.address) || (!r.venue_id ? flat(d.venueAddress) : "");
   // The pincode and map link: what was saved on this request, else the venue list's current value (the venue may have been completed after the request was made).
   const vpin = flat(d.pincode) || (r.venues?.pincode ?? "").trim();
   const vmap = String(d.map || r.venues?.google_maps_url || "");   // the venue's full address, shown under its name so it can be copied into a poster
+  const vaddrShow = vaddr.replace(/[\s,;.\-]+$/, "");   // address as shown: no dangling comma, so "address - pincode" reads cleanly
   const hall = d.hallBooked === "Yes" ? "y" : d.hallBooked === "No" ? "n" : "";
   const hallReq = status === "Submitted" && d.hallBooked === "No" && !visit && !temple;
   const cre = persons(S(d.creativeName), S(d.creativePhone)).filter((x) => x.name || x.phones.length);
@@ -570,11 +571,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <>
           <div className="ln phonly"><Ic n="home" /><div style={{ flex: 1, minWidth: 0 }}>
             <div className="vnh"><b>{venue || vpin}</b><Cp on={cp} text={S(venue)} />{canEditAfter && !isInst ? <button type="button" className="chgl" onClick={() => openChg(travel ? "Boarding point" : "Venue")}>Change</button> : null}</div>
-            {(vaddr || (venue && vpin) || vmap) ? <div className="wsub">{vaddr}{venue && vpin && !vaddr.includes(vpin) ? <span className="nw">{vaddr ? " - " : ""}{vpin}</span> : null}{vaddr ? <Cp on={cp} text={vaddr} /> : null}{vmap ? <> <a className="lk vmp" href={vmap} target="_blank" rel="noreferrer"><Ic n="pin" />Map</a></> : null}</div> : null}
+            {(vaddr || (venue && vpin) || vmap) ? <div className="wsub">{vaddrShow}{venue && vpin && !vaddr.includes(vpin) ? <span className="nw">{vaddrShow ? " - " : ""}{vpin}</span> : null}{vaddr ? <Cp on={cp} text={vaddr} /> : null}{vmap ? <> <a className="lk vmp" href={vmap} target="_blank" rel="noreferrer"><Ic n="pin" />Map</a></> : null}</div> : null}
             {(mlName || mlAddr) && (creative || staff) && status !== "Central" ? <div><button type="button" className="mlt" aria-expanded={showMl} onClick={() => setShowMl(!showMl)}>Malayalam<Ic n="down" /></button></div> : null}
             {mlBox}
           </div></div>
-          <div className="ln dskonly"><Ic n="pin" /><div>{[venue, vpin].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{vmap ? <><span className="mlk">{venue || vpin ? " · " : ""}<a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a></span><Cp on={cp} text={vmap} /></> : null}{mlLink}{vaddr ? <div className="wsub">{vaddr}<Cp on={cp} text={vaddr} /></div> : null}{mlBox}</div>{vmap ? <a className="mbtn" href={vmap} target="_blank" rel="noreferrer">Map</a> : null}</div>
+          <div className="ln dskonly"><Ic n="pin" /><div>{venue || vpin}<Cp on={cp} text={S(venue)} />{vmap ? <><span className="mlk">{venue || vpin ? " · " : ""}<a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a></span><Cp on={cp} text={vmap} /></> : null}{mlLink}{vaddr || (venue && vpin) ? <div className="wsub">{vaddrShow}{venue && vpin && !vaddr.includes(vpin) ? <span className="nw">{vaddrShow ? " - " : ""}{vpin}</span> : null}{vaddr ? <Cp on={cp} text={vaddr} /> : null}</div> : null}{mlBox}</div>{vmap ? <a className="mbtn" href={vmap} target="_blank" rel="noreferrer">Map</a> : null}</div>
           </>
         ) : null}
         {!!(phone1 || d.contact2) && (

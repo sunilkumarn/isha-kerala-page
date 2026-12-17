@@ -133,7 +133,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, childre
           {soft ? <div className="msoft"><Ic n="person" />{soft}{rowIcons}</div> : null}
           {showReady ? <div className="mrdy"><Ic n="send" />Ready to submit for web update{showCwho || showNeed || soft || visNode ? null : rowIcons}</div> : null}
           {!showCwho && !showNeed && !soft && !visNode && !showReady && (rowIcons || !staff) ? <div className="r3">{!staff ? <Chip s={r.status} sub={webSubmitted(r)} cls="r3c" /> : null}{rowIcons}</div> : null}
-          {staff && !gone && (r.status === "Awaiting Web Update" || r.status === "Web updated") && d.schedBy === "Ashram" && ((ipub ?? {})[prog] ? d.webOff === true : d.webOn !== true) ? <div className="mwhere"><Ic n="monitor" />Not on internal website</div> : null}
+          {staff && !gone && (r.status === "Awaiting Web Update" || r.status === "Web updated") && d.schedBy === "Ashram" && (ipub ?? {})[prog] && d.webOff === true ? <div className="mwhere"><Ic n="monitor" />Not on internal website</div> : null}
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
         {open ? <HeadTop r={r} staff={staff} /> : null}
@@ -235,7 +235,7 @@ function Home() {
       const oid = new URLSearchParams(window.location.search).get("open") ?? "";
       reqQ = reqQ.or(`end_date.gte.${cut},start_date.gte.${cut},and(start_date.is.null,end_date.is.null)${/^[\w-]+$/.test(oid) ? `,id.eq.${oid}` : ""}`);
     }
-    const setupQ = cached("ps-basic", async () => {
+    const setupQ = cached("ps-basic-v2", async () => {
       const r = await supabase.from("program_setup").select("*");
       if (r.error) throw new Error(r.error.message);
       return ((r.data ?? []) as { name: string; fee: string | null; audience?: string | null; internal_portal?: boolean | null; assignment: string | null; form_group?: string | null; capabilities?: string[] | null; centre_can_say_assigned?: boolean | null; ask_language?: boolean | null }[]).map((x) => ({ name: x.name, need: (x.capabilities ?? []).length > 0, say: !!x.centre_can_say_assigned, lang: (x as { ask_language?: boolean | null }).ask_language !== false, fee: x.fee, audience: x.audience ?? null, internal_portal: !!x.internal_portal, assignment: x.assignment, form_group: x.form_group ?? null }));
