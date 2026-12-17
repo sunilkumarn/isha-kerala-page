@@ -2508,3 +2508,6 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pdp .ln.vblk .wsub a.vmp{position:relative;top:2px}
 /* The centre email row keeps its copy button on phones too (other copy buttons are hidden there) */
 .sch .pdp .ln.eml .cpi{display:inline-flex!important}
+
+/* Desktop list: volunteers don't see the status chip repeated on every row (the tab and the open request already show it). Same rule as phones. */
+@media(min-width:720px){.sch .rqlist .rq .rt2 .stc.mhide{display:none!important}}
