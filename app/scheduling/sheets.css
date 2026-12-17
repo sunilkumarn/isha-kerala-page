@@ -2503,6 +2503,6 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pdp .ln.vblk .wsub .cpi{margin:-6px 14px -6px 6px}
 /* Venue address: the copy button and the Map link must not make their line taller, so wrapped address lines stay close together */
 .sch .pdp .ln.vblk .wsub{line-height:1.4}
-.sch .pdp .ln.vblk .wsub .cpi{margin:-8px 14px -8px 6px!important;vertical-align:middle}
-.sch .pdp .ln.vblk .wsub a.vmp{min-height:0!important;line-height:1.2;padding:0!important;margin:0 0 0 2px!important}
+.sch .pdp .ln.vblk .wsub .cpi{margin:-8px 0 -8px 6px!important;vertical-align:middle}
+.sch .pdp .ln.vblk .wsub a.vmp{min-height:0!important;line-height:1.2;padding:0!important;margin:0 0 0 14px!important}
 .sch .pdp .ln.vblk .wsub a.vmp{position:relative;top:2px}
