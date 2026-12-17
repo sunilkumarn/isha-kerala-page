@@ -236,12 +236,22 @@ function Home() {
     if (!wide) { try { window.history.pushState({ ...(window.history.state ?? {}), rq: 1 }, ""); } catch { /* the address is unchanged either way */ } }
   };
   // The open request starts just below the site bar, so the menu stays in reach.
+  // On a phone the page behind is locked while a request is open, and its scroll position is put back on close.
   useEffect(() => {
-    if (!sel) return;
+    if (!sel || wide) return;
     const bar = document.querySelector(".sch .bar") as HTMLElement | null;
     const root = document.querySelector(".sch") as HTMLElement | null;
     if (bar && root) root.style.setProperty("--barh", `${bar.offsetHeight}px`);
-  }, [sel]);
+    const y = window.scrollY;
+    const html = document.documentElement, body = document.body;
+    const was = [html.style.overflow, body.style.overflow];
+    window.scrollTo(0, 0);
+    html.style.overflow = "hidden"; body.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = was[0]; body.style.overflow = was[1];
+      window.scrollTo(0, y);
+    };
+  }, [sel, wide]);
   useEffect(() => { const h = () => { if (selRef.current) setSel(""); }; window.addEventListener("popstate", h); return () => window.removeEventListener("popstate", h); }, []);
   const handled = useRef("");
   const [pend, setPend] = useState("");
