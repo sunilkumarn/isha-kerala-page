@@ -2212,7 +2212,7 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Pin row: inline links must not stretch the first line (kept tappable with padding that does not count in the line box) */
 @media(max-width:719px){
-  .sch .pdp .lk,.sch .pdp .mll,.sch .pdp .ln a{min-height:0!important;display:inline!important;padding:8px 3px;margin:-8px -3px;line-height:inherit}
+  .sch .pdp .lk,.sch .pdp .mll,.sch .pdp .ln a:not(.mbtn){min-height:0!important;display:inline!important;padding:8px 3px;margin:-8px -3px;line-height:inherit}
   .sch .pdp .info .ln{line-height:1.45}
   .sch .pdp .info .ln>.ic{margin-top:3px!important}
 }
@@ -2269,4 +2269,10 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .rq.cmp:not(.sel) .pb{font-weight:400!important}
   .sch .rq.cmp:not(.sel) .cwho b{font-weight:400!important;color:var(--mut)!important}
   .sch .rq.cmp:not(.sel) .rt2 .stc,.sch .rq.cmp:not(.sel) .rt2 .chip{background:none!important;border:0!important;padding:0!important;color:var(--mut)!important;font-weight:400!important;font-size:14px!important;border-radius:0!important;box-shadow:none!important}
+}
+
+/* The open request sits below the site bar (menu stays visible and usable) */
+@media(max-width:719px){
+  .sch .rql .rq.cmp.sel{top:var(--barh,0px)!important}
+  .sch:has(.rq.cmp.sel) .bar{z-index:200}
 }

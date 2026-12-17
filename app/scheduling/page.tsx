@@ -235,6 +235,13 @@ function Home() {
     setSel(id);
     if (!wide) { try { window.history.pushState({ ...(window.history.state ?? {}), rq: 1 }, ""); } catch { /* the address is unchanged either way */ } }
   };
+  // The open request starts just below the site bar, so the menu stays in reach.
+  useEffect(() => {
+    if (!sel) return;
+    const bar = document.querySelector(".sch .bar") as HTMLElement | null;
+    const root = document.querySelector(".sch") as HTMLElement | null;
+    if (bar && root) root.style.setProperty("--barh", `${bar.offsetHeight}px`);
+  }, [sel]);
   useEffect(() => { const h = () => { if (selRef.current) setSel(""); }; window.addEventListener("popstate", h); return () => window.removeEventListener("popstate", h); }, []);
   const handled = useRef("");
   const [pend, setPend] = useState("");
