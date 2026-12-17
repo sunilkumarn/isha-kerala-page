@@ -2209,3 +2209,64 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .pdp .pdh .pdr,.sch .pdp .pdr *{font-size:14px!important}
   .sch .pdp .pdm,.sch .pdp .pdm *{font-size:14.5px!important}
 }
+
+/* Pin row: inline links must not stretch the first line (kept tappable with padding that does not count in the line box) */
+@media(max-width:719px){
+  .sch .pdp .lk,.sch .pdp .mll,.sch .pdp .ln a{min-height:0!important;display:inline!important;padding:8px 3px;margin:-8px -3px;line-height:inherit}
+  .sch .pdp .info .ln{line-height:1.45}
+  .sch .pdp .info .ln>.ic{margin-top:3px!important}
+}
+@media(max-width:719px){
+  .sch .pdp .info>.ln{min-height:0!important;padding-top:14px!important;padding-bottom:14px!important;align-items:flex-start!important}
+  .sch .pdp .info>.ln:has(.cpi),.sch .pdp .info>.ln:has(.cpi)>.ic{align-items:flex-start!important}
+}
+
+/* A request opens as its own full screen on phones; desktop is untouched */
+.mback,.mbtn{display:none}
+@media(max-width:719px){
+  .sch .rql .rq.cmp.sel{position:fixed!important;inset:0;z-index:150;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;margin:0!important;border:0!important;border-radius:0!important;background:var(--bg)!important;box-shadow:none!important;padding:0!important}
+  .sch .rq.cmp.sel>.top{position:sticky;top:0;z-index:5;pointer-events:none;background:var(--card)!important;border-bottom:1px solid var(--line);border-top:4px solid var(--pc,var(--ac));padding:8px 14px 10px 58px!important;min-height:64px;box-shadow:none!important}
+  .sch .rq.cmp.sel>.top .mback{display:flex;align-items:center;justify-content:center;pointer-events:auto;position:absolute;left:4px;top:8px;width:48px;height:48px;min-height:48px;padding:0;border:0;background:transparent;font-size:34px;line-height:1;color:var(--ink)}
+  .sch .rq.cmp.sel>.top .cen{font-size:19px}
+  .sch .rq.cmp.sel>.top .mdl{font-size:14px}
+  .sch .rq.cmp.sel>.rq.pdp{background:transparent!important;border:0!important;padding:10px 12px 120px!important}
+  .sch .pdp .pdh{padding:0 4px}
+  .sch .pdp>.info{background:var(--card)!important;border:1px solid var(--line);border-radius:12px;padding:0 14px!important;margin-top:12px}
+  .sch .pdp .info>.ln{gap:12px}
+  .sch .pdp .info>.ln:last-child{border-bottom:0!important}
+  .sch .pdp .mlk{display:none}
+  .sch .pdp .mbtn{display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:center;min-height:42px;padding:0 16px;border:1px solid var(--ac);border-radius:10px;color:var(--ac);background:var(--card);font-size:15px;font-weight:600;text-decoration:none}
+  .sch .pdp .info>.ln:has(>.mbtn){align-items:center!important;padding-top:10px!important;padding-bottom:10px!important}
+  .sch .pdp .info>.ln:has(>.mbtn)>.ic{margin-top:0!important}
+  .sch .pdp .info>.ln>div{flex:1;min-width:0}
+  .sch .pdp .rb{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
+}
+@media(max-width:719px){.sch .pdp .mbtn{min-width:84px;font-weight:600}}
+/* List cards on phones: nothing under 13px */
+@media(max-width:719px){
+  .sch .rqlist .mh{font-size:14px!important}
+  .sch .rq.cmp:not(.sel) .mdl{font-size:14px!important}
+  .sch .rq.cmp:not(.sel) .cen{font-size:17px!important}
+  .sch .rq.cmp:not(.sel) .pb{font-size:15px!important}
+  .sch .rq.cmp:not(.sel) .pm{font-size:13.5px!important}
+  .sch .rq.cmp:not(.sel) .cwho,.sch .rq.cmp:not(.sel) .mneedl,.sch .rq.cmp:not(.sel) .mrdy{font-size:14px!important}
+  .sch .rq.cmp:not(.sel) .stc,.sch .rq.cmp:not(.sel) .rt2 .chip,.sch .rq.cmp:not(.sel) .rt2 *{font-size:13px!important}
+}
+
+/* List cards on phones: one colour only (the left rail). Text stays ink and grey. */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .pb{color:var(--ink)!important;font-weight:600}
+  .sch .rq.cmp:not(.sel) .pb i{display:none}
+  .sch .rq.cmp:not(.sel) .mneedl,.sch .rq.cmp:not(.sel) .mrdy{color:var(--ink)!important;font-weight:600}
+  .sch .rq.cmp:not(.sel) .mneedl::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mut);margin-right:7px;vertical-align:1px}
+  .sch .rq.cmp:not(.sel) .cwho{color:var(--mut)}
+  .sch .rq.cmp:not(.sel) .cwho b{color:var(--ink)}
+}
+
+/* List cards on phones, quiet version: only the centre is bold; only "not assigned yet" is emphasised */
+@media(max-width:719px){
+  .sch .rq.cmp:not(.sel) .mdl{font-weight:400!important;color:var(--mut)!important}
+  .sch .rq.cmp:not(.sel) .pb{font-weight:400!important}
+  .sch .rq.cmp:not(.sel) .cwho b{font-weight:400!important;color:var(--mut)!important}
+  .sch .rq.cmp:not(.sel) .rt2 .stc,.sch .rq.cmp:not(.sel) .rt2 .chip{background:none!important;border:0!important;padding:0!important;color:var(--mut)!important;font-weight:400!important;font-size:14px!important;border-radius:0!important;box-shadow:none!important}
+}

@@ -530,11 +530,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
                 <Cp on={cp} text={batchList.join(" / ")} />
               </div></div>
             ) : prog === "Inner Engineering" ? (
-              <div className="ln"><Ic n="clock" /><div><span className="sub">Batch times not recorded</span>{staff && !creative ? <> · <Link href={`/scheduling/${id}/edit`} className="lk">Add batches</Link></> : null}</div></div>
+              <div className="ln"><Ic n="clock" /><div><span className="sub">Batch times not recorded</span>{staff && !creative && status === "Submitted" ? <> · <Link href={`/scheduling/${id}/edit`} className="lk">Add batches</Link></> : null}</div></div>
             ) : S(d.timeFrom) ? (
               <div className="ln"><Ic n="clock" /><div>{S(d.timeTo) ? `${tm(S(d.timeFrom))} to ${tm(S(d.timeTo))}` : `From ${tm(S(d.timeFrom))}`}</div></div>
             ) : !temple && status !== "Central" ? (
-              <div className="ln"><Ic n="clock" /><div><span className="sub">Time not given</span>{staff && !creative ? <> · <Link href={`/scheduling/${id}/edit`} className="lk">Add time</Link></> : null}</div></div>
+              <div className="ln"><Ic n="clock" /><div><span className="sub">Time not given</span>{staff && !creative && status === "Submitted" ? <span className="mlk"> · <Link href={`/scheduling/${id}/edit`} className="lk">Add time</Link></span> : null}</div>{staff && !creative && status === "Submitted" ? <Link href={`/scheduling/${id}/edit`} className="mbtn">Add time</Link> : null}</div>
             ) : null}
           </>
         )}
@@ -551,10 +551,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         ) : temple ? (
           <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
         ) : (venue || vpin || vmap) ? (
-          <div className="ln"><Ic n="pin" /><div>{[venue, vpin].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{vmap ? <>{venue || vpin ? " · " : ""}<a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a><Cp on={cp} text={vmap} /></> : null}{mlLink}{vaddr ? <div className="wsub">{vaddr}<Cp on={cp} text={vaddr} /></div> : null}{mlBox}</div></div>
+          <div className="ln"><Ic n="pin" /><div>{[venue, vpin].filter(Boolean).join(" · ")}<Cp on={cp} text={S(venue)} />{vmap ? <><span className="mlk">{venue || vpin ? " · " : ""}<a className="lk" href={vmap} target="_blank" rel="noreferrer">Map</a></span><Cp on={cp} text={vmap} /></> : null}{mlLink}{vaddr ? <div className="wsub">{vaddr}<Cp on={cp} text={vaddr} /></div> : null}{mlBox}</div>{vmap ? <a className="mbtn" href={vmap} target="_blank" rel="noreferrer">Map</a> : null}</div>
         ) : null}
         {!!(phone1 || d.contact2) && (
-          <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div></div>
+          <div className="ln"><Ic n="phone" /><div><span className="xk">Inquiry:</span> {phone1}<Cp on={cp} text={phone1} />{phone1 && d.contact2 ? ", " : ""}{d.contact2 ? S(d.contact2) : ""}{d.contact2 ? <Cp on={cp} text={S(d.contact2)} /> : null}</div>{phone1 ? <a className="mbtn" href={`tel:${phone1.replace(/[^0-9+]/g, "")}`}>Call</a> : null}</div>
         )}
         {cre.map((p, i) => <div className="ln" key={`cd${i}`}><Ic n="phone" /><div><span className="xk">Creative delivery:</span> {p.name} {p.phones.map((n) => <span key={n}>{n}{creative ? <> <CallBtns n={n} /></> : null}</span>)}</div></div>)}
         {sched && (inst?.ic || inst?.iv) && <div className="ln"><Ic n="user" /><div>{inst?.ic ? `Institution contact: ${inst.ic}${inst.iph ? ` · ${inst.iph}` : ""}` : ""}{inst?.ic && inst?.iv ? ", " : ""}{inst?.iv ? `volunteer: ${inst.iv}${inst.ivp ? ` · ${inst.ivp}` : ""}` : ""}</div></div>}

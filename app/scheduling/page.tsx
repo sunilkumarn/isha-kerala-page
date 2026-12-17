@@ -88,6 +88,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; 
   return (
     <div className={`rq ${PK[prog] ?? "IE"}${gone ? " cx" : ""} cmp${sel ? " sel" : ""}`}>
       <div className="top tg" role="button" tabIndex={0} onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter") onPick(); }} title={open ? "Tap to close" : "Tap for details"}>
+        {open ? <button type="button" className="mback" aria-label="Back to the list" onClick={(e) => { e.stopPropagation(); onPick(); }}>&#8249;</button> : null}
         <Tile r={r} />
         <div className="mid">
           <div className="mdl">{dateWords(r)}</div>
@@ -226,6 +227,15 @@ function Home() {
   // Deep link from a notification or after saving: /scheduling?open=<id>
   const openId = sp.get("open");
   const rowsRef = useRef(rows); rowsRef.current = rows;
+  const selRef = useRef(""); 
+  // On a phone a request opens as its own screen. It takes one history step, so the phone's Back button returns to the list.
+  const closeSel = () => { if (typeof window !== "undefined" && window.history.state?.rq) window.history.back(); else setSel(""); };
+  const pickRow = (id: string) => {
+    if (sel === id && !wide) return closeSel();
+    setSel(id);
+    if (!wide) { try { window.history.pushState({ ...(window.history.state ?? {}), rq: 1 }, ""); } catch { /* the address is unchanged either way */ } }
+  };
+  useEffect(() => { const h = () => { if (selRef.current) setSel(""); }; window.addEventListener("popstate", h); return () => window.removeEventListener("popstate", h); }, []);
   const handled = useRef("");
   const [pend, setPend] = useState("");
   // Open one request: clear the search and filters that could hide it, go to its stage, select it, then find its page.
@@ -313,6 +323,7 @@ function Home() {
   const pages = Math.max(1, Math.ceil(filtered.length / per));
   const pg = Math.min(page, pages - 1);
   const shown = filtered.slice(pg * per, pg * per + per);
+  selRef.current = sel;
   const selRow = shown.find((r) => r.id === sel) ?? null;
   const anyF = !!(q || fp.length || centre || month || older);
   useEffect(() => {
@@ -589,7 +600,7 @@ function Home() {
             {shown.map((r, i) => (
               <Fragment key={r.id}>
                 {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}
-                <RowCard r={r} staff={staff} fees={fees} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => setSel(sel === r.id && !wide ? "" : r.id)}>
+                <RowCard r={r} staff={staff} fees={fees} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
                   {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
                 </RowCard>
               </Fragment>
