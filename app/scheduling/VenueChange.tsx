@@ -75,7 +75,7 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone,
         </div>
       )}
       {canChange && part !== "notice" && (
-        <ChangeRow icon="pin" label={trip ? "Boarding point" : "Venue"} value={trip ? curB || "Not set" : r.venues?.name ?? "Not set"} action={none && !trip ? "Add" : "Change"} open={open} onOpen={openPanel}>
+        <ChangeRow icon="pin" label={trip ? "Boarding point" : "Venue"} value={trip ? curB || "Not set" : r.venues?.name ?? "Not set"} action={none && !trip ? "Add" : "Change"} open={open} onOpen={openPanel} onClose={close}>
           <>
             {trip ? (
               <>

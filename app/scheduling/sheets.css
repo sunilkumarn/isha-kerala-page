@@ -2163,3 +2163,38 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .pdp .chra{grid-area:b;min-height:44px;min-width:88px;font-size:14px}
 }
 @media(max-width:719px){.sch .pdp .chr>div:not(.chrh){margin:0 12px 12px!important}}
+
+/* Open card on phones: readable sizes that beat the inline 13px on the real markup */
+@media(max-width:719px){
+  .sch .pdp .info{font-size:15px!important}
+  .sch .pdp .info .ln,.sch .pdp .info .ln *{font-size:inherit}
+  .sch .pdp .info .ln{min-height:52px;align-items:center}
+  .sch .pdp .info .wsub,.sch .pdp .info .sub{font-size:13.5px!important}
+  .sch .pdp .mchb span,.sch .pdp .mcrh>span:first-child{font-size:14px!important}
+  .sch .pdp .mseg button{font-size:15px!important}
+  .sch .pdp .mchb .sub,.sch .pdp .mcr .sub{font-size:13.5px!important}
+  .sch .pdp .mneed{font-size:14px}
+  .sch .pdp .asg,.sch .pdp .asg *{font-size:14px}
+  .sch .pdp select,.sch .pdp input,.sch .pdp textarea{font-size:16px!important}
+}
+
+/* Inline change forms open as a bottom sheet on phones */
+.mshh{display:none}
+@media(max-width:719px){
+  .sch .msheet{position:fixed!important;left:0;right:0;bottom:0;z-index:140;max-height:88vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--card)!important;border:0!important;border-radius:16px 16px 0 0!important;margin:0!important;padding:0 16px calc(16px + env(safe-area-inset-bottom,0px))!important;box-shadow:0 0 0 100vmax rgba(15,23,42,.5),0 -6px 24px rgba(15,23,42,.18)}
+  .sch .msheet .mshh{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;position:sticky;top:0;background:var(--card);padding:14px 0 8px;z-index:1}
+  .sch .msheet .mshh::before{content:"";position:absolute;top:6px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--line)}
+  .sch .msheet .mshs{display:flex;flex-direction:column;gap:2px;padding-top:8px;min-width:0}
+  .sch .msheet .mshs b{font-size:18px;font-weight:600;color:var(--ink)}
+  .sch .msheet .mshs span{font-size:14px;color:var(--mut);overflow-wrap:anywhere}
+  .sch .msheet .mshx{flex:none;width:44px;height:44px;min-height:44px;padding:0;border:0;background:transparent;font-size:20px;color:var(--mut)}
+  .sch .msheet .mshdt{display:none}
+  .sch .msheet.chr .chrh{display:none!important}
+  .sch .msheet .mshb{margin:0!important;padding:0!important;background:transparent!important}
+  .sch .msheet label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+  .sch .msheet input,.sch .msheet select,.sch .msheet textarea{width:100%;min-height:48px;font-size:16px!important;box-sizing:border-box}
+  .sch .msheet .sub,.sch .msheet .why,.sch .msheet .why *{font-size:13.5px!important;line-height:1.45}
+  .sch .msheet .acts{display:flex;flex-direction:column;gap:6px;margin-top:14px!important}
+  .sch .msheet .acts button{width:100%;min-height:50px;font-size:16px;margin:0!important}
+  .sch .msheet .acts button.o{min-height:46px;font-size:15px}
+}

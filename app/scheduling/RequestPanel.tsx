@@ -762,7 +762,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       />
 
       <ContactChange part="row" r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)} />
-          <ChangeRow icon="usercheck" label={who} value={r.teacher_id ? lookup(r.teacher_id) ?? "" : "Not assigned"} action={r.teacher_id ? "Reassign" : "Assign"} open={asgOpen} onOpen={() => setAsgOpen(true)}>
+          <ChangeRow icon="usercheck" label={who} value={r.teacher_id ? lookup(r.teacher_id) ?? "" : "Not assigned"} action={r.teacher_id ? "Reassign" : "Assign"} open={asgOpen} onOpen={() => setAsgOpen(true)} onClose={() => { setPick(r.teacher_id ?? ""); setAsgOpen(false); }}>
             <IshangaPicker label={who} value={pick} disabled={busy} items={pickItems} noneLabel="Not assigned" clearLabel="Not assigned" caption={pickCaption} onChange={(v) => { setPick(v); setPending(null); }} />
             <div className="why opt" style={{ marginTop: 8 }}>{r.teacher_id ? "Reassign" : "Assign"} anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Awaiting web update"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
             <div className="acts" style={{ marginTop: 8 }}>
@@ -810,8 +810,12 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       )}
 
       {!creative && (cxOpen ? (
-        <div className="rb">
-          <div className="asl" style={{ fontWeight: 700, marginBottom: 6 }}>Cancel this program</div>
+        <div className="rb msheet">
+          <div className="mshh">
+            <div className="mshs"><b>Cancel this program</b></div>
+            <button type="button" className="mshx" aria-label="Close" onClick={() => { setCx(null); setCxOpen(false); }}>✕</button>
+          </div>
+          <div className="asl mshdt" style={{ fontWeight: 700, marginBottom: 6 }}>Cancel this program</div>
           <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason (kept with the request)" aria-label="Reason" />
           <div className="sub" style={{ marginTop: 6 }}>A cancelled program stays in Cancelled. If it happens later, the centre coordinator raises a new request.</div>
           <div className="acts" style={{ marginTop: 8 }}>

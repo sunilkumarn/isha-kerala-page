@@ -41,7 +41,7 @@ export default function ContactChange({ r, canChange, onDone, part = "both" }: {
         </div>
       )}
       {canChange && part !== "notice" && (
-        <ChangeRow icon="phone" label="Enquiry contact" value={nums(String(d.contact1 ?? ""), String(d.contact2 ?? ""))} action="Change" open={open} onOpen={start}>
+        <ChangeRow icon="phone" label="Enquiry contact" value={nums(String(d.contact1 ?? ""), String(d.contact2 ?? ""))} action="Change" open={open} onOpen={start} onClose={() => { setOpen(false); setErr(null); }}>
           <>
             <label htmlFor={`cc1${r.id}`}>New contact 1</label>
             <input id={`cc1${r.id}`} value={c1} inputMode="tel" onChange={(e) => setC1(e.target.value)} placeholder="10-digit number" />
