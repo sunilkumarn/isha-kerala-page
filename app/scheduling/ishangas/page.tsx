@@ -55,7 +55,7 @@ export default function IshangaScheduling() {
   const [more, setMore] = useState(false);                // phone: more people to the right of the grid
   const [hinted, setHinted] = useState(false);            // phone: the swipe hint has been used
   const gridRef = useRef<HTMLDivElement>(null);
-  const [prog, setProg] = useState<string | null>(null);
+  const [hide, setHide] = useState<string[]>([]);   // programs switched off in the Key panel or the chips: they are dimmed in the grid. Everything is on by default.
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [labels, setLabels] = useState<Label[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -183,6 +183,8 @@ export default function IshangaScheduling() {
     return () => window.removeEventListener("resize", checkMore);
   }, [shown.length, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
   const usedLabels = useMemo(() => { const u = new Map<string, Label>(); cells.forEach((e) => { const l = labels.find((x) => x.name === e.label); if (l) u.set(l.name, l); }); return Array.from(u.values()); }, [cells, labels]);
+  const hidN = usedLabels.filter((l) => hide.includes(l.name)).length;
+  const toggleProg = (n: string) => setHide((h) => (h.includes(n) ? h.filter((x) => x !== n) : [...h, n]));
 
   const planAt = (tid: string, d: string) => cells.get(`${tid}|${d}`) ?? null;
   const busyFor = (tid: string, a: string, b: string, ex?: string) => {
@@ -415,7 +417,7 @@ export default function IshangaScheduling() {
           <button role="tab" aria-selected={tab === "cal"} onClick={() => setTab("cal")}><Ic n="calendar" /><span className="tnf">Ishanga Calendar</span><span className="tnm">{ty === "All" ? "Ishanga calendar" : `${ty} calendar`}</span></button>
           <button role="tab" aria-selected={tab === "log"} onClick={() => setTab("log")}><Ic n="clock" />Changes</button>
         </div>
-        <button type="button" className={`igkeyb${keyOpen ? " on" : ""}`} aria-label="Key and programs" aria-expanded={keyOpen} onClick={() => setKeyOpen(!keyOpen)}><Ic n="info" />{prog && <i className="igdot" aria-hidden="true" />}</button>
+        <button type="button" className={`igkeyb${keyOpen ? " on" : ""}`} aria-label="Key and programs" aria-expanded={keyOpen} onClick={() => setKeyOpen(!keyOpen)}><Ic n="info" />{hidN > 0 && <i className="igdot" aria-hidden="true">{hidN}</i>}</button>
         {canPlan && <button type="button" className="igaddm" aria-label="Add program" onClick={() => openNew()}><Ic n="plus" /></button>}
       </div>
       {tab === "cal" && keyOpen && (
@@ -423,10 +425,12 @@ export default function IshangaScheduling() {
           <b>What the colours mean</b>
           <div className="igkl"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span></div>
           <div className="mut">Number under a date = ishangas free.{canPlan ? " Tap a date to plan." : ""}</div>
-          {usedLabels.length > 0 && <b className="igkh">Highlight a program</b>}
+          {usedLabels.length > 0 && (
+            <div className="igkhr"><b className="igkh">Programs shown</b>{hidN > 0 && <button type="button" className="igkall" onClick={() => setHide([])}>Show all programs</button>}</div>
+          )}
           {usedLabels.map((l) => (
-            <button key={l.id} type="button" className="igkpr" aria-pressed={prog === l.name} onClick={() => setProg(prog === l.name ? null : l.name)}>
-              <i style={{ background: l.colour }} />{l.name}{prog === l.name && <span>Showing ✓</span>}
+            <button key={l.id} type="button" className="igkpr" aria-pressed={!hide.includes(l.name)} onClick={() => toggleProg(l.name)}>
+              <span className="igkc" aria-hidden="true">{hide.includes(l.name) ? "" : "✓"}</span><i style={{ background: l.colour }} />{l.name}
             </button>
           ))}
         </div>
@@ -440,7 +444,7 @@ export default function IshangaScheduling() {
             <div className="iglegend"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span><span>{canPlan ? "Tap or drag on a date to plan. " : ""}Number under a date = ishangas free.</span></div>
           </div>
           <div className="igchips igprog">
-            {usedLabels.map((l) => <button key={l.id} className="igchip" style={{ ["--c" as string]: l.colour }} aria-pressed={prog === l.name} onClick={() => setProg(prog === l.name ? null : l.name)}><i />{l.name}</button>)}
+            {usedLabels.map((l) => <button key={l.id} className="igchip" style={{ ["--c" as string]: l.colour }} aria-pressed={!hide.includes(l.name)} onClick={() => toggleProg(l.name)}><i />{l.name}</button>)}
           </div>
           {fromReq && <button type="button" className="igfrom" onClick={() => { setFromReq(null); gridRef.current?.scrollTo({ top: 0, left: 0 }); }}>{`Showing ${rng(fromReq.a, fromReq.b)} from the request`}<span aria-hidden="true">&times;</span></button>}
           {more && !hinted && <div className="ighint">Swipe sideways to see more people →</div>}
@@ -462,7 +466,7 @@ export default function IshangaScheduling() {
                           const x = planAt(p.id, d);
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
                           return (
-                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${x && prog && x.label !== prog ? " dim" : ""}`} tabIndex={0} role="button"
+                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${x && hide.includes(x.label) ? " dim" : ""}`} tabIndex={0} role="button"
                               style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
                               aria-label={x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}
                               onMouseDown={(e) => { if (e.button !== 0 || !okFor(p) || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}

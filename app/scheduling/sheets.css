@@ -2013,6 +2013,21 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .igkl span{display:flex;align-items:center;gap:8px}
   .sch .igkpr{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
   .sch .igkpr i{width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.25);flex:none}
-  .sch .igkpr span{margin-left:auto;color:var(--ac);font-weight:600;font-size:12.5px}
   .sch .igkpr[aria-pressed="true"]{border-color:var(--ac);background:var(--card);box-shadow:inset 0 0 0 1px var(--ac)}
+}
+
+/* Programs shown in the Ishanga calendar: all on by default; a program switched off is dimmed in the grid */
+.sch .igt td.dim{opacity:.4}
+.sch .igprog .igchip[aria-pressed="true"]{box-shadow:none;border-color:var(--line);background:var(--card)}
+.sch .igprog .igchip[aria-pressed="false"]{opacity:.5;text-decoration:line-through}
+.sch .igdot{display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:10px;font-weight:700;color:#fff;line-height:1}
+@media(max-width:719px){
+  .sch .igdot{top:-5px;right:-5px;width:auto;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--warn);border:2px solid var(--bg)}
+  .sch .igkhr{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+  .sch .igkhr .igkh{margin:0}
+  .sch .igkall{border:0;background:transparent;color:var(--ac);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:6px 0}
+  .sch .igkpr .igkc{width:20px;height:20px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--line);border-radius:5px;background:var(--card);color:#fff;font-size:13px;line-height:1}
+  .sch .igkpr[aria-pressed="true"]{border-color:var(--line);box-shadow:none}
+  .sch .igkpr[aria-pressed="true"] .igkc{background:var(--ac);border-color:var(--ac)}
+  .sch .igkpr[aria-pressed="false"]{color:var(--mut)}
 }
