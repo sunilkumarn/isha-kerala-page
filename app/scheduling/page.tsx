@@ -65,9 +65,9 @@ function Tile({ r }: { r: Row }) {
     <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>
   );
 }
-function Chip({ s, sub = false, hide = false }: { s: string; staff?: boolean; sub?: boolean; hide?: boolean }) {
+function Chip({ s, sub = false, hide = false, cls = "" }: { s: string; staff?: boolean; sub?: boolean; hide?: boolean; cls?: string }) {
   const c = reqChip(s, sub);   // everyone sees the same word and the same colour
-  return <span className={`stc ${c.tone}${hide ? " mhide" : ""}`}><Ic n={c.icon} />{c.label}</span>;
+  return <span className={`stc ${c.tone}${c.icon === "send" ? " sfw" : ""}${hide ? " mhide" : ""}${cls ? ` ${cls}` : ""}`}><Ic n={c.icon} />{c.label}</span>;
 }
 // Phone list card: the date as words ("Sun 3 Jan", "20 to 26 Jan"). Hidden on wider screens, which show the date tile.
 function dateWords(r: Row) {
@@ -77,7 +77,7 @@ function dateWords(r: Row) {
   return a[1] === b[1] ? `${a[2]} to ${b[2]} ${MON[b[1] - 1]}` : `${a[2]} ${MON[a[1] - 1]} to ${b[2]} ${MON[b[1] - 1]}`;
 }
 
-function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; children?: React.ReactNode }) {
+function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean }>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const d = (r.details ?? {}) as Record<string, unknown>;
   const private_ = /Private institution/i.test(r.program_name);
@@ -86,8 +86,35 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, children }:
   const payLbl = d.youth === "Yes" ? "Free" : /^paid$/i.test(setupFee) ? "Paid" : /^free$/i.test(setupFee) ? "Free" : visitFee;
   // One line for every program: language, paid or free, and who it is for (Youth, Private, or the program's own audience).
   const audLbl = d.youth === "Yes" ? "Youth" : private_ ? "Private" : (aud ?? {})[prog] ?? "";
-  const pm = [r.language, payLbl, audLbl].filter(Boolean).join(" · ");
+  // On phones the details line uses small icons and codes (rupee, gift, globe, lotus, padlock); the words stay for desktop, the open card header, screen readers and tooltips.
+  const AUD_ICON: Record<string, string> = { Public: "globe", Meditators: "lotus", Private: "lock" };
+  const pmx = (word: string, mark: React.ReactNode) => <span><span className="pmw">{word}</span><span className="pmi" role="img" aria-label={word} title={word}>{mark}</span></span>;
+  const langNode: React.ReactNode = r.language ? r.language : null;
+  const pmParts: React.ReactNode[] = [
+    payLbl === "Paid" ? pmx("Paid", <Ic n="rupee" />) : payLbl === "Free" ? pmx("Free", <Ic n="gift" />) : payLbl,
+    AUD_ICON[audLbl] ? pmx(audLbl, <Ic n={AUD_ICON[audLbl]} />) : audLbl,
+  ].filter(Boolean);
   const gone = r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived";
+  // On phone list cards every card has three rows: centre and date, program and language, and a bottom row with the teacher (or "Not assigned yet") on the left and the fee and audience icons on the right.
+  const showCwho = staff && !!r.teachers?.name;
+  // Left side of the bottom row when nobody is named: amber "Not assigned yet" only when a teacher is required, otherwise a quiet grey line that says why there is none. A trip or visit (it has a visit type or boarding point) shows nothing.
+  const setup = (ps ?? {})[prog];
+  const tword = /hatha/i.test(prog) ? "Hatha teacher" : "Ishanga";
+  const hasRole = !d.visitType && !String(d.boarding ?? "").trim();   // a trip or visit has no teacher; every other program can have one
+  const centreSays = !!setup?.say && d.volAssigned === "Yes";
+  let soft = "", needT = false;
+  if (staff && !gone && !r.teachers?.name && hasRole) {
+    if (r.status === "Submitted") { if (centreSays) soft = "Assigned by the centre"; else if (!setup || setup.assign === "Required") needT = true; else soft = `${tword} optional`; }
+    else if (r.status === "Awaiting Web Update" || r.status === "Web updated") soft = centreSays ? "Assigned by the centre" : `No ${tword}`;
+  }
+  const showNeed = needT && !r.teacher_id;
+  const showReady = staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r);
+  const SEP = <span className="sep"> · </span>;
+  const pm = (langNode || pmParts.length) ? <>
+    {langNode ? <span className="plang">{langNode}{pmParts.length ? SEP : null}</span> : null}
+    {pmParts.length ? <span className="prest hr">{pmParts.map((x, i) => <span key={i}>{i ? SEP : null}{x}</span>)}</span> : null}
+  </> : null;
+  const rowIcons = pmParts.length ? <span className="rowicons">{pmParts.map((x, i) => <span key={i}>{x}</span>)}</span> : null;
   return (
     <div className={`rq ${PK[prog] ?? "IE"}${gone ? " cx" : ""} cmp${sel ? " sel" : ""}`}>
       <div className="top tg" role="button" tabIndex={0} onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter") onPick(); }} title={open ? "Tap to close" : "Tap for details"}>
@@ -97,14 +124,16 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, children }:
           {open ? null : <div className="mdl">{dateWords(r)}</div>}
           <div className="cen">{centreLabel(r)}{open ? <HeadExpected r={r} staff={staff} /> : null}</div>
           <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
-          {staff && r.teachers?.name && <div className="cwho"><Ic n="person" /><span className="rl">{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} </span><b>{r.teachers.name}</b></div>}
-          {staff && !gone && r.status === "Submitted" && !r.teacher_id ? <div className="mneedl"><Ic n="person" />Not assigned yet</div> : null}
-          {staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r) ? <div className="mrdy">Ready to submit</div> : null}
-          {staff && !gone && (r.status === "Awaiting Web Update" || r.status === "Web updated") && d.schedBy === "Ashram" && ((ipub ?? {})[prog] ? d.webOff === true : d.webOn !== true) ? <div className="mwhere">Not on internal website</div> : null}
+          {showCwho && <div className="cwho"><Ic n="person" /><span className="rl">{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} </span><b>{r.teachers!.name}</b>{rowIcons}</div>}
+          {showNeed ? <div className="mneedl"><Ic n="person" />Not assigned yet{rowIcons}</div> : null}
+          {soft ? <div className="msoft"><Ic n="person" />{soft}{rowIcons}</div> : null}
+          {showReady ? <div className="mrdy"><Ic n="send" />Ready to submit for web update{showCwho || showNeed || soft ? null : rowIcons}</div> : null}
+          {!showCwho && !showNeed && !soft && !showReady && (rowIcons || !staff) ? <div className="r3">{!staff ? <Chip s={r.status} sub={webSubmitted(r)} cls="r3c" /> : null}{rowIcons}</div> : null}
+          {staff && !gone && (r.status === "Awaiting Web Update" || r.status === "Web updated") && d.schedBy === "Ashram" && ((ipub ?? {})[prog] ? d.webOff === true : d.webOn !== true) ? <div className="mwhere"><Ic n="monitor" />Not on internal website</div> : null}
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
         {open ? <HeadTop r={r} staff={staff} /> : null}
-        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}${fs.dup ? " dup" : ""}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
+        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} cls={staff ? "" : "lhide"} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}${fs.dup ? " dup" : ""}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
       </div>
       {children}
     </div>
@@ -136,6 +165,7 @@ function Home() {
   const [fees, setFees] = useState<Record<string, string>>({});
   const [aud, setAud] = useState<Record<string, string>>({});
   const [ipub, setIpub] = useState<Record<string, boolean>>({});
+  const [psi, setPsi] = useState<Record<string, { assign: string; need: boolean; say: boolean }>>({});
   const [acts, setActs] = useState<Act[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -204,7 +234,7 @@ function Home() {
     const setupQ = cached("ps-basic", async () => {
       const r = await supabase.from("program_setup").select("*");
       if (r.error) throw new Error(r.error.message);
-      return ((r.data ?? []) as { name: string; fee: string | null; audience?: string | null; internal_portal?: boolean | null; assignment: string | null; form_group?: string | null }[]).map((x) => ({ name: x.name, fee: x.fee, audience: x.audience ?? null, internal_portal: !!x.internal_portal, assignment: x.assignment, form_group: x.form_group ?? null }));
+      return ((r.data ?? []) as { name: string; fee: string | null; audience?: string | null; internal_portal?: boolean | null; assignment: string | null; form_group?: string | null; capabilities?: string[] | null; centre_can_say_assigned?: boolean | null }[]).map((x) => ({ name: x.name, need: (x.capabilities ?? []).length > 0, say: !!x.centre_can_say_assigned, fee: x.fee, audience: x.audience ?? null, internal_portal: !!x.internal_portal, assignment: x.assignment, form_group: x.form_group ?? null }));
     }).catch(() => null);
     const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
     const [{ data, error }, setup, a] = await Promise.all([reqQ, setupQ, actQ]);
@@ -219,6 +249,9 @@ function Home() {
       const m: Record<string, string> = {}, au: Record<string, string> = {}, ip: Record<string, boolean> = {};
       setup.forEach((x) => { if (x.fee) m[x.name] = x.fee; if (x.audience) au[x.name] = x.audience; ip[x.name] = !!x.internal_portal; });
       setFees(m); setAud(au); setIpub(ip);
+      const pi: Record<string, { assign: string; need: boolean; say: boolean }> = {};
+      setup.forEach((x) => { pi[x.name] = { assign: x.assignment ?? "Optional", need: !!x.need, say: !!x.say }; });
+      setPsi(pi);
     }
     if (admin && slim) {
       const am: Record<string, string> = {};
@@ -624,7 +657,7 @@ function Home() {
             {shown.map((r, i) => (
               <Fragment key={r.id}>
                 {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}
-                <RowCard r={r} staff={staff} fees={fees} aud={aud} ipub={ipub} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
+                <RowCard r={r} staff={staff} fees={fees} aud={aud} ipub={ipub} ps={psi} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
                   {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
                 </RowCard>
               </Fragment>
