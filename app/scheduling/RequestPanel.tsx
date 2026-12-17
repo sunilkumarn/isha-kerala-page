@@ -454,7 +454,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const meta = (visit
     ? [S(d.visitType) || prog, !creative && expected ? `${expected} expected` : ""]
     : temple ? [!creative && expected ? `${expected} expected` : ""]
-    : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, creative ? "" : inst ? "Private institution" : hasPriv ? "Public" : "", !creative && expected ? `${expected} expected` : ""]
+    : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, creative ? "" : inst ? "Private" : hasPriv ? "Public" : "", !creative && expected ? `${expected} expected` : ""]
   ).filter(Boolean).join(" · ");
   const venue = r.venues?.name ?? flat(d.venueText);
   const vaddr = venueAddr(r.venues?.name, r.venues?.address) || (!r.venue_id ? flat(d.venueAddress) : "");

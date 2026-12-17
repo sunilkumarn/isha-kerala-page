@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { centreLabel, creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, progTitle, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
+import { HeadDate, HeadExpected, HeadTop } from "./headBits";
 import RequestPanel, { baseName } from "./RequestPanel";
 import { hathaCheck, ieCheck, loadFeeCtx, type FeeCtx } from "@/lib/feecheck";
 import { cached } from "@/lib/refcache";
@@ -76,14 +77,16 @@ function dateWords(r: Row) {
   return a[1] === b[1] ? `${a[2]} to ${b[2]} ${MON[b[1] - 1]}` : `${a[2]} ${MON[a[1] - 1]} to ${b[2]} ${MON[b[1] - 1]}`;
 }
 
-function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; fees?: Record<string, string>; children?: React.ReactNode }) {
+function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string } | null; fees?: Record<string, string>; aud?: Record<string, string>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const d = (r.details ?? {}) as Record<string, unknown>;
   const private_ = /Private institution/i.test(r.program_name);
   const setupFee = (fees ?? {})[prog] ?? "";
   const visitFee = d.fee !== undefined && d.fee !== null && String(d.fee).trim() !== "" ? (Number(String(d.fee).replace(/,/g, "")) > 0 ? "Paid" : "Free") : "";
   const payLbl = d.youth === "Yes" ? "Free" : /^paid$/i.test(setupFee) ? "Paid" : /^free$/i.test(setupFee) ? "Free" : visitFee;
-  const pm = [d.youth === "Yes" ? "Youth" : "", r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : "", private_ ? "Private institution" : "", payLbl].filter(Boolean).join(" · ");
+  // One line for every program: language, paid or free, and who it is for (Youth, Private, or the program's own audience).
+  const audLbl = d.youth === "Yes" ? "Youth" : private_ ? "Private" : (aud ?? {})[prog] ?? "";
+  const pm = [r.language, payLbl, audLbl].filter(Boolean).join(" · ");
   const gone = r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived";
   return (
     <div className={`rq ${PK[prog] ?? "IE"}${gone ? " cx" : ""} cmp${sel ? " sel" : ""}`}>
@@ -91,14 +94,15 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, children }: { r: Row; 
         {open ? <button type="button" className="mback" aria-label="Back to the list" onClick={(e) => { e.stopPropagation(); onPick(); }}>&#8249;</button> : null}
         <Tile r={r} />
         <div className="mid">
-          <div className="mdl">{dateWords(r)}</div>
-          <div className="cen">{centreLabel(r)}</div>
+          {open ? <HeadDate r={r} staff={staff} /> : <div className="mdl">{dateWords(r)}</div>}
+          <div className="cen">{centreLabel(r)}{open ? <HeadExpected r={r} staff={staff} /> : null}</div>
           <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
           {staff && r.teachers?.name && <div className="cwho"><Ic n="person" />{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} <b>{r.teachers.name}</b></div>}
           {staff && !gone && r.status === "Submitted" && !r.teacher_id ? <div className="mneedl">{prog === "Hatha Yoga" ? "Teacher" : "Ishanga"} not assigned yet</div> : null}
           {staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r) ? <div className="mrdy">Ready to submit</div> : null}
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
+        {open ? <HeadTop r={r} staff={staff} /> : null}
         <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
       </div>
       {children}
@@ -129,6 +133,7 @@ function Home() {
   const sp = useSearchParams();
   const [rows, setRows] = useState<Row[]>([]);
   const [fees, setFees] = useState<Record<string, string>>({});
+  const [aud, setAud] = useState<Record<string, string>>({});
   const [acts, setActs] = useState<Act[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -190,7 +195,7 @@ function Home() {
     const setupQ = cached("ps-basic", async () => {
       const r = await supabase.from("program_setup").select("*");
       if (r.error) throw new Error(r.error.message);
-      return ((r.data ?? []) as { name: string; fee: string | null; assignment: string | null; form_group?: string | null }[]).map((x) => ({ name: x.name, fee: x.fee, assignment: x.assignment, form_group: x.form_group ?? null }));
+      return ((r.data ?? []) as { name: string; fee: string | null; audience?: string | null; assignment: string | null; form_group?: string | null }[]).map((x) => ({ name: x.name, fee: x.fee, audience: x.audience ?? null, assignment: x.assignment, form_group: x.form_group ?? null }));
     }).catch(() => null);
     const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
     const [{ data, error }, setup, a] = await Promise.all([reqQ, setupQ, actQ]);
@@ -201,10 +206,10 @@ function Home() {
       setRows(slim ? list.map((x) => ({ ...x, details: { ...(x.sender ? { sender: x.sender } : {}), ...(x.place ? { place: x.place } : {}), ...(x.vc ? { venueChange: x.vc } : {}), ...(x.cc ? { contactChange: x.cc } : {}), ...(x.cxr ? { cxReason: x.cxr } : {}) } })) : list);
       setFull(!slim);
     }
-    if (!slim && setup) {
-      const m: Record<string, string> = {};
-      setup.forEach((x) => { if (x.fee) m[x.name] = x.fee; });
-      setFees(m);
+    if (setup) {
+      const m: Record<string, string> = {}, au: Record<string, string> = {};
+      setup.forEach((x) => { if (x.fee) m[x.name] = x.fee; if (x.audience) au[x.name] = x.audience; });
+      setFees(m); setAud(au);
     }
     if (admin && slim) {
       const am: Record<string, string> = {};
@@ -607,7 +612,7 @@ function Home() {
             {shown.map((r, i) => (
               <Fragment key={r.id}>
                 {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}
-                <RowCard r={r} staff={staff} fees={fees} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
+                <RowCard r={r} staff={staff} fees={fees} aud={aud} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
                   {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
                 </RowCard>
               </Fragment>

@@ -9,6 +9,7 @@ import { cancelNoticeOf, centreLabel, creativeCentre, creativeChip, isoAddDays, 
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { DetailBack, useDetailScreen } from "../useDetailScreen";
+import { HeadDate, HeadTop } from "../headBits";
 import RequestPanel, { baseName } from "../RequestPanel";
 
 type Link = { name: string; url: string; by?: string; added?: string };
@@ -584,6 +585,7 @@ export default function CreativesPage() {
                   {isOpen ? <DetailBack onBack={closeDetail} /> : null}
                   <Tile r={r} />
                   <div className="mid">
+                    {isOpen ? <HeadDate r={r} staff={false} creative /> : null}
                     <div className="cen">{isCustom(r) ? `${s(r.details?.title)} · ${creativeCentre(r)}` : r.status === "Central" ? s(r.details?.title) || "Central creative" : creativeCentre(r)}</div>
                     <div className="prog"><span className="pb" style={{ whiteSpace: "nowrap" }}><i />{prog}</span>{isCustom(r) ? <span className="pm" style={{ display: "block" }}>Custom creative{s(r.details?.sender) ? ` · asked by ${s(r.details?.sender)}` : ""}</span> : pm && <span className="pm">{pm}</span>}</div>
                     <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
@@ -592,6 +594,7 @@ export default function CreativesPage() {
                       {(r.creative_links ?? []).length > 0 && <span className="snc">{(r.creative_links ?? []).length} link{(r.creative_links ?? []).length === 1 ? "" : "s"}</span>}
                     </div>
                   </div>
+                  {isOpen ? <HeadTop r={r} staff={false} creative /> : null}
                   <div className="rt2">
                     
                     
