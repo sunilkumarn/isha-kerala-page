@@ -2345,3 +2345,8 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Web updated: recent programs only, with a quiet switch to the rest. */
 .sch .pastnote{font-size:13px;color:var(--mut);margin:4px 0 8px}
 .sch .pastbtn{border:0;background:none;color:var(--ac);font-weight:600;font-size:13px;min-height:0;padding:6px 2px;cursor:pointer}
+
+@media(max-width:719px){
+  .sch .pdp .vmp{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+  .sch .pdp .vmp .ic{margin-right:0}
+}

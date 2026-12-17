@@ -588,9 +588,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       {!creative && (() => {
         const chips: React.ReactNode[] = [];
-        if (hall && status !== "Awaiting Web Update" && status !== "Web updated") chips.push(<span key="h" className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>);
+        const post = status === "Awaiting Web Update" || status === "Web updated";   // once confirmed, the web update person only needs what goes into the portal
+        if (hall && !post) chips.push(<span key="h" className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>);
         if (d.feeAmt !== undefined && d.feeAmt !== "" && !visit && !temple) chips.push(<span key="fa" className="fg v"><Ic n="rupee" />Fee {inr(d.feeAmt)} per person</span>);
-        if (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple) chips.push(<span key="r" className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>);
+        if (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple && !post) chips.push(<span key="r" className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>);
         let lnk: React.ReactNode = null;
         if (status === "Submitted" && fctx) {
           const h = hathaCheck(fctx, r), i = h ? null : ieCheck(fctx, r);
@@ -605,9 +606,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             if (!i.ok) lnk = edit;
           }
         }
-        if (d.gamesGround && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="gg" className={`fg ${d.gamesGround === "Yes" ? "y" : "n"}`} title={d.gamesGround === "Yes" ? "Games ground available" : "No games ground"}><Ic n="ball" />Games ground</span>);
-        if (d.classMaterials && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="cm" className={`fg ${d.classMaterials === "Yes" ? "y" : "n"}`} title={d.classMaterials === "Yes" ? "Class materials arranged" : "Class materials not arranged"}><Ic n="folder" />Class materials</span>);
-        if (hatha) chips.push(<span key="rh" className="fg v"><Ic n="users" />Registration by centre</span>);
+        if (d.gamesGround && !post && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="gg" className={`fg ${d.gamesGround === "Yes" ? "y" : "n"}`} title={d.gamesGround === "Yes" ? "Games ground available" : "No games ground"}><Ic n="ball" />Games ground</span>);
+        if (d.classMaterials && !post && baseName(r.program_name) === "Inner Engineering") chips.push(<span key="cm" className={`fg ${d.classMaterials === "Yes" ? "y" : "n"}`} title={d.classMaterials === "Yes" ? "Class materials arranged" : "Class materials not arranged"}><Ic n="folder" />Class materials</span>);
+        if (hatha && !post) chips.push(<span key="rh" className="fg v"><Ic n="users" />Registration by centre</span>);
         return chips.length ? <div className="flags" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>{chips}{lnk}</div> : null;
       })()}
 
