@@ -152,6 +152,7 @@ function Home() {
   const [sel, setSel] = useState("");
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [wide, setWide] = useState(false);
+  const [narrow, setNarrow] = useState(false);   // phone: a shorter search hint, so the box is not cut off beside the Filters button
   const [ctx, setCtx] = useState<FeeCtx | null>(null);
   useEffect(() => { if (!staff || tab === "dash" || ctx) return; loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, [tab, staff, ctx]);   // fees and centre tiers are for the scheduling team only: a centre coordinator never loads or caches them
   const fsOf = (r: Row) => {
@@ -205,7 +206,7 @@ function Home() {
 
   useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
   useEffect(() => {
-    const f = () => setWide(window.innerWidth >= 1280);
+    const f = () => { setWide(window.innerWidth >= 1280); setNarrow(window.innerWidth < 720); };
     f(); window.addEventListener("resize", f);
     return () => window.removeEventListener("resize", f);
   }, []);
@@ -489,7 +490,7 @@ function Home() {
         <div className="ftool">
           <div className="fbar fb2">
             <div className="fbg">
-              <div className="fsrch"><Ic n="search" /><input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search centre or program" aria-label="Search" /></div>
+              <div className="fsrch"><Ic n="search" /><input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder={narrow ? "Search" : "Search centre or program"} aria-label="Search" /></div>
               <button type="button" className="mfb" onClick={() => setMfo(true)} aria-haspopup="dialog"><Ic n="filter" />Filters{(centre ? 1 : 0) + fp.length > 0 && <span className="fcn">{(centre ? 1 : 0) + fp.length}</span>}</button>
               <label className="fsel"><span>Centre</span>
                 <select aria-label="Centre" value={centre} onChange={(e) => { setCentre(e.target.value); setPage(0); }}>
