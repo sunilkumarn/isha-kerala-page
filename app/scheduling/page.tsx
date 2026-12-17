@@ -520,13 +520,13 @@ function Home() {
                 </select></label>
               <span className="fchs">{chips}</span>
             </div>
-            {nmOk && (
-              <div className="mnm" role="group" aria-label="Show">
+          </div>
+          {nmOk && (
+            <div className="mnm" role="group" aria-label="Show">
                 <button type="button" className={nm ? "" : "on"} aria-pressed={!nm} onClick={() => { setNm(false); setPage(0); }}>All {base.length}</button>
                 <button type="button" className={nm ? "on" : ""} aria-pressed={nm} onClick={() => { setNm(true); setPage(0); }}>Needs me {base.filter(needsMe).length}</button>
-              </div>
-            )}
-          </div>
+            </div>
+          )}
           <div className="fx">
             {grp.length > 0 && (
               <div className="fxr fxs"><span className="fxsl">Pick from {ft}</span>

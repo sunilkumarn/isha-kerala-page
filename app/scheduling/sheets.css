@@ -2112,3 +2112,54 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .pdp .mseg button[aria-checked="true"],.sch .pdp .mseg button[aria-checked="true"]:hover{background:color-mix(in srgb,var(--ac) 16%,var(--card))!important;color:var(--ink)!important;font-weight:700!important;box-shadow:inset 0 0 0 2px var(--ac)}
   .sch .pdp .mseg button:disabled{opacity:.6}
 }
+/* Phone list cards: shorter, so more requests fit on screen */
+@media(max-width:719px){
+  .sch .rqlist .rq.cmp{padding:10px 14px;margin-bottom:6px}
+  .sch .rqlist .rq.cmp .top{gap:1px}
+  .sch .rqlist .rq.cmp .cen{font-size:17px;margin-top:0}
+  .sch .rqlist .rq.cmp .snc.rqs{display:none}
+  .sch .rqlist .rq.cmp .cwho{display:inline-flex;margin:3px 0 0;font-size:13px}
+  .sch .rqlist .rq.cmp .cwho + .mrdy{display:inline-block;white-space:nowrap;margin:0}
+  .sch .rqlist .rq.cmp .mrdy,.sch .rqlist .rq.cmp .mneedl{margin-top:3px}
+  .sch .rqlist .rq.cmp .rt2{margin-top:2px}
+}
+@media(max-width:719px){
+  .sch .rqlist .rq.cmp .cwho{gap:0;align-items:baseline;padding:0}
+  .sch .rqlist .rq.cmp .cwho .ic,.sch .rqlist .rq.cmp .cwho svg{display:none}
+  .sch .rqlist .rq.cmp .cwho b{margin-left:5px}
+  .sch .rqlist .rq.cmp .cwho{margin-right:10px}
+  .sch .rqlist .rq.cmp .mid>*{margin-left:0}
+}
+/* Phone list cards, compact: date beside the centre, program under it, one detail line at most (about 3 lines) */
+@media(max-width:719px){
+  .sch .rqlist .rq.cmp:not(.sel){padding:9px 14px}
+  .sch .rqlist .rq.cmp:not(.sel) .mid{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:0;align-items:baseline}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>*{grid-column:1/-1}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.cen{grid-column:1;grid-row:1;font-size:16px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.mdl{grid-column:2;grid-row:1;font-size:12.5px;font-weight:600;white-space:nowrap}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.prog{grid-row:2;margin-top:0;font-size:13px}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.cwho{grid-row:3;display:flex;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.mrdy,.sch .rqlist .rq.cmp:not(.sel) .mid>.mneedl{grid-row:3;margin:2px 0 0}
+  .sch .rqlist .rq.cmp:not(.sel) .mid>.cwho + .mrdy{display:none}
+  .sch .rqlist .rq.cmp:not(.sel) .top{gap:0}
+  .sch .rqlist .rq.cmp:not(.sel) .rt2{margin-top:4px}
+}
+
+/* Open request card on phones, round 2: each fact once, no copy icons, readable sizes, changes as full-width rows */
+@media(max-width:719px){
+  .sch .rq.cmp.sel>.top .cwho,.sch .rq.cmp.sel>.top .mrdy,.sch .rq.cmp.sel>.top .mneedl,.sch .rq.cmp.sel>.top .snc{display:none}
+  .sch .pdp .cpi{display:none}
+  .sch .pdp .pdr .pdw{display:none}
+  .sch .pdp .pdh .pdr span,.sch .pdp .pdr{font-size:13px;color:var(--mut)}
+  .sch .pdp>.info>.ln{font-size:15px;min-height:52px;align-items:center}
+  .sch .pdp .wsub,.sch .pdp .info .sub,.sch .pdp .sub{font-size:13px}
+  .sch .pdp .xk{font-size:13px}
+  .sch .pdp .lk,.sch .pdp .mll{font-size:14px;min-height:36px;display:inline-flex;align-items:center}
+  .sch .pdp .fg,.sch .pdp .flags .fg{font-size:13px;padding:6px 12px}
+  .sch .pdp .chr{display:block;padding:0!important;margin:0 0 8px!important}
+  .sch .pdp .chrh{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l b" "v b";gap:2px 12px!important;align-items:center;padding:10px 12px}
+  .sch .pdp .chrl{grid-area:l;min-width:0!important;font-size:14px!important}
+  .sch .pdp .chrv{grid-area:v;font-size:14px;color:var(--mut)}
+  .sch .pdp .chra{grid-area:b;min-height:44px;min-width:88px;font-size:14px}
+}
+@media(max-width:719px){.sch .pdp .chr>div:not(.chrh){margin:0 12px 12px!important}}
