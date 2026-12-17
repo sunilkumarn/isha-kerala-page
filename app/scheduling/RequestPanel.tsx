@@ -351,11 +351,14 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         }
       }
     }
-    // One link everywhere: the short link is also the request's registration link, so an older plain link can never disagree with it.
-    await supabase.from("requests").update({ details: { ...d, shortLink: url, regLink: url } }).eq("id", id);
+    // Short links first: if that fails the person is told, and the request is left as it was.
     if (slNew) {
-      await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: slPlace.trim(), url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
+      const up = await supabase.from("short_links").upsert({ city_id: r.city_id, kind: slKind, place: slPlace.trim(), url, updated_by: me?.email, updated_at: new Date().toISOString() }, { onConflict: "city_id,kind,place" });
+      if (up.error) { setError(`The link could not be saved in Short links: ${up.error.message}`); return false; }
     }
+    // One link everywhere: the short link is also the request's registration link, so an older plain link can never disagree with it.
+    const rq = await supabase.from("requests").update({ details: { ...d, shortLink: url, regLink: url } }).eq("id", id);
+    if (rq.error) { setError(rq.error.message); return false; }
     setSlWarn(null); slAck.current = { main: false, used: false };
     return true;
   };
