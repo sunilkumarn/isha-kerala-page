@@ -2386,3 +2386,10 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .pdp a.vmp{display:inline-flex!important;align-items:center;gap:3px;white-space:nowrap;vertical-align:baseline}
   .sch .pdp a.vmp .ic,.sch .pdp a.vmp svg{display:inline-block!important;flex:none;width:16px;height:16px;margin:0!important;vertical-align:middle}
 }
+
+/* Phones: the chips (Hall booked, Within 30% limit ...) sit inside the details card as its last row instead of floating below it. */
+@media(max-width:719px){
+  .sch .pdp>.info:has(+.flags){border-bottom:0!important;border-bottom-left-radius:0!important;border-bottom-right-radius:0!important;margin-bottom:0}
+  .sch .pdp>.info:has(+.flags)>.ln:last-child{border-bottom:1px solid var(--line)!important}
+  .sch .pdp>.info+.flags{margin-top:0!important;background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:12px 14px;margin-bottom:0}
+}
