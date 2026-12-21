@@ -2624,11 +2624,11 @@ html:has(.sch){scrollbar-gutter:stable}
 @media(hover:hover){
   .sch .igt td.cp:not(.igfl):hover::before,.sch .igt td.cp:not(.igfl):focus-within::before{opacity:1}
   .sch .igt td.c:not(.igfl):hover .igplus,.sch .igt td.igfl[data-room="1"]:hover .igplus{opacity:1;pointer-events:auto}
-  /* a cell with only a sheet card: the "+" shows on hover in the corner, over the card, and plans from it */
-  .sch .igt td.igsh:hover .igplus{opacity:1;pointer-events:auto;z-index:2}
+  .sch .igt td.c:not(.igfl):focus-within .igplus,.sch .igt td.igfl[data-room="1"]:focus-within .igplus{opacity:1;pointer-events:auto}
 }
-.sch .igt td.c:focus-visible .igplus,.sch .igt .igplus:focus-visible{opacity:1;pointer-events:auto}
-.sch .igt td.igsh:focus-visible .igplus,.sch .igt td.igsh .igplus:focus-visible{z-index:2}
+.sch .igt td.c:not(.igfl):focus-visible .igplus,.sch .igt td.igfl[data-room="1"]:focus-visible .igplus,.sch .igt .igplus:focus-visible{opacity:1;pointer-events:auto}
+/* a cell with chips and no free space under the last one: no "+" at all (not even for Tab) */
+.sch .igt td.igfl:not([data-room="1"]) .igplus{visibility:hidden}
 .sch .igt .igplus:focus-visible{outline:2px solid var(--ac);outline-offset:0}
 /* keep the ≠ line's text clear of the corner "+" */
 @media(hover:hover){.sch .igt td.igfl .igneq{padding-right:20px}}
@@ -2807,3 +2807,41 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .crew .crq{font-size:12.5px;color:var(--mut);line-height:1.45}
 .sch .pdh .crnf{margin-top:4px;font-size:13px;color:var(--mut)}
 .sch .msoft.mnofull{color:var(--mut)}
+
+/* ---------- Ishanga Calendar chips: final sizes. These come last and set the values the layers above leave behind. ----------
+   A chip is a flex column centred both ways, its height only padding plus two lines. Marks sit in the right padding on the name line. */
+.sch .igt td.c{padding:4px}
+.sch .igt .ch{--nm:11.5px;--chip-bg:var(--c);--dotsz:max(4px,calc(var(--nm) * .4));--dot:color-mix(in srgb,var(--chip-bg),black var(--dk,38%));
+  background:var(--chip-bg);display:flex;flex-direction:column;justify-content:center;align-items:center;height:auto;min-height:0;padding:5px 8px;gap:1px}
+.sch .igt .ch.pl{--chip-bg:color-mix(in srgb,var(--c) 45%,#fff);background:var(--chip-bg)}
+.sch .igt .ch .chn{font-size:var(--nm);line-height:1.25}
+.sch .igt .ch small{line-height:1.25}
+.sch .igt .ch + .ch{margin-top:3px}          /* stacked chips in one cell */
+.sch .igt .ch .nr{display:none}              /* two lines always: "no request yet" is the ○ */
+.sch .igt .ch.dt{padding-left:16px;padding-right:16px}
+/* ○ ring, ● filled, ◐ ring with the left half filled: CSS only, tone-on-tone from the chip's own background (no blue) */
+.sch .igsym{width:var(--dotsz,5px);height:var(--dotsz,5px);border:1px solid var(--dot);border-radius:50%;background:transparent;box-sizing:border-box;vertical-align:middle}
+.sch .igsym.on{background:var(--dot)}
+.sch .igsym.half{background:linear-gradient(90deg,var(--dot) 50%,transparent 50%)}
+/* on the name line: top = padding-top + (name line height - mark) / 2; right 6px */
+.sch .igt .ch .chn>.igsym{right:6px;top:calc(5px + (var(--nm) * 1.25 - var(--dotsz)) / 2)}
+.sch .igt .ch .chn>.ignrq{width:14px;height:14px;border-radius:0;right:calc(6px + var(--dotsz) / 2 - 7px);top:calc(5px + (var(--nm) * 1.25 - 14px) / 2)}
+.sch .igt .ch .chn>.ignrq:hover{background:none}
+.sch .igt .ch .chn>.ignrq .igsym{display:block}
+/* ≠: the name's size, weight 400, muted, no box */
+.sch .igt .ch .chn>.igneqi{width:auto;height:calc(var(--nm) * 1.25);right:4px;top:5px;padding:0 2px;border-radius:0;font-size:var(--nm);font-weight:400;line-height:calc(var(--nm) * 1.25);color:var(--mut)}
+.sch .igt .ch .chn>.igneqi:hover{background:none;color:#14233B}
+@media(max-width:719px){
+  .sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{padding:4px 6px}
+  .sch .igt .ch.dt{padding-left:14px;padding-right:14px}
+  .sch .igt .ch .chn>.igsym{right:5px;top:calc(4px + (var(--nm) * 1.25 - var(--dotsz)) / 2)}
+  .sch .igt .ch .chn>.ignrq{right:calc(5px + var(--dotsz) / 2 - 7px);top:calc(4px + (var(--nm) * 1.25 - 14px) / 2)}
+  .sch .igt .ch .chn>.igneqi{right:3px;top:4px}
+  .sch .igt td.c{height:48px}                /* 4px cell padding around a two-line chip */
+  .sch .igt .dc .igdn{margin-left:4px}
+}
+/* the Key's marks: the same neutral dark tone, sized to the Key's text */
+.sch .igkln{--dotsz:max(4px,.4em);--dot:color-mix(in srgb,var(--chip-bg,#E6E6E6),black var(--dk,50%))}
+/* date column: "≠ N" the size of the "free" pill, 4px apart */
+.sch .igt .dc .igfc{gap:4px}
+.sch .igt .dc .igdn{font-size:10.5px}

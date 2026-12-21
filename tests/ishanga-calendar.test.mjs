@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, sheetPrefill, planOverlaps, dotShade, contrastRatio, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -750,4 +750,15 @@ test("overlap: a plan over a sheet card is allowed; over another app plan or a r
   assert.deepEqual(planOverlaps(cells, "A", "2027-01-10", "2027-01-15").map((e) => e.key), ["pp1"]);
   assert.deepEqual(planOverlaps(cells, "A", "2027-01-10", "2027-01-15", "pp1"), []);   // the plan being edited
   assert.deepEqual(planOverlaps(cells, "B", "2027-01-25", "2027-01-27").map((e) => e.key), ["rr1"]);
+});
+
+test("chip marks: the mark tone mixes 50% black when 38% is under 3:1 against the chip; it never fails for a bad colour", () => {
+  for (const c of ["#D9EAD3", "#FFD6A5", "#E6E6E6", "#ffffff"]) {
+    const shade = dotShade(c);
+    const bg = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+    const dot = bg.map((v) => v * (1 - shade / 100));
+    assert.ok(shade === 38 ? contrastRatio(bg, dot) >= 3 : contrastRatio(bg, bg.map((v) => v * 0.62)) < 3, c);
+  }
+  assert.equal(dotShade("not a colour"), 50);
+  assert.equal(dotShade("#D9EAD3", 0.45), 50);   // an unconfirmed plan's paler background
 });

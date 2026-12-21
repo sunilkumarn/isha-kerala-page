@@ -810,3 +810,30 @@ export function planOverlaps<P extends CalPlan, R extends CalReq>(cells: Map<str
   for (let d = a; d <= b; d = addDays(d, 1)) { const e = cells.get(`${teacherId}|${d}`); if (e && e.key !== except) o.set(e.key, e); }
   return Array.from(o.values());
 }
+
+// ---------- Chip marks: tone-on-tone colour ----------
+
+const hexRgb = (h: string): [number, number, number] | null => {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(h.trim());
+  if (!m) return null;
+  const s = m[1].length === 3 ? m[1].split("").map((c) => c + c).join("") : m[1];
+  return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16)) as [number, number, number];
+};
+const lum = (c: [number, number, number]) => {
+  const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** Contrast ratio between two colours (WCAG). */
+export function contrastRatio(a: [number, number, number], b: [number, number, number]): number {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+/** How much black a chip's marks mix into the chip's own background (CSS color-mix in srgb): 38%, or 50% when 38% would be below 3:1 contrast
+ *  against the background. tint: the share of the programme colour in the background (an unconfirmed plan is 45% colour, 55% white). */
+export function dotShade(colour: string, tint = 1): 38 | 50 {
+  const c = hexRgb(colour);
+  if (!c) return 50;
+  const bg = c.map((v) => v * tint + 255 * (1 - tint)) as [number, number, number];
+  const dot = bg.map((v) => v * 0.62) as [number, number, number];
+  return contrastRatio(bg, dot) >= 3 ? 38 : 50;
+}
