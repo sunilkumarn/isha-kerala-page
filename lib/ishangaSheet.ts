@@ -378,3 +378,12 @@ export function dateRuns(dates: string[]): string {
     return ma === mb && a.slice(0, 4) === b.slice(0, 4) ? `${+a.slice(8)}–${dayMon(b)}` : `${dayMon(a)}–${dayMon(b)}`;
   }).join(", ");
 }
+
+export type ReqSpan = { teacher_id: string | null; status: string; start_date: string | null; end_date: string | null };
+/** The "No request yet" mark on a chip: its plan label belongs to a request program (has a program_name), the Ishanga is on the calendar,
+ *  the date is today or later, the program is not scheduled in the app, and no active request has this Ishanga on this date. */
+export function noRequestMark(a: { program: string | null | undefined; teacherId: string; date: string; today: string; requests: ReqSpan[]; active: readonly string[]; inApp: (program: string) => boolean; onCalendar: boolean }): boolean {
+  const prog = (a.program ?? "").trim();
+  if (!prog || !a.onCalendar || a.date < a.today || a.inApp(prog)) return false;
+  return !a.requests.some((r) => r.teacher_id === a.teacherId && a.active.includes(r.status) && !!r.start_date && r.start_date <= a.date && (r.end_date ?? r.start_date) >= a.date);
+}

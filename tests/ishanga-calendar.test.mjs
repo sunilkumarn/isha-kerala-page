@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  cellView, centreRemark, changeWords, compareDay, dateRuns, entryWords, placeText, matchLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, entryWords, placeText, matchLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -290,4 +290,26 @@ test("remark: only for a mapped centre that differs from the request's centre", 
   assert.equal(centreRemark({ program: "x", place: "Online" }, "P", ctx), "");
   assert.equal(centreRemark({ program: "x", place: "Kanghangad" }, "P", ctx), "");  // not mapped
   assert.equal(centreRemark(null, "P", ctx), "");
+});
+
+// ---------- The "No request yet" mark ----------
+const ACTIVE = ["Submitted", "Awaiting Web Update", "Web updated"];
+const nrq = (o) => noRequestMark({ program: "Inner Engineering", teacherId: "T", date: "2027-01-08", today: "2027-01-01", requests: [], active: ACTIVE, inApp: (p) => p === "Satsang", onCalendar: true, ...o });
+
+test("no request mark: a request program with no request is marked", () => {
+  assert.equal(nrq({}), true);
+  assert.equal(nrq({ date: "2027-01-01" }), true);   // today counts
+  assert.equal(nrq({ requests: [{ teacher_id: "OTHER", status: "Submitted", start_date: "2027-01-06", end_date: "2027-01-12" }] }), true);   // someone else's request
+  assert.equal(nrq({ requests: [{ teacher_id: "T", status: "Cancelled", start_date: "2027-01-06", end_date: "2027-01-12" }] }), true);    // not active
+  assert.equal(nrq({ requests: [{ teacher_id: "T", status: "Submitted", start_date: "2027-01-09", end_date: "2027-01-12" }] }), true);    // outside the dates
+});
+
+test("no request mark: never with a request, without a program, in the past, scheduled in the app or off the calendar", () => {
+  assert.equal(nrq({ requests: [{ teacher_id: "T", status: "Submitted", start_date: "2027-01-06", end_date: "2027-01-12" }] }), false);
+  assert.equal(nrq({ requests: [{ teacher_id: "T", status: "Web updated", start_date: "2027-01-08", end_date: null }] }), false);   // one-day request
+  assert.equal(nrq({ program: "" }), false);          // Training, Break: no program_name
+  assert.equal(nrq({ program: null }), false);
+  assert.equal(nrq({ date: "2026-12-31" }), false);   // past
+  assert.equal(nrq({ program: "Satsang" }), false);   // scheduled_in_app
+  assert.equal(nrq({ onCalendar: false }), false);
 });

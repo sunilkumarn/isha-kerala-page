@@ -6,10 +6,10 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar } from "@/lib/scheduling";
-import { cellView, compareDay, entryWords, sheetChip, type CityName, type DayMark, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { cellView, compareDay, dateRuns, entryWords, noRequestMark, sheetChip, type CityName, type DayMark, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
-import { invalidate } from "@/lib/refcache";
+import { cached, invalidate } from "@/lib/refcache";
 import { shortNames } from "@/lib/shortName";
 
 type Teacher = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
@@ -74,7 +74,11 @@ export default function IshangaScheduling() {
   const [coveredTo, setCoveredTo] = useState("");      // the last date with any sheet entry in view: blanks after it are not "missing"
   const [cityIds, setCityIds] = useState<Map<string, string>>(new Map());
   const [cityNames, setCityNames] = useState<Record<string, CityName>>({});   // a mapped sheet place shows the centre's short name, else its name
-  const [markAt, setMarkAt] = useState<{ tid: string; d: string } | null>(null);   // the marked day whose details show in the strip
+  const [markAt, setMarkAtRaw] = useState<{ tid: string; d: string } | null>(null);   // the marked day whose details show in the strip
+  const [nrqAt, setNrqAtRaw] = useState<{ tid: string; d: string; src: "sheet" | "app" } | null>(null);   // the "No request yet" chip whose details show in the same strip
+  const setMarkAt = (v: { tid: string; d: string } | null) => { setMarkAtRaw(v); if (v) setNrqAtRaw(null); };
+  const setNrqAt = (v: { tid: string; d: string; src: "sheet" | "app" } | null) => { setNrqAtRaw(v); if (v) setMarkAtRaw(null); };
+  const [inApp, setInApp] = useState<Set<string>>(new Set());   // programs marked "Scheduled in the app": no "No request yet" mark
   const [assignedBy, setAssignedBy] = useState<string | null>(null);
   const [diffOnly, setDiffOnly] = useState(false);       // only the days with differences
   const [menuOpen, setMenuOpen] = useState(false);       // phone: the ··· menu
@@ -166,6 +170,14 @@ export default function IshangaScheduling() {
     setPlaceMap(sp.error ? {} : Object.fromEntries(((sp.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }])));
   }, [last, today]);
   useEffect(() => { load(); }, [load]);
+  // Which programs are scheduled in the app: from the program list the request form keeps cached (the same key and read), so usually no new query.
+  useEffect(() => {
+    let live = true;
+    cached("ps-form", async () => { const r = await supabase.from("program_setup").select("*").eq("active", true); if (r.error) throw new Error(r.error.message); return r.data; })
+      .then((d) => { if (!live) return; const s = new Set<string>(); ((d ?? []) as { name: string; scheduled_in_app?: boolean | null }[]).forEach((x) => { if (x.scheduled_in_app) { s.add(x.name); s.add(base(x.name)); } }); setInApp(s); })
+      .catch(() => { /* without it the mark still shows; the sync's own rules are unchanged */ });
+    return () => { live = false; };
+  }, []);
 
   const labelById = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
 
@@ -212,6 +224,25 @@ export default function IshangaScheduling() {
     sheet.forEach((e, k) => { const c = sheetChip(e, labels, placeMap, cityNames); if (c) m.set(k, c); });
     return m;
   }, [synced, sheet, labels, placeMap, cityNames]);
+  // "No request yet": a chip whose plan label belongs to a request program, with no active request for this Ishanga on this date (today or later,
+  // not scheduled in the app, on the calendar). Worked out here from what the page already holds; one map for sheet chips, one for app plan chips.
+  const nrqMarks = useMemo(() => {
+    const sh = new Map<string, { label: string; place: string }>(), app = new Map<string, { label: string; place: string }>();
+    const onCal = new Map(teachers.map((t) => [t.id, onCalendar(t)]));
+    const has = (program: string | undefined, k: string) => {
+      const i = k.indexOf("|"), tid = k.slice(0, i);
+      return noRequestMark({ program, teacherId: tid, date: k.slice(i + 1), today, requests: reqs, active: ACTIVE_STATUSES, inApp: (p) => inApp.has(p), onCalendar: !!onCal.get(tid) });
+    };
+    sheetChips.forEach((c, k) => { if (c.matched && has(labels.find((l) => l.name === c.label)?.program, k)) sh.set(k, { label: c.label, place: c.place }); });
+    cells.forEach((x, k) => {
+      if (x.req || !x.plan) return;
+      const lab = x.plan.label_id ? labelById.get(x.plan.label_id) : undefined;
+      if (!has(lab?.program, k)) return;
+      const cid = x.place ? cityIds.get(x.place.trim().toLowerCase()) : undefined, c = cid ? cityNames[cid] : undefined;
+      app.set(k, { label: x.label, place: c ? (c.short_name ?? "").trim() || c.name : x.place });
+    });
+    return { sheet: sh, app };
+  }, [sheetChips, cells, labels, labelById, teachers, reqs, inApp, today, cityIds, cityNames]);
   const sheetBusy = (tid: string, d: string) => { const e = synced ? sheet.get(`${tid}|${d}`) : undefined; return !!e && !!(e.program_text.trim() || e.place_text.trim()); };
 
   const shortNm = useMemo(() => shortNames(teachers), [teachers]);
@@ -409,6 +440,28 @@ export default function IshangaScheduling() {
     );
   })();
 
+  // The same strip for a "No request yet" chip: the run of consecutive days with the same label and place, in words, people by name.
+  const nrqDetail = (() => {
+    if (!nrqAt) return null;
+    const m = nrqAt.src === "sheet" ? nrqMarks.sheet : nrqMarks.app;
+    const at = m.get(`${nrqAt.tid}|${nrqAt.d}`);
+    const who = teachers.find((t) => t.id === nrqAt.tid);
+    if (!at || !who) return null;
+    const same = (d: string) => { const o = m.get(`${nrqAt.tid}|${d}`); return !!o && o.label === at.label && o.place === at.place; };
+    const ds = [nrqAt.d];
+    for (let d = isoAddDays(nrqAt.d, -1); same(d); d = isoAddDays(d, -1)) ds.unshift(d);
+    for (let d = isoAddDays(nrqAt.d, 1); same(d); d = isoAddDays(d, 1)) ds.push(d);
+    return (
+      <div className="igdet" role="status">
+        <div className="bd">
+          <b>No request yet</b>
+          <span>The {nrqAt.src === "sheet" ? "sheet" : "app plan"} has {at.place ? `${at.label} at ${at.place}` : at.label} for {who.name} on {dateRuns(ds)}, but no request is assigned for these days.</span>
+        </div>
+        <button type="button" className="igdx" aria-label="Close details" onClick={() => setNrqAt(null)}>&times;</button>
+      </div>
+    );
+  })();
+
   const drawer = comp && (
     <>
       <div className="dh"><h2>{comp.mode === "edit" ? "Edit plan" : "Add program to the calendar"}</h2><button className="x" aria-label="Close" onClick={close}><svg className="cx" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg><svg className="bk" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 3L5 9l6 6"/></svg></button></div>
@@ -602,9 +655,14 @@ export default function IshangaScheduling() {
                                 const sc = sheetChips.get(`${p.id}|${d}`) ?? null;
                                 const v = cellView(!!x, mk, !!sc);
                                 if (v === "none") return null;
+                                const nrqBtn = (src: "sheet" | "app") => ((src === "sheet" ? nrqMarks.sheet : nrqMarks.app).has(`${p.id}|${d}`) ? (
+                                  <button type="button" className="ignrq" aria-label="No request yet" title="No request yet"
+                                    onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
+                                    onClick={(e) => { e.stopPropagation(); setNrqAt({ tid: p.id, d, src }); }}><Ic n="fileplus" /></button>
+                                ) : null);
                                 const appChip = x ? (
                                   <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}`}>
-                                    <b>{x.label}</b>{x.place && <small>{x.place}</small>}
+                                    {nrqBtn("app") ? <span className="chl"><b>{x.label}</b>{nrqBtn("app")}</span> : <b>{x.label}</b>}{x.place && <small>{x.place}</small>}
                                     {x.status === "Confirmed" ? <svg className="ck" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5" /></svg> : <span className="pd" title="Planned" />}
                                     {x.noRequest && <em className="nr">No request yet</em>}
                                   </div>
@@ -613,7 +671,7 @@ export default function IshangaScheduling() {
                                 const sheetEl = sc ? (
                                   <div className="ch shc" style={{ ["--c" as string]: sc.colour } as React.CSSProperties}
                                     onClick={(e) => { e.stopPropagation(); if (sup.current) return; say(`From the sheet · synced ${lastSync ? fmtAt(lastSync.at) : ""}. Change it in the sheet.`); }}>
-                                    <b>{sc.label}</b>{sc.place && <small>{sc.place}</small>}
+                                    {nrqBtn("sheet") ? <span className="chl"><b>{sc.label}</b>{nrqBtn("sheet")}</span> : <b>{sc.label}</b>}{sc.place && <small>{sc.place}</small>}
                                   </div>
                                 ) : null;
                                 if (v === "app") return appChip;
@@ -643,6 +701,7 @@ export default function IshangaScheduling() {
           {shown.length === 0 && <div className="sub">No Ishangas match this filter.</div>}
           {diffOnly && visDays.length === 0 && <div className="sub">No days with differences.</div>}
           {detail}
+          {nrqDetail}
         </>
       ) : log.length === 0 ? (
         <div className="card"><div className="sub">Nothing has changed yet. Plans you add, confirm or remove will be listed here.</div></div>
