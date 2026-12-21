@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, requestMatches, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -337,7 +337,8 @@ function planned({ plans = [], reqs = [], sheet = [], synced = false, onCal = ()
   const marks = calendarMarks({ cells, labels: PL, reqLabel, synced, syncDay: TODAY, coveredTo: synced ? LAST : "", sheet: sh, cityIds, places });
   const chips = new Map();
   if (synced) sh.forEach((e, k) => { const c = sheetChip(e, PL, places, { P: { name: "Pandalam" } }); if (c) chips.set(k, c); });
-  const circles = openCircles({ cells, marks, sheetChips: chips, labels: PL, onCal, requests: live, active, inApp, today: TODAY, cityIds, cities: { P: { name: "Pandalam" } } });
+  const matched = requestMatches({ plans, sheet: synced ? sh : new Map(), labels: PL, places, cityIds, reqs: live, reqLabel, from: TODAY, to: LAST });   // as the calendar and the dashboard
+  const circles = openCircles({ cells, marks, sheetChips: chips, labels: PL, onCal, requests: live, active, inApp, today: TODAY, cityIds, cities: { P: { name: "Pandalam" } }, matched });
   return plannedItems(circles);
 }
 const week = (t, from, n, prog = "IEP/Mal 7days") => Array.from({ length: n }, (_, i) => [t, `2027-01-${String(from + i).padStart(2, "0")}`, prog, "Pandalam"]);
@@ -499,4 +500,60 @@ test("review runs: 200 rows", () => {
   const all = changeGroups(Array.from({ length: 200 }, (_, i) => ch("t", "T", new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10), "IE")), byLabel);
   assert.deepEqual(all[0].runs.map((r) => r.range), ["1 Jan–19 Jul"]);
   assert.deepEqual(changeGroups([], byLabel), []);
+});
+
+// ---------- A request stands for an app plan or a sheet run: same programme, centre and overlapping dates ----------
+const ML = [
+  { id: "ie", name: "IEP/Mal 7days", colour: "#D9EAD3", kind: "c", program: "Inner Engineering", progDays: 7, language: "Malayalam" },
+  { id: "tr", name: "Training", colour: "#FFE59A", kind: "r", program: "", progDays: 0, language: "" },
+];
+const MP = { kanhangad: { kind: "centre", city_id: "K" }, pandalam: { kind: "centre", city_id: "P" }, online: { kind: "ignore", city_id: null } };
+const days7 = (tid, place, from = "2026-12-30") => Array.from({ length: 7 }, (_, i) => ({ teacher_id: tid, entry_date: new Date(Date.parse(from) + i * 864e5).toISOString().slice(0, 10), program_text: "IEP/Mal 7days", place_text: place }));
+const kReq = (o = {}) => ({ id: "rk", program_name: "Inner Engineering", start_date: "2026-12-30", end_date: "2027-01-05", language: "Malayalam", city_id: "K", teacher_id: null, status: "Submitted", ...o });
+const fitFor = (r) => labelForRequest(r, ML);
+
+test("request match: a sheet run matches an unassigned request (same programme, centre, overlapping dates)", () => {
+  const runs = sheetRuns(days7("BS", "Kanhangad"), ML, MP);
+  assert.equal(runs.length, 1);
+  assert.deepEqual([runs[0].start, runs[0].end, runs[0].cityId, runs[0].label.name], ["2026-12-30", "2027-01-05", "K", "IEP/Mal 7days"]);
+  const r = kReq();
+  assert.deepEqual(plannedFor(runs, r, fitFor(r)).map((x) => x.teacher_id), ["BS"]);
+});
+test("request match: none when the centre differs, or the place is information only or not mapped", () => {
+  const r = kReq();
+  assert.equal(plannedFor(sheetRuns(days7("BS", "Pandalam"), ML, MP), r, fitFor(r)).length, 0);
+  assert.equal(plannedFor(sheetRuns(days7("BS", "Online"), ML, MP), r, fitFor(r)).length, 0);
+  assert.equal(plannedFor(sheetRuns(days7("BS", "Kasaragod Town"), ML, MP), r, fitFor(r)).length, 0);
+  assert.equal(plannedFor(sheetRuns(days7("BS", "Kanhangad", "2027-01-06"), ML, MP), r, fitFor(r)).length, 0);   // no overlap
+  assert.equal(runFitsRequest(sheetRuns(days7("BS", "Kanhangad"), ML, MP)[0], { ...r, program_name: "Hatha Yoga" }, null), false);   // another programme
+});
+test("request match: an app plan and a sheet run for the same Ishanga show once", () => {
+  const r = kReq();
+  const runs = [...appRuns([{ teacher_id: "BS", label_id: "ie", start_date: "2026-12-30", end_date: "2027-01-05", place: "Kanhangad" }], ML, (p) => (p.toLowerCase() === "kanhangad" ? "K" : null)), ...sheetRuns(days7("BS", "Kanhangad"), ML, MP)];
+  const got = plannedFor(runs, r, fitFor(r));
+  assert.equal(got.length, 1);
+  assert.equal(got[0].src, "app");
+});
+test("request match: two different Ishangas planned give two suggestions (so none is pre-selected)", () => {
+  const r = kReq();
+  const got = plannedFor(sheetRuns([...days7("BS", "Kanhangad"), ...days7("AN", "Kanhangad")], ML, MP), r, fitFor(r));
+  assert.deepEqual(got.map((x) => x.teacher_id).sort(), ["AN", "BS"]);
+});
+test("request match: assigned to another Ishanga gives ≠ on the planned days; assigned to this one or unassigned does not", () => {
+  const sheet = new Map(days7("BS", "Kanhangad").map((e) => [`${e.teacher_id}|${e.entry_date}`, { program_text: e.program_text, place_text: e.place_text }]));
+  const run = (reqs) => requestMatches({ plans: [], sheet, labels: ML, places: MP, cityIds: new Map(), reqs, reqLabel: fitFor, from: "2026-12-30", to: "2027-03-01" });
+  assert.equal(run([kReq({ teacher_id: "AN" })]).get("BS|2027-01-02").other, "AN");
+  assert.equal(run([kReq()]).get("BS|2027-01-02").other, null);
+  assert.equal(run([kReq({ teacher_id: "BS" })]).get("BS|2027-01-02").other, null);
+  assert.equal(run([kReq({ teacher_id: "AN" }), kReq({ id: "r2", teacher_id: "BS" })]).get("BS|2027-01-02").other, null);   // this Ishanga's own request wins
+  assert.equal(run([kReq({ city_id: "P" })]).size, 0);
+});
+test("request match: ○ disappears and the Planned count drops when a matching request arrives, even unassigned", () => {
+  const p = [plan("1", "A", "ie", "2027-01-06", "2027-01-12")];
+  assert.equal(planned({ plans: p }).length, 1);
+  assert.equal(planned({ plans: p, reqs: [{ ...rq("r1", null, "Inner Engineering", "2027-01-06", "2027-01-12"), teacher_id: null }] }).length, 0);
+  assert.equal(planned({ plans: p, reqs: [{ ...rq("r1", null, "Inner Engineering", "2027-01-06", "2027-01-12"), teacher_id: null, city_id: "X" }] }).length, 1);   // another centre
+  assert.equal(planned({ sheet: week("B", 6, 7), synced: true }).length, 1);
+  assert.equal(planned({ sheet: week("B", 6, 7), synced: true, reqs: [{ ...rq("r2", null, "Inner Engineering", "2027-01-06", "2027-01-12"), teacher_id: null }] }).length, 0);
+  assert.equal(planned({ sheet: week("B", 6, 7), synced: true, reqs: [rq("r3", "OTHER", "Inner Engineering", "2027-01-06", "2027-01-12")] }).length, 0);   // assigned elsewhere: ≠, not ○
 });

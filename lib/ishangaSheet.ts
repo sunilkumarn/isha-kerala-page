@@ -504,6 +504,8 @@ export function openCircles<P extends CalPlan, R extends CalReq, L extends CalLa
   cells: Map<string, CalEntry<P, R>>; marks: Map<string, DayMark>; sheetChips: Map<string, SheetChip>; labels: L[];
   onCal: (teacherId: string) => boolean; requests: ReqSpan[]; active: readonly string[]; inApp: (program: string) => boolean; today: string;
   cityIds: Map<string, string>; cities: Record<string, CityName>;
+  /** Days inside a plan or sheet run that an active request stands for (requestMatches): no ○ there, assigned or not. */
+  matched?: Map<string, unknown>;
 }): Map<string, Circle> {
   const out = new Map<string, Circle>();
   const byId = new Map(o.labels.map((l) => [l.id, l]));
@@ -512,12 +514,12 @@ export function openCircles<P extends CalPlan, R extends CalReq, L extends CalLa
     return noRequestMark({ label, teacherId: tid, date: k.slice(i + 1), today: o.today, requests: o.requests, active: o.active, inApp: o.inApp, onCalendar: o.onCal(tid) });
   };
   o.sheetChips.forEach((c, k) => {
-    if (o.cells.has(k) || !c.matched) return;
+    if (o.cells.has(k) || !c.matched || o.matched?.has(k)) return;
     // The label the chip matched (matchSheetLabel), so two labels of the same name cannot be mixed up.
     if (has(c, k)) out.set(k, { src: "sheet", label: c.label, place: c.place, program: (c.program ?? "").trim() });
   });
   o.cells.forEach((x, k) => {
-    if (x.req || !x.plan || x.status === "Confirmed" || o.marks.has(k)) return;
+    if (x.req || !x.plan || x.status === "Confirmed" || o.marks.has(k) || o.matched?.has(k)) return;
     const lab = x.plan.label_id ? byId.get(x.plan.label_id) : undefined;
     if (!has(lab, k)) return;
     const program = lab!.program;
@@ -540,4 +542,101 @@ export function plannedItems(circles: Map<string, Circle>): PlannedItem[] {
     else { cur = { teacher_id: tid, program: c.program, label: c.label, place: c.place, src: c.src, start: d, end: d }; items.push(cur); }
   }
   return items.sort((a, b) => a.start.localeCompare(b.start) || a.teacher_id.localeCompare(b.teacher_id));
+}
+
+// ---------- Plans a request stands for: an app plan or a run of sheet days, matched by programme, centre and dates ----------
+
+/** What the matching needs of a plan label: its name, the request programme it stands for ("Matches requests for"), and the days and language it fits. */
+export type FitLabel = { name: string; program: string; progDays?: number | null; language?: string | null; kind?: string | null };
+export type FitReq = { id: string; program_name: string; start_date: string | null; end_date: string | null; language: string | null; city_id?: string | null; teacher_id: string | null };
+
+/** A plan as the request matching sees it: an app plan (teacher_plans) or a run of consecutive sheet days with the same label and place.
+ *  cityId is the plan's centre: for an app plan its place matched to a centre's name, for a sheet run the place mapping (centre only).
+ *  anyCentre: an app plan with no place, which fits any centre (as the request panel has always treated it). */
+export type PlanRun<L extends FitLabel = FitLabel> = { src: "app" | "sheet"; teacher_id: string; start: string; end: string; label: L; cityId: string | null; anyCentre: boolean; place: string };
+
+const reqBase = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
+const dayCount = (a: string, b: string) => { const ms = (s: string) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((ms(b) - ms(a)) / 86400000) + 1; };
+
+/** Whether a plan label stands for a request: it is the request's own label (labelForRequest, passed in as reqLabel), or a label of the same
+ *  programme whose days and language fit (when the label sets them). A label with no programme never does. */
+export function labelStandsFor(l: FitLabel | null | undefined, r: FitReq, reqLabel: FitLabel | null): boolean {
+  if (!l || !r.start_date || !l.program.trim() || l.program !== reqBase(r.program_name)) return false;
+  if (reqLabel && reqLabel.name === l.name) return true;
+  return (!l.language || l.language === r.language) && (!l.progDays || l.progDays === dayCount(r.start_date, r.end_date ?? r.start_date));
+}
+
+/** App plans as plan runs. cityOf gives the centre id for a plan's place text (null when it is no centre's name). */
+export function appRuns<L extends FitLabel & { id: string }>(plans: { teacher_id: string; label_id?: string | null; start_date: string; end_date: string | null; place?: string | null }[], labels: L[], cityOf: (place: string) => string | null): PlanRun<L>[] {
+  const byId = new Map(labels.map((l) => [l.id, l]));
+  const out: PlanRun<L>[] = [];
+  for (const p of plans) {
+    const lab = p.label_id ? byId.get(p.label_id) : undefined;
+    if (!lab) continue;
+    const place = (p.place ?? "").trim();
+    out.push({ src: "app", teacher_id: p.teacher_id, start: p.start_date, end: p.end_date ?? p.start_date, label: lab, cityId: place ? cityOf(place) : null, anyCentre: !place, place });
+  }
+  return out;
+}
+
+/** Sheet entries as plan runs: consecutive days of one Ishanga with the same matched label (matchSheetLabel) and the same place.
+ *  An entry whose text matches no label is not a plan. The centre comes only from a place mapped as a centre. */
+export function sheetRuns<L extends FitLabel>(entries: { teacher_id: string; entry_date: string; program_text: string; place_text: string }[], labels: L[], places: PlaceMap): PlanRun<L>[] {
+  const sorted = [...entries].sort((a, b) => a.teacher_id.localeCompare(b.teacher_id) || a.entry_date.localeCompare(b.entry_date));
+  const out: PlanRun<L>[] = [];
+  let cur: PlanRun<L> | null = null, curKey = "";
+  for (const e of sorted) {
+    const lab = e.program_text.trim() ? matchSheetLabel(e.program_text, e.place_text, labels) : null;
+    if (!lab) { cur = null; continue; }
+    const pk = placeKey(e.place_text), pm = places[pk];
+    if (cur && cur.teacher_id === e.teacher_id && cur.label === lab && curKey === pk && addDays(cur.end, 1) === e.entry_date) { cur.end = e.entry_date; continue; }
+    cur = { src: "sheet", teacher_id: e.teacher_id, start: e.entry_date, end: e.entry_date, label: lab, cityId: pm && pm.kind === "centre" ? pm.city_id : null, anyCentre: false, place: e.place_text.trim() };
+    curKey = pk;
+    out.push(cur);
+  }
+  return out;
+}
+
+/** Whether a request stands for a plan run: same programme (labelStandsFor), same centre, overlapping dates. Assigned or not. */
+export function runFitsRequest(run: PlanRun, r: FitReq, reqLabel: FitLabel | null): boolean {
+  if (!r.start_date) return false;
+  const centre = run.anyCentre || (!!run.cityId && run.cityId === r.city_id);
+  return centre && run.start <= (r.end_date ?? r.start_date) && run.end >= r.start_date && labelStandsFor(run.label, r, reqLabel);
+}
+
+export type RunMatch<R> = { req: R; other: string | null };
+
+/** For the calendar and the dashboard (one function, so their numbers agree): every Ishanga-day ("<teacher_id>|<date>") inside an app plan or a
+ *  sheet run that an active request stands for. other is the Ishanga the request is assigned to when that is someone else (the chip shows ≠);
+ *  null when it is unassigned or assigned to this Ishanga. A request assigned to this Ishanga wins over one that is not. */
+export function requestMatches<R extends FitReq, L extends FitLabel & { id: string }>(o: {
+  plans: { teacher_id: string; label_id?: string | null; start_date: string; end_date: string | null; place?: string | null }[];
+  sheet: Map<string, { program_text: string; place_text: string }>; labels: L[]; places: PlaceMap; cityIds: Map<string, string>;
+  reqs: R[]; reqLabel: (r: R) => FitLabel | null; from: string; to: string;
+}): Map<string, RunMatch<R>> {
+  const entries = Array.from(o.sheet, ([k, e]) => ({ teacher_id: k.slice(0, k.indexOf("|")), entry_date: k.slice(k.indexOf("|") + 1), ...e }));
+  const runs: PlanRun<L>[] = [...appRuns(o.plans, o.labels, (p) => o.cityIds.get(p.toLowerCase()) ?? null), ...sheetRuns(entries, o.labels, o.places)];
+  const rl = new Map(o.reqs.map((r) => [r.id, o.reqLabel(r)]));
+  const out = new Map<string, RunMatch<R>>();
+  const rank = (m: RunMatch<R>, tid: string) => (m.req.teacher_id === tid ? 0 : !m.req.teacher_id ? 1 : 2);
+  for (const run of runs) {
+    const fits = o.reqs.filter((r) => runFitsRequest(run, r, rl.get(r.id) ?? null));
+    if (!fits.length) continue;
+    const best = fits.map((r) => ({ req: r, other: r.teacher_id && r.teacher_id !== run.teacher_id ? r.teacher_id : null })).sort((a, b) => rank(a, run.teacher_id) - rank(b, run.teacher_id))[0];
+    for (let d = run.start < o.from ? o.from : run.start; d <= (run.end > o.to ? o.to : run.end); d = addDays(d, 1)) {
+      const k = `${run.teacher_id}|${d}`, had = out.get(k);
+      if (!had || rank(best, run.teacher_id) < rank(had, run.teacher_id)) out.set(k, best);
+    }
+  }
+  return out;
+}
+
+/** The request panel's "Planned for this" list: the plan runs a request stands for, one per Ishanga (an app plan and a sheet run that agree count once,
+ *  the app plan first). */
+export function plannedFor<L extends FitLabel>(runs: PlanRun<L>[], r: FitReq, reqLabel: FitLabel | null): PlanRun<L>[] {
+  const out = new Map<string, PlanRun<L>>();
+  for (const run of [...runs].sort((a, b) => (a.src === b.src ? a.start.localeCompare(b.start) : a.src === "app" ? -1 : 1))) {
+    if (!out.has(run.teacher_id) && runFitsRequest(run, r, reqLabel)) out.set(run.teacher_id, run);
+  }
+  return Array.from(out.values());
 }

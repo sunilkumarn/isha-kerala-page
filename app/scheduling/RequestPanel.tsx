@@ -4,10 +4,10 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { ACTIVE_STATUSES, NEXT_STATUS, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
-import { pickGroup, sheetState, type PlaceMap } from "@/lib/ishangaSheet";
+import { appRuns, dayRange, pickGroup, plannedFor, sheetRuns, sheetState, type PlaceMap } from "@/lib/ishangaSheet";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import ChangeRow, { LINK_BTN } from "./ChangeRow";
@@ -28,7 +28,7 @@ type SheetRow = { teacher_id: string; entry_date: string; program_text: string; 
 type Venue = { id: string; name: string };
 type Busy = { teacher_id: string | null; program_name: string; start_date: string | null; end_date: string | null };
 type Plan = { teacher_id: string; start_date: string; end_date: string | null; place?: string | null; label_id?: string | null };
-type PlanLabel = { id: string; label: string; program_name: string | null; days?: number | null; language?: string | null };
+type PlanLabel = { id: string; label: string; program_name: string | null; days?: number | null; language?: string | null; kind?: string | null };
 
 const PKEY: Record<string, string> = {
   "Inner Engineering": "IE", "Monthly Satsang": "SA", "Isha Sangamam": "SA", "Guru Pooja": "GP", "Hatha Yoga": "HY", "Free Yoga": "FY", "Ashram Visit": "AV",
@@ -221,8 +221,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         if (x.error) throw new Error(x.error.message);
         return (x.data ?? []) as Teacher[];
       }).catch(() => null) : Promise.resolve(null),
-      datesKnown ? cached("plan-labels-basic", async () => {
-        const x = await supabase.from("plan_labels").select("id, label, program_name, days, language");
+      datesKnown ? cached("plan-labels-basic-kind", async () => {
+        const x = await supabase.from("plan_labels").select("id, label, program_name, days, language, kind");
         if (x.error) throw new Error(x.error.message);
         return (x.data ?? []) as PlanLabel[];
       }).catch(() => null) : Promise.resolve(null),
@@ -646,7 +646,35 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   if (r.teacher_id && !eligible.some((t) => t.id === r.teacher_id)) pickItems.push({ id: r.teacher_id, name: teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned", group: "free" });
   const pickCaption = (() => { const it = pickItems.find((x) => x.id === pick); return !it ? "" : it.group === "this" ? "Planned for this program on the calendar" : it.group === "here" ? `Planned at ${r.cities?.name ?? "this centre"} in the Ishanga sheet` : it.group === "else" && it.note ? `Planned on the calendar: ${it.note}` : (it.group === "busy" || it.group === "differ") && it.note ? it.note : ""; })();
   const pickLabels = { here: `Planned at ${r.cities?.name ?? "this centre"}` };
-  const free = useMemo(() => eligible.filter((t) => !busyReq.some((x) => x.teacher_id === t.id) && !plans.some((x) => x.teacher_id === t.id)), [eligible, busyReq, plans]);
+  // "Planned for this": every app plan or sheet run this request stands for (same programme, centre and overlapping dates), one per Ishanga.
+  // The same matching as the Ishanga Calendar and the dashboard (lib/ishangaSheet: appRuns, sheetRuns, runFitsRequest).
+  const planned = useMemo(() => {
+    if (!r.start_date || !end) return [];
+    const fit = planLabels.map((l) => ({ id: l.id, name: l.label, program: l.program_name ?? "", progDays: l.days ?? 0, language: l.language ?? "", kind: l.kind ?? "c" }));
+    const centre = (r.cities?.name ?? "").trim().toLowerCase();
+    const runs = [
+      ...appRuns(plans, fit, (place) => (place.toLowerCase() === centre ? r.city_id : null)),
+      ...(sheetMap ? sheetRuns(sheetRows.filter((x) => sheetMap.mapped.includes(x.teacher_id)), fit, sheetMap.places) : []),
+    ];
+    const req = { id: r.id, program_name: r.program_name, start_date: r.start_date, end_date: end, language: r.language, city_id: r.city_id, teacher_id: r.teacher_id };
+    const ok = new Set(eligible.map((t) => t.id));
+    return plannedFor(runs, req, labelForRequest(req, fit)).filter((x) => ok.has(x.teacher_id));
+  }, [r.id, r.program_name, r.start_date, end, r.language, r.city_id, r.teacher_id, r.cities?.name, planLabels, plans, sheetRows, sheetMap, eligible]);
+  const plannedLines = planned.length ? (
+    <div className="why opt" style={{ marginBottom: 8 }}>
+      {planned.map((x) => <div key={x.teacher_id}>Planned for this: <b>{lookup(x.teacher_id) ?? "An Ishanga"}</b> · {x.label.name} at {r.cities?.name ?? "this centre"}, {dayRange(x.start, x.end)}</div>)}
+    </div>
+  ) : null;
+  // Exactly one Ishanga planned for this: pre-select them once, for the scheduler to confirm. Several: none is chosen.
+  const presetPlan = useRef("");
+  useEffect(() => {
+    if (!staff || r.teacher_id || pick || presetPlan.current === r.id || planned.length !== 1) return;
+    const t = teachers.find((x) => x.id === planned[0].teacher_id);
+    if (!t || !canPlanFor(me, { ...t, full_time: !!t.full_time }) || busyReq.some((x) => x.teacher_id === t.id)) return;
+    presetPlan.current = r.id;
+    setPick(t.id);
+  }, [staff, r.teacher_id, r.id, pick, planned, teachers, me, busyReq]);
+  const free = useMemo(() => eligible.filter((t) => !busyReq.some((x) => x.teacher_id === t.id) && !plans.some((x) => x.teacher_id === t.id) && !planned.some((x) => x.teacher_id === t.id)), [eligible, busyReq, plans, planned]);
   const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   const pastProg = !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today;
   const status = r.status;
@@ -912,6 +940,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="asg" style={{ marginTop: 10 }}>
             <div className="asl">{who}{optional ? " (optional)" : ""}</div>
             <div className="asr">
+              {plannedLines}
               <IshangaPicker label={who} value={pick} disabled={busy} loading={!ready} items={pickItems} noneLabel={`Select ${who}`} clearLabel="Clear selection" caption={pickCaption} groupLabels={pickLabels} onChange={(v) => { setPick(v); setPending(null); }} />
             </div>
             {sched && status === "Submitted" && (
@@ -990,6 +1019,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       <ContactChange part="row" r={r} onDone={() => { void done(); }} canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !travel && !isInst && (!r.start_date || r.start_date >= today)} />
           <ChangeRow icon="usercheck" label={who} value={r.teacher_id ? lookup(r.teacher_id) ?? "" : "Not assigned"} action={r.teacher_id ? "Reassign" : "Assign"} open={asgOpen} onOpen={() => setAsgOpen(true)} onClose={() => { setPick(r.teacher_id ?? ""); setAsgOpen(false); }}>
+            {plannedLines}
             <IshangaPicker label={who} value={pick} disabled={busy} items={pickItems} noneLabel="Not assigned" clearLabel="Not assigned" caption={pickCaption} groupLabels={pickLabels} onChange={(v) => { setPick(v); setPending(null); }} />
             <div className="why opt" style={{ marginTop: 8 }}>{r.teacher_id ? "Reassign" : "Assign"} anytime until the program starts. The request stays &ldquo;{status === "Web updated" ? "Web updated" : "Awaiting web update"}&rdquo;. If the name is on the website or a creative, tell the web update team.</div>
             <div className="acts" style={{ marginTop: 8 }}>

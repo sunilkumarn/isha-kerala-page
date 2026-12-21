@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { caller, canSync, todayIst } from "@/lib/ishangaServer";
 import { ACTIVE_STATUSES, isoAddDays, labelForRequest, onCalendar } from "@/lib/scheduling";
 import {
-  CAL_DAYS, calendarCells, calendarMarks, openCircles, plannedItems, sheetChip,
+  CAL_DAYS, calendarCells, calendarMarks, openCircles, plannedItems, requestMatches, sheetChip,
   type CalPlan, type CalReq, type CityName, type PlaceMap, type PlannedItem, type SheetChip,
 } from "@/lib/ishangaSheet";
 
@@ -34,7 +34,7 @@ export async function GET(req: Request) {
     db.from("teachers").select("id, name, full_time, tags, capabilities").eq("active", true),
     db.from("plan_labels").select("id, label, colour, kind, program_name, days, language"),
     db.from("teacher_plans").select("id, teacher_id, label_id, start_date, end_date, place, status").lte("start_date", last),
-    db.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, city_id, place:details->>place, cities(name)").not("teacher_id", "is", null).in("status", ACTIVE_STATUSES).lte("start_date", last).limit(2000),
+    db.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, city_id, place:details->>place, cities(name)").in("status", ACTIVE_STATUSES).lte("start_date", last).limit(3000),   // unassigned too: a request that arrived stands for its plan
     db.from("cities").select("id, name, short_name").then(async (x) => (x.error ? await db.from("cities").select("id, name") : x)),
     db.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", today).lte("entry_date", last).limit(5000),
     db.from("ishanga_calendar_sync_log").select("at").eq("kind", "sync").order("at", { ascending: false }).limit(1),
@@ -69,7 +69,8 @@ export async function GET(req: Request) {
   const marks = calendarMarks({ cells, labels, reqLabel, synced: !!lastSync, syncDay, coveredTo, sheet, cityIds, places });
   const sheetChips = new Map<string, SheetChip>();
   if (lastSync) sheet.forEach((e, k) => { const ch = sheetChip(e, labels, places, cities); if (ch) sheetChips.set(k, ch); });
-  const circles = openCircles({ cells, marks, sheetChips, labels, onCal: (id) => onCal.has(id), requests: reqs, active: ACTIVE_STATUSES, inApp: (x) => inApp.has(x), today, cityIds, cities });
+  const matched = requestMatches({ plans, sheet: lastSync ? sheet : new Map(), labels, places, cityIds, reqs, reqLabel, from: today, to: last });
+  const circles = openCircles({ cells, marks, sheetChips, labels, onCal: (id) => onCal.has(id), requests: reqs, active: ACTIVE_STATUSES, inApp: (x) => inApp.has(x), today, cityIds, cities, matched });
   const items: PlannedItem[] = plannedItems(circles);
 
   const byProgram: Record<string, number> = {};

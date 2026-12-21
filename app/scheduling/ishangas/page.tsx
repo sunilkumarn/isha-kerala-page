@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar } from "@/lib/scheduling";
-import { CAL_DAYS, calendarCells, calendarMarks, cellView, dateRuns, entryWords, expectsRequest, openCircles, sheetChip, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, calendarCells, calendarMarks, cellView, dateRuns, entryWords, expectsRequest, openCircles, requestMatches, sheetChip, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { cached, invalidate } from "@/lib/refcache";
@@ -79,8 +79,10 @@ export default function IshangaScheduling() {
   const [cityNames, setCityNames] = useState<Record<string, CityName>>({});   // a mapped sheet place shows the centre's short name, else its name
   const [markAt, setMarkAtRaw] = useState<{ tid: string; d: string } | null>(null);   // the marked day whose details show in the strip
   const [nrqAt, setNrqAtRaw] = useState<{ tid: string; d: string; src: "sheet" | "app" } | null>(null);   // the "No request yet" chip whose details show in the same strip
-  const setMarkAt = (v: { tid: string; d: string } | null) => { setMarkAtRaw(v); if (v) setNrqAtRaw(null); };
-  const setNrqAt = (v: { tid: string; d: string; src: "sheet" | "app" } | null) => { setNrqAtRaw(v); if (v) setMarkAtRaw(null); };
+  const [elseAt, setElseAtRaw] = useState<{ tid: string; d: string } | null>(null);   // a planned day whose request is assigned to another Ishanga
+  const setMarkAt = (v: { tid: string; d: string } | null) => { setMarkAtRaw(v); if (v) { setNrqAtRaw(null); setElseAtRaw(null); } };
+  const setNrqAt = (v: { tid: string; d: string; src: "sheet" | "app" } | null) => { setNrqAtRaw(v); if (v) { setMarkAtRaw(null); setElseAtRaw(null); } };
+  const setElseAt = (v: { tid: string; d: string } | null) => { setElseAtRaw(v); if (v) { setMarkAtRaw(null); setNrqAtRaw(null); } };
   const [inApp, setInApp] = useState<Set<string>>(new Set());   // programs marked "Scheduled in the app": no "No request yet" mark
   const [assignedBy, setAssignedBy] = useState<string | null>(null);
   const [diffOnly, setDiffOnly] = useState(false);       // only the days with differences
@@ -147,7 +149,7 @@ export default function IshangaScheduling() {
       supabase.from("teachers").select("id, name, capabilities, full_time, tags").eq("active", true).order("name"),
       supabase.from("plan_labels").select("id, label, colour, kind, default_days, program_name, days, language").order("label"),
       supabase.from("teacher_plans").select("id, teacher_id, label_id, start_date, end_date, place, status").lte("start_date", last),
-      supabase.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, city_id, place:details->>place, cities(name)").not("teacher_id", "is", null).in("status", ACTIVE_STATUSES).lte("start_date", last).limit(2000),
+      supabase.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, city_id, place:details->>place, cities(name)").in("status", ACTIVE_STATUSES).lte("start_date", last).limit(3000),
       // The optional short name (SQL 172); before it exists, names only.
       supabase.from("cities").select("id, name, short_name").order("name").then(async (x) => (x.error ? await supabase.from("cities").select("id, name").order("name") : x)),
       supabase.from("plan_log").select("id, at, by_email, kind, text").order("at", { ascending: false }).limit(200),
@@ -198,12 +200,15 @@ export default function IshangaScheduling() {
     sheet.forEach((e, k) => { const c = sheetChip(e, labels, placeMap, cityNames); if (c) m.set(k, c); });
     return m;
   }, [synced, sheet, labels, placeMap, cityNames]);
+  // App plans and sheet runs that an arrived request stands for (same programme, centre and dates; assigned or not), shared with the dashboard.
+  // Those days show no ○; when the request is assigned to someone else, the chip shows ≠.
+  const matched = useMemo(() => requestMatches({ plans, sheet: synced ? sheet : new Map(), labels, places: placeMap, cityIds, reqs, reqLabel: (r: Req) => labelForRequest(r, labels), from: today, to: last }), [plans, synced, sheet, labels, placeMap, cityIds, reqs, today, last]);
   // "No request yet": a chip whose plan label belongs to a request program, with no active request for this Ishanga on this date (today or later,
   // not scheduled in the app, on the calendar). Worked out here from what the page already holds; one map for sheet chips, one for app plan chips.
   const circles = useMemo(() => {
     const onCal = new Map(teachers.map((t) => [t.id, onCalendar(t)]));
-    return openCircles({ cells, marks, sheetChips, labels, onCal: (tid) => !!onCal.get(tid), requests: reqs, active: ACTIVE_STATUSES, inApp: (p) => inApp.has(p), today, cityIds, cities: cityNames });
-  }, [cells, marks, sheetChips, labels, teachers, reqs, inApp, today, cityIds, cityNames]);
+    return openCircles({ cells, marks, sheetChips, labels, onCal: (tid) => !!onCal.get(tid), requests: reqs, active: ACTIVE_STATUSES, inApp: (p) => inApp.has(p), today, cityIds, cities: cityNames, matched });
+  }, [cells, marks, sheetChips, labels, teachers, reqs, inApp, today, cityIds, cityNames, matched]);
   const sheetBusy = (tid: string, d: string) => { const e = synced ? sheet.get(`${tid}|${d}`) : undefined; return !!e && !!(e.program_text.trim() || e.place_text.trim()); };
 
   const shortNm = useMemo(() => shortNames(teachers), [teachers]);
@@ -424,6 +429,26 @@ export default function IshangaScheduling() {
           </span>
         </div>
         <button type="button" className="igdx" aria-label="Close details" onClick={() => setMarkAt(null)}>&times;</button>
+      </div>
+    );
+  })();
+
+  // The same strip for a plan or sheet day whose request is assigned to another Ishanga.
+  const elseDetail = (() => {
+    if (!elseAt) return null;
+    const m = matched.get(`${elseAt.tid}|${elseAt.d}`);
+    const who = teachers.find((t) => t.id === elseAt.tid);
+    if (!m?.other || !who) return null;
+    const other = teachers.find((t) => t.id === m.other)?.name ?? "another Ishanga";
+    const centre = m.req.city_id && cityNames[m.req.city_id] ? (cityNames[m.req.city_id].short_name ?? "").trim() || cityNames[m.req.city_id].name : m.req.cities?.name ?? "";
+    return (
+      <div className="igdet" role="status">
+        <div className="bd">
+          <b>{who.name} · {short(elseAt.d)}</b>
+          <span>The request for {base(m.req.program_name)}{centre ? ` at ${centre}` : ""} is assigned to {other}.</span>
+          <span className="mut"><Link href={`/scheduling/${m.req.id}`}>Open request</Link></span>
+        </div>
+        <button type="button" className="igdx" aria-label="Close details" onClick={() => setElseAt(null)}>&times;</button>
       </div>
     );
   })();
@@ -670,8 +695,14 @@ export default function IshangaScheduling() {
                                     onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
                                     onClick={(e) => { e.stopPropagation(); setMarkAt({ tid: p.id, d }); }}>≠</button>
                                 );
-                                const appSym = x ? (v === "missing" ? neqBtn : x.status === "Confirmed" ? <i className="igsym on" title="Confirmed" /> : nrqBtn("app")) : null;
-                                const sheetSym = sc ? nrqBtn("sheet") : null;
+                                // The request this plan stands for is assigned to someone else: "≠" too, and its tap says to whom.
+                                const elseBtn = matched.get(`${p.id}|${d}`)?.other ? (
+                                  <button type="button" className="igneqi" aria-label="The request is assigned to another Ishanga: details" title="Assigned to another Ishanga"
+                                    onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
+                                    onClick={(e) => { e.stopPropagation(); setElseAt({ tid: p.id, d }); }}>≠</button>
+                                ) : null;
+                                const appSym = x ? (v === "missing" ? neqBtn : x.plan && elseBtn ? elseBtn : x.status === "Confirmed" ? <i className="igsym on" title="Confirmed" /> : nrqBtn("app")) : null;
+                                const sheetSym = sc ? elseBtn ?? nrqBtn("sheet") : null;
                                 const appChip = x ? (
                                   <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.status === "Planned" && !expectsRequest(x.plan?.label_id ? labels.find((l) => l.id === x.plan!.label_id) : undefined, (q) => inApp.has(q)) ? " nx" : ""}${x.noRequest ? " nrq" : ""}${appSym ? " dt" : ""}`}>
                                     {first(x.label, appSym)}{x.place ? <small>{x.place}</small> : <small className="nopl">Place not set</small>}
@@ -714,6 +745,7 @@ export default function IshangaScheduling() {
           {diffOnly && visDays.length === 0 && <div className="sub">No days with differences.</div>}
           {detail}
           {nrqDetail}
+          {elseDetail}
         </>
       ) : log.length === 0 ? (
         <div className="card"><div className="sub">Nothing has changed yet. Plans you add, confirm or remove will be listed here.</div></div>
