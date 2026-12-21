@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, sheetPrefill, planOverlaps, dotShade, contrastRatio, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipLook, contrastRatio, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -752,13 +752,33 @@ test("overlap: a plan over a sheet card is allowed; over another app plan or a r
   assert.deepEqual(planOverlaps(cells, "B", "2027-01-25", "2027-01-27").map((e) => e.key), ["rr1"]);
 });
 
-test("chip marks: the mark tone mixes 50% black when 38% is under 3:1 against the chip; it never fails for a bad colour", () => {
-  for (const c of ["#D9EAD3", "#FFD6A5", "#E6E6E6", "#ffffff"]) {
-    const shade = dotShade(c);
-    const bg = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-    const dot = bg.map((v) => v * (1 - shade / 100));
-    assert.ok(shade === 38 ? contrastRatio(bg, dot) >= 3 : contrastRatio(bg, bg.map((v) => v * 0.62)) < 3, c);
+test("chip looks: filled when confirmed or assigned here, outline when a request arrived, dashed only on the dashboard's Planned days", () => {
+  assert.equal(chipLook({ src: "app", confirmed: true, mark: null, circle: null }), "cf");      // a Confirmed plan, or an assigned request
+  assert.equal(chipLook({ src: "app", confirmed: true, mark: "half", circle: null }), "cf");    // confirmed wins over an unassigned match
+  assert.equal(chipLook({ src: "app", mark: "full", circle: null }), "cf");                       // the matching request is assigned here
+  assert.equal(chipLook({ src: "sheet", mark: "half", circle: null }), "rr");                     // request received, nobody assigned
+  assert.equal(chipLook({ src: "app", mark: "neq", circle: null }), "rr");                        // assigned to another Ishanga (≠ too)
+  assert.equal(chipLook({ src: "app", mark: null, circle: "app" }), "nq");                        // no request yet
+  assert.equal(chipLook({ src: "sheet", mark: null, circle: "sheet" }), "nq");
+  assert.equal(chipLook({ src: "sheet", mark: null, circle: "app" }), "cf");                      // the circle is the other chip's
+  assert.equal(chipLook({ src: "app", mark: null, circle: null }), "cf");                         // nothing expected (or in the past)
+});
+
+test("chip looks: the dashed chips are exactly the Planned items, and the CSS colour mixes stay readable", () => {
+  // every nq chip is an openCircles entry, and every openCircles entry is drawn nq (the dashboard count)
+  const cells = calendarCells({ plans: [plan("p1", "A", "ie", "2027-01-06", "2027-01-08"), plan("p2", "B", "ie", "2027-01-06", "2027-01-06", "Confirmed")], reqs: [], labels: PL, reqLabel: (r) => labelForRequest(r, PL), today: TODAY, last: LAST });
+  const circ = openCircles({ cells, marks: new Map(), sheetChips: new Map(), labels: PL, onCal: () => true, requests: [], active: ["Submitted"], inApp: () => false, today: TODAY, cityIds: new Map(), cities: {} });
+  let nq = 0;
+  cells.forEach((x, k) => { if (chipLook({ src: "app", confirmed: !!x.req || x.status === "Confirmed", mark: null, circle: circ.get(k)?.src }) === "nq") nq++; });
+  assert.ok(circ.size > 0);
+  assert.equal(nq, circ.size);
+  // color-mix in srgb, as sheets.css does: light text black 78%, dark text 35% colour + white; borders black 45% / 80% colour + white
+  const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const mix = (c, w, t) => c.map((v, i) => v * w + t[i] * (1 - w));
+  for (const c of ["#D9EAD3", "#FFD6A5", "#E6E6E6", "#FFF59D", "#C9DAF8", "#F4CCCC", "#4CAF50", "#1A4D9E"]) {
+    const rgb = hex(c);
+    for (const page of [[8, 17, 31], [15, 28, 49]]) assert.ok(contrastRatio(mix(rgb, 0.35, [255, 255, 255]), page) >= 4.5, `dark text ${c}`);
+    assert.ok(contrastRatio(mix(rgb, 0.22, [0, 0, 0]), [255, 255, 255]) >= 4.5, `light text ${c}`);
+    assert.ok(contrastRatio(mix(rgb, 0.55, [0, 0, 0]), [255, 255, 255]) >= 3, `light border ${c}`);
   }
-  assert.equal(dotShade("not a colour"), 50);
-  assert.equal(dotShade("#D9EAD3", 0.45), 50);   // an unconfirmed plan's paler background
 });
