@@ -266,23 +266,28 @@ export const normLabel = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCas
 /** The plan_labels.kind value shown as "Centre asks" on the Plan labels screen (the others are "r" Regional or central and "o" Other). */
 export const CENTRE_ASKS = "c";
 
+/** The key a sheet text and a plan label are matched by: lower case, every space removed, full-width and curly brackets as ( and ). */
+export const sheetKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "").replace(/[{\uFF5B]/g, "(").replace(/[}\uFF5D]/g, ")");
+
 /** What the sheet matching needs of a plan label: its name, and its kind to choose between labels of the same name. */
 export type SheetLabel = { name: string; kind?: string | null };
 
 /** The plan label a sheet entry is, or null when it matches none. The one matching used everywhere a sheet entry meets a label.
  *  1) A label named "<program> (<place>)", with the place as written in the sheet (for example "Satsang" + "Online" is "Satsang (Online)").
  *  2) Otherwise a label named "<program>".
- *  Names are compared without case or extra spaces. When several labels have the same name, one that is not Centre asks wins, then the first by name. */
+ *  Both sides are compared by sheetKey: no case, no spaces at all, full-width or curly brackets read as ( ). So "Satsang(Online)",
+ *  "satsang ( online )" and "SATSANG (ONLINE)" are all "Satsang" + "Online", and "Free Intro/Eng" is "Free Intro / Eng".
+ *  When several labels match, one that is not Centre asks wins, then the first by name. */
 export function matchSheetLabel<L extends SheetLabel>(program: string, place: string, labels: L[]): L | null {
-  const prog = normLabel(program ?? ""), pl = normLabel(place ?? "");
+  const prog = sheetKey(program ?? ""), pl = sheetKey(place ?? "");
   if (!prog) return null;
   const pick = (k: string): L | null => {
-    const m = labels.filter((l) => normLabel(l.name) === k);
+    const m = labels.filter((l) => sheetKey(l.name) === k);
     if (!m.length) return null;
     const sorted = [...m].sort((a, b) => a.name.localeCompare(b.name));
     return sorted.find((l) => l.kind !== CENTRE_ASKS) ?? sorted[0];
   };
-  return (pl ? pick(`${prog} (${pl})`) : null) ?? pick(prog);
+  return (pl ? pick(`${prog}(${pl})`) : null) ?? pick(prog);
 }
 
 export type DayMark = { kind: "differs" | "missing"; label: boolean; place: boolean };

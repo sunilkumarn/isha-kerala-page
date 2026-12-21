@@ -439,8 +439,6 @@ test("sheet label: Training + IYC picks Training (IYC) when it exists", () => {
 });
 test("sheet label: case and spacing differences still match", () => {
   assert.equal(matchSheetLabel("  sATSANG ", "  online  ", SL).name, "Satsang (Online)");
-  const spaced = [{ name: "Satsang   ( Online )", kind: "r" }];
-  assert.equal(matchSheetLabel("Satsang", "Online", spaced), null);   // the label must read "<program> (<place>)"
   assert.equal(matchSheetLabel("Satsang", "Online", [{ name: " satsang  (online) ", kind: "r" }]).name, " satsang  (online) ");
 });
 test("sheet label: duplicates prefer the label that is not Centre asks, never throw", () => {
@@ -456,4 +454,22 @@ test("sheet label drives ○: Satsang + Online on a Regional label shows no ○ 
   assert.equal(circ(labels, chips).size, 0);
   const plain = new Map(); sh.forEach((e, k) => plain.set(k, sheetChip(e, PL, {}, {})));   // no "(Online)" label: falls back to "Satsang", Centre asks
   assert.equal(circ(PL, plain).size, 1);
+});
+
+// ---------- Sheet matching key: no case, no spaces, full-width or curly brackets as ( ) ----------
+test("sheet key: bracket and spacing forms of the label all match Satsang + Online", () => {
+  for (const name of ["Satsang(Online)", "Satsang (Online)", "satsang ( online )", "SATSANG (ONLINE)", "Satsang  ( Online )", "Satsang（Online）", "Satsang {Online}"]) {
+    assert.equal(matchSheetLabel("Satsang", "Online", [{ name: "Satsang", kind: "c" }, { name, kind: "r" }])?.name, name, name);
+  }
+  assert.equal(matchSheetLabel("Satsang", "ONLINE", SL).name, "Satsang (Online)");   // ONLINE vs Online
+  assert.equal(matchSheetLabel("  Satsang ", " online", SL).name, "Satsang (Online)");
+});
+test("sheet key: the program-alone fallback ignores spaces too", () => {
+  assert.equal(matchSheetLabel("Free Intro/Eng", "Pandalam", [{ name: "Free Intro / Eng", kind: "c" }]).name, "Free Intro / Eng");
+  assert.equal(matchSheetLabel("free intro / eng", "", [{ name: "Free Intro/Eng", kind: "c" }]).name, "Free Intro/Eng");
+});
+test("sheet key: Satsang + Zoom picks Satsang (Zoom) over Satsang", () => {
+  const ls = [{ id: "s", name: "Satsang", kind: "c" }, { id: "z", name: "Satsang (Zoom)", kind: "c" }];
+  assert.equal(matchSheetLabel("Satsang", "Zoom", ls).id, "z");
+  assert.equal(matchSheetLabel("Satsang", "Online", ls).id, "s");   // no Satsang (Online): the program alone
 });
