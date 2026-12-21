@@ -644,7 +644,7 @@ export default function IshangaScheduling() {
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
                           const filled = cellView(!!x, mk, !!sheetChips.get(`${p.id}|${d}`)) !== "none";
                           return (
-                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${filled ? " fl" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={0} role="button"
+                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${filled ? " igfl" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={0} role="button"
                               style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
                               title={mkText || undefined}
                               aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
@@ -662,18 +662,21 @@ export default function IshangaScheduling() {
                                     onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
                                     onClick={(e) => { e.stopPropagation(); setNrqAt({ tid: p.id, d, src }); }}><i className="igsym" aria-hidden="true" /></button>
                                 ) : null);
-                                const first = (label: string, sym: React.ReactNode) => (sym ? <span className="chl"><b>{label}</b>{sym}</span> : <b>{label}</b>);
+                                // The name in its own span, so the dot hangs to its right and the name stays centred.
+                                const first = (label: string, sym: React.ReactNode) => <span className="chn"><b>{label}</b>{sym}</span>;
+                                const appSym = x ? (x.status === "Confirmed" ? <i className="igsym on" title="Confirmed" /> : nrqBtn("app")) : null;
+                                const sheetSym = sc ? nrqBtn("sheet") : null;
                                 const appChip = x ? (
-                                  <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}`}>
-                                    {first(x.label, x.status === "Confirmed" ? <i className="igsym on" title="Confirmed" /> : nrqBtn("app"))}{x.place && <small>{x.place}</small>}
+                                  <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}${appSym ? " dt" : ""}`}>
+                                    {first(x.label, appSym)}{x.place && <small>{x.place}</small>}
                                     {x.noRequest && <em className="nr">No request yet</em>}
                                   </div>
                                 ) : null;
                                 // A sheet chip looks like a plan chip but is read-only: a tap only says where it comes from (a drag across it still plans).
                                 const sheetEl = sc ? (
-                                  <div className="ch shc" style={{ ["--c" as string]: sc.colour } as React.CSSProperties}
+                                  <div className={`ch shc${sheetSym ? " dt" : ""}`} style={{ ["--c" as string]: sc.colour } as React.CSSProperties}
                                     onClick={(e) => { e.stopPropagation(); if (sup.current) return; say(`From the sheet · synced ${lastSync ? fmtAt(lastSync.at) : ""}. Change it in the sheet.`); }}>
-                                    {first(sc.label, nrqBtn("sheet"))}{sc.place && <small>{sc.place}</small>}
+                                    {first(sc.label, sheetSym)}{sc.place && <small>{sc.place}</small>}
                                   </div>
                                 ) : null;
                                 if (v === "app") return appChip;
