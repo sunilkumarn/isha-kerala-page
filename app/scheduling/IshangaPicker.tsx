@@ -2,20 +2,25 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ic } from "./Icons";
+import type { PickGroup } from "@/lib/ishangaSheet";
 
-export type PickItem = { id: string; name: string; group: "this" | "free" | "else" | "taken"; note?: string };
+export type PickItem = { id: string; name: string; group: PickGroup; note?: string };
 
-const GROUPS: { k: PickItem["group"]; label: string }[] = [
+// In this order. "here", "differ" and "busy" come from the Ishanga calendar sheet; the rest from the app's own plans and requests.
+const GROUPS: { k: PickGroup; label: string }[] = [
+  { k: "here", label: "Planned at this centre" },
   { k: "this", label: "Planned for this program" },
   { k: "free", label: "Free on these dates" },
+  { k: "differ", label: "Plan and sheet differ" },
+  { k: "busy", label: "Busy in the Ishanga sheet" },
   { k: "else", label: "Planned for something else" },
   { k: "taken", label: "Confirmed for another program" },
 ];
 
 /** Picks an Ishanga or Hatha teacher from one grouped list inside the card.
  *  The plan note sits in its own column, so a long name is never cut off. Names confirmed for another program are shown but cannot be picked. */
-export default function IshangaPicker({ label, value, onChange, items, noneLabel, clearLabel, loading, disabled, caption }: {
-  label: string; value: string; onChange: (id: string) => void; items: PickItem[]; noneLabel: string; clearLabel: string; loading?: boolean; disabled?: boolean; caption?: string;
+export default function IshangaPicker({ label, value, onChange, items, noneLabel, clearLabel, loading, disabled, caption, groupLabels }: {
+  label: string; value: string; onChange: (id: string) => void; items: PickItem[]; noneLabel: string; clearLabel: string; loading?: boolean; disabled?: boolean; caption?: string; groupLabels?: Partial<Record<PickGroup, string>>;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -62,7 +67,7 @@ export default function IshangaPicker({ label, value, onChange, items, noneLabel
               if (!rows.length) return null;
               return (
                 <div key={g.k}>
-                  <div className="ikg"><span>{g.label}</span><span>{rows.length}</span></div>
+                  <div className="ikg"><span>{groupLabels?.[g.k] ?? g.label}</span><span>{rows.length}</span></div>
                   {rows.map((x) => (
                     <button key={x.id} type="button" role="option" aria-selected={x.id === value} aria-disabled={g.k === "taken"} disabled={g.k === "taken"}
                       className={`ikr${x.id === value ? " sel" : ""}${g.k === "taken" ? " dis" : ""}`} onClick={() => pickIt(x.id)}>

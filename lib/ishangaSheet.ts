@@ -1,0 +1,259 @@
+/**
+ * The Ishanga calendar sheet, read as plain values: pure functions with no imports, so they run the same on the server,
+ * in the browser and in the tests (tests/ishanga-calendar.test.mjs).
+ *
+ * Layout: dates in one column (A), the weekday next to it, then one pair of columns per Ishanga.
+ * A header row has the Ishanga's name, merged over the pair (so only the first column of the pair has it);
+ * the row under it says Program / Place. Data starts at first_data_row. Dates arrive as serial numbers (SERIAL_NUMBER).
+ */
+
+export type Cell = string | number | boolean | null | undefined;
+export type Grid = Cell[][];
+export type Layout = { tab_name: string; names_row: number | null; subheader_row: number | null; first_data_row: number; date_col: string };
+export type SheetCol = { first_col: number; heading: string };   // first_col is 1-based (C = 3)
+export type SheetEntry = { teacher_id: string; entry_date: string; program_text: string; place_text: string };
+export type PlaceKind = "centre" | "not_a_centre" | "ignore";
+export type PlaceMap = Record<string, { kind: PlaceKind; city_id: string | null }>;
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export const text = (c: Cell): string => (c === null || c === undefined || typeof c === "boolean" ? "" : String(c)).replace(/\s+/g, " ").trim();
+const at = (g: Grid, row1: number, col1: number): Cell => g[row1 - 1]?.[col1 - 1];
+
+/** The sheet id from a full link, or the id itself; empty when it is neither. */
+export function sheetIdFrom(link: string): string {
+  const s = link.trim();
+  const m = /\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/.exec(s);
+  return m ? m[1] : /^[a-zA-Z0-9_-]{20,}$/.test(s) ? s : "";
+}
+
+/** Column letters to a 1-based number and back: A = 1, Z = 26, AA = 27. */
+export function colNumber(letters: string): number {
+  const s = letters.trim().toUpperCase();
+  if (!/^[A-Z]{1,3}$/.test(s)) return 0;
+  return s.split("").reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
+}
+export function colLetters(n: number): string {
+  let s = "";
+  for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s;
+  return s;
+}
+
+/** A sheet serial number (days since 30 Dec 1899) to YYYY-MM-DD, or null when the cell is not a date. */
+export function serialToIso(c: Cell): string | null {
+  if (typeof c !== "number" || !Number.isFinite(c) || c < 20000 || c > 80000) return null;   // 20000 = 1954, 80000 = 2119
+  return new Date(Date.UTC(1899, 11, 30) + Math.floor(c) * 86400000).toISOString().slice(0, 10);
+}
+export const dayMon = (iso: string) => { const p = iso.split("-"); return `${+p[2]} ${MON[+p[1] - 1]}`; };
+
+/** Names and places compared without case, spaces or punctuation: "Ebin baby" = "Ebin Baby", "I.Y.C" = "IYC". */
+export const normName = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "");
+/** The key a place is saved under in the place map. */
+export const placeKey = (s: string) => normName(s);
+
+const isLabel = (c: Cell, word: string) => text(c).toLowerCase() === word;
+
+/** Finds the Program / Place row in the top of the sheet; the names are in the row above it. Rows are 1-based. */
+export function detectHeaderRows(g: Grid, maxRows = 30): { names_row: number; subheader_row: number } | null {
+  for (let r = 2; r <= Math.min(maxRows, g.length); r++) {
+    const row = g[r - 1] ?? [];
+    for (let c = 0; c < row.length - 1; c++) if (isLabel(row[c], "program") && isLabel(row[c + 1], "place")) return { names_row: r - 1, subheader_row: r };
+  }
+  return null;
+}
+
+/** The column pairs: every Program / Place pair in the sub-header row, with the name above it (merged cells give it in the first column only). */
+export function readColumns(g: Grid, namesRow: number, subRow: number): SheetCol[] {
+  const sub = g[subRow - 1] ?? [];
+  const out: SheetCol[] = [];
+  for (let c = 1; c < sub.length; c++) {
+    if (!isLabel(sub[c - 1], "program") || !isLabel(sub[c], "place")) continue;
+    const heading = text(at(g, namesRow, c)) || text(at(g, namesRow, c + 1));
+    out.push({ first_col: c, heading });
+  }
+  return out;
+}
+
+/** What the mapping was confirmed against: the layout fields and every heading with its column. Saved as readable JSON so a change can be described. */
+export function fingerprint(l: Layout, cols: SheetCol[]): string {
+  return JSON.stringify({ tab: l.tab_name.trim(), names: l.names_row, sub: l.subheader_row, first: l.first_data_row, date: l.date_col.trim().toUpperCase(), cols: cols.map((c) => [c.first_col, c.heading]) });
+}
+
+/** Plain lines saying what differs between two fingerprints; empty when they are the same. */
+export function fingerprintChanges(oldFp: string | null | undefined, newFp: string): string[] {
+  if (!oldFp) return ["The mapping has not been confirmed yet."];
+  if (oldFp === newFp) return [];
+  type F = { tab: string; names: number; sub: number; first: number; date: string; cols: [number, string][] };
+  let a: F, b: F;
+  try { a = JSON.parse(oldFp) as F; b = JSON.parse(newFp) as F; } catch { return ["The sheet layout changed."]; }
+  const out: string[] = [];
+  if (a.tab !== b.tab) out.push(`Tab: was ${a.tab}, now ${b.tab}`);
+  if (a.names !== b.names) out.push(`Names row: was ${a.names}, now ${b.names}`);
+  if (a.sub !== b.sub) out.push(`Program/Place row: was ${a.sub}, now ${b.sub}`);
+  if (a.first !== b.first) out.push(`First data row: was ${a.first}, now ${b.first}`);
+  if (a.date !== b.date) out.push(`Date column: was ${a.date}, now ${b.date}`);
+  const am = new Map(a.cols), bm = new Map(b.cols);
+  for (const [c, h] of a.cols) {
+    if (!bm.has(c)) out.push(`Columns ${colLetters(c)}–${colLetters(c + 1)} (${h || "no name"}) are gone`);
+    else if (bm.get(c) !== h) out.push(`Columns ${colLetters(c)}–${colLetters(c + 1)}: was ${h || "no name"}, now ${bm.get(c) || "no name"}`);
+  }
+  for (const [c, h] of b.cols) if (!am.has(c)) out.push(`New columns ${colLetters(c)}–${colLetters(c + 1)}: ${h || "no name"}`);
+  return out.length ? out : ["The sheet layout changed."];
+}
+
+/** Every data row: its date and, for each mapped column pair, the program and place text as written (not parsed).
+ *  Rows whose date cell holds something that is not a date are skipped and counted; fully empty rows are ignored. */
+export function parseEntries(g: Grid, l: Layout, mapped: { first_col: number; teacher_id: string }[], fromIso?: string): { entries: SheetEntry[]; dates: string[]; skipped: number } {
+  const dc = colNumber(l.date_col) || 1;
+  const byKey = new Map<string, SheetEntry>();
+  const dates = new Set<string>();
+  let skipped = 0;
+  for (let r = Math.max(1, l.first_data_row); r <= g.length; r++) {
+    const row = g[r - 1] ?? [];
+    const d = serialToIso(row[dc - 1]);
+    if (!d) { if (row.some((c) => text(c) !== "")) skipped++; continue; }
+    if (fromIso && d < fromIso) continue;
+    dates.add(d);
+    for (const m of mapped) {
+      const program_text = text(row[m.first_col - 1]);
+      const place_text = text(row[m.first_col]);
+      const k = `${m.teacher_id}|${d}`;
+      if (!program_text && !place_text) { byKey.delete(k); continue; }   // blank: no entry (a repeated date row later in the sheet wins)
+      byKey.set(k, { teacher_id: m.teacher_id, entry_date: d, program_text, place_text });
+    }
+  }
+  return { entries: Array.from(byKey.values()), dates: Array.from(dates).sort(), skipped };
+}
+
+/** Distinct place texts in the data rows of the given column pairs, keyed by placeKey. */
+export function distinctPlaces(g: Grid, l: Layout, cols: { first_col: number }[]): { key: string; text: string }[] {
+  const dc = colNumber(l.date_col) || 1;
+  const m = new Map<string, string>();
+  for (let r = Math.max(1, l.first_data_row); r <= g.length; r++) {
+    const row = g[r - 1] ?? [];
+    if (!serialToIso(row[dc - 1])) continue;
+    for (const c of cols) { const t = text(row[c.first_col]); const k = placeKey(t); if (k && !m.has(k)) m.set(k, t); }
+  }
+  return Array.from(m, ([key, t]) => ({ key, text: t })).sort((a, b) => a.text.localeCompare(b.text));
+}
+
+export type Change = { teacher_id: string; entry_date: string; was: { program: string; place: string } | null; now: { program: string; place: string } | null };
+
+/** What differs between the stored entries and the sheet, for the dates the sheet has. A cell that became blank is a change (the row is deleted).
+ *  Only dates present in `dates` are compared, so a stored date the sheet no longer lists is left alone. */
+export function diffEntries(stored: SheetEntry[], fresh: SheetEntry[], dates: string[], teacherIds: string[]): { upserts: SheetEntry[]; deletes: { teacher_id: string; entry_date: string }[]; changes: Change[] } {
+  const inDates = new Set(dates), teachers = new Set(teacherIds);
+  const old = new Map(stored.filter((s) => inDates.has(s.entry_date) && teachers.has(s.teacher_id)).map((s) => [`${s.teacher_id}|${s.entry_date}`, s]));
+  const now = new Map(fresh.filter((s) => teachers.has(s.teacher_id)).map((s) => [`${s.teacher_id}|${s.entry_date}`, s]));
+  const upserts: SheetEntry[] = [], deletes: { teacher_id: string; entry_date: string }[] = [], changes: Change[] = [];
+  for (const [k, n] of now) {
+    const o = old.get(k);
+    if (o && o.program_text === n.program_text && o.place_text === n.place_text) continue;
+    upserts.push(n);
+    changes.push({ teacher_id: n.teacher_id, entry_date: n.entry_date, was: o ? { program: o.program_text, place: o.place_text } : null, now: { program: n.program_text, place: n.place_text } });
+  }
+  for (const [k, o] of old) {
+    if (now.has(k)) continue;
+    deletes.push({ teacher_id: o.teacher_id, entry_date: o.entry_date });
+    changes.push({ teacher_id: o.teacher_id, entry_date: o.entry_date, was: { program: o.program_text, place: o.place_text }, now: null });
+  }
+  changes.sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.teacher_id.localeCompare(b.teacher_id));
+  return { upserts, deletes, changes };
+}
+
+/** "Training at IYC", "Break", "Pandalam", or "blank". */
+export const entryText = (e: { program: string; place: string } | null) => (!e ? "blank" : e.program && e.place ? `${e.program} at ${e.place}` : e.program || e.place);
+
+/** One change in a few words: the place when it moved, otherwise the program. */
+export function describeChange(c: Pick<Change, "was" | "now">): string {
+  const { was, now } = c;
+  if (!was) return `was blank, now ${entryText(now)}`;
+  if (!now) return `was ${entryText(was)}, now blank`;
+  if (was.place && now.place && placeKey(was.place) !== placeKey(now.place)) return `was ${was.place}, now ${now.place}`;
+  return `was ${entryText(was)}, now ${entryText(now)}`;
+}
+
+// ---------- Suggestions (names, places) ----------
+
+/** Edit distance, small strings only. */
+export function editDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const t = prev[j];
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = t;
+    }
+  }
+  return prev[b.length];
+}
+
+/** The teacher whose name matches the heading, ignoring case and spaces; null when none or more than one. */
+export function suggestTeacher(heading: string, teachers: { id: string; name: string }[]): string | null {
+  const k = normName(heading);
+  if (!k) return null;
+  const hit = teachers.filter((t) => normName(t.name) === k);
+  return hit.length === 1 ? hit[0].id : null;
+}
+
+/** The centre a place text most likely means: exact on the name (without a bracketed part) or slug, else a small spelling difference
+ *  (one letter for short names, two for long ones). Null when nothing is close or two centres are equally close. */
+export function suggestCentre(place: string, centres: { id: string; name: string; slug?: string | null }[]): string | null {
+  const k = placeKey(place);
+  if (k.length < 3) return null;
+  const keys = centres.map((c) => ({ id: c.id, ks: Array.from(new Set([placeKey(c.name.replace(/\(.*?\)/g, "")), placeKey(c.name), placeKey(c.slug ?? "")].filter(Boolean))) }));
+  const exact = keys.filter((c) => c.ks.includes(k));
+  if (exact.length) return exact.length === 1 ? exact[0].id : null;
+  const limit = k.length >= 8 ? 2 : k.length >= 5 ? 1 : 0;
+  if (!limit) return null;
+  let best = Infinity, ids: string[] = [];
+  for (const c of keys) {
+    const d = Math.min(...c.ks.map((x) => editDistance(k, x)));
+    if (d < best) { best = d; ids = [c.id]; } else if (d === best) ids.push(c.id);
+  }
+  return best <= limit && ids.length === 1 ? ids[0] : null;
+}
+
+// ---------- Allotting suggestions ----------
+
+export type SheetState = { kind: "here" | "blank" | "other" | "none"; note?: string };
+
+/** What the sheet says about one Ishanga for the request's dates: at the request's centre on every date ("here"),
+ *  blank on every date, or something else (with a short note such as "Busy: Training at IYC on 3 Jan").
+ *  "none" when this Ishanga is not mapped to the sheet, so the sheet says nothing about them. */
+export function sheetState(dates: string[], entries: { entry_date: string; program_text: string; place_text: string }[], cityId: string, places: PlaceMap, mapped: boolean): SheetState {
+  if (!mapped || !dates.length) return { kind: "none" };
+  const by = new Map(entries.map((e) => [e.entry_date, e]));
+  let here = 0, blank = 0;
+  const busy: string[] = [];
+  for (const d of dates) {
+    const e = by.get(d);
+    if (!e || (!e.program_text && !e.place_text)) { blank++; continue; }
+    const p = places[placeKey(e.place_text)];
+    if (p && p.kind === "centre" && p.city_id === cityId) { here++; continue; }
+    busy.push(`${entryText({ program: e.program_text, place: e.place_text })} on ${dayMon(d)}`);
+  }
+  if (here === dates.length) return { kind: "here" };
+  if (blank === dates.length) return { kind: "blank" };
+  if (busy.length) return { kind: "other", note: `Busy: ${busy[0]}${busy.length > 1 ? ` (+${busy.length - 1} more day${busy.length > 2 ? "s" : ""})` : ""}` };
+  return { kind: "other", note: `At this centre on ${here} of ${dates.length} days, blank on the rest` };
+}
+
+export type PickGroup = "here" | "this" | "free" | "differ" | "busy" | "else" | "taken";
+/** The order the groups are shown in. */
+export const PICK_ORDER: PickGroup[] = ["here", "this", "free", "differ", "busy", "else", "taken"];
+
+/** Puts one Ishanga in a group from the app's own plan, the sheet, and any confirmed request on those dates.
+ *  When the app's plan and the sheet disagree, both are shown and neither wins ("differ"). Nothing is chosen for anyone. */
+export function pickGroup(app: { kind: "this" | "else" | "none"; note?: string }, sheet: SheetState, takenBy?: string | null): { group: PickGroup; note?: string } {
+  if (takenBy) return { group: "taken", note: takenBy };
+  if (sheet.kind === "none") return app.kind === "this" ? { group: "this" } : app.kind === "else" ? { group: "else", note: app.note } : { group: "free" };
+  if (app.kind === "none") return sheet.kind === "here" ? { group: "here" } : sheet.kind === "blank" ? { group: "free" } : { group: "busy", note: sheet.note };
+  if (app.kind === "this") return sheet.kind === "other" ? { group: "differ", note: `Plan: this program · Sheet: ${sheet.note}` } : { group: "this" };
+  // The app plans something else.
+  if (sheet.kind === "here") return { group: "differ", note: `Plan: ${app.note ?? "another program"} · Sheet: at this centre` };
+  return { group: "else", note: sheet.kind === "other" ? `${app.note ?? "A plan"} · Sheet: ${sheet.note?.replace(/^Busy: /, "")}` : app.note };
+}

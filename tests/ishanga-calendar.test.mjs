@@ -1,0 +1,155 @@
+// Run with: node --test tests/
+// Node 22.18+ runs the TypeScript modules directly (type stripping); they have no imports of their own.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
+  normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+} from "../lib/ishangaSheet.ts";
+import { onCalendar } from "../lib/scheduling.ts";
+
+// Serial numbers: 46024 = 2026-01-02, 46025 = 2026-01-03, 46026 = 2026-01-04.
+const D1 = 46024, D2 = 46025, D3 = 46026;
+// The layout of the 'Ishanga Scheduler' tab: title rows, names (merged over two columns, so only the first has the name),
+// Program / Place under them, data from row 8. Columns C-D Bhadra S, E-F Anup Puthumana, G-H Swami.
+const grid = [
+  ["Ishanga Scheduler"],
+  [],
+  ["Notes", "", "anything"],
+  [],
+  ["", "", "Bhadra S", "", "Anup Puthumana", "", "Swami"],
+  ["Date", "Day", "Program", "Place", "Program", "Place", "Program ", " Place"],
+  [],
+  [D1, "Fri", "IEP/Mal 7days", "Pandalam", "Training", "IYC", "", ""],
+  [D2, "Sat", "IEP/Mal 7days", "Pandalam", "", "", "Break", ""],
+  ["Total", "", "x"],
+  [D3, "Sun", "", "", "Committee Meet", "Kanghangad", "Satsang", "Online"],
+  [],
+];
+const layout = { tab_name: "Ishanga Scheduler", names_row: 5, subheader_row: 6, first_data_row: 8, date_col: "A" };
+
+test("column letters", () => {
+  assert.equal(colNumber("A"), 1); assert.equal(colNumber("p"), 16); assert.equal(colNumber("AA"), 27);
+  assert.equal(colLetters(3), "C"); assert.equal(colLetters(27), "AA");
+});
+
+test("serial numbers become dates with their year; other cells are not dates", () => {
+  assert.equal(serialToIso(D1), "2026-01-02");
+  assert.equal(serialToIso(D3 + 0.5), "2026-01-04");
+  assert.equal(serialToIso("2 Jan"), null);
+  assert.equal(serialToIso(7), null);
+  assert.equal(serialToIso(""), null);
+});
+
+test("the header rows are found from the Program / Place row", () => {
+  assert.deepEqual(detectHeaderRows(grid), { names_row: 5, subheader_row: 6 });
+  assert.equal(detectHeaderRows([["a"], ["b"]]), null);
+});
+
+test("column pairs take the name from the first column of the merged cell", () => {
+  assert.deepEqual(readColumns(grid, 5, 6), [
+    { first_col: 3, heading: "Bhadra S" },
+    { first_col: 5, heading: "Anup Puthumana" },
+    { first_col: 7, heading: "Swami" },
+  ]);
+});
+
+test("entries: blank cells give no entry, a non-date row is skipped and counted, text is kept as written", () => {
+  const mapped = [{ first_col: 3, teacher_id: "b" }, { first_col: 7, teacher_id: "s" }];
+  const r = parseEntries(grid, layout, mapped);
+  assert.equal(r.skipped, 1);
+  assert.deepEqual(r.dates, ["2026-01-02", "2026-01-03", "2026-01-04"]);
+  assert.deepEqual(r.entries.map((e) => `${e.teacher_id} ${e.entry_date} ${e.program_text}|${e.place_text}`).sort(), [
+    "b 2026-01-02 IEP/Mal 7days|Pandalam",
+    "b 2026-01-03 IEP/Mal 7days|Pandalam",
+    "s 2026-01-03 Break|",
+    "s 2026-01-04 Satsang|Online",
+  ]);
+  // From a date onward only.
+  assert.equal(parseEntries(grid, layout, mapped, "2026-01-03").entries.length, 3);
+});
+
+test("distinct places across the column pairs", () => {
+  assert.deepEqual(distinctPlaces(grid, layout, readColumns(grid, 5, 6)).map((p) => p.text), ["IYC", "Kanghangad", "Online", "Pandalam"]);
+});
+
+test("place keys and names ignore case, spaces and punctuation", () => {
+  assert.equal(placeKey("  I.Y.C "), "iyc");
+  assert.equal(placeKey("Pandalam"), placeKey("pandalam "));
+  assert.equal(normName("Ebin baby"), normName("Ebin Baby"));
+});
+
+test("fingerprint: same layout is equal; a moved or renamed column is described", () => {
+  const a = fingerprint(layout, readColumns(grid, 5, 6));
+  assert.equal(fingerprintChanges(a, a).length, 0);
+  const g2 = grid.map((r) => r.slice());
+  g2[4][4] = "Anup P";
+  const b = fingerprint(layout, readColumns(g2, 5, 6));
+  assert.deepEqual(fingerprintChanges(a, b), ["Columns E–F: was Anup Puthumana, now Anup P"]);
+  assert.deepEqual(fingerprintChanges(null, b), ["The mapping has not been confirmed yet."]);
+});
+
+test("diff: only changed rows; a cell that became blank is a deletion; dates the sheet does not list are left alone", () => {
+  const stored = [
+    { teacher_id: "b", entry_date: "2026-01-02", program_text: "IEP/Mal 7days", place_text: "Pandalam" },
+    { teacher_id: "b", entry_date: "2026-01-03", program_text: "Training", place_text: "IYC" },
+    { teacher_id: "b", entry_date: "2026-01-04", program_text: "Break", place_text: "" },
+    { teacher_id: "b", entry_date: "2026-02-01", program_text: "Old", place_text: "" },
+  ];
+  const { entries, dates } = parseEntries(grid, layout, [{ first_col: 3, teacher_id: "b" }]);
+  const d = diffEntries(stored, entries, dates, ["b"]);
+  assert.deepEqual(d.upserts.map((x) => x.entry_date), ["2026-01-03"]);
+  assert.deepEqual(d.deletes, [{ teacher_id: "b", entry_date: "2026-01-04" }]);
+  assert.equal(d.changes.length, 2);
+  assert.equal(describeChange(d.changes[0]), "was IYC, now Pandalam");
+  assert.equal(describeChange(d.changes[1]), "was Break, now blank");
+});
+
+test("names and places are suggested, tolerating small spelling differences", () => {
+  const teachers = [{ id: "1", name: "Ebin Baby" }, { id: "2", name: "Swami" }];
+  assert.equal(suggestTeacher("Ebin baby", teachers), "1");
+  assert.equal(suggestTeacher("Keerthan", teachers), null);
+  const centres = [{ id: "k", name: "Kanhangad", slug: "kanhangad" }, { id: "p", name: "Pandalam", slug: "pandalam" }, { id: "t", name: "Thrissur (Town)", slug: "thrissur" }];
+  assert.equal(suggestCentre("Kanghangad", centres), "k");
+  assert.equal(suggestCentre("pandalam", centres), "p");
+  assert.equal(suggestCentre("Thrissur", centres), "t");
+  assert.equal(suggestCentre("IYC", centres), null);
+  assert.equal(suggestCentre("Online", centres), null);
+});
+
+test("the on-calendar rule: full time, 90 day, IE or Guru Pooja", () => {
+  assert.equal(onCalendar({ full_time: true, tags: [], capabilities: [] }), true);
+  assert.equal(onCalendar({ full_time: false, tags: ["90 Day"], capabilities: [] }), true);
+  assert.equal(onCalendar({ full_time: false, tags: [], capabilities: ["IE"] }), true);
+  assert.equal(onCalendar({ full_time: false, tags: [], capabilities: ["Guru Pooja"] }), true);
+  assert.equal(onCalendar({ full_time: false, tags: [], capabilities: ["Satsang"] }), false);
+  assert.equal(onCalendar({ full_time: false, tags: [], capabilities: ["Hatha teacher", "SPS"] }), false);
+  assert.equal(onCalendar({}), false);
+});
+
+test("suggestion ordering: at the centre, then blank, then busy; plan and sheet disagreeing shows both", () => {
+  const places = { pandalam: { kind: "centre", city_id: "P" }, iyc: { kind: "not_a_centre", city_id: null } };
+  const dates = ["2026-01-02", "2026-01-03"];
+  const at = (p) => dates.map((d) => ({ entry_date: d, program_text: "IEP", place_text: p }));
+  const here = sheetState(dates, at("Pandalam"), "P", places, true);
+  const blank = sheetState(dates, [], "P", places, true);
+  const busy = sheetState(dates, at("IYC"), "P", places, true);
+  const unmapped = sheetState(dates, [], "P", places, false);
+  assert.equal(here.kind, "here");
+  assert.equal(blank.kind, "blank");
+  assert.deepEqual(busy, { kind: "other", note: "Busy: IEP at IYC on 2 Jan (+1 more day)" });
+  assert.equal(unmapped.kind, "none");
+
+  const none = { kind: "none" };
+  const rank = (g) => PICK_ORDER.indexOf(g.group);
+  const a = pickGroup(none, here), b = pickGroup(none, blank), c = pickGroup(none, busy);
+  assert.ok(rank(a) < rank(b) && rank(b) < rank(c));
+  assert.equal(c.note, "Busy: IEP at IYC on 2 Jan (+1 more day)");
+  // The app plans this program but the sheet says busy: both shown, neither wins.
+  assert.equal(pickGroup({ kind: "this" }, busy).group, "differ");
+  assert.equal(pickGroup({ kind: "else", note: "Training, IYC" }, here).group, "differ");
+  // Confirmed for another request stays not selectable whatever the sheet says.
+  assert.equal(pickGroup(none, here, "Inner Engineering").group, "taken");
+  // Not mapped to the sheet: the app's own grouping as before.
+  assert.equal(pickGroup(none, unmapped).group, "free");
+});

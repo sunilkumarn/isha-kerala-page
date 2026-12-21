@@ -28,6 +28,12 @@ export function canPlanFor(me: Me | null, t: PlanT): boolean {
   return ishangaGroups(t).some((x) => mine.includes(x));
 }
 
+/** The Ishanga Calendar lists only full-time, 90 day, IE and Guru Pooja ishangas. Satsang ishangas and Hatha teachers have their own calendars.
+ *  Shared by the calendar page, the sheet sync and the allotting suggestions. */
+export function onCalendar(p: { full_time?: boolean | null; tags?: string[] | null; capabilities?: string[] | null }): boolean {
+  return !!p.full_time || (p.tags ?? []).some((x) => x.toLowerCase() === "90 day") || (p.capabilities ?? []).some((c) => ["guru pooja", "ie"].includes(c.toLowerCase()));
+}
+
 export const STATUSES = [
   "Submitted",
   "Awaiting Web Update",

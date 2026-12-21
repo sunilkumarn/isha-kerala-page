@@ -5,7 +5,7 @@ import { Who } from "../whoName";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, onCalendar } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { invalidate } from "@/lib/refcache";
@@ -30,8 +30,6 @@ const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.ge
 const short = (s: string) => { const p = s.split("-"); return `${+p[2]} ${MON[+p[1] - 1]}`; };
 const rng = (a: string, b: string) => (a === b ? short(a) : `${short(a)} to ${short(b)}`);
 const tags = (p: Teacher) => { const o: string[] = []; if (p.full_time) o.push("Full time"); (p.tags ?? []).forEach((x) => o.push(x)); if (p.capabilities.some((c) => c.toLowerCase() === "guru pooja")) o.push("Guru Pooja"); if (p.capabilities.some((c) => c.toLowerCase() === "ie")) o.push("IE"); return o; };
-/** The Ishanga Calendar lists only full-time, 90 day, IE and Guru Pooja ishangas. Satsang ishangas have their own calendar. */
-const onCalendar = (p: Teacher) => p.full_time || (p.tags ?? []).some((x) => x.toLowerCase() === "90 day") || p.capabilities.some((c) => ["guru pooja", "ie"].includes(c.toLowerCase()));
 const typeOf = (p: Teacher) => { const a = tags(p); return a.length ? a.join(" · ") : p.capabilities[0] || "Other"; };
 const ini = (n: string) => n.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 const txt = (e: { label: string; place: string }) => (e.place ? `${e.label} at ${e.place}` : e.label);

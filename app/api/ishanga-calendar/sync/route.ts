@@ -1,0 +1,134 @@
+import { createHash } from "crypto";
+import { NextResponse } from "next/server";
+import { readTab, sheetClientEmail } from "@/lib/googleSheets";
+import { SHEET_ERROR, caller, canSync, todayIst } from "@/lib/ishangaServer";
+import { ACTIVE_STATUSES, onCalendar } from "@/lib/scheduling";
+import {
+  dayMon, describeChange, diffEntries, fingerprint, fingerprintChanges, parseEntries, placeKey, readColumns,
+  type Change, type Layout, type PlaceKind, type SheetEntry,
+} from "@/lib/ishangaSheet";
+
+// Sync now. "plan" reads the sheet and says what would change; "apply" does it, only if the sheet still gives the same plan.
+// Writes go through the person's own sign-in (scheduling or admin, enforced by the database). Never touches teacher_plans or plan_labels.
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Settings = { sheet_id: string | null; tab_name: string; names_row: number | null; subheader_row: number | null; first_data_row: number; date_col: string; structure_fingerprint: string | null };
+type Teacher = { id: string; name: string; active: boolean; full_time: boolean | null; tags: string[] | null; capabilities: string[] | null };
+type Req = { id: string; program_name: string; start_date: string | null; end_date: string | null; teacher_id: string; city_id: string; details: Record<string, unknown> | null; cities: { name: string } | null };
+
+const base = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
+const fail = (error: string, status = 400, extra: object = {}) => NextResponse.json({ error, ...extra }, { status });
+
+export async function POST(req: Request) {
+  const c = await caller(req);
+  if (!c || !canSync(c)) return fail("Only the scheduling volunteers and admins can sync.", 403);
+  let body: { mode?: string; key?: string };
+  try { body = await req.json(); } catch { return fail("Bad request."); }
+  const apply = body.mode === "apply";
+  const db = c.db;
+
+  const [s, cl, pm, tq] = await Promise.all([
+    db.from("ishanga_calendar_settings").select("sheet_id, tab_name, names_row, subheader_row, first_data_row, date_col, structure_fingerprint").maybeSingle(),
+    db.from("ishanga_calendar_columns").select("first_col, heading, teacher_id"),
+    db.from("ishanga_calendar_place_map").select("place_key, place_text, kind, city_id"),
+    db.from("teachers").select("id, name, active, full_time, tags, capabilities"),
+  ]);
+  const dbErr = s.error ?? cl.error ?? pm.error ?? tq.error;
+  if (dbErr) return fail(dbErr.message, 500);
+  const set = s.data as Settings | null;
+  if (!set?.sheet_id || !set.structure_fingerprint || !set.names_row || !set.subheader_row) return fail("The mapping has not been confirmed yet. An admin needs to read the columns and confirm the mapping.", 409);
+  const teachers = new Map(((tq.data ?? []) as Teacher[]).map((t) => [t.id, t]));
+  const places = new Map(((pm.data ?? []) as { place_key: string; kind: PlaceKind; city_id: string | null }[]).map((p) => [p.place_key, p]));
+
+  // 1) Re-read the sheet; stop before anything is written if its layout is not the one confirmed.
+  let g;
+  try { g = await readTab(set.sheet_id, set.tab_name); }
+  catch { return fail(SHEET_ERROR(sheetClientEmail()), 502); }
+  const layout: Layout = { tab_name: set.tab_name, names_row: set.names_row, subheader_row: set.subheader_row, first_data_row: set.first_data_row, date_col: set.date_col };
+  const changed = fingerprintChanges(set.structure_fingerprint, fingerprint(layout, readColumns(g, set.names_row, set.subheader_row)));
+  if (changed.length) return NextResponse.json({ stopped: true, layoutChanges: changed });
+
+  // 2) Only calendar Ishangas: a column mapped to anyone else stops the sync.
+  const mapped = ((cl.data ?? []) as { first_col: number; heading: string; teacher_id: string | null }[]).filter((x) => x.teacher_id) as { first_col: number; heading: string; teacher_id: string }[];
+  const bad = mapped.filter((m) => { const t = teachers.get(m.teacher_id); return !t || !t.active || !onCalendar(t); });
+  if (bad.length) return fail(`${bad.map((m) => `${m.heading || "A column"} is mapped to ${teachers.get(m.teacher_id)?.name ?? "someone"}`).join("; ")}, who is not on the Ishanga Calendar. An admin needs to fix the mapping.`, 422);
+  if (!mapped.length) return fail("No columns are mapped to an Ishanga yet.", 409);
+  const ids = Array.from(new Set(mapped.map((m) => m.teacher_id)));
+
+  // 3) From today onward only; past dates are never touched.
+  const today = todayIst();
+  const { entries, dates, skipped } = parseEntries(g, layout, mapped, today);
+  const stored: SheetEntry[] = [];
+  for (let from = 0; ; from += 1000) {
+    const r = await db.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", today).in("teacher_id", ids).order("entry_date").order("teacher_id").range(from, from + 999);
+    if (r.error) return fail(r.error.message, 500);
+    stored.push(...((r.data ?? []) as SheetEntry[]));
+    if ((r.data ?? []).length < 1000) break;
+  }
+  const diff = diffEntries(stored, entries, dates, ids);
+  const unmatched = Array.from(new Map(entries.filter((e) => e.place_text && !places.has(placeKey(e.place_text))).map((e) => [placeKey(e.place_text), e.place_text])).values()).sort();
+
+  // 4) Requests already assigned to these Ishangas on the changed dates (programs the app schedules itself are left out).
+  const notes: { request_id: string; title: string; teacher: string; lines: string[] }[] = [];
+  if (diff.changes.length) {
+    const changedIds = Array.from(new Set(diff.changes.map((x) => x.teacher_id)));
+    const last = diff.changes[diff.changes.length - 1].entry_date;
+    const [rq, ps] = await Promise.all([
+      db.from("requests").select("id, program_name, start_date, end_date, teacher_id, city_id, details, cities(name)").in("teacher_id", changedIds).in("status", ACTIVE_STATUSES).lte("start_date", last).or(`end_date.gte.${today},and(end_date.is.null,start_date.gte.${today})`).limit(2000),
+      db.from("program_setup").select("name, scheduled_in_app"),
+    ]);
+    if (rq.error) return fail(rq.error.message, 500);
+    const inApp = new Set(((ps.data ?? []) as { name: string; scheduled_in_app?: boolean | null }[]).filter((x) => x.scheduled_in_app).map((x) => x.name));
+    for (const r of (rq.data ?? []) as unknown as Req[]) {
+      if (!r.start_date || inApp.has(r.program_name) || inApp.has(base(r.program_name))) continue;
+      const end = r.end_date ?? r.start_date;
+      const mine = diff.changes.filter((x) => x.teacher_id === r.teacher_id && x.entry_date >= r.start_date! && x.entry_date <= end);
+      if (!mine.length) continue;
+      const who = teachers.get(r.teacher_id)?.name ?? "The Ishanga";
+      const at = String(r.details?.place ?? "").trim() || r.cities?.name || "the centre";
+      const verdict = (x: Change) => {
+        const p = x.now?.place ? places.get(placeKey(x.now.place)) : undefined;
+        if (!p || !x.now?.place) return "";
+        if (p.kind === "not_a_centre") return ` (${x.now.place} is not a centre)`;
+        if (p.kind === "centre" && p.city_id && p.city_id !== r.city_id) return ` (${x.now.place} is a different centre)`;
+        return "";
+      };
+      // One line per kind of change, with its dates: "Swami: was Pandalam, now IYC (IYC is not a centre) on 3 Jan, 4 Jan".
+      const groups = new Map<string, string[]>();
+      for (const x of mine) { const k = describeChange(x) + verdict(x); groups.set(k, [...(groups.get(k) ?? []), dayMon(x.entry_date)]); }
+      notes.push({ request_id: r.id, title: `${base(r.program_name)} · ${r.cities?.name ?? ""}`, teacher: who, lines: Array.from(groups, ([k, d]) => `${who}: ${k} on ${d.join(", ")} (request at ${at}, ${base(r.program_name)})`) });
+    }
+  }
+
+  const key = createHash("sha256").update(JSON.stringify(diff.changes)).digest("hex");
+  const changedDays = new Set(diff.changes.map((x) => x.entry_date)).size;
+  const plan = {
+    key, changedDays, changes: diff.changes.length, skipped, unmatched,
+    lines: diff.changes.slice(0, 300).map((x) => ({ who: teachers.get(x.teacher_id)?.name ?? "", date: x.entry_date, text: describeChange(x) })),
+    requests: notes,
+  };
+  if (!apply) return NextResponse.json({ plan });
+  if (body.key !== key) return fail("The sheet changed after the plan was shown. Look at the new plan before applying.", 409, { plan });
+
+  // 5) Write only what changed: one batched upsert, the cleared cells deleted, then the notifications and one log line.
+  const now = new Date().toISOString();
+  if (diff.upserts.length) {
+    const up = await db.from("ishanga_calendar_entries").upsert(diff.upserts.map((e) => ({ ...e, synced_at: now })), { onConflict: "teacher_id,entry_date" });
+    if (up.error) return fail(`Nothing was changed: ${up.error.message}`, 500);
+  }
+  const delBy = new Map<string, string[]>();
+  for (const d of diff.deletes) delBy.set(d.teacher_id, [...(delBy.get(d.teacher_id) ?? []), d.entry_date]);
+  for (const [tid, ds] of delBy) {
+    const del = await db.from("ishanga_calendar_entries").delete().eq("teacher_id", tid).in("entry_date", ds).gte("entry_date", today);
+    if (del.error) return fail(`The changed days were saved, but clearing the blank ones failed: ${del.error.message}`, 500);
+  }
+  let warn: string | null = null;
+  if (notes.length) {
+    const h = await db.from("request_history").insert(notes.map((n) => ({ request_id: n.request_id, by_email: c.email, by_name: c.name, action: "Ishanga calendar changed", changes: { teacher: n.teacher, lines: n.lines } })));
+    if (h.error) warn = `The calendar was synced, but the notifications could not be added: ${h.error.message}`;
+  }
+  const log = await db.from("ishanga_calendar_sync_log").insert({ by_name: c.name, kind: "sync", changed_days: changedDays, skipped_rows: skipped, note: `${diff.changes.length} change${diff.changes.length === 1 ? "" : "s"}, ${notes.length} request${notes.length === 1 ? "" : "s"} notified` });
+  if (log.error && !warn) warn = `The calendar was synced, but the log line could not be saved: ${log.error.message}`;
+  return NextResponse.json({ done: true, plan, warn });
+}

@@ -2514,3 +2514,13 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Registration link row: the copy button shows on phones too, like the centre email row. */
 .sch .pdp .ln.reg .cpi{display:inline-flex!important}
+
+/* Ishanga calendar sync (Settings): compact field grid and one row per column pair or place; stacked tightly on phones. */
+.sch .icsf{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px 12px}
+.sch .icsf label{display:flex;flex-direction:column;gap:3px;margin:0;font-size:12px;font-weight:600;color:var(--mut)}
+.sch .icsf .icsw{grid-column:1/-1}
+.sch .icsr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:2px 12px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.sch .icsr select{min-height:38px;padding:6px 10px}
+.sch .icsr .sub{font-size:12px;margin-top:2px}
+@media(max-width:640px){.sch .icsf{grid-template-columns:1fr 1fr}.sch .icsr{grid-template-columns:1fr;padding:5px 0}}
+.sch .belli.k-ic .belld{background:var(--mut)}

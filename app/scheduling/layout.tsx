@@ -144,6 +144,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   if (isCreativeCoordinator(me)) sets.push(["image", "Custom creatives", "/scheduling/settings/custom-creatives", "Programs"]);
   if (isAdmin(me)) sets.push(["tag", "Plan labels", "/scheduling/settings/plan-labels", "Programs"]);
   if (isAdmin(me)) sets.push(["rupee", "Fees", "/scheduling/settings/fees", "Programs"]);
+  if (isStaff(me)) sets.push(["calendar", "Ishanga calendar sync", "/scheduling/settings/ishanga-sync", "Programs"]);
   if (canTemplates(me)) sets.push(["mail", "Templates", "/scheduling/settings/templates", "Programs"]);
   if (isAdmin(me)) sets.push(["map", "Centres", "/scheduling/settings/centres", "Places"]);
   if (isAdmin(me)) sets.push(["pin", "Venues", "/scheduling/settings/venues", "Places"]);
