@@ -105,8 +105,9 @@ export type ProgramSetup = {
   show_reg_link?: boolean;
 };
 
-/** Everything the request panel shows, as the dashboard's lists load it. The Ishanga Calendar loads one request with it when its card is opened. */
-export const REQUEST_COLS = "id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, pincode, google_maps_url, name_ml, address_ml, ml_source), teachers(name)";
+/** Everything the request panel shows, as the dashboard's lists load it. The Ishanga is embedded through requests.teacher_id by name
+ *  (requests_teacher_id_fkey): since request_ishangas (SQL 174) there is a second path from requests to teachers, and an unnamed embed fails. The Ishanga Calendar loads one request with it when its card is opened. */
+export const REQUEST_COLS = "id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, pincode, google_maps_url, name_ml, address_ml, ml_source), teachers!requests_teacher_id_fkey(name)";
 
 export type RequestRow = {
   id: string;
