@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar } from "@/lib/scheduling";
-import { compareDay, entryText, type DayMark, type PlaceMap } from "@/lib/ishangaSheet";
+import { cellView, compareDay, entryText, sheetChip, type DayMark, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { invalidate } from "@/lib/refcache";
@@ -73,6 +73,7 @@ export default function IshangaScheduling() {
   const [lastSync, setLastSync] = useState<{ at: string; by_name: string; age: number } | null>(null);   // age: whole days since the sync, worked out when loaded
   const [coveredTo, setCoveredTo] = useState("");      // the last date with any sheet entry in view: blanks after it are not "missing"
   const [cityIds, setCityIds] = useState<Map<string, string>>(new Map());
+  const [cityNames, setCityNames] = useState<Record<string, string>>({});   // a mapped sheet place shows the centre's own name
   const [markAt, setMarkAt] = useState<{ tid: string; d: string } | null>(null);   // the marked day whose details show in the strip
   const [assignedBy, setAssignedBy] = useState<string | null>(null);
   const [diffOnly, setDiffOnly] = useState(false);       // only the days with differences
@@ -153,6 +154,7 @@ export default function IshangaScheduling() {
     setReqs(((r.data ?? []) as unknown as Req[]).filter((x) => x.start_date && endOf(x.start_date, x.end_date) >= today));
     setPlaces(((c.data ?? []) as { name: string }[]).map((x) => x.name));
     setCityIds(new Map(((c.data ?? []) as { id: string; name: string }[]).map((x) => [x.name.trim().toLowerCase(), x.id])));
+    setCityNames(Object.fromEntries(((c.data ?? []) as { id: string; name: string }[]).map((x) => [x.id, x.name])));
     setLog((g.data ?? []) as Log[]);
     // The sheet is optional: before the sync exists (or if it cannot be read) the calendar shows only the app's own items.
     const rows = se.error ? [] : ((se.data ?? []) as ({ teacher_id: string; entry_date: string } & SheetCell)[]);
@@ -202,6 +204,13 @@ export default function IshangaScheduling() {
     });
     return m;
   }, [synced, syncDay, cells, labels, labelById, cityIds, sheet, coveredTo, placeMap]);
+  // Each sheet entry as a chip: its plan label's name and colour (raw text in neutral grey when none matches), the centre's own name when mapped.
+  const sheetChips = useMemo(() => {
+    const m = new Map<string, SheetChip>();
+    if (!synced) return m;
+    sheet.forEach((e, k) => { const c = sheetChip(e, labels, placeMap, cityNames); if (c) m.set(k, c); });
+    return m;
+  }, [synced, sheet, labels, placeMap, cityNames]);
   const sheetBusy = (tid: string, d: string) => { const e = synced ? sheet.get(`${tid}|${d}`) : undefined; return !!e && !!(e.program_text.trim() || e.place_text.trim()); };
 
   const shortNm = useMemo(() => shortNames(teachers), [teachers]);
@@ -226,7 +235,12 @@ export default function IshangaScheduling() {
     window.addEventListener("resize", checkMore);
     return () => window.removeEventListener("resize", checkMore);
   }, [shown.length, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const usedLabels = useMemo(() => { const u = new Map<string, Label>(); cells.forEach((e) => { const l = labels.find((x) => x.name === e.label); if (l) u.set(l.name, l); }); return Array.from(u.values()); }, [cells, labels]);
+  const usedLabels = useMemo(() => {
+    const u = new Map<string, Label>();
+    cells.forEach((e) => { const l = labels.find((x) => x.name === e.label); if (l) u.set(l.name, l); });
+    sheetChips.forEach((c) => { if (!c.matched) return; const l = labels.find((x) => x.name === c.label); if (l) u.set(l.name, l); });
+    return Array.from(u.values());
+  }, [cells, sheetChips, labels]);
   const hidN = usedLabels.filter((l) => hide.includes(l.name)).length;
   const toggleProg = (n: string) => setHide((h) => (h.includes(n) ? h.filter((x) => x !== n) : [...h, n]));
 
@@ -538,9 +552,7 @@ export default function IshangaScheduling() {
         </div>
         {tab === "cal" && keyOpen && (
           <div className="igkpop" role="dialog" aria-label="Key">
-            <div className="igkln"><span>Boxed: planned or assigned in the app. Plain text: from the sheet. ≠: the sheet says something else.</span><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
-            <div className="igkl"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span></div>
-            <div className="mut">{canPlan ? "Tap or drag on a date to plan. " : ""}Number under a date = ishangas free.</div>
+            <div className="igkln"><span>Marked days: the sheet says something else.</span><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
             {usedLabels.length > 0 && <div className="igkhr"><b className="igkh">Programs shown</b>{hidN > 0 && <button type="button" className="iglk" onClick={() => setHide([])}>Show all programs</button>}</div>}
             <div className="igkchips">
               {usedLabels.map((l) => <button key={l.id} type="button" className="igchip" style={{ ["--c" as string]: l.colour }} aria-pressed={!hide.includes(l.name)} onClick={() => toggleProg(l.name)}><i />{l.name}</button>)}
@@ -577,7 +589,7 @@ export default function IshangaScheduling() {
                           const mkText = mk ? (mk.kind === "missing" ? "Not in the sheet" : "Differs from the sheet") : "";
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
                           return (
-                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${x && hide.includes(x.label) ? " dim" : ""}`} tabIndex={0} role="button"
+                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={0} role="button"
                               style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
                               title={mkText || undefined}
                               aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
@@ -585,26 +597,37 @@ export default function IshangaScheduling() {
                               onMouseEnter={() => { const g = drag.current; if (!g || g.p !== p.name || g.b === d) return; g.b = d; g.moved = true; setSel({ p: g.p, a: g.a < g.b ? g.a : g.b, b: g.a < g.b ? g.b : g.a }); }}
                               onClick={() => { if (sup.current) return; if (x) openEntry(x, p.name); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}
                               onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) openEntry(x, p.name); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}>
-                              {x && (() => {
-                                const chip = (
+                              {(() => {
+                                const sc = sheetChips.get(`${p.id}|${d}`) ?? null;
+                                const v = cellView(!!x, mk, !!sc);
+                                if (v === "none") return null;
+                                const appChip = x ? (
                                   <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}`}>
                                     <b>{x.label}</b>{x.place && <small>{x.place}</small>}
                                     {x.status === "Confirmed" ? <svg className="ck" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5" /></svg> : <span className="pd" title="Planned" />}
                                     {x.noRequest && <em className="nr">No request yet</em>}
                                   </div>
-                                );
-                                // Agrees with the sheet: only the app chip. Differs or not in the sheet: a bar beside it and one line under it, which alone opens the details.
-                                if (!mk) return chip;
+                                ) : null;
+                                // A sheet chip looks like a plan chip but is read-only: a tap only says where it comes from (a drag across it still plans).
+                                const sheetEl = sc ? (
+                                  <div className="ch shc" style={{ ["--c" as string]: sc.colour } as React.CSSProperties}
+                                    onClick={(e) => { e.stopPropagation(); if (sup.current) return; say(`From the sheet · synced ${lastSync ? fmtAt(lastSync.at) : ""}. Change it in the sheet.`); }}>
+                                    <b>{sc.label}</b>{sc.place && <small>{sc.place}</small>}
+                                  </div>
+                                ) : null;
+                                if (v === "app") return appChip;
+                                if (v === "sheet") return sheetEl;
+                                // Differs, or not in the sheet: a bar beside the content, and one line under it that alone opens the details.
                                 return (
                                   <div className="igmk">
-                                    {chip}
+                                    {v === "both" && <><span className="igtag">Sheet</span>{sheetEl}<span className="igtag">App</span></>}
+                                    {appChip}
                                     <button type="button" className="igneq" aria-label={`${mkText}: details`}
                                       onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
-                                      onClick={(e) => { e.stopPropagation(); setMarkAt({ tid: p.id, d }); }}>{mk.kind === "missing" ? "Not in the sheet" : `≠ ${sl || "blank"}`}</button>
+                                      onClick={(e) => { e.stopPropagation(); setMarkAt({ tid: p.id, d }); }}>{v === "both" ? "Differs from the sheet" : "Not in the sheet"}</button>
                                   </div>
                                 );
                               })()}
-                              {!x && sl && <span className="igsh">{sl}</span>}
                             </td>
                           );
                         })}

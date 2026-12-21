@@ -295,3 +295,32 @@ export function compareDay(o: {
   if (p && o.appCityId && p.kind !== "ignore") place = p.kind === "not_a_centre" || (p.kind === "centre" && !!p.city_id && p.city_id !== o.appCityId);
   return label || place ? { kind: "differs", label, place } : null;
 }
+
+// ---------- How a sheet entry is drawn on the calendar ----------
+
+/** The calendar's own default label colour, used for a sheet text that matches no plan label. */
+export const NEUTRAL_CHIP = "#E6E6E6";
+
+export type SheetChip = { label: string; place: string; colour: string; matched: boolean };
+
+/** A sheet entry as a plan chip. Line 1: the matched plan label's own name, or the raw sheet text (neutral grey) when it matches none.
+ *  Line 2: the place, as the centre's own name when mapped to a centre; the sheet's text when "Not a centre", ignored or not mapped yet.
+ *  Null for a blank entry. */
+export function sheetChip(e: { program_text: string; place_text: string } | null | undefined, labels: { name: string; colour: string }[], places: PlaceMap, cityNames: Record<string, string>): SheetChip | null {
+  if (!e) return null;
+  const prog = e.program_text.trim(), rawPlace = e.place_text.trim();
+  if (!prog && !rawPlace) return null;
+  const name = prog ? matchLabel(prog, labels.map((l) => l.name)) : null;
+  const lab = name ? labels.find((l) => l.name === name) : undefined;
+  const pm = rawPlace ? places[placeKey(rawPlace)] : undefined;
+  const place = pm && pm.kind === "centre" && pm.city_id && cityNames[pm.city_id] ? cityNames[pm.city_id] : rawPlace;
+  if (!prog) return { label: place, place: "", colour: NEUTRAL_CHIP, matched: false };
+  return { label: lab ? lab.name : prog, place, colour: lab ? lab.colour : NEUTRAL_CHIP, matched: !!lab };
+}
+
+/** What one cell shows. "app": only the app chip (it agrees with the sheet, or the sheet says nothing there).
+ *  "sheet": only the sheet chip. "both": the two chips with Sheet / App tags, marked as differing. "missing": the app chip, marked "Not in the sheet". */
+export function cellView(hasApp: boolean, mark: DayMark | null | undefined, hasSheet: boolean): "none" | "app" | "sheet" | "both" | "missing" {
+  if (hasApp) return !mark ? "app" : mark.kind === "differs" && hasSheet ? "both" : "missing";
+  return hasSheet ? "sheet" : "none";
+}

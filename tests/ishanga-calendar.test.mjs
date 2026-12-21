@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  compareDay, matchLabel, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  cellView, compareDay, matchLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -213,4 +213,40 @@ test("labelForRequest: by program, language and days; the only label otherwise",
   assert.equal(labelForRequest(r("Inner Engineering", "2026-01-07", "2026-01-13", "Malayalam"), labels)?.name, "IEP/Mal 7days");
   assert.equal(labelForRequest(r("Inner Engineering", "2026-01-07", "2026-01-09", "Hindi"), labels), null);
   assert.equal(labelForRequest(r("Hatha Yoga (Private institution)", "2026-01-07", null, null), labels)?.name, "Hatha");
+});
+
+// ---------- How a sheet entry is drawn ----------
+const chipLabels = [{ name: "IEP/Mal 7days", colour: "#D9EAD3" }, { name: "Training", colour: "#FFD6A5" }];
+const chipPlaces = { pandalam: { kind: "centre", city_id: "P" }, iyc: { kind: "not_a_centre", city_id: null }, online: { kind: "ignore", city_id: null } };
+const names = { P: "Pandalam Town" };
+const chip = (program_text, place_text) => sheetChip({ program_text, place_text }, chipLabels, chipPlaces, names);
+
+test("chip line 1: the plan label's own name and colour, or the raw text in neutral grey", () => {
+  assert.deepEqual(chip(" iep/mal  7days", "Pandalam"), { label: "IEP/Mal 7days", place: "Pandalam Town", colour: "#D9EAD3", matched: true });
+  assert.deepEqual(chip("Committee Meet", "IYC"), { label: "Committee Meet", place: "IYC", colour: NEUTRAL_CHIP, matched: false });
+});
+
+test("chip line 2: a mapped centre shows the app's name; not a centre, ignored or unmapped show the sheet's text", () => {
+  assert.equal(chip("Training", "pandalam").place, "Pandalam Town");
+  assert.equal(chip("Training", "IYC").place, "IYC");
+  assert.equal(chip("Training", "Online").place, "Online");
+  assert.equal(chip("Training", "Kanghangad").place, "Kanghangad");
+});
+
+test("chip: a blank entry is no chip; a place with no program shows the place on line 1", () => {
+  assert.equal(chip("", " "), null);
+  assert.equal(sheetChip(undefined, chipLabels, chipPlaces, names), null);
+  assert.deepEqual(chip("", "Pandalam"), { label: "Pandalam Town", place: "", colour: NEUTRAL_CHIP, matched: false });
+});
+
+test("dedupe: when the app and the sheet agree only the app chip shows", () => {
+  const agree = compareDay({ sheet: { program_text: "IEP/Mal 7days", place_text: "Pandalam" }, covered: true, expectedLabel: "IEP/Mal 7days", appCityId: "P", labelNames: chipLabels.map((l) => l.name), places: chipPlaces });
+  assert.equal(agree, null);
+  assert.equal(cellView(true, agree, true), "app");
+  const differ = compareDay({ sheet: { program_text: "Training", place_text: "IYC" }, covered: true, expectedLabel: "IEP/Mal 7days", appCityId: "P", labelNames: chipLabels.map((l) => l.name), places: chipPlaces });
+  assert.equal(cellView(true, differ, true), "both");
+  assert.equal(cellView(true, { kind: "missing", label: false, place: false }, false), "missing");
+  assert.equal(cellView(false, null, true), "sheet");
+  assert.equal(cellView(false, null, false), "none");
+  assert.equal(cellView(true, null, false), "app");
 });
