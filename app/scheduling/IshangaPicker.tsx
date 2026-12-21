@@ -19,10 +19,12 @@ const GROUPS: { k: PickGroup; label: string }[] = [
 
 /** Picks an Ishanga or Hatha teacher from one grouped list inside the card.
  *  The plan note sits in its own column, so a long name is never cut off. Names confirmed for another program are shown but cannot be picked. */
-export default function IshangaPicker({ label, value, onChange, items, noneLabel, clearLabel, loading, disabled, caption, groupLabels }: {
+export default function IshangaPicker({ label, value, onChange, items, noneLabel, clearLabel, loading, disabled, caption, groupLabels, startOpen }: {
   label: string; value: string; onChange: (id: string) => void; items: PickItem[]; noneLabel: string; clearLabel: string; loading?: boolean; disabled?: boolean; caption?: string; groupLabels?: Partial<Record<PickGroup, string>>;
+  /** Open the list as soon as it shows ("+ Add Ishanga"). */
+  startOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!startOpen);
   const [q, setQ] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);

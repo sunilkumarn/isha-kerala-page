@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -626,4 +626,83 @@ test("card requests: an app plan ◐ opens the request; an app plan and a sheet 
   const both = run(mvSheet(), [mvReq({ created_at: "2026-12-01T00:00:00Z" }), mvReq({ id: "mv2", teacher_id: "BS", created_at: "2026-11-01T00:00:00Z" })]).get("BS|2027-01-07");
   assert.deepEqual(ids(both), ["mv", "mv2"]);   // each request once, newest first
   assert.equal(matchMark(both, "BS"), "full");  // the mark still prefers the one assigned here
+});
+
+// ---------- Several Ishangas on one request: coverage, the main Ishanga, preselecting, the calendar ----------
+// Bhadra (BS) on the sheet 6–12 Jan at Mavelikara (the whole 7 day request); Eshwar (EB) only 6–8 Jan; Kavya (KV) has no plan.
+const crewSheet = () => { const m = mvSheet(); ["06", "07", "08"].forEach((d) => m.set(`EB|2027-01-${d}`, { program_text: "IEP/Mal 7days", place_text: "Mavelikara" })); return m; };
+const crewRuns = (sheet = crewSheet()) => planRuns({ plans: [], sheet, labels: ML, places: MV, cityIds: new Map() });
+const crewReq = mvReq();
+
+test("several Ishangas: someone planned for part of the dates gets the note; no plan means no note", () => {
+  const eb = coverOf("EB", crewRuns(), crewReq, fitFor(crewReq));
+  assert.equal(eb.partial, true);
+  assert.equal(partialNote("Eshwar", eb), `Eshwar is planned for ${dayRange("2027-01-06", "2027-01-08")} only.`);
+  const kv = coverOf("KV", crewRuns(), crewReq, fitFor(crewReq));
+  assert.deepEqual([kv.partial, kv.days.length, partialNote("Kavya", kv)], [false, 7, ""]);   // no plan: there for every day
+  assert.equal(partialNote("Bhadra", coverOf("BS", crewRuns(), crewReq, fitFor(crewReq))), "");
+  assert.equal(requestDays("2027-01-06", "2027-01-12").length, 7);
+});
+
+test("several Ishangas: with one there for the whole program, Confirm stays and they are the main Ishanga", () => {
+  const c = coverage(["EB", "BS"], crewRuns(), crewReq, fitFor(crewReq));
+  assert.deepEqual(c.full, ["BS"]);
+  assert.equal(noFullCover(c), false);
+  assert.equal(confirmWord(c), "Confirm");
+  assert.equal(mainIshanga(c), "BS");   // the first one there for the whole program, not the first in the list
+});
+
+test("several Ishangas: nobody there for the whole program reads 'Confirm anyway', the first is main, the uncovered days are listed", () => {
+  const sheet = new Map(); ["06", "07", "08"].forEach((d) => sheet.set(`EB|2027-01-${d}`, { program_text: "IEP/Mal 7days", place_text: "Mavelikara" }));
+  ["10", "11"].forEach((d) => sheet.set(`BS|2027-01-${d}`, { program_text: "IEP/Mal 7days", place_text: "Mavelikara" }));
+  const c = coverage(["EB", "BS"], crewRuns(sheet), crewReq, fitFor(crewReq));
+  assert.deepEqual(c.full, []);
+  assert.equal(noFullCover(c), true);
+  assert.equal(confirmWord(c), "Confirm anyway");
+  assert.equal(mainIshanga(c), "EB");
+  assert.deepEqual(c.gaps, ["2027-01-09", "2027-01-12"]);
+  assert.equal(confirmWord(null), "Confirm");
+  assert.equal(noFullCover(coverage([], crewRuns(sheet), crewReq, fitFor(crewReq))), false);   // nobody chosen: no warning
+});
+
+test("several Ishangas: two planned Ishangas are both preselected, in plan order, only those who can be chosen", () => {
+  const runs = crewRuns();
+  const planned = plannedFor(runs, crewReq, fitFor(crewReq));
+  assert.deepEqual(preselectCrew(planned, () => true).sort(), ["BS", "EB"]);
+  assert.deepEqual(preselectCrew(planned, (t) => t !== "EB"), ["BS"]);
+  assert.deepEqual(preselectCrew([{ teacher_id: "BS" }, { teacher_id: "BS" }], () => true), ["BS"]);
+});
+
+test("several Ishangas: nobody is added twice", () => {
+  assert.deepEqual(addIshanga(["BS"], "BS"), ["BS"]);
+  assert.deepEqual(addIshanga(["BS"], "EB"), ["BS", "EB"]);
+  assert.deepEqual(addIshanga(["BS"], ""), ["BS"]);
+  // rows from request_ishangas: the main one and repeats never count as extra
+  const ex = extrasByRequest([{ request_id: "mv", teacher_id: "BS" }, { request_id: "mv", teacher_id: "EB" }, { request_id: "mv", teacher_id: "EB" }, { request_id: "gone", teacher_id: "KV" }], new Map([["mv", "BS"]]));
+  assert.deepEqual(Object.fromEntries(ex), { mv: ["EB"] });
+});
+
+test("several Ishangas: an extra Ishanga shows ● on the days they cover and is busy there; ◐ and the Planned count stay the same", () => {
+  const sheet = crewSheet(), runs = crewRuns(sheet);
+  const req = mvReq({ teacher_id: "BS" });
+  const extras = new Map([["mv", ["EB"]]]);
+  const m = requestMatches({ plans: [], sheet, labels: ML, places: MV, cityIds: new Map(), reqs: [req], reqLabel: fitFor, from: "2027-01-01", to: "2027-03-01", active: ACTIVE, extras });
+  assert.equal(matchMark(m.get("EB|2027-01-07"), "EB"), "full");
+  assert.equal(matchMark(m.get("BS|2027-01-07"), "BS"), "full");
+  // without the extra row EB's run is someone else's request: ≠, as before
+  const m0 = requestMatches({ plans: [], sheet, labels: ML, places: MV, cityIds: new Map(), reqs: [req], reqLabel: fitFor, from: "2027-01-01", to: "2027-03-01", active: ACTIVE });
+  assert.equal(matchMark(m0.get("EB|2027-01-07"), "EB"), "neq");
+  // unassigned: still ◐ for both
+  const mu = requestMatches({ plans: [], sheet, labels: ML, places: MV, cityIds: new Map(), reqs: [mvReq()], reqLabel: fitFor, from: "2027-01-01", to: "2027-03-01", active: ACTIVE, extras: new Map() });
+  assert.equal(matchMark(mu.get("EB|2027-01-07"), "EB"), "half");
+  // the calendar: EB has the request on 6–8 Jan only; KV (no plan) on every day of it
+  const sp = extraSpans([req], new Map([["mv", ["EB", "KV"]]]), runs, fitFor);
+  assert.deepEqual(sp.get("mv"), [{ teacher_id: "EB", start: "2027-01-06", end: "2027-01-08" }, { teacher_id: "KV", start: "2027-01-06", end: "2027-01-12" }]);
+  const cells = calendarCells({ plans: [], reqs: [{ ...req, cities: { name: "Mavelikara" } }], labels: ML, reqLabel: fitFor, today: "2027-01-01", last: "2027-03-01", spans: sp });
+  assert.equal(cells.get("EB|2027-01-08")?.req?.id, "mv");
+  assert.equal(cells.get("EB|2027-01-09"), undefined);
+  assert.equal(cells.get("BS|2027-01-12")?.req?.id, "mv");   // the main Ishanga keeps all the request's days
+  // the dashboard's Planned count does not change for a request with extra Ishangas
+  const p = [plan("1", "A", "ie", "2027-01-06", "2027-01-12")];
+  assert.equal(planned({ plans: p, reqs: [rq("r1", "A", "Inner Engineering", "2027-01-06", "2027-01-12")] }).length, 0);
 });

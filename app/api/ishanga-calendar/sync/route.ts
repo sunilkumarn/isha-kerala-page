@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 type Settings = { sheet_id: string | null; tab_name: string; names_row: number | null; subheader_row: number | null; first_data_row: number; date_col: string; structure_fingerprint: string | null };
 type Teacher = { id: string; name: string; active: boolean; full_time: boolean | null; tags: string[] | null; capabilities: string[] | null };
-type Req = { id: string; program_name: string; start_date: string | null; end_date: string | null; language: string | null; teacher_id: string; city_id: string; details: Record<string, unknown> | null; cities: { name: string } | null };
+type Req = { id: string; program_name: string; start_date: string | null; end_date: string | null; language: string | null; teacher_id: string | null; city_id: string; details: Record<string, unknown> | null; cities: { name: string } | null };
 
 const base = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
 const fail = (error: string, status = 400, extra: object = {}) => NextResponse.json({ error, ...extra }, { status });
@@ -86,27 +86,43 @@ export async function POST(req: Request) {
   if (diff.changes.length) {
     const changedIds = Array.from(new Set(diff.changes.map((x) => x.teacher_id)));
     const last = diff.changes[diff.changes.length - 1].entry_date;
-    const [rq, ps] = await Promise.all([
-      db.from("requests").select("id, program_name, start_date, end_date, language, teacher_id, city_id, details, cities(name)").in("teacher_id", changedIds).in("status", ACTIVE_STATUSES).lte("start_date", last).or(`end_date.gte.${today},and(end_date.is.null,start_date.gte.${today})`).limit(2000),
+    const reqCols = "id, program_name, start_date, end_date, language, teacher_id, city_id, details, cities(name)";
+    const [rq, ps, xr] = await Promise.all([
+      db.from("requests").select(reqCols).in("teacher_id", changedIds).in("status", ACTIVE_STATUSES).lte("start_date", last).or(`end_date.gte.${today},and(end_date.is.null,start_date.gte.${today})`).limit(2000),
       db.from("program_setup").select("name, scheduled_in_app"),
+      // Extra Ishangas on requests (SQL 174): their sheet changes notify those requests too. Unreadable: main Ishangas only, as before.
+      db.from("request_ishangas").select("request_id, teacher_id").in("teacher_id", changedIds).limit(5000),
     ]);
     if (rq.error) return fail(rq.error.message, 500);
+    const xrows = xr.error ? [] : ((xr.data ?? []) as { request_id: string; teacher_id: string }[]);
+    const have = new Set(((rq.data ?? []) as unknown as Req[]).map((x) => x.id));
+    const moreIds = Array.from(new Set(xrows.map((x) => x.request_id))).filter((x) => !have.has(x));
+    const more = moreIds.length
+      ? await db.from("requests").select(reqCols).in("id", moreIds.slice(0, 500)).in("status", ACTIVE_STATUSES).lte("start_date", last).or(`end_date.gte.${today},and(end_date.is.null,start_date.gte.${today})`)
+      : null;
+    const allReqs = [...((rq.data ?? []) as unknown as Req[]), ...(more && !more.error ? ((more.data ?? []) as unknown as Req[]) : [])];
     const inApp = new Set(((ps.data ?? []) as { name: string; scheduled_in_app?: boolean | null }[]).filter((x) => x.scheduled_in_app).map((x) => x.name));
-    for (const r of (rq.data ?? []) as unknown as Req[]) {
+    // One note per request and Ishanga on it (main or extra) whose sheet days in the request changed.
+    const pairs: [Req, string][] = [];
+    for (const r of allReqs) {
+      const ids = new Set([...(r.teacher_id ? [r.teacher_id] : []), ...xrows.filter((x) => x.request_id === r.id).map((x) => x.teacher_id)]);
+      ids.forEach((tid) => { if (changedIds.includes(tid)) pairs.push([r, tid]); });
+    }
+    for (const [r, tid] of pairs) {
       if (!r.start_date || inApp.has(r.program_name) || inApp.has(base(r.program_name))) continue;
       const end = r.end_date ?? r.start_date;
       const expected = labelForRequest(r, labels)?.name ?? null;
-      const mine = diff.changes.filter((x) => x.teacher_id === r.teacher_id && x.entry_date >= r.start_date! && x.entry_date <= end
+      const mine = diff.changes.filter((x) => x.teacher_id === tid && x.entry_date >= r.start_date! && x.entry_date <= end
         && !!compareDay({ sheet: x.now ? { program_text: x.now.program, place_text: x.now.place } : null, covered: true, expectedLabel: expected, appCityId: r.city_id, labels, places: placeObj }));
       if (!mine.length) continue;
-      const who = teachers.get(r.teacher_id)?.name ?? "The Ishanga";
+      const who = teachers.get(tid)?.name ?? "The Ishanga";
       const centre = cities[r.city_id] ? (cities[r.city_id].short_name ?? "").trim() || cities[r.city_id].name : r.cities?.name ?? "";
       const at = String(r.details?.place ?? "").trim() || centre || "the centre";
       // One line per kind of change, its dates as runs: "Bhadra S: was not planned in the app, now IEP/Mal 7days at Mavelikara (Mavelikara is a different centre) on 6–12 Jan".
       // A different-centre remark only for a real centre other than the request's; nothing for places that are not a centre.
       const groups = new Map<string, string[]>();
       for (const x of mine) { const k = changeWords(x, ctx) + centreRemark(x.now, r.city_id, ctx); groups.set(k, [...(groups.get(k) ?? []), x.entry_date]); }
-      notes.push({ request_id: r.id, title: `${base(r.program_name)} · ${centre}`, teacher: who, teacher_id: r.teacher_id, program: base(r.program_name), centre: at, start: r.start_date, end, lines: Array.from(groups, ([k, d]) => `${who}: ${k} on ${dateRuns(d)} (request at ${at}, ${base(r.program_name)})`) });
+      notes.push({ request_id: r.id, title: `${base(r.program_name)} · ${centre}`, teacher: who, teacher_id: tid, program: base(r.program_name), centre: at, start: r.start_date, end, lines: Array.from(groups, ([k, d]) => `${who}: ${k} on ${dateRuns(d)} (request at ${at}, ${base(r.program_name)})`) });
     }
   }
 

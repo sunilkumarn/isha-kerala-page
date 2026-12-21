@@ -2786,3 +2786,21 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .igrqd>.dh .x .bk{display:block}
   .sch .igrqd>.rb{padding:10px 10px calc(16px + env(safe-area-inset-bottom,0px))}
 }
+
+/* Request panel: the Ishangas section (several Ishangas on one request). Rows with a quiet remove, muted notes, a link-like "+ Add Ishanga". */
+.sch .crew{display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-width:0}
+.sch .asg .asr .crew button{min-width:0;align-self:auto;white-space:normal}
+.sch .asg .asr:has(>.crew){flex-direction:column;align-items:stretch}
+.sch .crew .crr{display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 8px 6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px}
+.sch .crew .crr b{flex:1;min-width:0;font-weight:600}
+.sch .crew .crx{min-height:0;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--mut);font-size:13px;line-height:1;cursor:pointer;flex:none}
+.sch .crew .crx:hover{background:var(--chip);color:var(--ink)}
+.sch .crew .crx:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.sch .crew .crn{margin:3px 2px 0 12px;font-size:12.5px;color:var(--mut)}
+.sch .crew .cra{display:flex;align-items:flex-start;gap:10px}
+.sch .crew .cra .ikp{flex:1;min-width:0}
+.sch .asg .asr .crew .cradd,.sch .asg .asr .crew .crc,.sch .crew .cradd,.sch .crew .crc{align-self:flex-start;width:auto;text-align:left;min-height:32px;padding:0 2px;border:0;background:none;color:var(--ac);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.sch .crew .crc{color:var(--mut);font-weight:500}
+.sch .crew .crq{font-size:12.5px;color:var(--mut);line-height:1.45}
+.sch .pdh .crnf{margin-top:4px;font-size:13px;color:var(--mut)}
+.sch .msoft.mnofull{color:var(--mut)}

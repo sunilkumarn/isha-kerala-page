@@ -456,11 +456,15 @@ const calEnd = (s: string, e: string | null) => e ?? s;
 const addDays = (d: string, n: number) => { const [y, m, x] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1, x + n)).toISOString().slice(0, 10); };
 
 /** One entry per Ishanga per day ("<teacher_id>|<date>"), today to last: assigned requests, and plans not fulfilled by a request of their program.
- *  reqLabel is the calendar's labelForRequest (passed in, so this file needs no imports). */
-export function calendarCells<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: { plans: P[]; reqs: R[]; labels: L[]; reqLabel: (r: R) => L | null; today: string; last: string; inApp?: (program: string) => boolean }): Map<string, CalEntry<P, R>> {
+ *  reqLabel is the calendar's labelForRequest (passed in, so this file needs no imports). spans: the extra Ishangas on a request (extraSpans), each
+ *  shown with the request on the days they cover. */
+export function calendarCells<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: { plans: P[]; reqs: R[]; labels: L[]; reqLabel: (r: R) => L | null; today: string; last: string; inApp?: (program: string) => boolean; spans?: Map<string, Span[]> }): Map<string, CalEntry<P, R>> {
   const map = new Map<string, CalEntry<P, R>>();
   const byId = new Map(o.labels.map((l) => [l.id, l]));
-  const fulfilled = (p: P, lab?: L) => o.reqs.some((r) => r.teacher_id === p.teacher_id && !!lab?.program && calBase(r.program_name) === lab.program && !!r.start_date && r.start_date <= calEnd(p.start_date, p.end_date) && calEnd(r.start_date, r.end_date) >= p.start_date);
+  const pEnd = (p: P) => calEnd(p.start_date, p.end_date);
+  const fulfilled = (p: P, lab?: L) => !!lab?.program && o.reqs.some((r) => calBase(r.program_name) === lab.program && !!r.start_date
+    && ((r.teacher_id === p.teacher_id && r.start_date <= pEnd(p) && calEnd(r.start_date, r.end_date) >= p.start_date)
+      || !!o.spans?.get(r.id)?.some((x) => x.teacher_id === p.teacher_id && x.start <= pEnd(p) && x.end >= p.start_date)));
   const put = (tid: string, from: string, to: string, e: CalEntry<P, R>) => { for (let d = from < o.today ? o.today : from; d <= (to > o.last ? o.last : to); d = addDays(d, 1)) map.set(`${tid}|${d}`, e); };
   const soon = addDays(o.today, 30);
   for (const p of o.plans) {
@@ -474,6 +478,13 @@ export function calendarCells<P extends CalPlan, R extends CalReq, L extends Cal
     const lab = o.reqLabel(r);
     const end = calEnd(r.start_date, r.end_date);
     put(r.teacher_id, r.start_date, end, { key: `r${r.id}`, req: r, label: lab?.name ?? calBase(r.program_name), place: [r.cities?.name, r.place?.trim()].filter(Boolean).join(" · "), colour: lab?.colour ?? "#E6E6E6", status: "Confirmed", noRequest: false, start: r.start_date, end });
+  }
+  // Extra Ishangas: the same request entry, on the days each covers.
+  for (const r of o.reqs) {
+    const sp = o.spans?.get(r.id);
+    if (!sp?.length || !r.start_date) continue;
+    const lab = o.reqLabel(r);
+    for (const x of sp) put(x.teacher_id, x.start, x.end, { key: `r${r.id}`, req: r, label: lab?.name ?? calBase(r.program_name), place: [r.cities?.name, r.place?.trim()].filter(Boolean).join(" · "), colour: lab?.colour ?? "#E6E6E6", status: "Confirmed", noRequest: false, start: x.start, end: x.end });
   }
   return map;
 }
@@ -606,7 +617,16 @@ export function runFitsRequest(run: PlanRun, r: FitReq, reqLabel: FitLabel | nul
 
 /** req: the one request whose mark the chip shows (assigned here first, then unassigned, then assigned elsewhere).
  *  all: every active request that stands for this day (the card opens these), in no particular order: see cardRequests. */
-export type RunMatch<R> = { req: R; other: string | null; all: R[] };
+export type RunMatch<R> = { req: R; other: string | null; all: R[]; here?: boolean };
+
+/** App plans and sheet entries as plan runs, the one way the calendar, the dashboard and the request panel build them. */
+export function planRuns<L extends FitLabel & { id: string }>(o: {
+  plans: { teacher_id: string; label_id?: string | null; start_date: string; end_date: string | null; place?: string | null }[];
+  sheet: Map<string, { program_text: string; place_text: string }>; labels: L[]; places: PlaceMap; cityIds: Map<string, string>;
+}): PlanRun<L>[] {
+  const entries = Array.from(o.sheet, ([k, e]) => ({ teacher_id: k.slice(0, k.indexOf("|")), entry_date: k.slice(k.indexOf("|") + 1), ...e }));
+  return [...appRuns(o.plans, o.labels, (p) => o.cityIds.get(p.toLowerCase()) ?? null), ...sheetRuns(entries, o.labels, o.places)];
+}
 
 /** For the calendar and the dashboard (one function, so their numbers agree): every Ishanga-day ("<teacher_id>|<date>") inside an app plan or a
  *  sheet run that an active request stands for. other is the Ishanga the request is assigned to when that is someone else (the chip shows ≠);
@@ -617,16 +637,18 @@ export function requestMatches<R extends FitReq, L extends FitLabel & { id: stri
   reqs: R[]; reqLabel: (r: R) => FitLabel | null; from: string; to: string;
   /** Only requests in these statuses count (ACTIVE_STATUSES): a cancelled, postponed or archived request never stands for a plan. */
   active: readonly string[];
+  /** The extra Ishangas on each request (request_ishangas), besides the main one in teacher_id. Each counts as assigned (●) on their own plan. */
+  extras?: Map<string, string[]>;
 }): Map<string, RunMatch<R>> {
-  const entries = Array.from(o.sheet, ([k, e]) => ({ teacher_id: k.slice(0, k.indexOf("|")), entry_date: k.slice(k.indexOf("|") + 1), ...e }));
-  const runs: PlanRun<L>[] = [...appRuns(o.plans, o.labels, (p) => o.cityIds.get(p.toLowerCase()) ?? null), ...sheetRuns(entries, o.labels, o.places)];
+  const runs = planRuns(o);
   const rl = new Map(o.reqs.map((r) => [r.id, o.reqLabel(r)]));
   const out = new Map<string, RunMatch<R>>();
-  const rank = (m: RunMatch<R>, tid: string) => (m.req.teacher_id === tid ? 0 : !m.req.teacher_id ? 1 : 2);
+  const on = (r: R, tid: string) => r.teacher_id === tid || !!o.extras?.get(r.id)?.includes(tid);
+  const rank = (m: RunMatch<R>, tid: string) => (on(m.req, tid) ? 0 : !m.req.teacher_id ? 1 : 2);
   for (const run of runs) {
     const fits = o.reqs.filter((r) => o.active.includes((r as { status?: string }).status ?? "") && runFitsRequest(run, r, rl.get(r.id) ?? null));
     if (!fits.length) continue;
-    const best = fits.map((r) => ({ req: r, other: r.teacher_id && r.teacher_id !== run.teacher_id ? r.teacher_id : null, all: fits })).sort((a, b) => rank(a, run.teacher_id) - rank(b, run.teacher_id))[0];
+    const best = fits.map((r) => ({ req: r, here: on(r, run.teacher_id), other: r.teacher_id && !on(r, run.teacher_id) ? r.teacher_id : null, all: fits })).sort((a, b) => rank(a, run.teacher_id) - rank(b, run.teacher_id))[0];
     for (let d = run.start < o.from ? o.from : run.start; d <= (run.end > o.to ? o.to : run.end); d = addDays(d, 1)) {
       const k = `${run.teacher_id}|${d}`, had = out.get(k);
       if (!had) { out.set(k, best); continue; }
@@ -657,8 +679,98 @@ export function plannedFor<L extends FitLabel>(runs: PlanRun<L>[], r: FitReq, re
 
 /** The mark on a plan or sheet chip that an arrived request stands for (requestMatches): ◐ the request has arrived but nobody is assigned,
  *  ● it is assigned to this Ishanga, ≠ it is assigned to someone else. Null when no request stands for it (then the ○ rules apply). */
-export function matchMark(m: { req: { teacher_id: string | null }; other: string | null } | null | undefined, teacherId: string): "half" | "full" | "neq" | null {
+export function matchMark(m: { req: { teacher_id: string | null }; other: string | null; here?: boolean } | null | undefined, teacherId: string): "half" | "full" | "neq" | null {
   if (!m) return null;
   if (m.other) return "neq";
-  return m.req.teacher_id === teacherId ? "full" : "half";
+  return m.here || m.req.teacher_id === teacherId ? "full" : "half";
+}
+
+// ---------- Several Ishangas on one request: the main one (requests.teacher_id) and extra ones (request_ishangas) ----------
+
+/** Every day of a request, start to end (at most 61 days, as the request panel lists them). None without a start. */
+export function requestDays(start: string | null, end: string | null): string[] {
+  if (!start) return [];
+  const n = Math.min(60, Math.max(0, dayCount(start, end ?? start) - 1));
+  return Array.from({ length: n + 1 }, (_, i) => addDays(start, i));
+}
+
+/** The days of a request one Ishanga covers. partial: their plans for it (app plans and sheet runs this request stands for) leave out some
+ *  of its days. An Ishanga with no such plan is taken as there for every day, with no note. */
+export type Cover = { teacher_id: string; days: string[]; partial: boolean };
+export function coverOf(teacherId: string, runs: PlanRun[], r: FitReq, reqLabel: FitLabel | null): Cover {
+  const all = requestDays(r.start_date, r.end_date);
+  const fits = runs.filter((x) => x.teacher_id === teacherId && runFitsRequest(x, r, reqLabel));
+  if (!fits.length) return { teacher_id: teacherId, days: all, partial: false };
+  const days = all.filter((d) => fits.some((x) => x.start <= d && d <= x.end));
+  return { teacher_id: teacherId, days, partial: days.length < all.length };
+}
+
+/** Who is there for the whole program. full: the Ishangas with no partial note, in list order. gaps: the request's days nobody covers. */
+export type Coverage = { crew: Cover[]; full: string[]; gaps: string[]; days: string[] };
+export function coverage(ids: string[], runs: PlanRun[], r: FitReq, reqLabel: FitLabel | null): Coverage {
+  const days = requestDays(r.start_date, r.end_date);
+  const crew = ids.map((id) => coverOf(id, runs, r, reqLabel));
+  const full = crew.filter((c) => !c.partial).map((c) => c.teacher_id);
+  const gaps = days.filter((d) => !crew.some((c) => c.days.includes(d)));
+  return { crew, full, gaps, days };
+}
+
+/** The main Ishanga, kept in requests.teacher_id: the first one there for the whole program, else the first in the list. Empty for none. */
+export function mainIshanga(c: Pick<Coverage, "crew" | "full">): string {
+  return c.full[0] ?? c.crew[0]?.teacher_id ?? "";
+}
+
+/** Nobody on the request is there for the whole program (there is at least one Ishanga). */
+export function noFullCover(c: Pick<Coverage, "crew" | "full">): boolean {
+  return c.crew.length > 0 && !c.full.length;
+}
+
+/** The Confirm button's words: "Confirm anyway" when nobody is there for the whole program. Never disabled for it. */
+export function confirmWord(c: Pick<Coverage, "crew" | "full"> | null): "Confirm" | "Confirm anyway" {
+  return c && noFullCover(c) ? "Confirm anyway" : "Confirm";
+}
+
+/** The muted note under an Ishanga who is planned for only part of the request: "<Name> is planned for 6–8 Jan only." */
+export function partialNote(name: string, c: Cover): string {
+  return c.partial && c.days.length ? `${name} is planned for ${dateRuns(c.days)} only.` : "";
+}
+
+/** Add an Ishanga to the list once: someone already on it is not added again. */
+export function addIshanga(list: string[], id: string): string[] {
+  return !id || list.includes(id) ? list : [...list, id];
+}
+
+/** The Ishangas to preselect from the plans a request stands for (plannedFor: one per Ishanga), in that order, only those ok says can be chosen. */
+export function preselectCrew(planned: { teacher_id: string }[], ok: (teacherId: string) => boolean): string[] {
+  return planned.reduce<string[]>((a, x) => (ok(x.teacher_id) ? addIshanga(a, x.teacher_id) : a), []);
+}
+
+/** For the calendar: each extra Ishanga on a request over the days they cover (consecutive runs), so their chip shows the request and they count as busy.
+ *  The main Ishanga keeps the request's own dates, as before. Keyed by request id. */
+export type Span = { teacher_id: string; start: string; end: string };
+export function extraSpans<R extends FitReq>(reqs: R[], extras: Map<string, string[]>, runs: PlanRun[], reqLabel: (r: R) => FitLabel | null): Map<string, Span[]> {
+  const out = new Map<string, Span[]>();
+  for (const r of reqs) {
+    const ids = (extras.get(r.id) ?? []).filter((t) => t !== r.teacher_id);
+    if (!ids.length || !r.start_date) continue;
+    const lab = reqLabel(r), spans: Span[] = [];
+    for (const id of ids) {
+      for (const d of coverOf(id, runs, r, lab).days) {
+        const last = spans[spans.length - 1];
+        if (last && last.teacher_id === id && addDays(last.end, 1) === d) last.end = d; else spans.push({ teacher_id: id, start: d, end: d });
+      }
+    }
+    out.set(r.id, spans);
+  }
+  return out;
+}
+
+/** The extra Ishangas per request from request_ishangas rows, never the main one. Empty when the table could not be read. */
+export function extrasByRequest(rows: { request_id: string; teacher_id: string }[] | null | undefined, main: Map<string, string | null>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const x of rows ?? []) {
+    if (!main.has(x.request_id) || main.get(x.request_id) === x.teacher_id) continue;
+    out.set(x.request_id, addIshanga(out.get(x.request_id) ?? [], x.teacher_id));
+  }
+  return out;
 }

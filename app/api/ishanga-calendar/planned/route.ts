@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { caller, canSync, todayIst } from "@/lib/ishangaServer";
 import { ACTIVE_STATUSES, isoAddDays, labelForRequest, onCalendar } from "@/lib/scheduling";
 import {
-  CAL_DAYS, calendarCells, calendarMarks, openCircles, plannedItems, requestMatches, sheetChip,
+  CAL_DAYS, calendarCells, calendarMarks, coverage, extraSpans, extrasByRequest, noFullCover, openCircles, planRuns, plannedItems, requestMatches, sheetChip,
   type CalPlan, type CalReq, type CityName, type PlaceMap, type PlannedItem, type SheetChip,
 } from "@/lib/ishangaSheet";
 
@@ -18,6 +18,8 @@ export type PlannedResult = {
   total: number;
   byProgram: Record<string, number>;
   next: { program: string; label: string; teacher_id: string; teacher: string; start: string; end: string; place: string } | null;
+  /** Confirmed requests with no Ishanga there for the whole program (worked out live from their plans): how many, and which. */
+  noFull: { n: number; ids: string[] };
 };
 
 const TTL = 5 * 60 * 1000;
@@ -30,7 +32,7 @@ export async function GET(req: Request) {
   if (memo && memo.day === today && Date.now() - memo.at < TTL) return NextResponse.json(memo.data);
   const last = isoAddDays(today, CAL_DAYS - 1);
   const db = c.db;
-  const [t, l, p, r, ci, se, sl, sp, ps] = await Promise.all([
+  const [t, l, p, r, ci, se, sl, sp, ps, ri] = await Promise.all([
     db.from("teachers").select("id, name, full_time, tags, capabilities").eq("active", true),
     db.from("plan_labels").select("id, label, colour, kind, program_name, days, language"),
     db.from("teacher_plans").select("id, teacher_id, label_id, start_date, end_date, place, status").lte("start_date", last),
@@ -40,6 +42,8 @@ export async function GET(req: Request) {
     db.from("ishanga_calendar_sync_log").select("at").eq("kind", "sync").order("at", { ascending: false }).limit(1),
     db.from("ishanga_calendar_place_map").select("place_key, kind, city_id"),
     db.from("program_setup").select("name, scheduled_in_app").then(async (x) => (x.error ? await db.from("program_setup").select("name") : x)),
+    // Extra Ishangas on requests (SQL 174); unreadable means main Ishangas only, as before.
+    db.from("request_ishangas").select("request_id, teacher_id").limit(10000),
   ]);
   const err = t.error ?? l.error ?? p.error ?? r.error ?? ci.error;
   if (err) return NextResponse.json({ error: err.message }, { status: 500 });
@@ -65,11 +69,14 @@ export async function GET(req: Request) {
   // The calendar's day for the sync time, as the browser in India sees it.
   const syncDay = lastSync ? new Date(new Date(lastSync.at).getTime() + 19800000).toISOString().slice(0, 10) : "";
   const reqLabel = (x: CalReq) => labelForRequest(x, labels);
-  const cells = calendarCells({ plans, reqs, labels, reqLabel, today, last, inApp: (x) => inApp.has(x) });
+  const extras = extrasByRequest(ri.error ? null : ((ri.data ?? []) as { request_id: string; teacher_id: string }[]), new Map(reqs.map((x) => [x.id, x.teacher_id])));
+  const runs = planRuns({ plans, sheet: lastSync ? sheet : new Map(), labels, places, cityIds });
+  const spans = extras.size ? extraSpans(reqs, extras, runs, reqLabel) : undefined;
+  const cells = calendarCells({ plans, reqs, labels, reqLabel, today, last, inApp: (x) => inApp.has(x), spans });
   const marks = calendarMarks({ cells, labels, reqLabel, synced: !!lastSync, syncDay, coveredTo, sheet, cityIds, places });
   const sheetChips = new Map<string, SheetChip>();
   if (lastSync) sheet.forEach((e, k) => { const ch = sheetChip(e, labels, places, cities); if (ch) sheetChips.set(k, ch); });
-  const matched = requestMatches({ plans, sheet: lastSync ? sheet : new Map(), labels, places, cityIds, reqs, reqLabel, from: today, to: last, active: ACTIVE_STATUSES });
+  const matched = requestMatches({ plans, sheet: lastSync ? sheet : new Map(), labels, places, cityIds, reqs, reqLabel, from: today, to: last, active: ACTIVE_STATUSES, extras });
   const circles = openCircles({ cells, marks, sheetChips, labels, onCal: (id) => onCal.has(id), requests: reqs, active: ACTIVE_STATUSES, inApp: (x) => inApp.has(x), today, cityIds, cities, matched });
   const items: PlannedItem[] = plannedItems(circles);
 
@@ -77,7 +84,11 @@ export async function GET(req: Request) {
   items.forEach((x) => { byProgram[x.program] = (byProgram[x.program] ?? 0) + 1; });
   const n = items[0];
   const names = new Map(teachers.map((x) => [x.id, x.name]));
+  // Confirmed requests where nobody on them is there for the whole program.
+  const noFull = reqs.filter((x) => (x.status === "Awaiting Web Update" || x.status === "Web updated")
+    && noFullCover(coverage([...(x.teacher_id ? [x.teacher_id] : []), ...(extras.get(x.id) ?? [])], runs, x, reqLabel(x)))).map((x) => x.id);
   const data: PlannedResult = {
+    noFull: { n: noFull.length, ids: noFull },
     total: items.length,
     byProgram,
     next: n ? { program: n.program, label: n.label, teacher_id: n.teacher_id, teacher: names.get(n.teacher_id) ?? "", start: n.start, end: n.end, place: n.place } : null,

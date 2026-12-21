@@ -78,7 +78,7 @@ function dateWords(r: Row) {
   return a[1] === b[1] ? `${a[2]} to ${b[2]} ${MON[b[1] - 1]}` : `${a[2]} ${MON[a[1] - 1]} to ${b[2]} ${MON[b[1] - 1]}`;
 }
 
-function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>; children?: React.ReactNode }) {
+function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, noFull, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; noFull?: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const d = (r.details ?? {}) as Record<string, unknown>;
   const private_ = /Private institution/i.test(r.program_name);
@@ -134,6 +134,7 @@ function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, childre
           {soft ? <div className="msoft"><Ic n="person" />{soft}{rowIcons}</div> : null}
           {showReady ? <div className="mrdy"><Ic n="send" />Ready to submit for web update{showCwho || showNeed || soft || visNode ? null : rowIcons}</div> : null}
           {!showCwho && !showNeed && !soft && !visNode && !showReady && (rowIcons || !staff) ? <div className="r3">{!staff ? <Chip s={r.status} sub={webSubmitted(r)} cls="r3c" /> : null}{rowIcons}</div> : null}
+          {staff && noFull ? <div className="msoft mnofull">No Ishanga for the whole program</div> : null}
           {staff && !gone && (r.status === "Awaiting Web Update" || r.status === "Web updated") && d.schedBy === "Ashram" && (ipub ?? {})[prog] && d.webOff === true ? <div className="mwhere"><Ic n="monitor" />Not on internal website</div> : null}
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
@@ -161,7 +162,7 @@ function Gate() {
   return <Home />;
 }
 
-type Planned = { total: number; byProgram: Record<string, number>; next: { program: string; label: string; teacher_id: string; teacher: string; start: string; end: string; place: string } | null };
+type Planned = { total: number; byProgram: Record<string, number>; next: { program: string; label: string; teacher_id: string; teacher: string; start: string; end: string; place: string } | null; noFull?: { n: number; ids: string[] } };
 
 function Home() {
   const me = useMe();
@@ -187,6 +188,7 @@ function Home() {
   const [month, setMonth] = useState(() => sp.get("m") ?? "");
   const [older, setOlder] = useState(() => Number(sp.get("o")) || 0);
   const [fp, setFp] = useState<string[]>(() => (sp.get("f") ?? "").split("|").filter(Boolean));
+  const [nofull, setNofull] = useState(false);   // only the requests with no Ishanga for the whole program (from the Pipeline card)
   const [ft, setFt] = useState("");
   const [mfo, setMfo] = useState(false); // phone: Filters sheet
   const [page, setPage] = useState(() => Number(sp.get("p")) || 0);
@@ -273,8 +275,10 @@ function Home() {
     setLoading(false);
   }, [admin, slim, showPast]);
   useEffect(() => { load(); }, [load]);
+  // The Planned read: the Overview's Planned stage, and on every list the requests with no Ishanga for the whole program. Read again on the Overview.
+  const onDash = tab === "dash";
   useEffect(() => {
-    if (!seesPlanned || tab !== "dash") return;
+    if (!seesPlanned) return;
     let live = true;
     (async () => {
       try {
@@ -286,7 +290,7 @@ function Home() {
       } catch { /* the dashboard renders without the Planned stage */ }
     })();
     return () => { live = false; };
-  }, [seesPlanned, tab]);
+  }, [seesPlanned, onDash]);
 
   useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
   useEffect(() => {
@@ -375,18 +379,21 @@ function Home() {
   const stages: Exclude<Tab, "dash">[] = ["req", "conf", "live", "cx"];
   const lblOf = (s: Exclude<Tab, "dash">) => (!staff && s === "conf" ? "Awaiting web update" : STL[s]);
   const tabs: [Tab, string, number][] = [["dash", admin ? "Overview" : "Dashboard", 0] as [Tab, string, number], ...stages.map((s) => [s, lblOf(s), counts[s]] as [Tab, string, number])];
-  const go = (t: Tab, f: Partial<{ q: string; centre: string; month: string; older: number; fp: string[] }> = {}) => {
-    setTab(t); setQ(f.q ?? ""); setCentre(f.centre ?? ""); setMonth(f.month ?? ""); setOlder(f.older ?? 0); setFp(f.fp ?? []); setFt(""); setPage(0); setSel("");
+  const go = (t: Tab, f: Partial<{ q: string; centre: string; month: string; older: number; fp: string[]; nofull: boolean }> = {}) => {
+    setTab(t); setNofull(!!f.nofull); setQ(f.q ?? ""); setCentre(f.centre ?? ""); setMonth(f.month ?? ""); setOlder(f.older ?? 0); setFp(f.fp ?? []); setFt(""); setPage(0); setSel("");
     if (typeof window !== "undefined") window.scrollTo(0, 0);
   };
 
   const stage = tab === "dash" ? null : tab;
   const base = stage ? inStage(stage) : [];
   const names = useMemo(() => Array.from(new Set(live.map((r) => baseName(r.program_name)))), [live]);
+  // Confirmed requests with no Ishanga there for the whole program, worked out live by the Planned read.
+  const noFullIds = useMemo(() => new Set(planned?.noFull?.ids ?? []), [planned]);
   const filtered = useMemo(() => {
     if (!stage) return [];
     const needle = q.toLowerCase();
     let rs = base.filter((r) => {
+      if (nofull && !noFullIds.has(r.id)) return false;
       if (fp.length && !fp.includes(baseName(r.program_name))) return false;
       if (centre && r.cities?.name !== centre) return false;
       if (month && monthOf(r) !== month) return false;
@@ -404,7 +411,7 @@ function Home() {
     else if (sortBy === "chg") rs.sort((a, b) => changed(b) - changed(a) || raised(b) - raised(a));
     else rs.sort((a, b) => raised(b) - raised(a));
     return rs;
-  }, [base, stage, q, fp, centre, month, older, sortBy]);
+  }, [base, stage, q, fp, centre, month, older, sortBy, nofull, noFullIds]);
 
   const per = wide ? 8 : 20;
   const pages = Math.max(1, Math.ceil(filtered.length / per));
@@ -412,7 +419,7 @@ function Home() {
   const shown = filtered.slice(pg * per, pg * per + per);
   selRef.current = sel;
   const selRow = shown.find((r) => r.id === sel) ?? null;
-  const anyF = !!(q || fp.length || centre || month || older);
+  const anyF = !!(q || fp.length || centre || month || older || nofull);
   useEffect(() => {
     if (!pend) return;
     const i = filtered.findIndex((x) => x.id === pend);
@@ -554,6 +561,11 @@ function Home() {
           {planned?.next && (() => { const n = planned.next; return (
             <div className="ovnext">Next plan with no request: {[n.program, n.teacher, n.start === n.end ? shortWhen(n.start) : `${shortWhen(n.start)} to ${shortWhen(n.end)}`, n.place].filter(Boolean).join(" · ")} · <Link href={`/scheduling/ishangas?date=${n.start}&to=${n.end}&teacher=${n.teacher_id}`}>View in Ishanga Calendar</Link></div>
           ); })()}
+          {(planned?.noFull?.n ?? 0) > 0 && (() => {
+            // Open the stage that holds most of them, with only those requests listed.
+            const ids = noFullIds, inC = C.filter((x) => ids.has(x.id)).length, inL = L.filter((x) => ids.has(x.id)).length, n = planned!.noFull!.n;
+            return <div className="ovnext"><a href="#" onClick={(e) => { e.preventDefault(); go(inL > inC ? "live" : "conf", { nofull: true }); }}>{n} {n === 1 ? "request has" : "requests have"} no Ishanga for the whole program</a></div>;
+          })()}
         </div>
         <div className={`ovrow${admin && ai.length > 0 ? "" : " one"}`}>
         <div className="card ovc"><div className="cardh"><h2>Programs</h2><span className="sub">Requests by stage. Select a colour to open those requests.</span></div>
@@ -680,6 +692,7 @@ function Home() {
               {month && <button className="fch on" onClick={() => setMonth("")}>{monthLbl(month)} &times;</button>}
               {centre && <button className="fch on mctr" onClick={() => setCentre("")}>{centre} &times;</button>}
               {fp.map((n) => <button key={n} className="fch on" onClick={() => togFp(n)}>{n} &times;</button>)}
+              {nofull && <button className="fch on" onClick={() => setNofull(false)}>No Ishanga for the whole program &times;</button>}
             </span>
             <a className="lk" href="#" onClick={(e) => { e.preventDefault(); go(s); }}>Clear filters</a>
           </div>}
@@ -694,7 +707,7 @@ function Home() {
             {shown.map((r, i) => (
               <Fragment key={r.id}>
                 {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}
-                <RowCard r={r} staff={staff} fees={fees} aud={aud} ipub={ipub} ps={psi} fs={fsOf(r)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
+                <RowCard r={r} staff={staff} fees={fees} aud={aud} ipub={ipub} ps={psi} fs={fsOf(r)} noFull={noFullIds.has(r.id)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
                   {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
                 </RowCard>
               </Fragment>
