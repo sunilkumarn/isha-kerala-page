@@ -23,17 +23,6 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [tm, setTm] = useState<{ k: string; x: number; y: number } | null>(null);
-  // Which type of the Ishanga Calendar is open (from ?type= or the page's own chips), so the Calendars menu can mark it.
-  const [ctype, setCtype] = useState("");
-  useEffect(() => {
-    if (!pathname.startsWith("/scheduling/ishangas")) { setCtype(""); return; }
-    try { setCtype(new URLSearchParams(window.location.search).get("type") ?? ""); } catch { setCtype(""); }
-  }, [pathname]);
-  useEffect(() => {
-    const h = (e: Event) => setCtype((e as CustomEvent<string>).detail ?? "");
-    window.addEventListener("sch:ctypeset", h);
-    return () => window.removeEventListener("sch:ctypeset", h);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,10 +114,8 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   ];
   const newReq: [string, string, string, boolean] | null = creativeOnly ? null : ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"];
   const cal: [string, string, string, boolean][] = isStaff(me) ? [
-    ["calendar", "Ishanga Calendar", "/scheduling/ishangas", pathname.startsWith("/scheduling/ishangas") && !ctype],
-    ["sub", "Full time", "/scheduling/ishangas?type=Full%20time", pathname.startsWith("/scheduling/ishangas") && ctype === "Full time"],
-    ["sub", "90 day", "/scheduling/ishangas?type=90%20day", pathname.startsWith("/scheduling/ishangas") && ctype === "90 day"],
-    ["sub", "IE", "/scheduling/ishangas?type=IE", pathname.startsWith("/scheduling/ishangas") && ctype === "IE"],
+    // The Ishanga Calendar's own filters (IE & Full time by default, 90 day, Guru Pooja, All) are chosen on the page.
+    ["calendar", "Ishanga Calendar", "/scheduling/ishangas", pathname.startsWith("/scheduling/ishangas")],
     ["users", "Satsang Ishanga Calendar", "/scheduling/satsang", pathname.startsWith("/scheduling/satsang")],
   ] : [];
   const more: [string, string, string, boolean][] = isStaff(me) ? [["share", "Share upcoming programs", "/scheduling/share", pathname.startsWith("/scheduling/share")]] : [];
@@ -215,12 +202,8 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
             {tmList.map(([icon, label, href, on]) => (
               <button key={label} role="menuitem" className={`${on ? "on" : ""}${icon === "sub" ? " sub" : ""}`} onClick={() => {
                 setTm(null);
-                // Already on the Ishanga Calendar: the page changes its type without reloading.
-                if (href.startsWith("/scheduling/ishangas") && pathname.startsWith("/scheduling/ishangas")) {
-                  const v = new URLSearchParams(href.split("?")[1] ?? "").get("type") ?? "";
-                  setCtype(v);
-                  window.dispatchEvent(new CustomEvent("sch:ctype", { detail: v }));
-                }
+                // Already on the Ishanga Calendar: it goes back to its default filter without reloading.
+                if (href.startsWith("/scheduling/ishangas") && pathname.startsWith("/scheduling/ishangas")) window.dispatchEvent(new CustomEvent("sch:ctype", { detail: "" }));
                 router.push(href);
               }}>{icon === "sub" ? null : <Ic n={icon} />}{label}</button>
             ))}

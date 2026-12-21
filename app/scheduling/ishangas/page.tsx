@@ -44,8 +44,10 @@ const SHEET_ENTRY_MAKES_BUSY = true;
 const SYNC_STALE_DAYS = 2;
 /** The filters. "IE & Full time" lists everyone who is full time or has the IE capability (the existing tags), in one list. */
 const FILTERS = ["All", "IE & Full time", "90 day", "Guru Pooja"];
-/** Old filter names in links (?type=Full time, ?type=IE) open the combined filter. */
-const normType = (v: string | null | undefined) => { const t = (v ?? "").trim(); return t === "Full time" || t === "IE" ? "IE & Full time" : FILTERS.includes(t) ? t : "All"; };
+/** A fresh visit (no ?type=) opens this filter. */
+const DEFAULT_TYPE = "IE & Full time";
+/** Old filter names in links (?type=Full time, ?type=IE) open the combined filter; ?type=90 day the 90 day filter; no type the default. */
+const normType = (v: string | null | undefined) => { const t = (v ?? "").trim(); if (!t) return DEFAULT_TYPE; return t === "Full time" || t === "IE" ? "IE & Full time" : FILTERS.includes(t) ? t : "All"; };
 const sheetLine = (e: SheetCell) => [e.program_text, e.place_text].filter((x) => x.trim()).join(" · ");
 
 export default function IshangaScheduling() {
@@ -53,7 +55,7 @@ export default function IshangaScheduling() {
   const canPlan = isStaff(me) && (isAdmin(me) || !!me?.roles.includes("scheduling"));
   const okFor = (t?: Pick<Teacher, "capabilities" | "full_time" | "tags"> | null) => canPlan && !!t && canPlanFor(me, t);
   const [tab, setTab] = useState<"cal" | "log">("cal");
-  const [type, setType] = useState("All");
+  const [type, setType] = useState(DEFAULT_TYPE);
   const [keyOpen, setKeyOpen] = useState(false);          // phone: the "Key" note under the chips
   const [addOwn, setAddOwn] = useState(false);            // "+ Add your own" box inside a group of programs
   const [fromReq, setFromReq] = useState<{ a: string; b: string } | null>(null);   // opened from a request: which dates are shown
@@ -133,11 +135,10 @@ export default function IshangaScheduling() {
     setType(k);
     try {
       const sp = new URLSearchParams(window.location.search);
-      if (k === "All") sp.delete("type"); else sp.set("type", k);
+      if (k === DEFAULT_TYPE) sp.delete("type"); else sp.set("type", k);
       const qs = sp.toString();
       window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
     } catch { /* the address is only a convenience */ }
-    window.dispatchEvent(new CustomEvent("sch:ctypeset", { detail: k === "All" ? "" : k }));
   };
 
   const load = useCallback(async () => {
@@ -210,6 +211,8 @@ export default function IshangaScheduling() {
   const jumped = useRef(false);
   useEffect(() => {
     if (!jump || jumped.current) return;
+    const jt = jump.t ? teachers.find((x) => x.id === jump.t) : undefined;
+    if (jt && !inFilter(jt, type)) return;   // wait until the filter shows this Ishanga's column
     const row = document.querySelector(`tr[data-d="${jump.a}"]`);
     if (!row) return;
     jumped.current = true;
@@ -217,6 +220,12 @@ export default function IshangaScheduling() {
     (cell ?? row).scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
     window.setTimeout(() => setJump(null), 4000);
   });
+  // Opened for one Ishanga (a request's "View in Ishanga Calendar"): if the filter hides them, switch to a filter that shows them, else All.
+  const jumpT = jump?.t ? teachers.find((x) => x.id === jump.t) : undefined;
+  useEffect(() => {
+    if (!jumpT || inFilter(jumpT, type)) return;
+    setType(FILTERS.find((k) => k !== "All" && inFilter(jumpT, k)) ?? "All");
+  }, [jumpT, type]);
   const ty = types.includes(type) ? type : "All";
   const shown = teachers.filter((p) => inFilter(p, ty));
   // Phone: show a soft edge and a hint while there are more people to the right of the grid.
