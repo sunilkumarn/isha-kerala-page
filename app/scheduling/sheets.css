@@ -2628,13 +2628,17 @@ html:has(.sch){scrollbar-gutter:stable}
    The name may wrap to two lines, the place stays on one; the dot hangs to the right of the centred name and does not move it. */
 .sch .igt .ch{min-height:0;justify-content:center;align-items:center;gap:1px;padding:5px 8px}
 .sch .igt .igmk .ch,.sch .igt .ch.shc{min-height:0;padding:5px 8px}
-.sch .igt .ch.dt{padding-left:16px;padding-right:16px}
+.sch .igt .ch.dt{padding-left:20px;padding-right:20px}   /* equal on both sides so the name stays centred; the 11px dot at right 6px keeps a 3px gap */
 .sch .igt .ch b,.sch .igt .ch small{line-height:1.25;margin-top:0}
-.sch .igt .ch .chn{position:relative;display:block;max-width:100%;min-width:0;font-size:11.5px;line-height:1.25}
+.sch .igt .ch .chn{display:block;max-width:100%;min-width:0;font-size:11.5px;line-height:1.25}
 .sch .igt .ch .chn b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow:hidden;overflow-wrap:anywhere;text-overflow:ellipsis}
-.sch .igt .ch .chn>.igsym{position:absolute;left:100%;top:calc((1.25em - 11px) / 2);margin-left:.4em;vertical-align:0}
-.sch .igt .ch .chn>.ignrq{position:absolute;left:100%;top:calc((1.25em - 16px) / 2);margin-left:calc(.4em - 2.5px)}
+/* The dot lives in the chip's right padding (the chip is position:relative), centred on the first line of the name, so it is always inside the chip.
+   The ○ button is 16px around the 11px dot, so it sits 2.5px further out to put the dot itself at right 6px. */
+.sch .igt .ch .chn>.igsym{position:absolute;right:6px;top:calc(5px + (1.25em - 11px) / 2);margin:0;vertical-align:0}
+.sch .igt .ch .chn>.ignrq{position:absolute;right:3.5px;top:calc(5px + (1.25em - 16px) / 2);margin:0}
 @media(max-width:719px){
   .sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{min-height:0;padding:4px 6px}
-  .sch .igt .ch.dt{padding-left:16px;padding-right:16px}   /* the dot (11px + 0.4em) needs about 16px to stay inside the chip */
+  .sch .igt .ch.dt{padding-left:19px;padding-right:19px}   /* the 11px dot at right 5px, with a 3px gap to the name */
+  .sch .igt .ch .chn>.igsym{right:5px;top:calc(4px + (1.25em - 11px) / 2)}
+  .sch .igt .ch .chn>.ignrq{right:2.5px;top:calc(4px + (1.25em - 16px) / 2)}
 }
