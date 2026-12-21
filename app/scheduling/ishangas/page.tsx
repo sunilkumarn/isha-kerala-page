@@ -691,6 +691,8 @@ export default function IshangaScheduling() {
                                     onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
                                     onClick={(e) => { e.stopPropagation(); setNrqAt({ tid: p.id, d, src }); }}><i className="igsym" aria-hidden="true" /></button>
                                 ) : null);
+                                // Every chip has two lines, so all chips are the same height: with no place the second line says "Place not set" (quiet).
+                                // A sheet entry with only a place shows the place as its first line; its second line is kept, blank.
                                 // The name in its own span, so the dot hangs to its right and the name stays centred.
                                 const first = (label: string, sym: React.ReactNode) => <span className="chn"><b>{label}</b>{sym}</span>;
                                 // Not in the sheet: no text line, just "≠" where the dot would be (≠ wins over the dot); the words are in its title and the details.
@@ -703,7 +705,7 @@ export default function IshangaScheduling() {
                                 const sheetSym = sc ? nrqBtn("sheet") : null;
                                 const appChip = x ? (
                                   <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}${appSym ? " dt" : ""}`}>
-                                    {first(x.label, appSym)}{x.place && <small>{x.place}</small>}
+                                    {first(x.label, appSym)}{x.place ? <small>{x.place}</small> : <small className="nopl">Place not set</small>}
                                     {x.noRequest && <em className="nr">No request yet</em>}
                                   </div>
                                 ) : null;
@@ -711,7 +713,7 @@ export default function IshangaScheduling() {
                                 const sheetEl = sc ? (
                                   <div className={`ch shc${sheetSym ? " dt" : ""}`} style={{ ["--c" as string]: sc.colour } as React.CSSProperties}
                                     onClick={(e) => { e.stopPropagation(); if (sup.current) return; say(`From the sheet · synced ${lastSync ? fmtAt(lastSync.at) : ""}. Change it in the sheet.`); }}>
-                                    {first(sc.label, sheetSym)}{sc.place && <small>{sc.place}</small>}
+                                    {first(sc.label, sheetSym)}{sc.place ? <small>{sc.place}</small> : se?.place_text.trim() ? <small aria-hidden="true">&nbsp;</small> : <small className="nopl">Place not set</small>}
                                   </div>
                                 ) : null;
                                 if (v === "app") return appChip;

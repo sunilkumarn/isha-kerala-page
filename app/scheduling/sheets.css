@@ -2655,3 +2655,18 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .igt .ch .chn>.igneqi:active{transform:none}
 .sch .igt .ch .chn>.igneqi:focus-visible{outline:2px solid var(--ac);outline-offset:0}
 @media(max-width:719px){.sch .igt .ch .chn>.igneqi{right:2.5px;top:calc(4px + (1.25em - 16px) / 2)}}
+
+/* Ishanga Calendar: the second line is always there. "Place not set" is quiet: the muted colour at about 55%.
+   Chips stay light in dark mode, so on a chip the muted colour is the light-theme one (as for the accent). */
+/* the same border width on every chip (transparent unless the chip draws one), so a dashed unconfirmed chip is not taller */
+.sch .igt .ch{border:1.5px solid transparent}
+.sch .igt .ch.pl{border:1.5px dashed rgba(20,35,59,.45)}
+.sch .igt .ch small.nopl{color:var(--mut);opacity:.55;font-style:normal;font-weight:400}
+@media(prefers-color-scheme:dark){.sch .igt .ch{--mut:#56647A}}
+/* Dot, ○ and ≠ on the name line: top = chip padding-top + (name line 11.5px x 1.25 = 14.375px - its size) / 2, in px so a button's own font size does not move it. */
+.sch .igt .ch .chn>.igsym{top:calc(5px + (14.375px - 11px) / 2)}
+.sch .igt .ch .chn>.ignrq,.sch .igt .ch .chn>.igneqi{top:calc(5px + (14.375px - 16px) / 2)}
+@media(max-width:719px){
+  .sch .igt .ch .chn>.igsym{top:calc(4px + (14.375px - 11px) / 2)}
+  .sch .igt .ch .chn>.ignrq,.sch .igt .ch .chn>.igneqi{top:calc(4px + (14.375px - 16px) / 2)}
+}
