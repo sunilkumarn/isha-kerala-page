@@ -282,6 +282,14 @@ export default function IshangaScheduling() {
     for (let d = a; d <= b; d = isoAddDays(d, 1)) { const e = cells.get(`${tid}|${d}`); if (e && e.key !== ex) o.set(e.key, e); }
     return Array.from(o.values());
   };
+  // A cell with chips shows its corner "+" only when the space under the last chip can hold it (17px: the 12px "+" 3px from the bottom, 2px clear).
+  // Measured on hover; data-room is not managed by React, so it stays until the next hover.
+  const roomFor = (td: HTMLElement) => {
+    if (!td.classList.contains("igfl")) return;
+    let low = 0;
+    Array.from(td.children).forEach((el) => { if (!el.classList.contains("igplus")) low = Math.max(low, el.getBoundingClientRect().bottom); });
+    td.dataset.room = td.getBoundingClientRect().bottom - low >= 17 ? "1" : "";
+  };
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2600); };
 
   const writeLog = async (kind: string, text: string) => { await supabase.from("plan_log").insert({ by_email: me?.email, kind, text }); };
@@ -644,14 +652,24 @@ export default function IshangaScheduling() {
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
                           const filled = cellView(!!x, mk, !!sheetChips.get(`${p.id}|${d}`)) !== "none";
                           return (
-                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${filled ? " igfl" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={0} role="button"
+                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${filled ? " igfl" : ""}${okFor(p) ? " cp" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={0} role="button"
                               style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
                               title={mkText || undefined}
                               aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
                               onMouseDown={(e) => { if (e.button !== 0 || !okFor(p) || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}
-                              onMouseEnter={() => { const g = drag.current; if (!g || g.p !== p.name || g.b === d) return; g.b = d; g.moved = true; setSel({ p: g.p, a: g.a < g.b ? g.a : g.b, b: g.a < g.b ? g.b : g.a }); }}
+                              onMouseEnter={(e) => { roomFor(e.currentTarget); const g = drag.current; if (!g || g.p !== p.name || g.b === d) return; g.b = d; g.moved = true; setSel({ p: g.p, a: g.a < g.b ? g.a : g.b, b: g.a < g.b ? g.b : g.a }); }}
                               onClick={() => { if (sup.current) return; if (x) openEntry(x, p.name); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}
                               onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) openEntry(x, p.name); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}>
+                              {/* The add-plan "+": always here and out of the flow (centred when empty, bottom-right corner when there are chips), shown on hover
+                                  or keyboard focus only, so a row never changes height. It comes before the chips, so a chip always stays on top of it;
+                                  in a cell with chips it shows only when there is room under the last chip. A press still starts a drag; Enter or a click plans. */}
+                              {okFor(p) && (
+                                <button type="button" className="igplus" aria-label={`Plan for ${p.name} on ${short(d)}`} title="Add a plan"
+                                  onKeyDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => { e.stopPropagation(); if (sup.current) return; openNew({ p: p.name, a: d, b: d }); }}>
+                                  <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" /></svg>
+                                </button>
+                              )}
                               {(() => {
                                 const sc = sheetChips.get(`${p.id}|${d}`) ?? null;
                                 const v = cellView(!!x, mk, !!sc);
@@ -692,13 +710,6 @@ export default function IshangaScheduling() {
                                   </div>
                                 );
                               })()}
-                              {/* The add-plan "+": always here, laid over the cell (centred when empty, bottom-right corner over chips), shown on hover
-                                  or keyboard focus only, so a row never changes height. A press still starts a drag; Enter or a click plans this day. */}
-                              {okFor(p) && (
-                                <button type="button" className="igadd" aria-label={`Plan for ${p.name} on ${short(d)}`} title="Add a plan"
-                                  onKeyDown={(e) => e.stopPropagation()}
-                                  onClick={(e) => { e.stopPropagation(); if (sup.current) return; openNew({ p: p.name, a: d, b: d }); }}>+</button>
-                              )}
                             </td>
                           );
                         })}
