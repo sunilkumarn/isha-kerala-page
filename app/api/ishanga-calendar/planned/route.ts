@@ -65,7 +65,7 @@ export async function GET(req: Request) {
   // The calendar's day for the sync time, as the browser in India sees it.
   const syncDay = lastSync ? new Date(new Date(lastSync.at).getTime() + 19800000).toISOString().slice(0, 10) : "";
   const reqLabel = (x: CalReq) => labelForRequest(x, labels);
-  const cells = calendarCells({ plans, reqs, labels, reqLabel, today, last });
+  const cells = calendarCells({ plans, reqs, labels, reqLabel, today, last, inApp: (x) => inApp.has(x) });
   const marks = calendarMarks({ cells, labels, reqLabel, synced: !!lastSync, syncDay, coveredTo, sheet, cityIds, places });
   const sheetChips = new Map<string, SheetChip>();
   if (lastSync) sheet.forEach((e, k) => { const ch = sheetChip(e, labels, places, cities); if (ch) sheetChips.set(k, ch); });

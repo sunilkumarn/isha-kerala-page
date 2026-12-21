@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar } from "@/lib/scheduling";
-import { CAL_DAYS, calendarCells, calendarMarks, cellView, dateRuns, entryWords, openCircles, sheetChip, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, calendarCells, calendarMarks, cellView, dateRuns, entryWords, expectsRequest, openCircles, sheetChip, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { cached, invalidate } from "@/lib/refcache";
@@ -185,7 +185,7 @@ export default function IshangaScheduling() {
 
 
   // one entry per Ishanga per day: assigned requests (Confirmed) replace the plan they fulfil (shared with the dashboard's count)
-  const cells = useMemo(() => calendarCells({ plans, reqs, labels, reqLabel: (r: Req) => labelForRequest(r, labels), today, last }), [plans, reqs, labels, today, last]);
+  const cells = useMemo(() => calendarCells({ plans, reqs, labels, reqLabel: (r: Req) => labelForRequest(r, labels), today, last, inApp: (p) => inApp.has(p) }), [plans, reqs, labels, today, last, inApp]);
 
   // Every Ishanga-day with an app plan or an assigned request, compared with the sheet (the sheet is the source of truth).
   const synced = !!lastSync;
@@ -673,7 +673,7 @@ export default function IshangaScheduling() {
                                 const appSym = x ? (v === "missing" ? neqBtn : x.status === "Confirmed" ? <i className="igsym on" title="Confirmed" /> : nrqBtn("app")) : null;
                                 const sheetSym = sc ? nrqBtn("sheet") : null;
                                 const appChip = x ? (
-                                  <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}${appSym ? " dt" : ""}`}>
+                                  <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.status === "Planned" && !expectsRequest(x.plan?.label_id ? labels.find((l) => l.id === x.plan!.label_id) : undefined, (q) => inApp.has(q)) ? " nx" : ""}${x.noRequest ? " nrq" : ""}${appSym ? " dt" : ""}`}>
                                     {first(x.label, appSym)}{x.place ? <small>{x.place}</small> : <small className="nopl">Place not set</small>}
                                     {x.noRequest && <em className="nr">No request yet</em>}
                                   </div>

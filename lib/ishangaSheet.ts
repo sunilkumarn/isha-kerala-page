@@ -379,12 +379,22 @@ export function dateRuns(dates: string[]): string {
   }).join(", ");
 }
 
+/** The plan_labels.kind value shown as "Centre asks" on the Plan labels screen (the others are "r" Regional or central and "o" Other). */
+export const CENTRE_ASKS = "c";
+
+/** Whether an item with this plan label expects a centre's request: the label's Kind is Centre asks, it has a program in
+ *  "Matches requests for" (program_name), and that program is not scheduled in the app. Any other kind, or no program, never expects one.
+ *  The one rule behind the ○ mark, the dashed "planned, not confirmed" outline, the "No request yet" note and the dashboard's Planned count. */
+export function expectsRequest(label: { kind?: string | null; program?: string | null } | null | undefined, inApp: (program: string) => boolean): boolean {
+  const prog = (label?.program ?? "").trim();
+  return !!label && label.kind === CENTRE_ASKS && !!prog && !inApp(prog);
+}
+
 export type ReqSpan = { teacher_id: string | null; status: string; start_date: string | null; end_date: string | null };
-/** The "No request yet" mark on a chip: its plan label belongs to a request program (has a program_name), the Ishanga is on the calendar,
- *  the date is today or later, the program is not scheduled in the app, and no active request has this Ishanga on this date. */
-export function noRequestMark(a: { program: string | null | undefined; teacherId: string; date: string; today: string; requests: ReqSpan[]; active: readonly string[]; inApp: (program: string) => boolean; onCalendar: boolean }): boolean {
-  const prog = (a.program ?? "").trim();
-  if (!prog || !a.onCalendar || a.date < a.today || a.inApp(prog)) return false;
+/** The "No request yet" mark on a chip: its plan label expects a request (expectsRequest), the Ishanga is on the calendar,
+ *  the date is today or later, and no active request has this Ishanga on this date. */
+export function noRequestMark(a: { label: { kind?: string | null; program?: string | null } | null | undefined; teacherId: string; date: string; today: string; requests: ReqSpan[]; active: readonly string[]; inApp: (program: string) => boolean; onCalendar: boolean }): boolean {
+  if (!expectsRequest(a.label, a.inApp) || !a.onCalendar || a.date < a.today) return false;
   return !a.requests.some((r) => r.teacher_id === a.teacherId && a.active.includes(r.status) && !!r.start_date && r.start_date <= a.date && (r.end_date ?? r.start_date) >= a.date);
 }
 
@@ -404,7 +414,7 @@ const addDays = (d: string, n: number) => { const [y, m, x] = d.split("-").map(N
 
 /** One entry per Ishanga per day ("<teacher_id>|<date>"), today to last: assigned requests, and plans not fulfilled by a request of their program.
  *  reqLabel is the calendar's labelForRequest (passed in, so this file needs no imports). */
-export function calendarCells<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: { plans: P[]; reqs: R[]; labels: L[]; reqLabel: (r: R) => L | null; today: string; last: string }): Map<string, CalEntry<P, R>> {
+export function calendarCells<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: { plans: P[]; reqs: R[]; labels: L[]; reqLabel: (r: R) => L | null; today: string; last: string; inApp?: (program: string) => boolean }): Map<string, CalEntry<P, R>> {
   const map = new Map<string, CalEntry<P, R>>();
   const byId = new Map(o.labels.map((l) => [l.id, l]));
   const fulfilled = (p: P, lab?: L) => o.reqs.some((r) => r.teacher_id === p.teacher_id && !!lab?.program && calBase(r.program_name) === lab.program && !!r.start_date && r.start_date <= calEnd(p.start_date, p.end_date) && calEnd(r.start_date, r.end_date) >= p.start_date);
@@ -414,7 +424,7 @@ export function calendarCells<P extends CalPlan, R extends CalReq, L extends Cal
     const lab = p.label_id ? byId.get(p.label_id) : undefined;
     if (fulfilled(p, lab)) continue;
     const end = calEnd(p.start_date, p.end_date);
-    put(p.teacher_id, p.start_date, end, { key: `p${p.id}`, plan: p, label: lab?.name ?? "Planned", place: p.place ?? "", colour: lab?.colour ?? "#E6E6E6", status: p.status, noRequest: lab?.kind === "c" && !!lab.program && end >= o.today && p.start_date <= soon, start: p.start_date, end });
+    put(p.teacher_id, p.start_date, end, { key: `p${p.id}`, plan: p, label: lab?.name ?? "Planned", place: p.place ?? "", colour: lab?.colour ?? "#E6E6E6", status: p.status, noRequest: expectsRequest(lab, o.inApp ?? (() => false)) && end >= o.today && p.start_date <= soon, start: p.start_date, end });
   }
   for (const r of o.reqs) {
     if (!r.start_date || !r.teacher_id) continue;
@@ -444,9 +454,9 @@ export function calendarMarks<P extends CalPlan, R extends CalReq, L extends Cal
 export type Circle = { src: "sheet" | "app"; label: string; place: string; program: string };
 
 /** The ○ "No request yet" chips exactly as the calendar shows them, by "<teacher_id>|<date>":
- *  - a sheet chip on a day with no app item, whose matched plan label has a program_name;
- *  - an app plan (not a request, not confirmed: a confirmed plan shows ●) on a day with no ≠ mark, whose label has a program_name;
- *  and in both cases noRequestMark holds (on the calendar, today or later, not scheduled in the app, no active request that day).
+ *  - a sheet chip on a day with no app item, whose matched plan label expects a request;
+ *  - an app plan (not a request, not confirmed: a confirmed plan shows ●) on a day with no ≠ mark, whose label expects a request;
+ *  and in both cases noRequestMark holds (expectsRequest, on the calendar, today or later, no active request that day).
  *  An app plan and a sheet entry on the same day are one chip (the app's), so they are counted once. */
 export function openCircles<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: {
   cells: Map<string, CalEntry<P, R>>; marks: Map<string, DayMark>; sheetChips: Map<string, SheetChip>; labels: L[];
@@ -455,21 +465,22 @@ export function openCircles<P extends CalPlan, R extends CalReq, L extends CalLa
 }): Map<string, Circle> {
   const out = new Map<string, Circle>();
   const byId = new Map(o.labels.map((l) => [l.id, l]));
-  const has = (program: string | undefined, k: string) => {
+  const has = (label: L | undefined, k: string) => {
     const i = k.indexOf("|"), tid = k.slice(0, i);
-    return noRequestMark({ program, teacherId: tid, date: k.slice(i + 1), today: o.today, requests: o.requests, active: o.active, inApp: o.inApp, onCalendar: o.onCal(tid) });
+    return noRequestMark({ label, teacherId: tid, date: k.slice(i + 1), today: o.today, requests: o.requests, active: o.active, inApp: o.inApp, onCalendar: o.onCal(tid) });
   };
   o.sheetChips.forEach((c, k) => {
     if (o.cells.has(k) || !c.matched) return;
-    const program = o.labels.find((l) => l.name === c.label)?.program;
-    if (has(program, k)) out.set(k, { src: "sheet", label: c.label, place: c.place, program: program! });
+    const lab = o.labels.find((l) => l.name === c.label);
+    if (has(lab, k)) out.set(k, { src: "sheet", label: c.label, place: c.place, program: lab!.program });
   });
   o.cells.forEach((x, k) => {
     if (x.req || !x.plan || x.status === "Confirmed" || o.marks.has(k)) return;
-    const program = x.plan.label_id ? byId.get(x.plan.label_id)?.program : undefined;
-    if (!has(program, k)) return;
+    const lab = x.plan.label_id ? byId.get(x.plan.label_id) : undefined;
+    if (!has(lab, k)) return;
+    const program = lab!.program;
     const cid = x.place ? o.cityIds.get(x.place.trim().toLowerCase()) : undefined, c = cid ? o.cities[cid] : undefined;
-    out.set(k, { src: "app", label: x.label, place: c ? (c.short_name ?? "").trim() || c.name : x.place, program: program! });
+    out.set(k, { src: "app", label: x.label, place: c ? (c.short_name ?? "").trim() || c.name : x.place, program });
   });
   return out;
 }

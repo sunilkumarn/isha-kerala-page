@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, entryWords, placeText, matchLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, entryWords, placeText, matchLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -294,7 +294,7 @@ test("remark: only for a mapped centre that differs from the request's centre", 
 
 // ---------- The "No request yet" mark ----------
 const ACTIVE = ["Submitted", "Awaiting Web Update", "Web updated"];
-const nrq = (o) => noRequestMark({ program: "Inner Engineering", teacherId: "T", date: "2027-01-08", today: "2027-01-01", requests: [], active: ACTIVE, inApp: (p) => p === "Satsang", onCalendar: true, ...o });
+const nrq = (o) => noRequestMark({ label: { kind: "c", program: "Inner Engineering" }, teacherId: "T", date: "2027-01-08", today: "2027-01-01", requests: [], active: ACTIVE, inApp: (p) => p === "Satsang", onCalendar: true, ...o });
 
 test("no request mark: a request program with no request is marked", () => {
   assert.equal(nrq({}), true);
@@ -307,10 +307,10 @@ test("no request mark: a request program with no request is marked", () => {
 test("no request mark: never with a request, without a program, in the past, scheduled in the app or off the calendar", () => {
   assert.equal(nrq({ requests: [{ teacher_id: "T", status: "Submitted", start_date: "2027-01-06", end_date: "2027-01-12" }] }), false);
   assert.equal(nrq({ requests: [{ teacher_id: "T", status: "Web updated", start_date: "2027-01-08", end_date: null }] }), false);   // one-day request
-  assert.equal(nrq({ program: "" }), false);          // Training, Break: no program_name
-  assert.equal(nrq({ program: null }), false);
+  assert.equal(nrq({ label: { kind: "c", program: "" } }), false);          // Training, Break: no program_name
+  assert.equal(nrq({ label: null }), false);
   assert.equal(nrq({ date: "2026-12-31" }), false);   // past
-  assert.equal(nrq({ program: "Satsang" }), false);   // scheduled_in_app
+  assert.equal(nrq({ label: { kind: "c", program: "Satsang" } }), false);   // scheduled_in_app
   assert.equal(nrq({ onCalendar: false }), false);
 });
 
@@ -319,6 +319,8 @@ const PL = [
   { id: "ie", name: "IEP/Mal 7days", colour: "#D9EAD3", kind: "c", program: "Inner Engineering", progDays: 7, language: "Malayalam" },
   { id: "sat", name: "Satsang", colour: "#FFD6A5", kind: "c", program: "Monthly Satsang", progDays: 0, language: "" },
   { id: "tr", name: "Training", colour: "#FFE59A", kind: "r", program: "", progDays: 0, language: "" },
+  { id: "rs", name: "Regional Satsang", colour: "#CFE2F3", kind: "r", program: "Guru Pooja", progDays: 0, language: "" },   // not Centre asks, yet a program is set
+  { id: "np", name: "Centre meet", colour: "#EAD1DC", kind: "c", program: "", progDays: 0, language: "" },                 // Centre asks, no program
 ];
 const TODAY = "2027-01-01", LAST = "2027-03-12";
 const plan = (id, teacher_id, label_id, start_date, end_date, status = "Planned") => ({ id, teacher_id, label_id, start_date, end_date, place: "Pandalam", status });
@@ -370,4 +372,44 @@ test("planned: scheduled in the app, past, no program, confirmed and off-calenda
 test("planned: a sheet entry never synced is not counted; app plans still are", () => {
   assert.equal(planned({ sheet: week("B", 6, 7), synced: false }).length, 0);
   assert.equal(planned({ plans: [plan("1", "A", "ie", "2027-01-06", "2027-01-12")], sheet: week("B", 6, 7), synced: false }).length, 1);
+});
+
+// ---------- Which labels expect a request: Kind = Centre asks AND a program in "Matches requests for", not scheduled in the app ----------
+test("expects request: only Centre asks with a program, not scheduled in the app", () => {
+  const no = () => false;
+  assert.equal(CENTRE_ASKS, "c");
+  assert.equal(expectsRequest({ kind: "c", program: "Inner Engineering" }, no), true);
+  assert.equal(expectsRequest({ kind: "r", program: "Guru Pooja" }, no), false);   // edge case: another kind with a program set
+  assert.equal(expectsRequest({ kind: "o", program: "Guru Pooja" }, no), false);
+  assert.equal(expectsRequest({ kind: "c", program: "  " }, no), false);
+  assert.equal(expectsRequest({ kind: "c", program: "Monthly Satsang" }, (p) => p === "Monthly Satsang"), false);
+  assert.equal(expectsRequest(undefined, no), false);
+});
+
+const cellsFor = (plans, reqs = []) => calendarCells({ plans, reqs, labels: PL, reqLabel: (r) => labelForRequest(r, PL), today: TODAY, last: LAST, inApp: () => false });
+
+test("○: a label whose Kind is not Centre asks shows no ○, even with a program set (app plan and sheet entry)", () => {
+  assert.equal(planned({ plans: [plan("1", "A", "rs", "2027-01-06", "2027-01-06")] }).length, 0);
+  assert.equal(planned({ sheet: week("B", 6, 1, "Regional Satsang"), synced: true }).length, 0);
+  assert.equal(cellsFor([plan("1", "A", "rs", "2027-01-06", "2027-01-06")]).get("A|2027-01-06").noRequest, false);
+});
+
+test("○: a Centre asks label with a program and no request shows ○ (app plan and sheet entry)", () => {
+  assert.equal(planned({ plans: [plan("1", "A", "ie", "2027-01-06", "2027-01-12")] }).length, 1);
+  assert.equal(planned({ sheet: week("B", 6, 1), synced: true }).length, 1);
+  assert.equal(cellsFor([plan("1", "A", "ie", "2027-01-06", "2027-01-12")]).get("A|2027-01-06").noRequest, true);
+});
+
+test("●: a Centre asks label with its request shows the confirmed request, not ○", () => {
+  const c = cellsFor([plan("1", "A", "ie", "2027-01-06", "2027-01-12")], [rq("r1", "A", "Inner Engineering", "2027-01-06", "2027-01-12")]);
+  const x = c.get("A|2027-01-08");
+  assert.ok(x.req);
+  assert.equal(x.status, "Confirmed");   // drawn with ●
+  assert.equal(planned({ plans: [plan("1", "A", "ie", "2027-01-06", "2027-01-12")], reqs: [rq("r1", "A", "Inner Engineering", "2027-01-06", "2027-01-12")] }).length, 0);
+});
+
+test("○: a label with no program shows no ○ (app plan and sheet entry)", () => {
+  assert.equal(planned({ plans: [plan("1", "A", "np", "2027-01-06", "2027-01-06")] }).length, 0);
+  assert.equal(planned({ plans: [plan("1", "A", "tr", "2027-01-06", "2027-01-06")] }).length, 0);
+  assert.equal(planned({ sheet: week("B", 6, 1, "Centre meet"), synced: true }).length, 0);
 });

@@ -2691,3 +2691,5 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .ovbar .ovseg.s0:first-child:last-child{border-radius:8px!important}
 .sch .ovseg3 .s0:first-child{border-radius:99px 0 0 99px}
 .sch .ovseg3 .s0:first-child:last-child{border-radius:99px;margin-right:0}
+/* A plan whose label expects no request (Kind is not Centre asks, or no program in "Matches requests for"): no dashed "request not confirmed" outline. Its tint stays. */
+.sch .igt .ch.pl.nx{border:1.5px solid transparent}
