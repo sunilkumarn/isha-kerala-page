@@ -774,3 +774,39 @@ export function extrasByRequest(rows: { request_id: string; teacher_id: string }
   }
   return out;
 }
+
+// ---------- Planning in the app from a sheet card ----------
+
+/** The plan editor prefilled from a sheet card: the matched plan label (the chips' own matching; "" when none matches), the run of consecutive days
+ *  of this Ishanga with the same label (or the same text when no label matches) and the same place, and the place as a centre's name when the
+ *  sheet place is mapped to a centre ("" otherwise, for the scheduler to set). Null when there is no sheet entry that day. */
+export type SheetPrefill = { label: string; start: string; end: string; place: string };
+export function sheetPrefill<L extends { name: string; program: string; kind?: string | null }>(o: {
+  teacherId: string; date: string; sheet: Map<string, { program_text: string; place_text: string }>; labels: L[]; places: PlaceMap;
+  cityName: (cityId: string) => string | null;
+}): SheetPrefill | null {
+  const at = (d: string) => o.sheet.get(`${o.teacherId}|${d}`);
+  const e = at(o.date);
+  if (!e || !(e.program_text.trim() || e.place_text.trim())) return null;
+  const sig = (x: { program_text: string; place_text: string }) => {
+    const lab = x.program_text.trim() ? matchSheetLabel(x.program_text, x.place_text, o.labels) : null;
+    return `${lab ? `l:${lab.name}` : `t:${sheetKey(x.program_text)}`}|${placeKey(x.place_text)}`;
+  };
+  const me = sig(e);
+  const same = (d: string) => { const x = at(d); return !!x && sig(x) === me; };
+  let start = o.date, end = o.date;
+  for (let i = 0; i < 60 && same(addDays(start, -1)); i++) start = addDays(start, -1);
+  for (let i = 0; i < 60 && same(addDays(end, 1)); i++) end = addDays(end, 1);
+  const lab = e.program_text.trim() ? matchSheetLabel(e.program_text, e.place_text, o.labels) : null;
+  const pm = o.places[placeKey(e.place_text)];
+  const place = pm && pm.kind === "centre" && pm.city_id ? o.cityName(pm.city_id) ?? "" : "";
+  return { label: lab?.name ?? "", start, end, place };
+}
+
+/** What a new or changed app plan overlaps: the app's own items (app plans and assigned requests) on those days, one per item, leaving out
+ *  the one being edited. The synced sheet is never an overlap: sheet cards sit beside app plans and never block planning. */
+export function planOverlaps<P extends CalPlan, R extends CalReq>(cells: Map<string, CalEntry<P, R>>, teacherId: string, a: string, b: string, except?: string): CalEntry<P, R>[] {
+  const o = new Map<string, CalEntry<P, R>>();
+  for (let d = a; d <= b; d = addDays(d, 1)) { const e = cells.get(`${teacherId}|${d}`); if (e && e.key !== except) o.set(e.key, e); }
+  return Array.from(o.values());
+}

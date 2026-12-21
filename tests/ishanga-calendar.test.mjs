@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -705,4 +705,49 @@ test("several Ishangas: an extra Ishanga shows ● on the days they cover and is
   // the dashboard's Planned count does not change for a request with extra Ishangas
   const p = [plan("1", "A", "ie", "2027-01-06", "2027-01-12")];
   assert.equal(planned({ plans: p, reqs: [rq("r1", "A", "Inner Engineering", "2027-01-06", "2027-01-12")] }).length, 0);
+});
+
+// ---------- Planning in the app from a sheet card ----------
+const PFL = [...ML, { id: "tr", name: "Training", colour: "#FFE59A", kind: "r", program: "", progDays: 0, language: "" }];
+const PFP = { ...MV, iyc: { kind: "other", city_id: null } };
+const prefill = (sheet, date, teacherId = "BS") => sheetPrefill({ teacherId, date, sheet, labels: PFL, places: PFP, cityName: (id) => ({ MV: "Mavelikara", WY: "Wayanad" })[id] ?? null });
+
+test("prefill: one sheet day gives its label, that day, and the centre when the place is mapped to one", () => {
+  const sheet = new Map([["BS|2027-01-10", { program_text: "IEP/Mal 7days", place_text: "Mavelikara" }]]);
+  assert.deepEqual(prefill(sheet, "2027-01-10"), { label: "IEP/Mal 7days", start: "2027-01-10", end: "2027-01-10", place: "Mavelikara" });
+  assert.equal(prefill(sheet, "2027-01-11"), null);   // nothing in the sheet that day
+});
+
+test("prefill: a run of days with the same label and place gives the whole run, from any day in it", () => {
+  const sheet = mvSheet();   // 6–12 Jan
+  sheet.set("BS|2027-01-13", { program_text: "IEP/Mal 7days", place_text: "Wayanad" });   // same label, another place: not part of the run
+  sheet.set("BS|2027-01-05", { program_text: "Training", place_text: "Mavelikara" });     // another label: not part of the run
+  sheet.set("EB|2027-01-09", { program_text: "IEP/Mal 7days", place_text: "Mavelikara" }); // another Ishanga
+  const p = prefill(sheet, "2027-01-09");
+  assert.deepEqual([p.start, p.end], ["2027-01-06", "2027-01-12"]);
+  assert.deepEqual([prefill(sheet, "2027-01-09", "EB").start, prefill(sheet, "2027-01-09", "EB").end], ["2027-01-09", "2027-01-09"]);
+});
+
+test("prefill: no place, an unmapped place or a place that is not a centre leaves the centre empty; no matching label leaves it empty", () => {
+  const sheet = new Map([
+    ["BS|2027-01-10", { program_text: "IEP/Mal 7days", place_text: "" }],
+    ["BS|2027-01-20", { program_text: "Training", place_text: "IYC" }],
+    ["BS|2027-01-25", { program_text: "IEP/Mal 7days", place_text: "Somewhere new" }],
+    ["BS|2027-01-28", { program_text: "Book launch", place_text: "Mavelikara" }],
+  ]);
+  assert.deepEqual(prefill(sheet, "2027-01-10"), { label: "IEP/Mal 7days", start: "2027-01-10", end: "2027-01-10", place: "" });
+  assert.equal(prefill(sheet, "2027-01-20").place, "");
+  assert.equal(prefill(sheet, "2027-01-25").place, "");
+  assert.deepEqual([prefill(sheet, "2027-01-28").label, prefill(sheet, "2027-01-28").place], ["", "Mavelikara"]);
+});
+
+test("overlap: a plan over a sheet card is allowed; over another app plan or a request it is found, as before", () => {
+  const plans = [plan("p1", "A", "ie", "2027-01-06", "2027-01-12")];
+  const cells = calendarCells({ plans, reqs: [rq("r1", "B", "Inner Engineering", "2027-01-20", "2027-01-26", "Awaiting Web Update")], labels: PL, reqLabel: (r) => labelForRequest(r, PL), today: TODAY, last: LAST });
+  // the sheet has A and C on 14–16 Jan: it is not part of the cells, so it never blocks
+  assert.deepEqual(planOverlaps(cells, "C", "2027-01-14", "2027-01-16"), []);
+  assert.deepEqual(planOverlaps(cells, "A", "2027-01-14", "2027-01-16"), []);
+  assert.deepEqual(planOverlaps(cells, "A", "2027-01-10", "2027-01-15").map((e) => e.key), ["pp1"]);
+  assert.deepEqual(planOverlaps(cells, "A", "2027-01-10", "2027-01-15", "pp1"), []);   // the plan being edited
+  assert.deepEqual(planOverlaps(cells, "B", "2027-01-25", "2027-01-27").map((e) => e.key), ["rr1"]);
 });

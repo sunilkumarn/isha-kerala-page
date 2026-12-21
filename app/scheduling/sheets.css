@@ -2624,8 +2624,11 @@ html:has(.sch){scrollbar-gutter:stable}
 @media(hover:hover){
   .sch .igt td.cp:not(.igfl):hover::before,.sch .igt td.cp:not(.igfl):focus-within::before{opacity:1}
   .sch .igt td.c:not(.igfl):hover .igplus,.sch .igt td.igfl[data-room="1"]:hover .igplus{opacity:1;pointer-events:auto}
+  /* a cell with only a sheet card: the "+" shows on hover in the corner, over the card, and plans from it */
+  .sch .igt td.igsh:hover .igplus{opacity:1;pointer-events:auto;z-index:2}
 }
 .sch .igt td.c:focus-visible .igplus,.sch .igt .igplus:focus-visible{opacity:1;pointer-events:auto}
+.sch .igt td.igsh:focus-visible .igplus,.sch .igt td.igsh .igplus:focus-visible{z-index:2}
 .sch .igt .igplus:focus-visible{outline:2px solid var(--ac);outline-offset:0}
 /* keep the ≠ line's text clear of the corner "+" */
 @media(hover:hover){.sch .igt td.igfl .igneq{padding-right:20px}}
