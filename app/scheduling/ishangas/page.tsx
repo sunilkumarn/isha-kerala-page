@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar } from "@/lib/scheduling";
-import { cellView, compareDay, dateRuns, entryWords, noRequestMark, sheetChip, type CityName, type DayMark, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, calendarCells, calendarMarks, cellView, dateRuns, entryWords, openCircles, sheetChip, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { cached, invalidate } from "@/lib/refcache";
@@ -18,10 +18,10 @@ type Plan = { id: string; teacher_id: string; label_id: string | null; start_dat
 type Req = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; teacher_id: string | null; city_id?: string | null; place?: string | null; cities: { name: string } | null };
 type SheetCell = { program_text: string; place_text: string };
 type Log = { id: number; at: string; by_email: string | null; kind: string; text: string };
-type Entry = { key: string; plan?: Plan; req?: Req; label: string; place: string; colour: string; status: "Planned" | "Confirmed"; noRequest: boolean; start: string; end: string };
+type Entry = CalEntry<Plan, Req>;
 type Comp = { mode: "new" | "edit"; id: string; label: string; place: string; start: string; end: string; touched: boolean; status: "Planned" | "Confirmed"; people: string[]; req?: Req; noRequest?: boolean };
 
-const IGN = 71;
+const IGN = CAL_DAYS;
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONF = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -57,6 +57,7 @@ export default function IshangaScheduling() {
   const [keyOpen, setKeyOpen] = useState(false);          // phone: the "Key" note under the chips
   const [addOwn, setAddOwn] = useState(false);            // "+ Add your own" box inside a group of programs
   const [fromReq, setFromReq] = useState<{ a: string; b: string } | null>(null);   // opened from a request: which dates are shown
+  const [emph, setEmph] = useState<{ progs: string[] } | null>(null);   // opened from the dashboard's "Planned, no request yet": only those ○ chips stand out
   const [more, setMore] = useState(false);                // phone: more people to the right of the grid
   const [hinted, setHinted] = useState(false);            // phone: the swipe hint has been used
   const gridRef = useRef<HTMLDivElement>(null);
@@ -115,6 +116,8 @@ export default function IshangaScheduling() {
     if (q.get("view") === "sat") { window.location.replace(`/scheduling/satsang?${q.toString()}`); return; }
     const tp = q.get("type");
     if (tp) setType(normType(tp));
+    // ?nrq=1 (and &prog=<program>): from the dashboard's Planned stage or segment. All Ishangas, the other chips dimmed.
+    if (q.get("nrq") === "1") { setType("All"); setEmph({ progs: q.getAll("prog").filter(Boolean) }); }
     const a = q.get("date");
     if (!a) return;
     setJump({ a, b: q.get("to") || a, t: q.get("teacher") ?? "" });
@@ -179,44 +182,14 @@ export default function IshangaScheduling() {
     return () => { live = false; };
   }, []);
 
-  const labelById = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
 
-  // one entry per Ishanga per day: assigned requests (Confirmed) replace the plan they fulfil
-  const cells = useMemo(() => {
-    const map = new Map<string, Entry>();
-    const fulfilled = (p: Plan, lab?: Label) => reqs.some((r) => r.teacher_id === p.teacher_id && lab?.program && base(r.program_name) === lab.program && r.start_date! <= endOf(p.start_date, p.end_date) && endOf(r.start_date!, r.end_date) >= p.start_date);
-    const put = (tid: string, from: string, to: string, e: Entry) => { for (let d = from < today ? today : from; d <= (to > last ? last : to); d = isoAddDays(d, 1)) map.set(`${tid}|${d}`, e); };
-    const soon = isoAddDays(today, 30);
-    for (const p of plans) {
-      const lab = p.label_id ? labelById.get(p.label_id) : undefined;
-      if (fulfilled(p, lab)) continue;
-      const end = endOf(p.start_date, p.end_date);
-      put(p.teacher_id, p.start_date, end, { key: `p${p.id}`, plan: p, label: lab?.name ?? "Planned", place: p.place ?? "", colour: lab?.colour ?? "#E6E6E6", status: p.status, noRequest: lab?.kind === "c" && !!lab.program && end >= today && p.start_date <= soon, start: p.start_date, end });
-    }
-    for (const r of reqs) {
-      const lab = labelForRequest(r, labels);
-      const end = endOf(r.start_date!, r.end_date);
-      put(r.teacher_id!, r.start_date!, end, { key: `r${r.id}`, req: r, label: lab?.name ?? base(r.program_name), place: [r.cities?.name, r.place?.trim()].filter(Boolean).join(" · "), colour: lab?.colour ?? "#E6E6E6", status: "Confirmed", noRequest: false, start: r.start_date!, end });
-    }
-    return map;
-  }, [plans, reqs, labels, labelById, today, last]);
+  // one entry per Ishanga per day: assigned requests (Confirmed) replace the plan they fulfil (shared with the dashboard's count)
+  const cells = useMemo(() => calendarCells({ plans, reqs, labels, reqLabel: (r: Req) => labelForRequest(r, labels), today, last }), [plans, reqs, labels, today, last]);
 
   // Every Ishanga-day with an app plan or an assigned request, compared with the sheet (the sheet is the source of truth).
   const synced = !!lastSync;
   const syncDay = lastSync ? iso(new Date(lastSync.at)) : "";
-  const marks = useMemo(() => {
-    const m = new Map<string, DayMark>();
-    if (!synced) return m;
-    const names = labels.map((l) => l.name);
-    cells.forEach((x, k) => {
-      const d = k.slice(k.indexOf("|") + 1);
-      const expected = x.plan ? (x.plan.label_id ? labelById.get(x.plan.label_id)?.name ?? null : null) : x.req ? labelForRequest(x.req, labels)?.name ?? null : null;
-      const city = x.req ? x.req.city_id ?? null : x.plan?.place ? cityIds.get(x.plan.place.trim().toLowerCase()) ?? null : null;
-      const mk = compareDay({ sheet: sheet.get(k), covered: d >= syncDay && !!coveredTo && d <= coveredTo, expectedLabel: expected, appCityId: city, labelNames: names, places: placeMap });
-      if (mk) m.set(k, mk);
-    });
-    return m;
-  }, [synced, syncDay, cells, labels, labelById, cityIds, sheet, coveredTo, placeMap]);
+  const marks = useMemo(() => calendarMarks({ cells, labels, reqLabel: (r: Req) => labelForRequest(r, labels), synced, syncDay, coveredTo, sheet, cityIds, places: placeMap }), [synced, syncDay, cells, labels, cityIds, sheet, coveredTo, placeMap]);
   // Each sheet entry as a chip: its plan label's name and colour (raw text in neutral grey when none matches), the centre's own name when mapped.
   const sheetChips = useMemo(() => {
     const m = new Map<string, SheetChip>();
@@ -226,23 +199,10 @@ export default function IshangaScheduling() {
   }, [synced, sheet, labels, placeMap, cityNames]);
   // "No request yet": a chip whose plan label belongs to a request program, with no active request for this Ishanga on this date (today or later,
   // not scheduled in the app, on the calendar). Worked out here from what the page already holds; one map for sheet chips, one for app plan chips.
-  const nrqMarks = useMemo(() => {
-    const sh = new Map<string, { label: string; place: string }>(), app = new Map<string, { label: string; place: string }>();
+  const circles = useMemo(() => {
     const onCal = new Map(teachers.map((t) => [t.id, onCalendar(t)]));
-    const has = (program: string | undefined, k: string) => {
-      const i = k.indexOf("|"), tid = k.slice(0, i);
-      return noRequestMark({ program, teacherId: tid, date: k.slice(i + 1), today, requests: reqs, active: ACTIVE_STATUSES, inApp: (p) => inApp.has(p), onCalendar: !!onCal.get(tid) });
-    };
-    sheetChips.forEach((c, k) => { if (c.matched && has(labels.find((l) => l.name === c.label)?.program, k)) sh.set(k, { label: c.label, place: c.place }); });
-    cells.forEach((x, k) => {
-      if (x.req || !x.plan) return;
-      const lab = x.plan.label_id ? labelById.get(x.plan.label_id) : undefined;
-      if (!has(lab?.program, k)) return;
-      const cid = x.place ? cityIds.get(x.place.trim().toLowerCase()) : undefined, c = cid ? cityNames[cid] : undefined;
-      app.set(k, { label: x.label, place: c ? (c.short_name ?? "").trim() || c.name : x.place });
-    });
-    return { sheet: sh, app };
-  }, [sheetChips, cells, labels, labelById, teachers, reqs, inApp, today, cityIds, cityNames]);
+    return openCircles({ cells, marks, sheetChips, labels, onCal: (tid) => !!onCal.get(tid), requests: reqs, active: ACTIVE_STATUSES, inApp: (p) => inApp.has(p), today, cityIds, cities: cityNames });
+  }, [cells, marks, sheetChips, labels, teachers, reqs, inApp, today, cityIds, cityNames]);
   const sheetBusy = (tid: string, d: string) => { const e = synced ? sheet.get(`${tid}|${d}`) : undefined; return !!e && !!(e.program_text.trim() || e.place_text.trim()); };
 
   const shortNm = useMemo(() => shortNames(teachers), [teachers]);
@@ -462,11 +422,10 @@ export default function IshangaScheduling() {
   // The same strip for a "No request yet" chip: the run of consecutive days with the same label and place, in words, people by name.
   const nrqDetail = (() => {
     if (!nrqAt) return null;
-    const m = nrqAt.src === "sheet" ? nrqMarks.sheet : nrqMarks.app;
-    const at = m.get(`${nrqAt.tid}|${nrqAt.d}`);
+    const at = circles.get(`${nrqAt.tid}|${nrqAt.d}`);
     const who = teachers.find((t) => t.id === nrqAt.tid);
     if (!at || !who) return null;
-    const same = (d: string) => { const o = m.get(`${nrqAt.tid}|${d}`); return !!o && o.label === at.label && o.place === at.place; };
+    const same = (d: string) => { const o = circles.get(`${nrqAt.tid}|${d}`); return !!o && o.src === at.src && o.label === at.label && o.place === at.place; };
     const ds = [nrqAt.d];
     for (let d = isoAddDays(nrqAt.d, -1); same(d); d = isoAddDays(d, -1)) ds.unshift(d);
     for (let d = isoAddDays(nrqAt.d, 1); same(d); d = isoAddDays(d, 1)) ds.push(d);
@@ -637,6 +596,7 @@ export default function IshangaScheduling() {
 
       {tab === "cal" ? (
         <>
+          {emph && <button type="button" className="igfrom" onClick={() => { setEmph(null); try { const sp = new URLSearchParams(window.location.search); sp.delete("nrq"); sp.delete("prog"); const qs = sp.toString(); window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`); } catch { /* the address is only a convenience */ } }}>{`Showing planned, no request yet${emph.progs.length ? ` · ${emph.progs.join(", ")}` : ""}`}<span aria-hidden="true">&times;</span></button>}
           {fromReq && <button type="button" className="igfrom" onClick={() => { setFromReq(null); gridRef.current?.scrollTo({ top: 0, left: 0 }); }}>{`Showing ${rng(fromReq.a, fromReq.b)} from the request`}<span aria-hidden="true">&times;</span></button>}
           {more && !hinted && <div className="ighint">Swipe sideways to see more people →</div>}
           <div className={`igwrap${more ? " more" : ""}`}>
@@ -663,7 +623,7 @@ export default function IshangaScheduling() {
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
                           const filled = cellView(!!x, mk, !!sheetChips.get(`${p.id}|${d}`)) !== "none";
                           return (
-                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${filled ? " igfl" : ""}${okFor(p) ? " cp" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={0} role="button"
+                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${filled ? " igfl" : ""}${okFor(p) ? " cp" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) || (emph && filled && !(circles.get(`${p.id}|${d}`) && (!emph.progs.length || emph.progs.includes(circles.get(`${p.id}|${d}`)!.program)))) ? " dim" : ""}`} tabIndex={0} role="button"
                               style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
                               title={mk?.kind === "differs" ? mkText : undefined}
                               aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
@@ -686,7 +646,7 @@ export default function IshangaScheduling() {
                                 const v = cellView(!!x, mk, !!sc);
                                 if (v === "none") return null;
                                 // The symbols right after the program name: ● confirmed, ○ no request yet (a button). A day marked ≠ shows the ≠ line instead of ○.
-                                const nrqBtn = (src: "sheet" | "app") => (!mk && (src === "sheet" ? nrqMarks.sheet : nrqMarks.app).has(`${p.id}|${d}`) ? (
+                                const nrqBtn = (src: "sheet" | "app") => (circles.get(`${p.id}|${d}`)?.src === src ? (
                                   <button type="button" className="ignrq" aria-label="No request yet" title="No request yet"
                                     onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
                                     onClick={(e) => { e.stopPropagation(); setNrqAt({ tid: p.id, d, src }); }}><i className="igsym" aria-hidden="true" /></button>

@@ -387,3 +387,104 @@ export function noRequestMark(a: { program: string | null | undefined; teacherId
   if (!prog || !a.onCalendar || a.date < a.today || a.inApp(prog)) return false;
   return !a.requests.some((r) => r.teacher_id === a.teacherId && a.active.includes(r.status) && !!r.start_date && r.start_date <= a.date && (r.end_date ?? r.start_date) >= a.date);
 }
+
+// ---------- The Ishanga Calendar's days, shared by the calendar page and the dashboard's "Planned, no request yet" count ----------
+
+/** How many days the calendar shows from today: the dashboard counts the same window, so its numbers match the calendar. */
+export const CAL_DAYS = 71;
+
+export type CalLabel = { id: string; name: string; colour: string; kind: string; program: string };
+export type CalPlan = { id: string; teacher_id: string; label_id: string | null; start_date: string; end_date: string | null; place: string | null; status: "Planned" | "Confirmed" };
+export type CalReq = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; teacher_id: string | null; city_id?: string | null; place?: string | null; cities: { name: string } | null };
+export type CalEntry<P extends CalPlan, R extends CalReq> = { key: string; plan?: P; req?: R; label: string; place: string; colour: string; status: "Planned" | "Confirmed"; noRequest: boolean; start: string; end: string };
+
+const calBase = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
+const calEnd = (s: string, e: string | null) => e ?? s;
+const addDays = (d: string, n: number) => { const [y, m, x] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1, x + n)).toISOString().slice(0, 10); };
+
+/** One entry per Ishanga per day ("<teacher_id>|<date>"), today to last: assigned requests, and plans not fulfilled by a request of their program.
+ *  reqLabel is the calendar's labelForRequest (passed in, so this file needs no imports). */
+export function calendarCells<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: { plans: P[]; reqs: R[]; labels: L[]; reqLabel: (r: R) => L | null; today: string; last: string }): Map<string, CalEntry<P, R>> {
+  const map = new Map<string, CalEntry<P, R>>();
+  const byId = new Map(o.labels.map((l) => [l.id, l]));
+  const fulfilled = (p: P, lab?: L) => o.reqs.some((r) => r.teacher_id === p.teacher_id && !!lab?.program && calBase(r.program_name) === lab.program && !!r.start_date && r.start_date <= calEnd(p.start_date, p.end_date) && calEnd(r.start_date, r.end_date) >= p.start_date);
+  const put = (tid: string, from: string, to: string, e: CalEntry<P, R>) => { for (let d = from < o.today ? o.today : from; d <= (to > o.last ? o.last : to); d = addDays(d, 1)) map.set(`${tid}|${d}`, e); };
+  const soon = addDays(o.today, 30);
+  for (const p of o.plans) {
+    const lab = p.label_id ? byId.get(p.label_id) : undefined;
+    if (fulfilled(p, lab)) continue;
+    const end = calEnd(p.start_date, p.end_date);
+    put(p.teacher_id, p.start_date, end, { key: `p${p.id}`, plan: p, label: lab?.name ?? "Planned", place: p.place ?? "", colour: lab?.colour ?? "#E6E6E6", status: p.status, noRequest: lab?.kind === "c" && !!lab.program && end >= o.today && p.start_date <= soon, start: p.start_date, end });
+  }
+  for (const r of o.reqs) {
+    if (!r.start_date || !r.teacher_id) continue;
+    const lab = o.reqLabel(r);
+    const end = calEnd(r.start_date, r.end_date);
+    put(r.teacher_id, r.start_date, end, { key: `r${r.id}`, req: r, label: lab?.name ?? calBase(r.program_name), place: [r.cities?.name, r.place?.trim()].filter(Boolean).join(" · "), colour: lab?.colour ?? "#E6E6E6", status: "Confirmed", noRequest: false, start: r.start_date, end });
+  }
+  return map;
+}
+
+/** Every Ishanga-day with an app item compared with the synced sheet (the calendar's ≠ marks). Nothing before the first sync. */
+export function calendarMarks<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: { cells: Map<string, CalEntry<P, R>>; labels: L[]; reqLabel: (r: R) => L | null; synced: boolean; syncDay: string; coveredTo: string; sheet: Map<string, { program_text: string; place_text: string }>; cityIds: Map<string, string>; places: PlaceMap }): Map<string, DayMark> {
+  const m = new Map<string, DayMark>();
+  if (!o.synced) return m;
+  const names = o.labels.map((l) => l.name);
+  const byId = new Map(o.labels.map((l) => [l.id, l]));
+  o.cells.forEach((x, k) => {
+    const d = k.slice(k.indexOf("|") + 1);
+    const expected = x.plan ? (x.plan.label_id ? byId.get(x.plan.label_id)?.name ?? null : null) : x.req ? o.reqLabel(x.req)?.name ?? null : null;
+    const city = x.req ? x.req.city_id ?? null : x.plan?.place ? o.cityIds.get(x.plan.place.trim().toLowerCase()) ?? null : null;
+    const mk = compareDay({ sheet: o.sheet.get(k), covered: d >= o.syncDay && !!o.coveredTo && d <= o.coveredTo, expectedLabel: expected, appCityId: city, labelNames: names, places: o.places });
+    if (mk) m.set(k, mk);
+  });
+  return m;
+}
+
+export type Circle = { src: "sheet" | "app"; label: string; place: string; program: string };
+
+/** The ○ "No request yet" chips exactly as the calendar shows them, by "<teacher_id>|<date>":
+ *  - a sheet chip on a day with no app item, whose matched plan label has a program_name;
+ *  - an app plan (not a request, not confirmed: a confirmed plan shows ●) on a day with no ≠ mark, whose label has a program_name;
+ *  and in both cases noRequestMark holds (on the calendar, today or later, not scheduled in the app, no active request that day).
+ *  An app plan and a sheet entry on the same day are one chip (the app's), so they are counted once. */
+export function openCircles<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: {
+  cells: Map<string, CalEntry<P, R>>; marks: Map<string, DayMark>; sheetChips: Map<string, SheetChip>; labels: L[];
+  onCal: (teacherId: string) => boolean; requests: ReqSpan[]; active: readonly string[]; inApp: (program: string) => boolean; today: string;
+  cityIds: Map<string, string>; cities: Record<string, CityName>;
+}): Map<string, Circle> {
+  const out = new Map<string, Circle>();
+  const byId = new Map(o.labels.map((l) => [l.id, l]));
+  const has = (program: string | undefined, k: string) => {
+    const i = k.indexOf("|"), tid = k.slice(0, i);
+    return noRequestMark({ program, teacherId: tid, date: k.slice(i + 1), today: o.today, requests: o.requests, active: o.active, inApp: o.inApp, onCalendar: o.onCal(tid) });
+  };
+  o.sheetChips.forEach((c, k) => {
+    if (o.cells.has(k) || !c.matched) return;
+    const program = o.labels.find((l) => l.name === c.label)?.program;
+    if (has(program, k)) out.set(k, { src: "sheet", label: c.label, place: c.place, program: program! });
+  });
+  o.cells.forEach((x, k) => {
+    if (x.req || !x.plan || x.status === "Confirmed" || o.marks.has(k)) return;
+    const program = x.plan.label_id ? byId.get(x.plan.label_id)?.program : undefined;
+    if (!has(program, k)) return;
+    const cid = x.place ? o.cityIds.get(x.place.trim().toLowerCase()) : undefined, c = cid ? o.cities[cid] : undefined;
+    out.set(k, { src: "app", label: x.label, place: c ? (c.short_name ?? "").trim() || c.name : x.place, program: program! });
+  });
+  return out;
+}
+
+export type PlannedItem = { teacher_id: string; program: string; label: string; place: string; src: "sheet" | "app"; start: string; end: string };
+
+/** The ○ days grouped into planned items: one run of consecutive days for the same Ishanga, source, label and place. A multi-day plan is one item. */
+export function plannedItems(circles: Map<string, Circle>): PlannedItem[] {
+  const keys = Array.from(circles.keys()).sort();
+  const items: PlannedItem[] = [];
+  let cur: PlannedItem | null = null;
+  for (const k of keys) {
+    const i = k.indexOf("|"), tid = k.slice(0, i), d = k.slice(i + 1), c = circles.get(k)!;
+    if (cur && cur.teacher_id === tid && cur.src === c.src && cur.label === c.label && cur.place === c.place && addDays(cur.end, 1) === d) cur.end = d;
+    else { cur = { teacher_id: tid, program: c.program, label: c.label, place: c.place, src: c.src, start: d, end: d }; items.push(cur); }
+  }
+  return items.sort((a, b) => a.start.localeCompare(b.start) || a.teacher_id.localeCompare(b.teacher_id));
+}

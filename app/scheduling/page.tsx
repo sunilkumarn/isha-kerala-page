@@ -161,10 +161,16 @@ function Gate() {
   return <Home />;
 }
 
+type Planned = { total: number; byProgram: Record<string, number>; next: { program: string; label: string; teacher_id: string; teacher: string; start: string; end: string; place: string } | null };
+
 function Home() {
   const me = useMe();
   const staff = isStaff(me);
   const admin = isAdmin(me);
+  const nav = useRouter();
+  // "Planned, no request yet": the Ishanga Calendar's ○ items, counted on the server (scheduling and admins). If it cannot load, the cards are as before.
+  const seesPlanned = !!me && (admin || me.roles.includes("scheduling"));
+  const [planned, setPlanned] = useState<Planned | null>(null);
   const sp = useSearchParams();
   const [rows, setRows] = useState<Row[]>([]);
   const [fees, setFees] = useState<Record<string, string>>({});
@@ -267,6 +273,20 @@ function Home() {
     setLoading(false);
   }, [admin, slim, showPast]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!seesPlanned || tab !== "dash") return;
+    let live = true;
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const res = await fetch("/api/ishanga-calendar/planned", { headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` } });
+        if (!res.ok) return;
+        const j = (await res.json()) as Planned;
+        if (live && typeof j?.total === "number" && j.byProgram) setPlanned(j);
+      } catch { /* the dashboard renders without the Planned stage */ }
+    })();
+    return () => { live = false; };
+  }, [seesPlanned, tab]);
 
   useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
   useEffect(() => {
@@ -436,7 +456,8 @@ function Home() {
   const dash = () => {
     const R = inStage("req"), C = inStage("conf"), L = inStage("live"), X = inStage("cx");
     const toAssign = R.filter((r) => !r.teacher_id).length;
-    const total = R.length + C.length + L.length;
+    const P = planned?.total ?? 0;
+    const total = R.length + C.length + L.length + P;
     const pct = (n: number) => (total ? (n / total) * 100 : 0);
     const stat = (n: number, t: string, sub: string, k: Exclude<Tab, "dash">, c: string) => (
       <button className={`ovs ${c}${n ? "" : " zero"}`} onClick={() => go(k)}><span className="ovn">{n}</span><span className="ovl">{t}</span><span className="ovsb">{sub}</span></button>
@@ -480,16 +501,22 @@ function Home() {
     const aiN = (k: string) => ai.filter((x) => k === "all" || x.k === k).length;
     const aiShown = ai.filter((x) => adf === "all" || x.k === adf);
     const SEP = ["Inner Engineering", "Hatha Yoga", "Monthly Satsang", "Ashram Visit"];
-    const progs = names.slice();
+    const pl = planned;
+    const plOf = (ns: string[]) => (pl ? ns.reduce((a, n) => a + (pl.byProgram[n] ?? 0), 0) : 0);
+    const toCal = (ns: string[]) => nav.push(`/scheduling/ishangas?nrq=1${ns.map((n) => `&prog=${encodeURIComponent(n)}`).join("")}`);
+    // Programs planned on the Ishanga Calendar but with no requests yet still get their row.
+    const progs = Array.from(new Set([...names, ...Object.keys(pl?.byProgram ?? {})]));
     const inP = (ns: string[], s: Exclude<Tab, "dash">) => inStage(s).filter((r) => ns.includes(baseName(r.program_name))).length;
     const prow: React.ReactNode[] = [];
-    const prog = (ns: string[], label: React.ReactNode, cls: string, key: string) => {
+    const prog = (ns: string[], label: React.ReactNode, cls: string, key: string, name: string) => {
       const c = stages.map((s) => inP(ns, s));
-      const t = c.reduce((a, b) => a + b, 0);
+      const pn = plOf(ns);
+      const t = c.reduce((a, b) => a + b, 0) + pn;
       prow.push(
         <div key={key} className="ovp">
           <span className="ovpn"><i className={`ovdot ${cls}`} />{label}</span>
           <span className="ovbar">
+            {pn > 0 && <button type="button" className="ovseg s0" style={{ width: `${(pn / t) * 100}%` }} title={`${name}: ${pn} planned, no request yet`} aria-label={`${name}: ${pn} planned, no request yet`} onClick={() => toCal(ns)}>{pn / t >= 0.1 ? <span className="ovsn">{pn}</span> : null}</button>}
             {stages.map((s, i) => c[i] > 0 && <button key={s} className={`ovseg s${i + 1}`} style={{ width: `${(c[i] / t) * 100}%` }} title={`${STL[s]}: ${c[i]}`} aria-label={`${STL[s]}: ${c[i]}`} onClick={() => go(s, { fp: ns })}>{c[i] / t >= 0.1 ? <span className="ovsn">{c[i]}</span> : null}</button>)}
           </span>
           <b className="ovt">{t}</b>
@@ -497,11 +524,12 @@ function Home() {
       );
     };
     const CLS: Record<string, string> = { "Inner Engineering": "IE", "Hatha Yoga": "HY", "Monthly Satsang": "SA", "Ashram Visit": "AV" };
-    SEP.forEach((p) => { if (progs.includes(p)) prog([p], p, CLS[p], p); });
+    SEP.forEach((p) => { if (progs.includes(p)) prog([p], p, CLS[p], p, p); });
     PGROUPS.forEach((g, gi) => {
       const ns = progs.filter((p) => pgOf(p) === gi && !SEP.includes(p));
       if (!ns.length) return;
-      prog(ns, <span className="gx2">{gi === 0 ? "Other regular programs" : gi === 5 ? "Other programs" : g}<span className="gn">{ns.length} program{ns.length === 1 ? "" : "s"}</span></span>, "GP", g);
+      const gl = gi === 0 ? "Other regular programs" : gi === 5 ? "Other programs" : g;
+      prog(ns, <span className="gx2">{gl}<span className="gn">{ns.length} program{ns.length === 1 ? "" : "s"}</span></span>, "GP", g, gl);
     });
     const hour = new Date(Date.now() + 19800000).getUTCHours();
     const first = (me?.full_name ?? "").split(" ")[0];
@@ -512,20 +540,24 @@ function Home() {
           <div className="sub">{admin ? "Everything that is moving and who is holding it. " : ""}Select any number to see that list.</div></div>
         <div className="card ovc">
           <div className="cardh"><h2>Pipeline</h2><span className="sub">{R.length ? `${toAssign} to assign and confirm · ${R.length - toAssign} to confirm` : "Nothing waiting for Scheduling"}</span></div>
-          <div className="ovst">
+          <div className={`ovst${planned ? " five" : ""}`}>
+            {planned && <button type="button" className={`ovs s0${P ? "" : " zero"}`} aria-label={`${P} planned, no request yet`} onClick={() => nav.push("/scheduling/ishangas?nrq=1")}><span className="ovn">{P}</span><span className="ovl">Planned</span><span className="ovsb">no request yet</span></button>}
             {stat(R.length, "New requests", "waiting for Scheduling", "req", "s1")}
             {stat(C.length, "Awaiting web update", "confirmed by Scheduling", "conf", "s2")}
             {stat(L.length, "Web updated", "live on the website", "live", "s3")}
             {stat(X.length, "Cancelled", "reason kept with each", "cx", "s4")}
           </div>
-          {total > 0 && <div className="ovseg3" role="img" aria-label={`${R.length} new, ${C.length} awaiting web update, ${L.length} web updated`}>
-            <i className="s1" style={{ width: `${pct(R.length)}%` }} /><i className="s2" style={{ width: `${pct(C.length)}%` }} /><i className="s3" style={{ width: `${pct(L.length)}%` }} />
+          {total > 0 && <div className="ovseg3" role="img" aria-label={`${planned ? `${P} planned, no request yet, ` : ""}${R.length} new, ${C.length} awaiting web update, ${L.length} web updated`}>
+            {P > 0 && <i className="s0" style={{ width: `${pct(P)}%` }} />}<i className="s1" style={{ width: `${pct(R.length)}%` }} /><i className="s2" style={{ width: `${pct(C.length)}%` }} /><i className="s3" style={{ width: `${pct(L.length)}%` }} />
           </div>}
-          <div className="ovleg">{lg("s1", "New requests")}{lg("s2", "Awaiting web update")}{lg("s3", "Web updated")}</div>
+          <div className="ovleg">{planned && P > 0 ? lg("s0", "Planned, no request yet") : null}{lg("s1", "New requests")}{lg("s2", "Awaiting web update")}{lg("s3", "Web updated")}</div>
+          {planned?.next && (() => { const n = planned.next; return (
+            <div className="ovnext">Next plan with no request: {[n.program, n.teacher, n.start === n.end ? shortWhen(n.start) : `${shortWhen(n.start)} to ${shortWhen(n.end)}`, n.place].filter(Boolean).join(" · ")} · <Link href={`/scheduling/ishangas?date=${n.start}&to=${n.end}&teacher=${n.teacher_id}`}>View in Ishanga Calendar</Link></div>
+          ); })()}
         </div>
         <div className={`ovrow${admin && ai.length > 0 ? "" : " one"}`}>
         <div className="card ovc"><div className="cardh"><h2>Programs</h2><span className="sub">Requests by stage. Select a colour to open those requests.</span></div>
-          {prow.length ? <>{prow}<div className="ovleg ovleg2">{lg("s1", "New")}{lg("s2", "Awaiting web update")}{lg("s3", "Web updated")}{lg("s4", "Cancelled")}</div></> : <div className="sub">No requests yet.</div>}
+          {prow.length ? <>{prow}<div className="ovleg ovleg2">{planned && planned.total > 0 ? lg("s0", "Planned, no request yet") : null}{lg("s1", "New")}{lg("s2", "Awaiting web update")}{lg("s3", "Web updated")}{lg("s4", "Cancelled")}</div></> : <div className="sub">No requests yet.</div>}
         </div>
         {admin && ai.length > 0 && (
           <div className="card ovc"><div className="cardh"><h2>Needs action</h2><span className="sub">Select one to open it</span></div>

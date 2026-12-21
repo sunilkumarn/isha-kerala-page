@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, entryWords, placeText, matchLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, entryWords, placeText, matchLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -312,4 +312,62 @@ test("no request mark: never with a request, without a program, in the past, sch
   assert.equal(nrq({ date: "2026-12-31" }), false);   // past
   assert.equal(nrq({ program: "Satsang" }), false);   // scheduled_in_app
   assert.equal(nrq({ onCalendar: false }), false);
+});
+
+// ---------- "Planned, no request yet": the calendar's ○ items, as the dashboard counts them ----------
+const PL = [
+  { id: "ie", name: "IEP/Mal 7days", colour: "#D9EAD3", kind: "c", program: "Inner Engineering", progDays: 7, language: "Malayalam" },
+  { id: "sat", name: "Satsang", colour: "#FFD6A5", kind: "c", program: "Monthly Satsang", progDays: 0, language: "" },
+  { id: "tr", name: "Training", colour: "#FFE59A", kind: "r", program: "", progDays: 0, language: "" },
+];
+const TODAY = "2027-01-01", LAST = "2027-03-12";
+const plan = (id, teacher_id, label_id, start_date, end_date, status = "Planned") => ({ id, teacher_id, label_id, start_date, end_date, place: "Pandalam", status });
+const rq = (id, teacher_id, program_name, start_date, end_date, status = "Submitted") => ({ id, teacher_id, program_name, start_date, end_date, status, language: "Malayalam", city_id: "P", place: null, cities: { name: "Pandalam" } });
+function planned({ plans = [], reqs = [], sheet = [], synced = false, onCal = () => true, inApp = () => false }) {
+  const active = ACTIVE.filter(Boolean);
+  const live = reqs.filter((r) => active.includes(r.status));   // the calendar and the server load only active requests
+  const reqLabel = (r) => labelForRequest(r, PL);
+  const cells = calendarCells({ plans, reqs: live, labels: PL, reqLabel, today: TODAY, last: LAST });
+  const sh = new Map(sheet.map(([t, d, program_text, place_text]) => [`${t}|${d}`, { program_text, place_text }]));
+  const places = { pandalam: { kind: "centre", city_id: "P" } };
+  const cityIds = new Map([["pandalam", "P"]]);
+  const marks = calendarMarks({ cells, labels: PL, reqLabel, synced, syncDay: TODAY, coveredTo: synced ? LAST : "", sheet: sh, cityIds, places });
+  const chips = new Map();
+  if (synced) sh.forEach((e, k) => { const c = sheetChip(e, PL, places, { P: { name: "Pandalam" } }); if (c) chips.set(k, c); });
+  const circles = openCircles({ cells, marks, sheetChips: chips, labels: PL, onCal, requests: live, active, inApp, today: TODAY, cityIds, cities: { P: { name: "Pandalam" } } });
+  return plannedItems(circles);
+}
+const week = (t, from, n, prog = "IEP/Mal 7days") => Array.from({ length: n }, (_, i) => [t, `2027-01-${String(from + i).padStart(2, "0")}`, prog, "Pandalam"]);
+
+test("planned: a multi-day plan is one item", () => {
+  const it = planned({ plans: [plan("1", "A", "ie", "2027-01-06", "2027-01-12")] });
+  assert.equal(it.length, 1);
+  assert.deepEqual([it[0].start, it[0].end, it[0].program], ["2027-01-06", "2027-01-12", "Inner Engineering"]);
+});
+
+test("planned: an app plan and a sheet entry that agree count once; a sheet-only run counts once", () => {
+  assert.equal(planned({ plans: [plan("1", "A", "ie", "2027-01-06", "2027-01-12")], sheet: week("A", 6, 7), synced: true }).length, 1);
+  assert.equal(planned({ sheet: week("B", 6, 7), synced: true }).length, 1);
+  assert.equal(planned({ sheet: [...week("B", 6, 3), ...week("B", 20, 2)], synced: true }).length, 2);   // two separate runs
+});
+
+test("planned: an active request makes it received; a cancelled request still counts as yet to come", () => {
+  const p = [plan("1", "A", "ie", "2027-01-06", "2027-01-12")];
+  assert.equal(planned({ plans: p, reqs: [rq("r1", "A", "Inner Engineering", "2027-01-06", "2027-01-12")] }).length, 0);
+  assert.equal(planned({ plans: p, reqs: [rq("r1", "A", "Inner Engineering", "2027-01-06", "2027-01-12", "Cancelled")] }).length, 1);
+  assert.equal(planned({ sheet: week("B", 6, 7), synced: true, reqs: [rq("r2", "B", "Inner Engineering", "2027-01-06", "2027-01-12")] }).length, 0);
+});
+
+test("planned: scheduled in the app, past, no program, confirmed and off-calendar Ishangas are not counted", () => {
+  assert.equal(planned({ plans: [plan("1", "A", "sat", "2027-01-06", "2027-01-06")], inApp: (x) => x === "Monthly Satsang" }).length, 0);
+  assert.equal(planned({ plans: [plan("1", "A", "ie", "2026-12-20", "2026-12-26")] }).length, 0);              // ended before today
+  assert.equal(planned({ plans: [plan("1", "A", "tr", "2027-01-06", "2027-01-08")] }).length, 0);              // Training: no program_name
+  assert.equal(planned({ plans: [plan("1", "A", "ie", "2027-01-06", "2027-01-12", "Confirmed")] }).length, 0); // shows ●, not ○
+  assert.equal(planned({ plans: [plan("1", "A", "ie", "2027-01-06", "2027-01-12")], onCal: (t) => t !== "A" }).length, 0);
+  assert.equal(planned({ sheet: week("B", 6, 7, "Committee meet"), synced: true }).length, 0);                // sheet text matches no label
+});
+
+test("planned: a sheet entry never synced is not counted; app plans still are", () => {
+  assert.equal(planned({ sheet: week("B", 6, 7), synced: false }).length, 0);
+  assert.equal(planned({ plans: [plan("1", "A", "ie", "2027-01-06", "2027-01-12")], sheet: week("B", 6, 7), synced: false }).length, 1);
 });
