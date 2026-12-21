@@ -2525,13 +2525,71 @@ html:has(.sch){scrollbar-gutter:stable}
 @media(max-width:640px){.sch .icsf{grid-template-columns:1fr 1fr}.sch .icsr{grid-template-columns:1fr;padding:5px 0}}
 .sch .belli.k-ic .belld{background:var(--mut)}
 
-/* Ishanga Calendar: the synced sheet. Plain small text on one line under (or instead of) the app's boxed chip; it never widens a column.
-   A day that differs from the sheet (or is not in it) gets the light neutral background and quiet bold text. No new colours. */
-.sch{--bg-neutral:var(--sel)}
+/* Ishanga Calendar: the synced sheet and its markers. No new colours: --text-primary is the page's ink. */
+.sch{--text-primary:var(--ink)}
+/* A day with only a sheet entry: plain small grey text on one line; it never widens a column. */
 .sch .igt .igsh{display:block;width:0;min-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;line-height:1.3;color:var(--mut);text-align:left;padding:1px 2px 0}
-.sch .igt .igsh.mk{font-weight:700}
-.sch .igt td.c.hs .ch{min-height:30px}
-.sch .igt td.c.dif{background:var(--bg-neutral)}
-.sch .igpage .igsync{margin-top:2px}
-.sch .igdr .igdif{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
-.sch .igdr .igdif a{color:var(--ac);font-weight:600}
+/* A day whose app plan or request differs from the sheet (or is not in it): a 2px bar beside the content and one "≠" line under the chip.
+   Only that line opens the details; the rest of the cell plans as before. */
+.sch .igt .igmk{border-left:2px solid var(--text-primary);padding-left:4px}
+.sch .igt .igmk .ch{min-height:30px}
+.sch .igt .igneq{display:block;width:0;min-width:100%;min-height:0;margin:1px 0 0;padding:0 2px;border:0;border-radius:4px;background:none;color:var(--text-primary);font-family:inherit;font-weight:500;font-size:11px;line-height:1.35;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.sch .igt .igneq:hover{filter:none;text-decoration:underline}
+.sch .igt .igneq:active{transform:none}
+.sch .igt .ch.nrq{box-shadow:none}
+.sch .igt .dc .igfc{display:flex;align-items:center;gap:5px;margin-top:2px}
+.sch .igt .dc .igfc em{margin-top:0}
+.sch .igt .dc .igdn{font-size:10.5px;font-weight:600;color:var(--mut);white-space:nowrap}
+
+/* Header: two slim rows. */
+.sch .igpage .ighd{position:relative;margin:0 0 8px}
+.sch .ighd1{display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;min-height:40px}
+.sch .ighd1 h1{margin:0;font-size:22px;line-height:1.2}
+.sch .igsyn{display:inline-flex;align-items:center;gap:4px 10px;flex-wrap:wrap;font-size:13px;color:var(--mut)}
+.sch .igdifb,.sch .iglk{min-height:0;padding:0;border:0;border-radius:0;background:none;color:var(--ink);font-family:inherit;font-weight:600;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.sch .igdifb:active,.sch .iglk:active{transform:none}
+.sch .igsp{flex:1}
+.sch .ighd1 .igadd{min-height:38px}
+.sch .ighd2{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-top:6px}
+.sch .ighd2 .igtabs{margin:0;border-bottom:0}
+.sch .ighd2 .igtabs button{min-height:34px;font-size:13.5px}
+.sch .ighd2 .igtyp{display:flex}
+.sch .igkbtn{position:relative;margin-left:auto;min-height:34px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-family:inherit;font-weight:600;font-size:13.5px;display:inline-flex;align-items:center;gap:6px}
+.sch .igkbtn.on{border-color:var(--ac);background:var(--chip)}
+.sch .igkbtn .igdot{min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--warn)}
+.sch .igkpop{position:absolute;right:0;top:100%;margin-top:4px;z-index:8;width:min(440px,100%);display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(10,25,50,.18);font-size:13px}
+.sch .igkpop .igkln{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+.sch .igkpop .igkl{display:flex;gap:14px;flex-wrap:wrap}
+.sch .igkpop .igkl span{display:inline-flex;align-items:center;gap:6px}
+.sch .igkpop .igkhr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+.sch .igkchips{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow-y:auto}
+.sch .igkchips .igchip i{width:10px;height:10px;border-radius:3px;background:var(--c);border:1px solid rgba(0,0,0,.25)}
+.sch .igkchips .igchip[aria-pressed="true"]{box-shadow:none;border-color:var(--line);background:var(--card)}
+.sch .igkchips .igchip[aria-pressed="false"]{opacity:.5;text-decoration:line-through}
+.sch .igdx{min-height:0;width:26px;height:26px;padding:0;flex:none;border:0;border-radius:8px;background:none;color:var(--mut);font-size:20px;line-height:1;cursor:pointer}
+.sch .igphone{display:none}
+.sch .iggrid{max-height:calc(100vh - 175px)}
+
+/* The details of a marked day: a strip under the grid (desktop), at the bottom of the screen (phones). */
+.sch .igdet{display:flex;gap:10px;align-items:flex-start;margin-top:8px;padding:8px 10px 8px 12px;border:1px solid var(--line);border-left:2px solid var(--text-primary);border-radius:10px;background:var(--card);font-size:13px}
+.sch .igdet .bd{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sch .igdet a{color:var(--ink);font-weight:600}
+
+@media(max-width:719px){
+  .sch .igdesk{display:none!important}
+  .sch .igphone{display:inline}
+  .sch .ighd1{flex-wrap:wrap;gap:2px 8px;min-height:36px}
+  .sch .ighd1 h1{font-size:20px;order:1}
+  .sch .ighd1 .igsp{order:2}
+  .sch .igmore{order:3;position:relative;display:block}
+  .sch .igsyn{order:4;flex:1 1 100%;font-size:12.5px;gap:2px 8px}
+  .sch .igmore>button{min-height:0;width:40px;height:34px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:18px;font-weight:700;line-height:1}
+  .sch .igmenu{position:absolute;right:0;top:100%;margin-top:4px;z-index:9;min-width:190px;display:flex;flex-direction:column;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(10,25,50,.2)}
+  .sch .igmenu button{min-height:42px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--ink);font-family:inherit;font-weight:600;font-size:14px;text-align:left}
+  .sch .ighd2{margin-top:4px}
+  .sch .ighd2 .igtyp{display:flex;flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:2px;scrollbar-width:none}
+  .sch .ighd2 .igtyp .igchip{min-height:30px;padding:4px 11px}
+  .sch .igkpop{left:0;right:0;width:auto}
+  .sch .iggrid{max-height:calc(100vh - 150px)}
+  .sch .igdet{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:15;margin:0;box-shadow:0 8px 28px rgba(10,25,50,.25)}
+}

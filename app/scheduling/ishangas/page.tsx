@@ -33,6 +33,7 @@ const short = (s: string) => { const p = s.split("-"); return `${+p[2]} ${MON[+p
 const rng = (a: string, b: string) => (a === b ? short(a) : `${short(a)} to ${short(b)}`);
 const tags = (p: Teacher) => { const o: string[] = []; if (p.full_time) o.push("Full time"); (p.tags ?? []).forEach((x) => o.push(x)); if (p.capabilities.some((c) => c.toLowerCase() === "guru pooja")) o.push("Guru Pooja"); if (p.capabilities.some((c) => c.toLowerCase() === "ie")) o.push("IE"); return o; };
 const typeOf = (p: Teacher) => { const a = tags(p); return a.length ? a.join(" · ") : p.capabilities[0] || "Other"; };
+const inFilter = (p: Teacher, k: string) => { const a = tags(p); return k === "All" || (k === "IE & Full time" ? a.includes("Full time") || a.includes("IE") : a.includes(k)); };
 const ini = (n: string) => n.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 const txt = (e: { label: string; place: string }) => (e.place ? `${e.label} at ${e.place}` : e.label);
 const KIND_ICON: Record<string, [string, string]> = { a: ["check", "a"], p: ["calendar", "p"], e: ["edit", ""], r: ["trash", "r"] };
@@ -41,6 +42,10 @@ const KIND_ICON: Record<string, [string, string]> = { a: ["check", "a"], p: ["ca
 const SHEET_ENTRY_MAKES_BUSY = true;
 /** After this many days without a sync the header says so. */
 const SYNC_STALE_DAYS = 2;
+/** The filters. "IE & Full time" lists everyone who is full time or has the IE capability (the existing tags), in one list. */
+const FILTERS = ["All", "IE & Full time", "90 day", "Guru Pooja"];
+/** Old filter names in links (?type=Full time, ?type=IE) open the combined filter. */
+const normType = (v: string | null | undefined) => { const t = (v ?? "").trim(); return t === "Full time" || t === "IE" ? "IE & Full time" : FILTERS.includes(t) ? t : "All"; };
 const sheetLine = (e: SheetCell) => [e.program_text, e.place_text].filter((x) => x.trim()).join(" · ");
 
 export default function IshangaScheduling() {
@@ -68,8 +73,10 @@ export default function IshangaScheduling() {
   const [lastSync, setLastSync] = useState<{ at: string; by_name: string; age: number } | null>(null);   // age: whole days since the sync, worked out when loaded
   const [coveredTo, setCoveredTo] = useState("");      // the last date with any sheet entry in view: blanks after it are not "missing"
   const [cityIds, setCityIds] = useState<Map<string, string>>(new Map());
-  const [markAt, setMarkAt] = useState<{ tid: string; d: string } | null>(null);   // the marked day opened in the drawer
+  const [markAt, setMarkAt] = useState<{ tid: string; d: string } | null>(null);   // the marked day whose details show in the strip
   const [assignedBy, setAssignedBy] = useState<string | null>(null);
+  const [diffOnly, setDiffOnly] = useState(false);       // only the days with differences
+  const [menuOpen, setMenuOpen] = useState(false);       // phone: the ··· menu
   const [logPage, setLogPage] = useState(0);
   const [comp, setComp] = useState<Comp | null>(null);
   const SW = ["#D9EAD3", "#FFD6A5", "#D9CCF5", "#D4F1F0", "#F5C6D0", "#FFE59A", "#C9D8F5", "#E8D5C4"];
@@ -102,7 +109,7 @@ export default function IshangaScheduling() {
     const q = new URLSearchParams(window.location.search);
     if (q.get("view") === "sat") { window.location.replace(`/scheduling/satsang?${q.toString()}`); return; }
     const tp = q.get("type");
-    if (tp) setType(tp);
+    if (tp) setType(normType(tp));
     const a = q.get("date");
     if (!a) return;
     setJump({ a, b: q.get("to") || a, t: q.get("teacher") ?? "" });
@@ -110,7 +117,7 @@ export default function IshangaScheduling() {
   }, []);
   // The Calendars menu sets the type while this page is already open.
   useEffect(() => {
-    const h = (e: Event) => { const v = (e as CustomEvent<string>).detail; setType(v || "All"); setKeyOpen(false); gridRef.current?.scrollTo({ left: 0 }); };
+    const h = (e: Event) => { const v = (e as CustomEvent<string>).detail; setType(normType(v)); setKeyOpen(false); gridRef.current?.scrollTo({ left: 0 }); };
     window.addEventListener("sch:ctype", h);
     return () => window.removeEventListener("sch:ctype", h);
   }, []);
@@ -198,7 +205,7 @@ export default function IshangaScheduling() {
   const sheetBusy = (tid: string, d: string) => { const e = synced ? sheet.get(`${tid}|${d}`) : undefined; return !!e && !!(e.program_text.trim() || e.place_text.trim()); };
 
   const shortNm = useMemo(() => shortNames(teachers), [teachers]);
-  const types = useMemo(() => ["All", ...["Full time", "90 day", "IE", "Guru Pooja"].filter((k) => teachers.some((p) => tags(p).includes(k)))], [teachers]);
+  const types = useMemo(() => FILTERS.filter((k) => k === "All" || teachers.some((p) => inFilter(p, k))), [teachers]);
   const jumped = useRef(false);
   useEffect(() => {
     if (!jump || jumped.current) return;
@@ -210,7 +217,7 @@ export default function IshangaScheduling() {
     window.setTimeout(() => setJump(null), 4000);
   });
   const ty = types.includes(type) ? type : "All";
-  const shown = teachers.filter((p) => ty === "All" || tags(p).includes(ty));
+  const shown = teachers.filter((p) => inFilter(p, ty));
   // Phone: show a soft edge and a hint while there are more people to the right of the grid.
   const checkMore = () => { const g = gridRef.current; if (!g) return; setMore(g.scrollLeft + g.clientWidth < g.scrollWidth - 4); };
   useEffect(() => {
@@ -237,12 +244,18 @@ export default function IshangaScheduling() {
     setComp({ mode: "new", id: "", label: "", place: "", start: o?.a ?? today, end: o?.b ?? o?.a ?? today, touched: !!o?.touched, status: "Planned", people: o ? [o.p] : [] });
     setSel(o ? { p: o.p, a: o.a, b: o.b } : null);
   };
-  const openEntry = (e: Entry, name: string, at?: { tid: string; d: string }) => {
-    setMarkAt(at && marks.has(`${at.tid}|${at.d}`) ? at : null);
+  const openEntry = (e: Entry, name: string) => {
     setComp({ mode: "edit", id: e.plan?.id ?? "", label: e.label, place: e.place, start: e.start, end: e.end, touched: true, status: e.status, people: [name], req: e.req, noRequest: e.noRequest });
     setSel({ p: name, a: e.start, b: e.end });
   };
-  const close = () => { setComp(null); setSel(null); setMarkAt(null); };
+  const close = () => { setComp(null); setSel(null); };
+  useEffect(() => {
+    if (!menuOpen) return;
+    const away = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest?.(".igmore")) setMenuOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [menuOpen]);
   // A marked day opened from a request: who assigned this Ishanga, from the request's history (by name). Read only when such a day is opened.
   const markReq = markAt ? cells.get(`${markAt.tid}|${markAt.d}`)?.req : undefined;
   useEffect(() => {
@@ -346,26 +359,37 @@ export default function IshangaScheduling() {
   const shownIds = new Set(shown.map((p) => p.id));
   const nDiff = Array.from(marks.keys()).filter((k) => shownIds.has(k.slice(0, k.indexOf("|")))).length;
   const syncAge = lastSync?.age ?? 0;
-  const syncNote = !lastSync ? "Sheet not synced yet"
-    : `Sheet synced ${new Date(lastSync.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}${nDiff ? ` · ${nDiff} difference${nDiff === 1 ? "" : "s"}` : ""}${syncAge > SYNC_STALE_DAYS ? ` · Sheet not synced for ${syncAge} days` : ""}`;
+  const allDays = Array.from({ length: IGN }, (_, i) => day(i));
+  const visDays = diffOnly ? allDays.filter((d) => shown.some((p) => marks.has(`${p.id}|${d}`))) : allDays;
+  const fmtAt = (at: string) => new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const syncNote = !lastSync ? "Sheet not synced yet" : `Sheet synced ${fmtAt(lastSync.at)}${syncAge > SYNC_STALE_DAYS ? ` · Sheet not synced for ${syncAge} days` : ""}`;
+  const diffBtn = synced && (nDiff > 0 || diffOnly) ? (
+    <button type="button" className="igdifb" aria-pressed={diffOnly} onClick={() => setDiffOnly(!diffOnly)}>
+      {diffOnly ? "Showing days with differences · show all" : <><span className="igdesk">{nDiff} difference{nDiff === 1 ? "" : "s"}</span><span className="igphone">{nDiff} differ</span></>}
+    </button>
+  ) : null;
 
-  // A marked day: both sides, what differs, when the sheet was synced and who planned the app item.
-  const markInfo = (() => {
-    if (!markAt || !comp) return null;
+  // The strip for a marked day: both sides in words, the sync time, who planned it (by name) and a link to the request or plan.
+  const detail = (() => {
+    if (!markAt) return null;
     const k = `${markAt.tid}|${markAt.d}`;
     const mk = marks.get(k), x = cells.get(k), sh = sheet.get(k);
-    if (!mk || !x) return null;
-    const what = mk.kind === "missing" ? "Not in the sheet" : [mk.label ? "the program" : "", mk.place ? "the place" : ""].filter(Boolean).join(" and ");
-    const plan = x.plan ? log.find((l) => l.text.includes(`for ${comp.people[0]}, ${rng(x.start, x.end)}.`) || l.text.startsWith(`Updated ${comp.people[0]}:`)) : undefined;
+    const who = teachers.find((t) => t.id === markAt.tid);
+    if (!mk || !x || !who) return null;
+    const what = x.req ? (x.req.status === "Submitted" ? "request awaiting confirmation" : "confirmed request") : x.status === "Confirmed" ? "confirmed plan" : "planned, not confirmed yet";
+    const plan = x.plan ? log.find((l) => l.text.includes(`for ${who.name}, ${rng(x.start, x.end)}.`) || l.text.startsWith(`Updated ${who.name}:`)) : undefined;
     return (
-      <div className="info igdif">
-        <b>{mk.kind === "missing" ? "Not in the sheet" : `Differs from the sheet: ${what}`} on {short(markAt.d)}</b>
-        <span>Sheet: {sh && sheetLine(sh) ? entryText({ program: sh.program_text, place: sh.place_text }) : "blank"}. App: {txt(x)}.</span>
-        <span className="mut">
-          {lastSync ? `Sheet synced ${new Date(lastSync.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}
-          {x.req ? <> · Assigned by {assignedBy === null ? "…" : assignedBy || "not recorded"} · <Link href={`/scheduling/${x.req.id}`}>Open request</Link></>
-            : <> · Planned by {plan ? <Who email={plan.by_email} /> : "not recorded"}</>}
-        </span>
+      <div className="igdet" role="status">
+        <div className="bd">
+          <b>{who.name} · {short(markAt.d)} · {mk.kind === "missing" ? "Not in the sheet" : `Differs on ${[mk.label ? "the program" : "", mk.place ? "the place" : ""].filter(Boolean).join(" and ")}`}</b>
+          <span>Sheet: {sh && sheetLine(sh) ? entryText({ program: sh.program_text, place: sh.place_text }) : "blank"}. App: {txt(x)}, {what}.</span>
+          <span className="mut">
+            {lastSync ? `Sheet synced ${fmtAt(lastSync.at)}` : ""}
+            {x.req ? <> · Assigned by {assignedBy === null ? "…" : assignedBy || "not recorded"} · <Link href={`/scheduling/${x.req.id}`}>Open request</Link></>
+              : <> · Planned by {plan ? <Who email={plan.by_email} /> : "not recorded"} · <button type="button" className="iglk" onClick={() => openEntry(x, who.name)}>Open plan</button></>}
+          </span>
+        </div>
+        <button type="button" className="igdx" aria-label="Close details" onClick={() => setMarkAt(null)}>&times;</button>
       </div>
     );
   })();
@@ -385,7 +409,6 @@ export default function IshangaScheduling() {
             ) : <div className="mut">Not linked to a centre request.</div>}
             {canPlan && ro && <div className="info warnb">You can see this plan but not change it. Planning for full-time and Satsang ishangas is done by specific people.</div>}
             {comp.noRequest && <div className="info warnb">No request yet. A centre usually asks a month ahead.</div>}
-            {markInfo}
           </>
         )}
         {warn && <div className="info warnb">{warn}</div>}
@@ -487,46 +510,48 @@ export default function IshangaScheduling() {
 
   return (
     <div className="igpage">
-      <div className="igtop">
-        <div className="pghd"><h1>Ishanga Calendar</h1><div className="sub">Plan where each ishanga goes. Everyone’s availability is in one view, and requests the scheduler assigns appear here.</div>
-          <div className="sub igsync">{syncNote}</div></div>
-        {canPlan && <button className="igadd" onClick={() => openNew()}><Ic n="plus" />Add program</button>}
-      </div>
-      <div className="igrow">
-        <div className="igtabs" role="tablist">
-          <button role="tab" aria-selected={tab === "cal"} onClick={() => setTab("cal")}><Ic n="calendar" /><span className="tnf">Ishanga Calendar</span><span className="tnm">{ty === "All" ? "Ishanga calendar" : `${ty} calendar`}</span></button>
-          <button role="tab" aria-selected={tab === "log"} onClick={() => setTab("log")}><Ic n="clock" />Changes</button>
+      {/* Two slim rows. Phones: the title with a ··· menu, one sync line, the filters in one sideways row. */}
+      <div className="ighd">
+        <div className="ighd1">
+          <h1>Ishanga Calendar</h1>
+          <span className="igsyn"><span>{syncNote}</span>{diffBtn}</span>
+          <span className="igsp" />
+          {canPlan && <button className="igadd igdesk" onClick={() => openNew()}><Ic n="plus" />Add program</button>}
+          <div className="igmore igphone">
+            <button type="button" aria-label="More" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>···</button>
+            {menuOpen && (
+              <div className="igmenu" role="menu">
+                {canPlan && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openNew(); }}>Add program</button>}
+                {tab === "cal" && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setKeyOpen(!keyOpen); }}>Key{hidN > 0 ? ` (${hidN} hidden)` : ""}</button>}
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setKeyOpen(false); setTab(tab === "cal" ? "log" : "cal"); }}>{tab === "cal" ? "Changes" : "Calendar"}</button>
+              </div>
+            )}
+          </div>
         </div>
-        <button type="button" className={`igkeyb${keyOpen ? " on" : ""}`} aria-label="Key and programs" aria-expanded={keyOpen} onClick={() => setKeyOpen(!keyOpen)}><Ic n="info" />{hidN > 0 && <i className="igdot" aria-hidden="true">{hidN}</i>}</button>
-        {canPlan && <button type="button" className="igaddm" aria-label="Add program" onClick={() => openNew()}><Ic n="plus" /></button>}
-      </div>
-      {tab === "cal" && keyOpen && (
-        <div className="igkp">
-          <b>What the colours mean</b>
-          <div className="igkl"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span></div>
-          {synced && <div className="mut">Plain text: from the sheet. Boxed: planned or assigned in the app.</div>}
-          <div className="mut">Number under a date = ishangas free.{canPlan ? " Tap a date to plan." : ""}</div>
-          {usedLabels.length > 0 && (
-            <div className="igkhr"><b className="igkh">Programs shown</b>{hidN > 0 && <button type="button" className="igkall" onClick={() => setHide([])}>Show all programs</button>}</div>
-          )}
-          {usedLabels.map((l) => (
-            <button key={l.id} type="button" className="igkpr" aria-pressed={!hide.includes(l.name)} onClick={() => toggleProg(l.name)}>
-              <span className="igkc" aria-hidden="true">{hide.includes(l.name) ? "" : "✓"}</span><i style={{ background: l.colour }} />{l.name}
-            </button>
-          ))}
+        <div className="ighd2">
+          <div className="igtabs igdesk" role="tablist">
+            <button role="tab" aria-selected={tab === "cal"} onClick={() => setTab("cal")}><Ic n="calendar" />Calendar</button>
+            <button role="tab" aria-selected={tab === "log"} onClick={() => { setTab("log"); setKeyOpen(false); }}><Ic n="clock" />Changes</button>
+          </div>
+          {tab === "cal" && <div className="igchips igtyp" role="group" aria-label="Show">{types.map((k) => <button key={k} className="igchip" aria-pressed={ty === k} onClick={() => chooseType(k)}>{k}</button>)}</div>}
+          {tab === "cal" && <button type="button" className={`igkbtn igdesk${keyOpen ? " on" : ""}`} aria-expanded={keyOpen} onClick={() => setKeyOpen(!keyOpen)}>Key{hidN > 0 && <i className="igdot" aria-hidden="true">{hidN}</i>}</button>}
         </div>
-      )}
+        {tab === "cal" && keyOpen && (
+          <div className="igkpop" role="dialog" aria-label="Key">
+            <div className="igkln"><span>Boxed: planned or assigned in the app. Plain text: from the sheet. ≠: the sheet says something else.</span><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
+            <div className="igkl"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span></div>
+            <div className="mut">{canPlan ? "Tap or drag on a date to plan. " : ""}Number under a date = ishangas free.</div>
+            {usedLabels.length > 0 && <div className="igkhr"><b className="igkh">Programs shown</b>{hidN > 0 && <button type="button" className="iglk" onClick={() => setHide([])}>Show all programs</button>}</div>}
+            <div className="igkchips">
+              {usedLabels.map((l) => <button key={l.id} type="button" className="igchip" style={{ ["--c" as string]: l.colour }} aria-pressed={!hide.includes(l.name)} onClick={() => toggleProg(l.name)}><i />{l.name}</button>)}
+            </div>
+          </div>
+        )}
+      </div>
       {err && <div className="err" role="alert">{err}</div>}
 
       {tab === "cal" ? (
         <>
-          <div className="igtools">
-            <div className="igchips igtyp">{types.map((k) => <button key={k} className="igchip" aria-pressed={ty === k} onClick={() => chooseType(k)}>{k}</button>)}</div>
-            <div className="iglegend"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span><span>{canPlan ? "Tap or drag on a date to plan. " : ""}Number under a date = ishangas free.</span>{synced && <span>Plain text: from the sheet. Boxed: planned or assigned in the app.</span>}</div>
-          </div>
-          <div className="igchips igprog">
-            {usedLabels.map((l) => <button key={l.id} className="igchip" style={{ ["--c" as string]: l.colour }} aria-pressed={!hide.includes(l.name)} onClick={() => toggleProg(l.name)}><i />{l.name}</button>)}
-          </div>
           {fromReq && <button type="button" className="igfrom" onClick={() => { setFromReq(null); gridRef.current?.scrollTo({ top: 0, left: 0 }); }}>{`Showing ${rng(fromReq.a, fromReq.b)} from the request`}<span aria-hidden="true">&times;</span></button>}
           {more && !hinted && <div className="ighint">Swipe sideways to see more people →</div>}
           <div className={`igwrap${more ? " more" : ""}`}>
@@ -534,15 +559,16 @@ export default function IshangaScheduling() {
             <table className="igt">
               <thead><tr><th className="corner">Date</th>{shown.map((p) => <th key={p.id} title={p.name}><b><span className="nfull">{p.name}</span><span className="nshort">{shortNm.get(p.id) ?? p.name}</span></b><i>{typeOf(p)}</i></th>)}</tr></thead>
               <tbody>
-                {Array.from({ length: IGN }, (_, i) => {
-                  const d = day(i);
+                {visDays.map((d, i) => {
                   const dt = new Date(`${d}T00:00:00Z`);
                   const w = dt.getUTCDay(), we = w === 0 || w === 6;
                   const free = shown.filter((p) => !planAt(p.id, d) && !(SHEET_ENTRY_MAKES_BUSY && sheetBusy(p.id, d))).length;
+                  const nd = shown.filter((p) => marks.has(`${p.id}|${d}`)).length;
+                  const isToday = d === today;
                   return (
-                    <FragmentRow key={d} header={i === 0 || dt.getUTCDate() === 1 ? `${MONF[dt.getUTCMonth()]} ${dt.getUTCFullYear()}` : null} cols={shown.length + 1}>
-                      <tr data-d={d} className={`${we ? "we " : ""}${i === 0 ? "today" : ""}`}>
-                        <th className="dc" scope="row"><b>{dt.getUTCDate()} {MON[dt.getUTCMonth()]}</b><span>{WD[w]}{i === 0 && <i className="igtb">Today</i>}</span><em className={free ? "" : "z"}>{free}<small className="fw"> free</small></em></th>
+                    <FragmentRow key={d} header={i === 0 || visDays[i - 1].slice(0, 7) !== d.slice(0, 7) ? `${MONF[dt.getUTCMonth()]} ${dt.getUTCFullYear()}` : null} cols={shown.length + 1}>
+                      <tr data-d={d} className={`${we ? "we " : ""}${isToday ? "today" : ""}`}>
+                        <th className="dc" scope="row"><b>{dt.getUTCDate()} {MON[dt.getUTCMonth()]}</b><span>{WD[w]}{isToday && <i className="igtb">Today</i>}</span><span className="igfc"><em className={free ? "" : "z"}>{free}<small className="fw"> free</small></em>{nd > 0 && <small className="igdn" title={`${nd} difference${nd === 1 ? "" : "s"} from the sheet`}>≠ {nd}</small>}</span></th>
                         {shown.map((p) => {
                           const x = planAt(p.id, d);
                           const se = synced ? sheet.get(`${p.id}|${d}`) : undefined;
@@ -551,22 +577,34 @@ export default function IshangaScheduling() {
                           const mkText = mk ? (mk.kind === "missing" ? "Not in the sheet" : "Differs from the sheet") : "";
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
                           return (
-                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${sl || mk ? " hs" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${x && hide.includes(x.label) ? " dim" : ""}`} tabIndex={0} role="button"
+                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${x && hide.includes(x.label) ? " dim" : ""}`} tabIndex={0} role="button"
                               style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
                               title={mkText || undefined}
                               aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
                               onMouseDown={(e) => { if (e.button !== 0 || !okFor(p) || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}
                               onMouseEnter={() => { const g = drag.current; if (!g || g.p !== p.name || g.b === d) return; g.b = d; g.moved = true; setSel({ p: g.p, a: g.a < g.b ? g.a : g.b, b: g.a < g.b ? g.b : g.a }); }}
-                              onClick={() => { if (sup.current) return; if (x) openEntry(x, p.name, { tid: p.id, d }); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}
-                              onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) openEntry(x, p.name, { tid: p.id, d }); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}>
-                              {x && (
-                                <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}`}>
-                                  <b>{x.label}</b>{x.place && <small>{x.place}</small>}
-                                  {x.status === "Confirmed" ? <svg className="ck" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5" /></svg> : <span className="pd" title="Planned" />}
-                                  {x.noRequest && <em className="nr">No request yet</em>}
-                                </div>
-                              )}
-                              {(sl || mk?.kind === "missing") && <span className={`igsh${mk ? " mk" : ""}`}>{sl || "Not in the sheet"}</span>}
+                              onClick={() => { if (sup.current) return; if (x) openEntry(x, p.name); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}
+                              onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) openEntry(x, p.name); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}>
+                              {x && (() => {
+                                const chip = (
+                                  <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}`}>
+                                    <b>{x.label}</b>{x.place && <small>{x.place}</small>}
+                                    {x.status === "Confirmed" ? <svg className="ck" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5" /></svg> : <span className="pd" title="Planned" />}
+                                    {x.noRequest && <em className="nr">No request yet</em>}
+                                  </div>
+                                );
+                                // Agrees with the sheet: only the app chip. Differs or not in the sheet: a bar beside it and one line under it, which alone opens the details.
+                                if (!mk) return chip;
+                                return (
+                                  <div className="igmk">
+                                    {chip}
+                                    <button type="button" className="igneq" aria-label={`${mkText}: details`}
+                                      onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
+                                      onClick={(e) => { e.stopPropagation(); setMarkAt({ tid: p.id, d }); }}>{mk.kind === "missing" ? "Not in the sheet" : `≠ ${sl || "blank"}`}</button>
+                                  </div>
+                                );
+                              })()}
+                              {!x && sl && <span className="igsh">{sl}</span>}
                             </td>
                           );
                         })}
@@ -579,6 +617,8 @@ export default function IshangaScheduling() {
           </div>
           </div>
           {shown.length === 0 && <div className="sub">No Ishangas match this filter.</div>}
+          {diffOnly && visDays.length === 0 && <div className="sub">No days with differences.</div>}
+          {detail}
         </>
       ) : log.length === 0 ? (
         <div className="card"><div className="sub">Nothing has changed yet. Plans you add, confirm or remove will be listed here.</div></div>
