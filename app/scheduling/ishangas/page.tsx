@@ -606,7 +606,7 @@ export default function IshangaScheduling() {
         </div>
         {tab === "cal" && keyOpen && (
           <div className="igkpop" role="dialog" aria-label="Key">
-            <div className="igkln"><span>Marked days: the sheet says something else.</span><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
+            <div className="igkln"><span><i className="igsym" aria-hidden="true" /> no request yet · dashed: request not confirmed · <i className="igsym on" aria-hidden="true" />: confirmed</span><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
             {usedLabels.length > 0 && <div className="igkhr"><b className="igkh">Programs shown</b>{hidN > 0 && <button type="button" className="iglk" onClick={() => setHide([])}>Show all programs</button>}</div>}
             <div className="igkchips">
               {usedLabels.map((l) => <button key={l.id} type="button" className="igchip" style={{ ["--c" as string]: l.colour }} aria-pressed={!hide.includes(l.name)} onClick={() => toggleProg(l.name)}><i />{l.name}</button>)}
@@ -655,15 +655,16 @@ export default function IshangaScheduling() {
                                 const sc = sheetChips.get(`${p.id}|${d}`) ?? null;
                                 const v = cellView(!!x, mk, !!sc);
                                 if (v === "none") return null;
-                                const nrqBtn = (src: "sheet" | "app") => ((src === "sheet" ? nrqMarks.sheet : nrqMarks.app).has(`${p.id}|${d}`) ? (
+                                // The symbols right after the program name: ● confirmed, ○ no request yet (a button). A day marked ≠ shows the ≠ line instead of ○.
+                                const nrqBtn = (src: "sheet" | "app") => (!mk && (src === "sheet" ? nrqMarks.sheet : nrqMarks.app).has(`${p.id}|${d}`) ? (
                                   <button type="button" className="ignrq" aria-label="No request yet" title="No request yet"
                                     onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
-                                    onClick={(e) => { e.stopPropagation(); setNrqAt({ tid: p.id, d, src }); }}><Ic n="fileplus" /></button>
+                                    onClick={(e) => { e.stopPropagation(); setNrqAt({ tid: p.id, d, src }); }}><i className="igsym" aria-hidden="true" /></button>
                                 ) : null);
+                                const first = (label: string, sym: React.ReactNode) => (sym ? <span className="chl"><b>{label}</b>{sym}</span> : <b>{label}</b>);
                                 const appChip = x ? (
                                   <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}`}>
-                                    {nrqBtn("app") ? <span className="chl"><b>{x.label}</b>{nrqBtn("app")}</span> : <b>{x.label}</b>}{x.place && <small>{x.place}</small>}
-                                    {x.status === "Confirmed" ? <svg className="ck" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5" /></svg> : <span className="pd" title="Planned" />}
+                                    {first(x.label, x.status === "Confirmed" ? <i className="igsym on" title="Confirmed" /> : nrqBtn("app"))}{x.place && <small>{x.place}</small>}
                                     {x.noRequest && <em className="nr">No request yet</em>}
                                   </div>
                                 ) : null;
@@ -671,7 +672,7 @@ export default function IshangaScheduling() {
                                 const sheetEl = sc ? (
                                   <div className="ch shc" style={{ ["--c" as string]: sc.colour } as React.CSSProperties}
                                     onClick={(e) => { e.stopPropagation(); if (sup.current) return; say(`From the sheet · synced ${lastSync ? fmtAt(lastSync.at) : ""}. Change it in the sheet.`); }}>
-                                    {nrqBtn("sheet") ? <span className="chl"><b>{sc.label}</b>{nrqBtn("sheet")}</span> : <b>{sc.label}</b>}{sc.place && <small>{sc.place}</small>}
+                                    {first(sc.label, nrqBtn("sheet"))}{sc.place && <small>{sc.place}</small>}
                                   </div>
                                 ) : null;
                                 if (v === "app") return appChip;

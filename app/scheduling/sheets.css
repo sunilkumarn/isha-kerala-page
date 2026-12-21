@@ -2601,7 +2601,16 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .igt .ch .chl{display:flex;align-items:center;justify-content:center;gap:2px;max-width:100%;min-width:0}
 .sch .igt .ch .chl b{min-width:0}
 .sch .igt .ignrq{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:none;color:inherit;cursor:pointer}
-.sch .igt .ignrq .ic{width:14px;height:14px;vertical-align:0}
 .sch .igt .ignrq:hover{filter:none;background:rgba(20,35,59,.08)}
 .sch .igt .ignrq:active{transform:none}
 .sch .igt .ignrq:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+
+/* Ishanga Calendar: the chip symbols, right after the program name. ● confirmed, ○ no request yet. The accent blue; chips stay light in dark mode,
+   so on a chip it is the light-theme accent. No tick or planned dot any more: an unconfirmed plan is only its dashed outline. */
+.sch .igt .ch{padding-right:8px}
+.sch .igt .ch .ck,.sch .igt .ch .pd{display:none}
+.sch .igsym{display:inline-block;flex:none;width:11px;height:11px;border-radius:50%;border:1.7px solid var(--ac);box-sizing:border-box;vertical-align:-1px}
+.sch .igsym.on{background:var(--ac)}
+.sch .igt .ch .igsym{margin-left:3px}
+@media(prefers-color-scheme:dark){.sch .igt .ch{--ac:#1A4D9E}}
+.sch .igt .ch .ignrq .igsym{margin-left:0}
