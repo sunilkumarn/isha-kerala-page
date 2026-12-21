@@ -303,17 +303,28 @@ export const NEUTRAL_CHIP = "#E6E6E6";
 
 export type SheetChip = { label: string; place: string; colour: string; matched: boolean };
 
+/** A centre as the app names it: the optional short name (cities.short_name), else its full name. */
+export type CityName = { name: string; short_name?: string | null };
+
+/** How a sheet place is shown everywhere (calendar, details, messages): mapped to a centre, the centre's short name if set, else its name;
+ *  "Not a centre", ignored or not mapped yet, the sheet's own text. */
+export function placeText(raw: string, places: PlaceMap, cities: Record<string, CityName>): string {
+  const t = raw.trim();
+  if (!t) return "";
+  const pm = places[placeKey(t)];
+  const c = pm && pm.kind === "centre" && pm.city_id ? cities[pm.city_id] : undefined;
+  return c ? (c.short_name ?? "").trim() || c.name : t;
+}
+
 /** A sheet entry as a plan chip. Line 1: the matched plan label's own name, or the raw sheet text (neutral grey) when it matches none.
- *  Line 2: the place, as the centre's own name when mapped to a centre; the sheet's text when "Not a centre", ignored or not mapped yet.
- *  Null for a blank entry. */
-export function sheetChip(e: { program_text: string; place_text: string } | null | undefined, labels: { name: string; colour: string }[], places: PlaceMap, cityNames: Record<string, string>): SheetChip | null {
+ *  Line 2: the place, by placeText. Null for a blank entry. */
+export function sheetChip(e: { program_text: string; place_text: string } | null | undefined, labels: { name: string; colour: string }[], places: PlaceMap, cities: Record<string, CityName>): SheetChip | null {
   if (!e) return null;
   const prog = e.program_text.trim(), rawPlace = e.place_text.trim();
   if (!prog && !rawPlace) return null;
   const name = prog ? matchLabel(prog, labels.map((l) => l.name)) : null;
   const lab = name ? labels.find((l) => l.name === name) : undefined;
-  const pm = rawPlace ? places[placeKey(rawPlace)] : undefined;
-  const place = pm && pm.kind === "centre" && pm.city_id && cityNames[pm.city_id] ? cityNames[pm.city_id] : rawPlace;
+  const place = placeText(rawPlace, places, cities);
   if (!prog) return { label: place, place: "", colour: NEUTRAL_CHIP, matched: false };
   return { label: lab ? lab.name : prog, place, colour: lab ? lab.colour : NEUTRAL_CHIP, matched: !!lab };
 }
@@ -323,4 +334,47 @@ export function sheetChip(e: { program_text: string; place_text: string } | null
 export function cellView(hasApp: boolean, mark: DayMark | null | undefined, hasSheet: boolean): "none" | "app" | "sheet" | "both" | "missing" {
   if (hasApp) return !mark ? "app" : mark.kind === "differs" && hasSheet ? "both" : "missing";
   return hasSheet ? "sheet" : "none";
+}
+
+// ---------- Words for the sync's messages and the details strip ----------
+
+export type ShowCtx = { labelNames: string[]; places: PlaceMap; cities: Record<string, CityName> };
+
+/** An entry in words: the plan label's own name (or the sheet text) "at" the place by placeText. Empty for a blank entry. */
+export function entryWords(e: { program: string; place: string } | null | undefined, ctx: ShowCtx): string {
+  if (!e) return "";
+  const p = e.program.trim();
+  const label = p ? matchLabel(p, ctx.labelNames) ?? p : "";
+  const place = placeText(e.place, ctx.places, ctx.cities);
+  return label && place ? `${label} at ${place}` : label || place;
+}
+
+/** One change in words: "was not planned in the app" when there was no entry before, "now not planned in the sheet" when it became blank. */
+export function changeWords(c: Pick<Change, "was" | "now">, ctx: ShowCtx): string {
+  const was = entryWords(c.was, ctx), now = entryWords(c.now, ctx);
+  return `${was ? `was ${was}` : "was not planned in the app"}, ${now ? `now ${now}` : "now not planned in the sheet"}`;
+}
+
+/** " (Mavelikara is a different centre)" only when the new place is mapped to a real centre other than the request's. Nothing for "Not a centre". */
+export function centreRemark(now: { place: string } | null | undefined, requestCityId: string, ctx: ShowCtx): string {
+  const t = now?.place.trim() ?? "";
+  const pm = t ? ctx.places[placeKey(t)] : undefined;
+  if (!pm || pm.kind !== "centre" || !pm.city_id || pm.city_id === requestCityId) return "";
+  return ` (${placeText(t, ctx.places, ctx.cities)} is a different centre)`;
+}
+
+/** Dates as runs of consecutive days: "6–12 Jan", "30 Dec–5 Jan", "3 Jan", separate runs joined by commas. */
+export function dateRuns(dates: string[]): string {
+  const ds = Array.from(new Set(dates)).sort();
+  const ms = (d: string) => { const [y, m, x] = d.split("-").map(Number); return Date.UTC(y, m - 1, x); };
+  const runs: [string, string][] = [];
+  for (const d of ds) {
+    const last = runs[runs.length - 1];
+    if (last && ms(d) - ms(last[1]) === 86400000) last[1] = d; else runs.push([d, d]);
+  }
+  return runs.map(([a, b]) => {
+    if (a === b) return dayMon(a);
+    const [, ma] = a.split("-"), [, mb] = b.split("-");
+    return ma === mb && a.slice(0, 4) === b.slice(0, 4) ? `${+a.slice(8)}–${dayMon(b)}` : `${dayMon(a)}–${dayMon(b)}`;
+  }).join(", ");
 }

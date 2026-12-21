@@ -4,8 +4,8 @@ import { readTab, sheetClientEmail } from "@/lib/googleSheets";
 import { SHEET_ERROR, caller, canSync, todayIst } from "@/lib/ishangaServer";
 import { ACTIVE_STATUSES, labelForRequest, onCalendar } from "@/lib/scheduling";
 import {
-  compareDay, dayMon, describeChange, diffEntries, fingerprint, fingerprintChanges, parseEntries, placeKey, readColumns,
-  type Change, type Layout, type PlaceKind, type PlaceMap, type SheetEntry,
+  centreRemark, changeWords, compareDay, dateRuns, diffEntries, fingerprint, fingerprintChanges, parseEntries, placeKey, readColumns,
+  type CityName, type Layout, type PlaceKind, type PlaceMap, type SheetEntry, type ShowCtx,
 } from "@/lib/ishangaSheet";
 
 // Sync now. "plan" reads the sheet and says what would change; "apply" does it, only if the sheet still gives the same plan.
@@ -40,6 +40,16 @@ export async function POST(req: Request) {
   if (!set?.sheet_id || !set.structure_fingerprint || !set.names_row || !set.subheader_row) return fail("The mapping has not been confirmed yet. An admin needs to read the columns and confirm the mapping.", 409);
   const teachers = new Map(((tq.data ?? []) as Teacher[]).map((t) => [t.id, t]));
   const places = new Map(((pm.data ?? []) as { place_key: string; kind: PlaceKind; city_id: string | null }[]).map((p) => [p.place_key, p]));
+  // Plan labels (their own names in messages) and centres with their optional short names (before SQL 172, names only).
+  const [pl, cq] = await Promise.all([
+    db.from("plan_labels").select("label, program_name, days, language"),
+    db.from("cities").select("id, name, short_name").then(async (x) => (x.error ? await db.from("cities").select("id, name") : x)),
+  ]);
+  const labels = ((pl.data ?? []) as { label: string; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({ name: x.label, program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" }));
+  const labelNames = labels.map((l) => l.name);
+  const placeObj: PlaceMap = Object.fromEntries(Array.from(places, ([k, v]) => [k, { kind: v.kind, city_id: v.city_id }]));
+  const cities: Record<string, CityName> = Object.fromEntries(((cq.data ?? []) as { id: string; name: string; short_name?: string | null }[]).map((x) => [x.id, { name: x.name, short_name: x.short_name ?? null }]));
+  const ctx: ShowCtx = { labelNames, places: placeObj, cities };
 
   // 1) Re-read the sheet; stop before anything is written if its layout is not the one confirmed.
   let g;
@@ -67,6 +77,7 @@ export async function POST(req: Request) {
     if ((r.data ?? []).length < 1000) break;
   }
   const diff = diffEntries(stored, entries, dates, ids);
+  // Places not mapped yet: shown as the sheet's own text (placeText gives the raw text for an unmapped place).
   const unmatched = Array.from(new Map(entries.filter((e) => e.place_text && !places.has(placeKey(e.place_text))).map((e) => [placeKey(e.place_text), e.place_text])).values()).sort();
 
   // 4) Requests already assigned to these Ishangas on the changed dates (programs the app schedules itself are left out).
@@ -76,15 +87,11 @@ export async function POST(req: Request) {
   if (diff.changes.length) {
     const changedIds = Array.from(new Set(diff.changes.map((x) => x.teacher_id)));
     const last = diff.changes[diff.changes.length - 1].entry_date;
-    const [rq, ps, pl] = await Promise.all([
+    const [rq, ps] = await Promise.all([
       db.from("requests").select("id, program_name, start_date, end_date, language, teacher_id, city_id, details, cities(name)").in("teacher_id", changedIds).in("status", ACTIVE_STATUSES).lte("start_date", last).or(`end_date.gte.${today},and(end_date.is.null,start_date.gte.${today})`).limit(2000),
       db.from("program_setup").select("name, scheduled_in_app"),
-      db.from("plan_labels").select("label, program_name, days, language"),
     ]);
     if (rq.error) return fail(rq.error.message, 500);
-    const labels = ((pl.data ?? []) as { label: string; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({ name: x.label, program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" }));
-    const labelNames = labels.map((l) => l.name);
-    const placeObj: PlaceMap = Object.fromEntries(Array.from(places, ([k, v]) => [k, { kind: v.kind, city_id: v.city_id }]));
     const inApp = new Set(((ps.data ?? []) as { name: string; scheduled_in_app?: boolean | null }[]).filter((x) => x.scheduled_in_app).map((x) => x.name));
     for (const r of (rq.data ?? []) as unknown as Req[]) {
       if (!r.start_date || inApp.has(r.program_name) || inApp.has(base(r.program_name))) continue;
@@ -94,18 +101,13 @@ export async function POST(req: Request) {
         && !!compareDay({ sheet: x.now ? { program_text: x.now.program, place_text: x.now.place } : null, covered: true, expectedLabel: expected, appCityId: r.city_id, labelNames, places: placeObj }));
       if (!mine.length) continue;
       const who = teachers.get(r.teacher_id)?.name ?? "The Ishanga";
-      const at = String(r.details?.place ?? "").trim() || r.cities?.name || "the centre";
-      const verdict = (x: Change) => {
-        const p = x.now?.place ? places.get(placeKey(x.now.place)) : undefined;
-        if (!p || !x.now?.place) return "";
-        if (p.kind === "not_a_centre") return ` (${x.now.place} is not a centre)`;
-        if (p.kind === "centre" && p.city_id && p.city_id !== r.city_id) return ` (${x.now.place} is a different centre)`;
-        return "";
-      };
-      // One line per kind of change, with its dates: "Swami: was Pandalam, now IYC (IYC is not a centre) on 3 Jan, 4 Jan".
+      const centre = cities[r.city_id] ? (cities[r.city_id].short_name ?? "").trim() || cities[r.city_id].name : r.cities?.name ?? "";
+      const at = String(r.details?.place ?? "").trim() || centre || "the centre";
+      // One line per kind of change, its dates as runs: "Bhadra S: was not planned in the app, now IEP/Mal 7days at Mavelikara (Mavelikara is a different centre) on 6–12 Jan".
+      // A different-centre remark only for a real centre other than the request's; nothing for places that are not a centre.
       const groups = new Map<string, string[]>();
-      for (const x of mine) { const k = describeChange(x) + verdict(x); groups.set(k, [...(groups.get(k) ?? []), dayMon(x.entry_date)]); }
-      notes.push({ request_id: r.id, title: `${base(r.program_name)} · ${r.cities?.name ?? ""}`, teacher: who, lines: Array.from(groups, ([k, d]) => `${who}: ${k} on ${d.join(", ")} (request at ${at}, ${base(r.program_name)})`) });
+      for (const x of mine) { const k = changeWords(x, ctx) + centreRemark(x.now, r.city_id, ctx); groups.set(k, [...(groups.get(k) ?? []), x.entry_date]); }
+      notes.push({ request_id: r.id, title: `${base(r.program_name)} · ${centre}`, teacher: who, lines: Array.from(groups, ([k, d]) => `${who}: ${k} on ${dateRuns(d)} (request at ${at}, ${base(r.program_name)})`) });
     }
   }
 
@@ -113,7 +115,7 @@ export async function POST(req: Request) {
   const changedDays = new Set(diff.changes.map((x) => x.entry_date)).size;
   const plan = {
     key, changedDays, changes: diff.changes.length, skipped, unmatched,
-    lines: diff.changes.slice(0, 300).map((x) => ({ who: teachers.get(x.teacher_id)?.name ?? "", date: x.entry_date, text: describeChange(x) })),
+    lines: diff.changes.slice(0, 300).map((x) => ({ who: teachers.get(x.teacher_id)?.name ?? "", date: x.entry_date, text: changeWords(x, ctx) })),
     requests: notes,
   };
   if (!apply) return NextResponse.json({ plan });

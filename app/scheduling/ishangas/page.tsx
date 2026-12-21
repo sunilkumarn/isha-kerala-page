@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar } from "@/lib/scheduling";
-import { cellView, compareDay, entryText, sheetChip, type DayMark, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { cellView, compareDay, entryWords, sheetChip, type CityName, type DayMark, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { invalidate } from "@/lib/refcache";
@@ -73,7 +73,7 @@ export default function IshangaScheduling() {
   const [lastSync, setLastSync] = useState<{ at: string; by_name: string; age: number } | null>(null);   // age: whole days since the sync, worked out when loaded
   const [coveredTo, setCoveredTo] = useState("");      // the last date with any sheet entry in view: blanks after it are not "missing"
   const [cityIds, setCityIds] = useState<Map<string, string>>(new Map());
-  const [cityNames, setCityNames] = useState<Record<string, string>>({});   // a mapped sheet place shows the centre's own name
+  const [cityNames, setCityNames] = useState<Record<string, CityName>>({});   // a mapped sheet place shows the centre's short name, else its name
   const [markAt, setMarkAt] = useState<{ tid: string; d: string } | null>(null);   // the marked day whose details show in the strip
   const [assignedBy, setAssignedBy] = useState<string | null>(null);
   const [diffOnly, setDiffOnly] = useState(false);       // only the days with differences
@@ -140,7 +140,8 @@ export default function IshangaScheduling() {
       supabase.from("plan_labels").select("id, label, colour, kind, default_days, program_name, days, language").order("label"),
       supabase.from("teacher_plans").select("id, teacher_id, label_id, start_date, end_date, place, status").lte("start_date", last),
       supabase.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, city_id, place:details->>place, cities(name)").not("teacher_id", "is", null).in("status", ACTIVE_STATUSES).lte("start_date", last).limit(2000),
-      supabase.from("cities").select("id, name").order("name"),
+      // The optional short name (SQL 172); before it exists, names only.
+      supabase.from("cities").select("id, name, short_name").order("name").then(async (x) => (x.error ? await supabase.from("cities").select("id, name").order("name") : x)),
       supabase.from("plan_log").select("id, at, by_email, kind, text").order("at", { ascending: false }).limit(200),
       supabase.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", today).lte("entry_date", last).order("entry_date").limit(5000),
       supabase.from("ishanga_calendar_sync_log").select("at, by_name").eq("kind", "sync").order("at", { ascending: false }).limit(1),
@@ -154,7 +155,7 @@ export default function IshangaScheduling() {
     setReqs(((r.data ?? []) as unknown as Req[]).filter((x) => x.start_date && endOf(x.start_date, x.end_date) >= today));
     setPlaces(((c.data ?? []) as { name: string }[]).map((x) => x.name));
     setCityIds(new Map(((c.data ?? []) as { id: string; name: string }[]).map((x) => [x.name.trim().toLowerCase(), x.id])));
-    setCityNames(Object.fromEntries(((c.data ?? []) as { id: string; name: string }[]).map((x) => [x.id, x.name])));
+    setCityNames(Object.fromEntries(((c.data ?? []) as { id: string; name: string; short_name?: string | null }[]).map((x) => [x.id, { name: x.name, short_name: x.short_name ?? null }])));
     setLog((g.data ?? []) as Log[]);
     // The sheet is optional: before the sync exists (or if it cannot be read) the calendar shows only the app's own items.
     const rows = se.error ? [] : ((se.data ?? []) as ({ teacher_id: string; entry_date: string } & SheetCell)[]);
@@ -396,7 +397,7 @@ export default function IshangaScheduling() {
       <div className="igdet" role="status">
         <div className="bd">
           <b>{who.name} · {short(markAt.d)} · {mk.kind === "missing" ? "Not in the sheet" : `Differs on ${[mk.label ? "the program" : "", mk.place ? "the place" : ""].filter(Boolean).join(" and ")}`}</b>
-          <span>Sheet: {sh && sheetLine(sh) ? entryText({ program: sh.program_text, place: sh.place_text }) : "blank"}. App: {txt(x)}, {what}.</span>
+          <span>Sheet: {sh && sheetLine(sh) ? entryWords({ program: sh.program_text, place: sh.place_text }, { labelNames: labels.map((l) => l.name), places: placeMap, cities: cityNames }) : "not planned"}. App: {txt(x)}, {what}.</span>
           <span className="mut">
             {lastSync ? `Sheet synced ${fmtAt(lastSync.at)}` : ""}
             {x.req ? <> · Assigned by {assignedBy === null ? "…" : assignedBy || "not recorded"} · <Link href={`/scheduling/${x.req.id}`}>Open request</Link></>

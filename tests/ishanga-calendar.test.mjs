@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  cellView, compareDay, matchLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  cellView, centreRemark, changeWords, compareDay, dateRuns, entryWords, placeText, matchLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -218,7 +218,7 @@ test("labelForRequest: by program, language and days; the only label otherwise",
 // ---------- How a sheet entry is drawn ----------
 const chipLabels = [{ name: "IEP/Mal 7days", colour: "#D9EAD3" }, { name: "Training", colour: "#FFD6A5" }];
 const chipPlaces = { pandalam: { kind: "centre", city_id: "P" }, iyc: { kind: "not_a_centre", city_id: null }, online: { kind: "ignore", city_id: null } };
-const names = { P: "Pandalam Town" };
+const names = { P: { name: "Pandalam Town" } };
 const chip = (program_text, place_text) => sheetChip({ program_text, place_text }, chipLabels, chipPlaces, names);
 
 test("chip line 1: the plan label's own name and colour, or the raw text in neutral grey", () => {
@@ -249,4 +249,45 @@ test("dedupe: when the app and the sheet agree only the app chip shows", () => {
   assert.equal(cellView(false, null, true), "sheet");
   assert.equal(cellView(false, null, false), "none");
   assert.equal(cellView(true, null, false), "app");
+});
+
+// ---------- Short centre names and the notification wording ----------
+const showPlaces = {
+  pandalam: { kind: "centre", city_id: "P" }, mavelikara: { kind: "centre", city_id: "M" },
+  iyc: { kind: "not_a_centre", city_id: null }, online: { kind: "not_a_centre", city_id: null },
+};
+const showCities = { P: { name: "Pandalam Town", short_name: "Pandalam" }, M: { name: "Mavelikara", short_name: null } };
+const ctx = { labelNames: ["IEP/Mal 7days", "Training"], places: showPlaces, cities: showCities };
+
+test("place display: centre short name, else centre name, else the sheet's own text", () => {
+  assert.equal(placeText("PANDALAM", showPlaces, showCities), "Pandalam");
+  assert.equal(placeText("Mavelikara", showPlaces, showCities), "Mavelikara");
+  assert.equal(placeText("Mavelikara", showPlaces, { M: { name: "Mavelikara", short_name: "  " } }), "Mavelikara");
+  assert.equal(placeText("IYC", showPlaces, showCities), "IYC");          // not a centre
+  assert.equal(placeText("Kanghangad", showPlaces, showCities), "Kanghangad");   // not mapped yet
+  assert.equal(sheetChip({ program_text: "Training", place_text: "Pandalam" }, chipLabels, showPlaces, showCities).place, "Pandalam");
+});
+
+test("date ranges: consecutive days as a range, separate runs by commas", () => {
+  assert.equal(dateRuns(["2026-01-08", "2026-01-06", "2026-01-07", "2026-01-09", "2026-01-10", "2026-01-11", "2026-01-12"]), "6–12 Jan");
+  assert.equal(dateRuns(["2025-12-30", "2025-12-31", "2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05"]), "30 Dec–5 Jan");
+  assert.equal(dateRuns(["2026-01-03"]), "3 Jan");
+  assert.equal(dateRuns(["2026-01-03", "2026-01-04", "2026-01-09", "2026-01-12", "2026-01-13"]), "3–4 Jan, 9 Jan, 12–13 Jan");
+});
+
+test("change words: not planned in the app / in the sheet, label's own name, place rule", () => {
+  assert.equal(changeWords({ was: null, now: { program: "iep/mal 7days", place: "Mavelikara" } }, ctx), "was not planned in the app, now IEP/Mal 7days at Mavelikara");
+  assert.equal(changeWords({ was: { program: "Training", place: "Pandalam" }, now: null }, ctx), "was Training at Pandalam, now not planned in the sheet");
+  assert.equal(changeWords({ was: { program: "IEP/Mal 7days", place: "pandalam" }, now: { program: "Committee", place: "IYC" } }, ctx), "was IEP/Mal 7days at Pandalam, now Committee at IYC");
+  assert.equal(entryWords({ program: "", place: "Pandalam" }, ctx), "Pandalam");
+});
+
+test("remark: only for a mapped centre that differs from the request's centre", () => {
+  assert.equal(centreRemark({ program: "x", place: "Mavelikara" }, "P", ctx), " (Mavelikara is a different centre)");
+  assert.equal(centreRemark({ program: "x", place: "Pandalam" }, "M", ctx), " (Pandalam is a different centre)");
+  assert.equal(centreRemark({ program: "x", place: "Pandalam" }, "P", ctx), "");   // same centre
+  assert.equal(centreRemark({ program: "x", place: "IYC" }, "P", ctx), "");        // not a centre
+  assert.equal(centreRemark({ program: "x", place: "Online" }, "P", ctx), "");
+  assert.equal(centreRemark({ program: "x", place: "Kanghangad" }, "P", ctx), "");  // not mapped
+  assert.equal(centreRemark(null, "P", ctx), "");
 });
