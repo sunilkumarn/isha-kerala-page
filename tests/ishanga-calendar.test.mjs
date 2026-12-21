@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, matchMark, requestMatches, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -592,4 +592,38 @@ test("regression: a label with no programme (Satsang (Online)) never gets a mark
   assert.equal(m.size, 0);
   const chip = sheetChip({ program_text: "Satsang", place_text: "Online" }, labels, {}, {});
   assert.equal(openCircles({ cells: new Map(), marks: new Map(), sheetChips: new Map([["BS|2027-01-10", chip]]), labels, onCal: () => true, requests: [], active: ACTIVE, inApp: () => false, today: "2027-01-01", cityIds: new Map(), cities: {} }).size, 0);
+});
+
+// ---------- The card's requests: what tapping a matched sheet or app plan card opens ----------
+const ids = (m) => cardRequests(m).map((r) => r.id);
+
+test("card requests: a sheet card ◐ with one request opens that request", () => {
+  const m = mvMatch([mvReq()]).get("BS|2027-01-08");
+  assert.deepEqual(ids(m), ["mv"]);
+  assert.equal(matchMark(m, "BS"), "half");
+});
+
+test("card requests: two active requests for the same run list both, newest first", () => {
+  const reqs = [mvReq({ id: "old", created_at: "2026-11-02T10:00:00Z" }), mvReq({ id: "new", created_at: "2026-12-01T09:00:00Z" }), mvReq({ id: "gone", status: "Cancelled", created_at: "2026-12-10T09:00:00Z" })];
+  assert.deepEqual(ids(mvMatch(reqs).get("BS|2027-01-10")), ["new", "old"]);   // a cancelled request is never listed
+});
+
+test("card requests: assigned here ●, assigned elsewhere ≠, each opens its request; ○ opens nothing", () => {
+  assert.deepEqual(ids(mvMatch([mvReq({ teacher_id: "BS" })]).get("BS|2027-01-08")), ["mv"]);
+  const el = mvMatch([mvReq({ teacher_id: "EB" })]).get("BS|2027-01-08");
+  assert.equal(matchMark(el, "BS"), "neq");
+  assert.deepEqual(ids(el), ["mv"]);
+  assert.deepEqual(ids(mvMatch([]).get("BS|2027-01-08")), []);
+  assert.deepEqual(cardRequests(undefined), []);
+});
+
+test("card requests: an app plan ◐ opens the request; an app plan and a sheet run on one day give one list", () => {
+  const plans = [{ teacher_id: "BS", label_id: "ie", start_date: "2027-01-06", end_date: "2027-01-12", place: "Mavelikara" }];
+  const run = (sheet, reqs) => requestMatches({ plans, sheet, labels: ML, places: MV, cityIds: new Map([["mavelikara", "MV"]]), reqs, reqLabel: fitFor, from: "2027-01-01", to: "2027-03-01", active: ACTIVE });
+  const app = run(new Map(), [mvReq()]).get("BS|2027-01-07");
+  assert.equal(matchMark(app, "BS"), "half");
+  assert.deepEqual(ids(app), ["mv"]);
+  const both = run(mvSheet(), [mvReq({ created_at: "2026-12-01T00:00:00Z" }), mvReq({ id: "mv2", teacher_id: "BS", created_at: "2026-11-01T00:00:00Z" })]).get("BS|2027-01-07");
+  assert.deepEqual(ids(both), ["mv", "mv2"]);   // each request once, newest first
+  assert.equal(matchMark(both, "BS"), "full");  // the mark still prefers the one assigned here
 });

@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { centreLabel, creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, progTitle, isoAddDays, type RequestRow } from "@/lib/scheduling";
+import { centreLabel, creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, progTitle, isoAddDays, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { HeadExpected, HeadTop } from "./headBits";
@@ -233,7 +233,7 @@ function Home() {
   const load = useCallback(async () => {
     const cols = slim
       ? "id, city_id, program_name, status, start_date, end_date, language, teacher_id, created_at, updated_at, sender:details->>sender, place:details->>place, otherName:details->>otherName, vc:details->venueChange, cc:details->contactChange, cxr:details->>cxReason, cities(name)"
-      : "id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, pincode, google_maps_url, name_ml, address_ml, ml_source), teachers(name)";
+      : REQUEST_COLS;
     // The three reads do not depend on each other, so they go out together. Program setup rarely changes, so it comes from the cache.
     let reqQ = supabase.from("requests").select(cols).order("start_date", { ascending: true, nullsFirst: false }).limit(1000);
     if (!showPast) {

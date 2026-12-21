@@ -604,7 +604,9 @@ export function runFitsRequest(run: PlanRun, r: FitReq, reqLabel: FitLabel | nul
   return centre && run.start <= (r.end_date ?? r.start_date) && run.end >= r.start_date && labelStandsFor(run.label, r, reqLabel);
 }
 
-export type RunMatch<R> = { req: R; other: string | null };
+/** req: the one request whose mark the chip shows (assigned here first, then unassigned, then assigned elsewhere).
+ *  all: every active request that stands for this day (the card opens these), in no particular order: see cardRequests. */
+export type RunMatch<R> = { req: R; other: string | null; all: R[] };
 
 /** For the calendar and the dashboard (one function, so their numbers agree): every Ishanga-day ("<teacher_id>|<date>") inside an app plan or a
  *  sheet run that an active request stands for. other is the Ishanga the request is assigned to when that is someone else (the chip shows ≠);
@@ -624,13 +626,23 @@ export function requestMatches<R extends FitReq, L extends FitLabel & { id: stri
   for (const run of runs) {
     const fits = o.reqs.filter((r) => o.active.includes((r as { status?: string }).status ?? "") && runFitsRequest(run, r, rl.get(r.id) ?? null));
     if (!fits.length) continue;
-    const best = fits.map((r) => ({ req: r, other: r.teacher_id && r.teacher_id !== run.teacher_id ? r.teacher_id : null })).sort((a, b) => rank(a, run.teacher_id) - rank(b, run.teacher_id))[0];
+    const best = fits.map((r) => ({ req: r, other: r.teacher_id && r.teacher_id !== run.teacher_id ? r.teacher_id : null, all: fits })).sort((a, b) => rank(a, run.teacher_id) - rank(b, run.teacher_id))[0];
     for (let d = run.start < o.from ? o.from : run.start; d <= (run.end > o.to ? o.to : run.end); d = addDays(d, 1)) {
       const k = `${run.teacher_id}|${d}`, had = out.get(k);
-      if (!had || rank(best, run.teacher_id) < rank(had, run.teacher_id)) out.set(k, best);
+      if (!had) { out.set(k, best); continue; }
+      // An app plan and a sheet run on the same day: one list of requests, the better mark.
+      const all = had.all.concat(fits.filter((r) => !had.all.includes(r)));
+      out.set(k, { ...(rank(best, run.teacher_id) < rank(had, run.teacher_id) ? best : had), all });
     }
   }
   return out;
+}
+
+/** The requests a card opens when tapped (a plan or sheet chip that requestMatches matched): every active request that stands for that day,
+ *  newest request first (created_at), so desktop and phone list them in the same order. None when nothing matched. */
+export function cardRequests<R extends { id: string; created_at?: string | null }>(m: { all: R[] } | null | undefined): R[] {
+  if (!m) return [];
+  return [...m.all].sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "") || a.id.localeCompare(b.id));
 }
 
 /** The request panel's "Planned for this" list: the plan runs a request stands for, one per Ishanga (an app plan and a sheet run that agree count once,

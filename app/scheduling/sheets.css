@@ -2757,3 +2757,32 @@ html:has(.sch){scrollbar-gutter:stable}
 }
 /* ◐: a request has arrived for this plan but nobody is assigned yet. Same ring as ○ and ●, the left half filled. */
 .sch .igsym.half{background:linear-gradient(90deg,var(--ac) 50%,transparent 50%)}
+
+/* Ishanga Calendar: the request view. The plan drawer's frame (.igdr) around the dashboard's request panel; its own class, so the plan drawer's
+   rules (.igdr .info, .igdr .lb, …) never reach the panel. Phones: a full screen with ‹ back, as the plan drawer. */
+.sch .igrqd{position:fixed;top:0;right:0;bottom:0;width:clamp(480px,40vw,600px);max-width:100%;background:var(--card);z-index:21;box-shadow:0 10px 40px rgba(10,25,50,.28);display:flex;flex-direction:column;border-radius:14px 0 0 14px}
+.sch .igrqd>.dh{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 22px;border-bottom:1px solid var(--line)}
+.sch .igrqd>.dh h2{margin:0;font-size:18px;font-weight:700}
+.sch .igrqd>.dh .x{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0;min-height:0;flex:none;cursor:pointer}
+.sch .igrqd>.dh .x:hover{background:var(--chip);border-color:var(--ac)}
+.sch .igrqd>.dh .x:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.sch .igrqd>.dh .x .bk{display:none}
+.sch .igrqd>.rb{flex:1;overflow:auto;padding:12px 16px 16px}
+.sch .igrqd>.rb>.rq{margin-top:0}
+.sch .igrqd .igrqfrom{color:var(--mut);font-size:12.5px;line-height:1.45;margin:0 2px 10px}
+.sch .igrqd .igrqfrom .iglk{font-size:12.5px;color:var(--mut)}
+.sch .igrqd .igrqall{display:inline-block;margin:0 2px 10px}
+.sch .igrqd .igrql{display:flex;flex-direction:column;gap:8px}
+.sch .igrqd .igrql button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;min-height:0;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.sch .igrqd .igrql button:hover{border-color:var(--ac);background:var(--chip)}
+.sch .igrqd .igrql button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.sch .igrqd .igrql small{color:var(--mut);font-size:12.5px}
+@media(max-width:719px){
+  .sch .igrqd{left:0;width:100%;border-radius:0;z-index:130}
+  .sch .igrqd>.dh{flex-direction:row-reverse;justify-content:flex-end;gap:6px;padding:8px 10px;background:var(--bar);color:var(--bar-ink)}
+  .sch .igrqd>.dh h2{font-size:16px;color:inherit}
+  .sch .igrqd>.dh .x{width:44px;height:44px;border:0;background:transparent;color:inherit}
+  .sch .igrqd>.dh .x .cx{display:none}
+  .sch .igrqd>.dh .x .bk{display:block}
+  .sch .igrqd>.rb{padding:10px 10px calc(16px + env(safe-area-inset-bottom,0px))}
+}
