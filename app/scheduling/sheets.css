@@ -2572,7 +2572,7 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* The details of a marked day: a strip under the grid (desktop), at the bottom of the screen (phones). */
 .sch .igdet{display:flex;gap:10px;align-items:flex-start;margin-top:8px;padding:8px 10px 8px 12px;border:1px solid var(--line);border-left:2px solid var(--text-primary);border-radius:10px;background:var(--card);font-size:13px}
-.sch .igdet .bd{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sch .igdet .bd{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;margin:0;padding:0;border-radius:0;background:none;font-size:inherit}   /* not the shared .bd badge */
 .sch .igdet a{color:var(--ink);font-weight:600}
 
 @media(max-width:719px){
@@ -2648,3 +2648,10 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .igt .ch .chn>.igsym{right:5px;top:calc(4px + (1.25em - 11px) / 2)}
   .sch .igt .ch .chn>.ignrq{right:2.5px;top:calc(4px + (1.25em - 16px) / 2)}
 }
+
+/* Ishanga Calendar: "not in the sheet" shows only a "≠" in the chip's right padding, where the dot would be (16px button, glyph centred at right 6px). */
+.sch .igt .ch .chn>.igneqi{position:absolute;right:3.5px;top:calc(5px + (1.25em - 16px) / 2);display:flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:none;color:inherit;font-family:inherit;font-weight:700;font-size:13px;line-height:1;cursor:pointer}
+.sch .igt .ch .chn>.igneqi:hover{filter:none;background:rgba(20,35,59,.08)}
+.sch .igt .ch .chn>.igneqi:active{transform:none}
+.sch .igt .ch .chn>.igneqi:focus-visible{outline:2px solid var(--ac);outline-offset:0}
+@media(max-width:719px){.sch .igt .ch .chn>.igneqi{right:2.5px;top:calc(4px + (1.25em - 16px) / 2)}}

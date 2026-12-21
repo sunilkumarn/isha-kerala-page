@@ -435,8 +435,19 @@ export default function IshangaScheduling() {
     return (
       <div className="igdet" role="status">
         <div className="bd">
-          <b>{who.name} · {short(markAt.d)} · {mk.kind === "missing" ? "Not in the sheet" : `Differs on ${[mk.label ? "the program" : "", mk.place ? "the place" : ""].filter(Boolean).join(" and ")}`}</b>
-          <span>Sheet: {sh && sheetLine(sh) ? entryWords({ program: sh.program_text, place: sh.place_text }, { labelNames: labels.map((l) => l.name), places: placeMap, cities: cityNames }) : "not planned"}. App: {txt(x)}, {what}.</span>
+          {mk.kind === "missing" ? (
+            <>
+              <b>Not in the sheet</b>
+              <span>{who.name} · {short(markAt.d)}</span>
+              <span>Sheet: nothing planned</span>
+              <span>App: {x.place ? `${x.label} · ${x.place}` : x.label}, {what}</span>
+            </>
+          ) : (
+            <>
+              <b>{who.name} · {short(markAt.d)} · {`Differs on ${[mk.label ? "the program" : "", mk.place ? "the place" : ""].filter(Boolean).join(" and ")}`}</b>
+              <span>Sheet: {sh && sheetLine(sh) ? entryWords({ program: sh.program_text, place: sh.place_text }, { labelNames: labels.map((l) => l.name), places: placeMap, cities: cityNames }) : "not planned"}. App: {txt(x)}, {what}.</span>
+            </>
+          )}
           <span className="mut">
             {lastSync ? `Sheet synced ${fmtAt(lastSync.at)}` : ""}
             {x.req ? <> · Assigned by {assignedBy === null ? "…" : assignedBy || "not recorded"} · <Link href={`/scheduling/${x.req.id}`}>Open request</Link></>
@@ -614,7 +625,7 @@ export default function IshangaScheduling() {
         </div>
         {tab === "cal" && keyOpen && (
           <div className="igkpop" role="dialog" aria-label="Key">
-            <div className="igkln"><span><i className="igsym" aria-hidden="true" /> no request yet · dashed: request not confirmed · <i className="igsym on" aria-hidden="true" />: confirmed</span><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
+            <div className="igkln"><span>≠: the sheet says something else, or nothing<br /><i className="igsym" aria-hidden="true" /> no request yet · dashed: request not confirmed · <i className="igsym on" aria-hidden="true" />: confirmed</span><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
             {usedLabels.length > 0 && <div className="igkhr"><b className="igkh">Programs shown</b>{hidN > 0 && <button type="button" className="iglk" onClick={() => setHide([])}>Show all programs</button>}</div>}
             <div className="igkchips">
               {usedLabels.map((l) => <button key={l.id} type="button" className="igchip" style={{ ["--c" as string]: l.colour }} aria-pressed={!hide.includes(l.name)} onClick={() => toggleProg(l.name)}><i />{l.name}</button>)}
@@ -654,7 +665,7 @@ export default function IshangaScheduling() {
                           return (
                             <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${filled ? " igfl" : ""}${okFor(p) ? " cp" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={0} role="button"
                               style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
-                              title={mkText || undefined}
+                              title={mk?.kind === "differs" ? mkText : undefined}
                               aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
                               onMouseDown={(e) => { if (e.button !== 0 || !okFor(p) || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}
                               onMouseEnter={(e) => { roomFor(e.currentTarget); const g = drag.current; if (!g || g.p !== p.name || g.b === d) return; g.b = d; g.moved = true; setSel({ p: g.p, a: g.a < g.b ? g.a : g.b, b: g.a < g.b ? g.b : g.a }); }}
@@ -682,7 +693,13 @@ export default function IshangaScheduling() {
                                 ) : null);
                                 // The name in its own span, so the dot hangs to its right and the name stays centred.
                                 const first = (label: string, sym: React.ReactNode) => <span className="chn"><b>{label}</b>{sym}</span>;
-                                const appSym = x ? (x.status === "Confirmed" ? <i className="igsym on" title="Confirmed" /> : nrqBtn("app")) : null;
+                                // Not in the sheet: no text line, just "≠" where the dot would be (≠ wins over the dot); the words are in its title and the details.
+                                const neqBtn = (
+                                  <button type="button" className="igneqi" aria-label="Not in the sheet: details" title="Not in the sheet"
+                                    onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
+                                    onClick={(e) => { e.stopPropagation(); setMarkAt({ tid: p.id, d }); }}>≠</button>
+                                );
+                                const appSym = x ? (v === "missing" ? neqBtn : x.status === "Confirmed" ? <i className="igsym on" title="Confirmed" /> : nrqBtn("app")) : null;
                                 const sheetSym = sc ? nrqBtn("sheet") : null;
                                 const appChip = x ? (
                                   <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}${appSym ? " dt" : ""}`}>
@@ -699,14 +716,15 @@ export default function IshangaScheduling() {
                                 ) : null;
                                 if (v === "app") return appChip;
                                 if (v === "sheet") return sheetEl;
+                                if (v === "missing") return <div className="igmk">{appChip}</div>;
                                 // Differs, or not in the sheet: a bar beside the content, and one line under it that alone opens the details.
                                 return (
                                   <div className="igmk">
-                                    {v === "both" && <><span className="igtag">Sheet</span>{sheetEl}<span className="igtag">App</span></>}
+                                    <span className="igtag">Sheet</span>{sheetEl}<span className="igtag">App</span>
                                     {appChip}
                                     <button type="button" className="igneq" aria-label={`${mkText}: details`}
                                       onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
-                                      onClick={(e) => { e.stopPropagation(); setMarkAt({ tid: p.id, d }); }}>{v === "both" ? "Differs from the sheet" : "Not in the sheet"}</button>
+                                      onClick={(e) => { e.stopPropagation(); setMarkAt({ tid: p.id, d }); }}>Differs from the sheet</button>
                                   </div>
                                 );
                               })()}
