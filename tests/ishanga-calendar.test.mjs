@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, entryWords, placeText, matchLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -156,13 +156,14 @@ test("suggestion ordering: at the centre, then blank, then busy; plan and sheet 
 
 // ---------- The sheet against the app's own plans ----------
 const labelNames = ["IEP/Mal 7days", "Hatha Yoga", "Training"];
+const nameLabels = labelNames.map((name) => ({ name }));
 const places = { pandalam: { kind: "centre", city_id: "P" }, kochi: { kind: "centre", city_id: "K" }, iyc: { kind: "not_a_centre", city_id: null } };
-const cmp = (sheet, o = {}) => compareDay({ sheet, covered: true, expectedLabel: "IEP/Mal 7days", appCityId: "P", labelNames, places, ...o });
+const cmp = (sheet, o = {}) => compareDay({ sheet, covered: true, expectedLabel: "IEP/Mal 7days", appCityId: "P", labels: nameLabels, places, ...o });
 const S = (program_text, place_text) => ({ program_text, place_text });
 
 test("labels match without case or extra spaces", () => {
-  assert.equal(matchLabel("  iep/mal   7DAYS ", labelNames), "IEP/Mal 7days");
-  assert.equal(matchLabel("Samyama Volunteering", labelNames), null);
+  assert.equal(matchSheetLabel("  iep/mal   7DAYS ", "", nameLabels)?.name, "IEP/Mal 7days");
+  assert.equal(matchSheetLabel("Samyama Volunteering", "Pandalam", nameLabels), null);
 });
 
 test("same label and centre: nothing marked", () => {
@@ -222,7 +223,7 @@ const names = { P: { name: "Pandalam Town" } };
 const chip = (program_text, place_text) => sheetChip({ program_text, place_text }, chipLabels, chipPlaces, names);
 
 test("chip line 1: the plan label's own name and colour, or the raw text in neutral grey", () => {
-  assert.deepEqual(chip(" iep/mal  7days", "Pandalam"), { label: "IEP/Mal 7days", place: "Pandalam Town", colour: "#D9EAD3", matched: true });
+  assert.deepEqual((({ label, place, colour, matched }) => ({ label, place, colour, matched }))(chip(" iep/mal  7days", "Pandalam")), { label: "IEP/Mal 7days", place: "Pandalam Town", colour: "#D9EAD3", matched: true });
   assert.deepEqual(chip("Committee Meet", "IYC"), { label: "Committee Meet", place: "IYC", colour: NEUTRAL_CHIP, matched: false });
 });
 
@@ -240,10 +241,10 @@ test("chip: a blank entry is no chip; a place with no program shows the place on
 });
 
 test("dedupe: when the app and the sheet agree only the app chip shows", () => {
-  const agree = compareDay({ sheet: { program_text: "IEP/Mal 7days", place_text: "Pandalam" }, covered: true, expectedLabel: "IEP/Mal 7days", appCityId: "P", labelNames: chipLabels.map((l) => l.name), places: chipPlaces });
+  const agree = compareDay({ sheet: { program_text: "IEP/Mal 7days", place_text: "Pandalam" }, covered: true, expectedLabel: "IEP/Mal 7days", appCityId: "P", labels: chipLabels, places: chipPlaces });
   assert.equal(agree, null);
   assert.equal(cellView(true, agree, true), "app");
-  const differ = compareDay({ sheet: { program_text: "Training", place_text: "IYC" }, covered: true, expectedLabel: "IEP/Mal 7days", appCityId: "P", labelNames: chipLabels.map((l) => l.name), places: chipPlaces });
+  const differ = compareDay({ sheet: { program_text: "Training", place_text: "IYC" }, covered: true, expectedLabel: "IEP/Mal 7days", appCityId: "P", labels: chipLabels, places: chipPlaces });
   assert.equal(cellView(true, differ, true), "both");
   assert.equal(cellView(true, { kind: "missing", label: false, place: false }, false), "missing");
   assert.equal(cellView(false, null, true), "sheet");
@@ -257,7 +258,7 @@ const showPlaces = {
   iyc: { kind: "not_a_centre", city_id: null }, online: { kind: "not_a_centre", city_id: null },
 };
 const showCities = { P: { name: "Pandalam Town", short_name: "Pandalam" }, M: { name: "Mavelikara", short_name: null } };
-const ctx = { labelNames: ["IEP/Mal 7days", "Training"], places: showPlaces, cities: showCities };
+const ctx = { labels: [{ name: "IEP/Mal 7days" }, { name: "Training" }], places: showPlaces, cities: showCities };
 
 test("place display: centre short name, else centre name, else the sheet's own text", () => {
   assert.equal(placeText("PANDALAM", showPlaces, showCities), "Pandalam");
@@ -412,4 +413,47 @@ test("○: a label with no program shows no ○ (app plan and sheet entry)", () 
   assert.equal(planned({ plans: [plan("1", "A", "np", "2027-01-06", "2027-01-06")] }).length, 0);
   assert.equal(planned({ plans: [plan("1", "A", "tr", "2027-01-06", "2027-01-06")] }).length, 0);
   assert.equal(planned({ sheet: week("B", 6, 1, "Centre meet"), synced: true }).length, 0);
+});
+
+// ---------- Matching a sheet entry to a plan label: "<program> (<place>)" first, then "<program>" ----------
+const SL = [
+  { id: "s", name: "Satsang", colour: "#FFD6A5", kind: "c", program: "Monthly Satsang" },
+  { id: "so", name: "Satsang (Online)", colour: "#CFE2F3", kind: "r", program: "" },
+  { id: "t", name: "Training", colour: "#FFE59A", kind: "o", program: "" },
+];
+test("sheet label: program with place first", () => {
+  assert.equal(matchSheetLabel("Satsang", "Online", SL).name, "Satsang (Online)");
+  assert.equal(sheetChip({ program_text: "Satsang", place_text: "Online" }, SL, {}, {}).label, "Satsang (Online)");   // the label's own name, "(Online)" kept
+  assert.equal(sheetChip({ program_text: "Satsang", place_text: "Online" }, SL, {}, {}).colour, "#CFE2F3");
+});
+test("sheet label: falls back to the program alone", () => {
+  assert.equal(matchSheetLabel("Satsang", "Pandalam", SL).name, "Satsang");
+  assert.equal(matchSheetLabel("Satsang", "Online", SL.filter((l) => l.id !== "so")).name, "Satsang");
+  assert.equal(matchSheetLabel("Satsang", "", SL).name, "Satsang");
+  assert.equal(matchSheetLabel("", "Online", SL), null);
+});
+test("sheet label: Training + IYC picks Training (IYC) when it exists", () => {
+  assert.equal(matchSheetLabel("Training", "IYC", SL).name, "Training");
+  const withIyc = [...SL, { id: "ti", name: "Training (IYC)", colour: "#EEE", kind: "o", program: "" }];
+  assert.equal(matchSheetLabel("Training", "IYC", withIyc).name, "Training (IYC)");
+});
+test("sheet label: case and spacing differences still match", () => {
+  assert.equal(matchSheetLabel("  sATSANG ", "  online  ", SL).name, "Satsang (Online)");
+  const spaced = [{ name: "Satsang   ( Online )", kind: "r" }];
+  assert.equal(matchSheetLabel("Satsang", "Online", spaced), null);   // the label must read "<program> (<place>)"
+  assert.equal(matchSheetLabel("Satsang", "Online", [{ name: " satsang  (online) ", kind: "r" }]).name, " satsang  (online) ");
+});
+test("sheet label: duplicates prefer the label that is not Centre asks, never throw", () => {
+  const dup = [{ id: "a", name: "Satsang (Online)", kind: "c", program: "Monthly Satsang" }, { id: "b", name: "satsang (online)", kind: "r", program: "" }];
+  assert.equal(matchSheetLabel("Satsang", "Online", dup).id, "b");
+  assert.equal(matchSheetLabel("Satsang", "Online", [dup[0], { ...dup[0], id: "c" }]).id, "a");   // both Centre asks: the first
+});
+test("sheet label drives ○: Satsang + Online on a Regional label shows no ○ and is not counted", () => {
+  const labels = [...PL, { id: "so", name: "Satsang (Online)", colour: "#CFE2F3", kind: "r", program: "Monthly Satsang" }];
+  const sh = new Map([["B|2027-01-10", { program_text: "Satsang", place_text: "Online" }]]);
+  const chips = new Map(); sh.forEach((e, k) => chips.set(k, sheetChip(e, labels, {}, {})));
+  const circ = (ls, cs) => openCircles({ cells: new Map(), marks: new Map(), sheetChips: cs, labels: ls, onCal: () => true, requests: [], active: ACTIVE, inApp: () => false, today: TODAY, cityIds: new Map(), cities: {} });
+  assert.equal(circ(labels, chips).size, 0);
+  const plain = new Map(); sh.forEach((e, k) => plain.set(k, sheetChip(e, PL, {}, {})));   // no "(Online)" label: falls back to "Satsang", Centre asks
+  assert.equal(circ(PL, plain).size, 1);
 });

@@ -263,10 +263,26 @@ export function pickGroup(app: { kind: "this" | "else" | "none"; note?: string }
 /** Labels compared without case or extra spaces. */
 export const normLabel = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
-/** The plan label a sheet program text is (the plan labels were made from the sheet's own labels), or null when it matches none. */
-export function matchLabel(text: string, labelNames: string[]): string | null {
-  const k = normLabel(text);
-  return k ? labelNames.find((n) => normLabel(n) === k) ?? null : null;
+/** The plan_labels.kind value shown as "Centre asks" on the Plan labels screen (the others are "r" Regional or central and "o" Other). */
+export const CENTRE_ASKS = "c";
+
+/** What the sheet matching needs of a plan label: its name, and its kind to choose between labels of the same name. */
+export type SheetLabel = { name: string; kind?: string | null };
+
+/** The plan label a sheet entry is, or null when it matches none. The one matching used everywhere a sheet entry meets a label.
+ *  1) A label named "<program> (<place>)", with the place as written in the sheet (for example "Satsang" + "Online" is "Satsang (Online)").
+ *  2) Otherwise a label named "<program>".
+ *  Names are compared without case or extra spaces. When several labels have the same name, one that is not Centre asks wins, then the first by name. */
+export function matchSheetLabel<L extends SheetLabel>(program: string, place: string, labels: L[]): L | null {
+  const prog = normLabel(program ?? ""), pl = normLabel(place ?? "");
+  if (!prog) return null;
+  const pick = (k: string): L | null => {
+    const m = labels.filter((l) => normLabel(l.name) === k);
+    if (!m.length) return null;
+    const sorted = [...m].sort((a, b) => a.name.localeCompare(b.name));
+    return sorted.find((l) => l.kind !== CENTRE_ASKS) ?? sorted[0];
+  };
+  return (pl ? pick(`${prog} (${pl})`) : null) ?? pick(prog);
 }
 
 export type DayMark = { kind: "differs" | "missing"; label: boolean; place: boolean };
@@ -281,15 +297,15 @@ export function compareDay(o: {
   covered: boolean;
   expectedLabel: string | null;
   appCityId: string | null;
-  labelNames: string[];
+  labels: SheetLabel[];
   places: PlaceMap;
 }): DayMark | null {
   const s = o.sheet;
   if (!s || (!s.program_text.trim() && !s.place_text.trim())) return o.covered ? { kind: "missing", label: false, place: false } : null;
   let label = false, place = false;
   if (o.expectedLabel !== null) {
-    const m = matchLabel(s.program_text, o.labelNames);
-    label = !m || normLabel(m) !== normLabel(o.expectedLabel);
+    const m = matchSheetLabel(s.program_text, s.place_text, o.labels);
+    label = !m || normLabel(m.name) !== normLabel(o.expectedLabel);
   }
   const p = s.place_text.trim() ? o.places[placeKey(s.place_text)] : undefined;
   if (p && o.appCityId && p.kind !== "ignore") place = p.kind === "not_a_centre" || (p.kind === "centre" && !!p.city_id && p.city_id !== o.appCityId);
@@ -301,7 +317,7 @@ export function compareDay(o: {
 /** The calendar's own default label colour, used for a sheet text that matches no plan label. */
 export const NEUTRAL_CHIP = "#E6E6E6";
 
-export type SheetChip = { label: string; place: string; colour: string; matched: boolean };
+export type SheetChip = { label: string; place: string; colour: string; matched: boolean; kind?: string | null; program?: string | null };
 
 /** A centre as the app names it: the optional short name (cities.short_name), else its full name. */
 export type CityName = { name: string; short_name?: string | null };
@@ -318,15 +334,14 @@ export function placeText(raw: string, places: PlaceMap, cities: Record<string, 
 
 /** A sheet entry as a plan chip. Line 1: the matched plan label's own name, or the raw sheet text (neutral grey) when it matches none.
  *  Line 2: the place, by placeText. Null for a blank entry. */
-export function sheetChip(e: { program_text: string; place_text: string } | null | undefined, labels: { name: string; colour: string }[], places: PlaceMap, cities: Record<string, CityName>): SheetChip | null {
+export function sheetChip(e: { program_text: string; place_text: string } | null | undefined, labels: { name: string; colour: string; kind?: string | null; program?: string | null }[], places: PlaceMap, cities: Record<string, CityName>): SheetChip | null {
   if (!e) return null;
   const prog = e.program_text.trim(), rawPlace = e.place_text.trim();
   if (!prog && !rawPlace) return null;
-  const name = prog ? matchLabel(prog, labels.map((l) => l.name)) : null;
-  const lab = name ? labels.find((l) => l.name === name) : undefined;
+  const lab = prog ? matchSheetLabel(prog, rawPlace, labels) : null;
   const place = placeText(rawPlace, places, cities);
   if (!prog) return { label: place, place: "", colour: NEUTRAL_CHIP, matched: false };
-  return { label: lab ? lab.name : prog, place, colour: lab ? lab.colour : NEUTRAL_CHIP, matched: !!lab };
+  return lab ? { label: lab.name, place, colour: lab.colour, matched: true, kind: lab.kind ?? null, program: lab.program ?? "" } : { label: prog, place, colour: NEUTRAL_CHIP, matched: false };
 }
 
 /** What one cell shows. "app": only the app chip (it agrees with the sheet, or the sheet says nothing there).
@@ -338,13 +353,13 @@ export function cellView(hasApp: boolean, mark: DayMark | null | undefined, hasS
 
 // ---------- Words for the sync's messages and the details strip ----------
 
-export type ShowCtx = { labelNames: string[]; places: PlaceMap; cities: Record<string, CityName> };
+export type ShowCtx = { labels: SheetLabel[]; places: PlaceMap; cities: Record<string, CityName> };
 
 /** An entry in words: the plan label's own name (or the sheet text) "at" the place by placeText. Empty for a blank entry. */
 export function entryWords(e: { program: string; place: string } | null | undefined, ctx: ShowCtx): string {
   if (!e) return "";
   const p = e.program.trim();
-  const label = p ? matchLabel(p, ctx.labelNames) ?? p : "";
+  const label = p ? matchSheetLabel(p, e.place, ctx.labels)?.name ?? p : "";
   const place = placeText(e.place, ctx.places, ctx.cities);
   return label && place ? `${label} at ${place}` : label || place;
 }
@@ -378,9 +393,6 @@ export function dateRuns(dates: string[]): string {
     return ma === mb && a.slice(0, 4) === b.slice(0, 4) ? `${+a.slice(8)}–${dayMon(b)}` : `${dayMon(a)}–${dayMon(b)}`;
   }).join(", ");
 }
-
-/** The plan_labels.kind value shown as "Centre asks" on the Plan labels screen (the others are "r" Regional or central and "o" Other). */
-export const CENTRE_ASKS = "c";
 
 /** Whether an item with this plan label expects a centre's request: the label's Kind is Centre asks, it has a program in
  *  "Matches requests for" (program_name), and that program is not scheduled in the app. Any other kind, or no program, never expects one.
@@ -439,13 +451,12 @@ export function calendarCells<P extends CalPlan, R extends CalReq, L extends Cal
 export function calendarMarks<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: { cells: Map<string, CalEntry<P, R>>; labels: L[]; reqLabel: (r: R) => L | null; synced: boolean; syncDay: string; coveredTo: string; sheet: Map<string, { program_text: string; place_text: string }>; cityIds: Map<string, string>; places: PlaceMap }): Map<string, DayMark> {
   const m = new Map<string, DayMark>();
   if (!o.synced) return m;
-  const names = o.labels.map((l) => l.name);
   const byId = new Map(o.labels.map((l) => [l.id, l]));
   o.cells.forEach((x, k) => {
     const d = k.slice(k.indexOf("|") + 1);
     const expected = x.plan ? (x.plan.label_id ? byId.get(x.plan.label_id)?.name ?? null : null) : x.req ? o.reqLabel(x.req)?.name ?? null : null;
     const city = x.req ? x.req.city_id ?? null : x.plan?.place ? o.cityIds.get(x.plan.place.trim().toLowerCase()) ?? null : null;
-    const mk = compareDay({ sheet: o.sheet.get(k), covered: d >= o.syncDay && !!o.coveredTo && d <= o.coveredTo, expectedLabel: expected, appCityId: city, labelNames: names, places: o.places });
+    const mk = compareDay({ sheet: o.sheet.get(k), covered: d >= o.syncDay && !!o.coveredTo && d <= o.coveredTo, expectedLabel: expected, appCityId: city, labels: o.labels, places: o.places });
     if (mk) m.set(k, mk);
   });
   return m;
@@ -465,14 +476,14 @@ export function openCircles<P extends CalPlan, R extends CalReq, L extends CalLa
 }): Map<string, Circle> {
   const out = new Map<string, Circle>();
   const byId = new Map(o.labels.map((l) => [l.id, l]));
-  const has = (label: L | undefined, k: string) => {
+  const has = (label: { kind?: string | null; program?: string | null } | undefined, k: string) => {
     const i = k.indexOf("|"), tid = k.slice(0, i);
     return noRequestMark({ label, teacherId: tid, date: k.slice(i + 1), today: o.today, requests: o.requests, active: o.active, inApp: o.inApp, onCalendar: o.onCal(tid) });
   };
   o.sheetChips.forEach((c, k) => {
     if (o.cells.has(k) || !c.matched) return;
-    const lab = o.labels.find((l) => l.name === c.label);
-    if (has(lab, k)) out.set(k, { src: "sheet", label: c.label, place: c.place, program: lab!.program });
+    // The label the chip matched (matchSheetLabel), so two labels of the same name cannot be mixed up.
+    if (has(c, k)) out.set(k, { src: "sheet", label: c.label, place: c.place, program: (c.program ?? "").trim() });
   });
   o.cells.forEach((x, k) => {
     if (x.req || !x.plan || x.status === "Confirmed" || o.marks.has(k)) return;

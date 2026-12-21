@@ -42,14 +42,13 @@ export async function POST(req: Request) {
   const places = new Map(((pm.data ?? []) as { place_key: string; kind: PlaceKind; city_id: string | null }[]).map((p) => [p.place_key, p]));
   // Plan labels (their own names in messages) and centres with their optional short names (before SQL 172, names only).
   const [pl, cq] = await Promise.all([
-    db.from("plan_labels").select("label, program_name, days, language"),
+    db.from("plan_labels").select("label, kind, program_name, days, language"),
     db.from("cities").select("id, name, short_name").then(async (x) => (x.error ? await db.from("cities").select("id, name") : x)),
   ]);
-  const labels = ((pl.data ?? []) as { label: string; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({ name: x.label, program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" }));
-  const labelNames = labels.map((l) => l.name);
+  const labels = ((pl.data ?? []) as { label: string; kind: string | null; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({ name: x.label, kind: x.kind ?? "c", program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" }));
   const placeObj: PlaceMap = Object.fromEntries(Array.from(places, ([k, v]) => [k, { kind: v.kind, city_id: v.city_id }]));
   const cities: Record<string, CityName> = Object.fromEntries(((cq.data ?? []) as { id: string; name: string; short_name?: string | null }[]).map((x) => [x.id, { name: x.name, short_name: x.short_name ?? null }]));
-  const ctx: ShowCtx = { labelNames, places: placeObj, cities };
+  const ctx: ShowCtx = { labels, places: placeObj, cities };
 
   // 1) Re-read the sheet; stop before anything is written if its layout is not the one confirmed.
   let g;
@@ -98,7 +97,7 @@ export async function POST(req: Request) {
       const end = r.end_date ?? r.start_date;
       const expected = labelForRequest(r, labels)?.name ?? null;
       const mine = diff.changes.filter((x) => x.teacher_id === r.teacher_id && x.entry_date >= r.start_date! && x.entry_date <= end
-        && !!compareDay({ sheet: x.now ? { program_text: x.now.program, place_text: x.now.place } : null, covered: true, expectedLabel: expected, appCityId: r.city_id, labelNames, places: placeObj }));
+        && !!compareDay({ sheet: x.now ? { program_text: x.now.program, place_text: x.now.place } : null, covered: true, expectedLabel: expected, appCityId: r.city_id, labels, places: placeObj }));
       if (!mine.length) continue;
       const who = teachers.get(r.teacher_id)?.name ?? "The Ishanga";
       const centre = cities[r.city_id] ? (cities[r.city_id].short_name ?? "").trim() || cities[r.city_id].name : r.cities?.name ?? "";

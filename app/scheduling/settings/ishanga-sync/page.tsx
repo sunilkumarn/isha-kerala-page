@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { isAdmin, onCalendar } from "@/lib/scheduling";
-import { colLetters, matchLabel, sheetIdFrom, suggestCentre, suggestTeacher, type Layout } from "@/lib/ishangaSheet";
+import { colLetters, matchSheetLabel, sheetIdFrom, suggestCentre, suggestTeacher, type Layout } from "@/lib/ishangaSheet";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
 import { plainName } from "../../whoName";
@@ -85,18 +85,18 @@ export default function IshangaSyncPage() {
   // Admins only: which synced sheet texts have no plan label yet, from today on.
   const loadNoLabel = useCallback(async () => {
     const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
-    const texts = new Set<string>();
+    const texts: { program: string; place: string }[] = [];
     for (let from = 0; from < 20000; from += 1000) {
-      const r = await supabase.from("ishanga_calendar_entries").select("program_text").gte("entry_date", today).order("entry_date").range(from, from + 999);
+      const r = await supabase.from("ishanga_calendar_entries").select("program_text, place_text").gte("entry_date", today).order("entry_date").range(from, from + 999);
       if (r.error) return;
-      ((r.data ?? []) as { program_text: string }[]).forEach((x) => { if (x.program_text.trim()) texts.add(x.program_text.trim()); });
+      ((r.data ?? []) as { program_text: string; place_text: string }[]).forEach((x) => { if (x.program_text.trim()) texts.push({ program: x.program_text.trim(), place: x.place_text ?? "" }); });
       if ((r.data ?? []).length < 1000) break;
     }
-    const l = await supabase.from("plan_labels").select("label");
+    const l = await supabase.from("plan_labels").select("label, kind");
     if (l.error) return;
-    const names = ((l.data ?? []) as { label: string }[]).map((x) => x.label);
+    const labels = ((l.data ?? []) as { label: string; kind: string | null }[]).map((x) => ({ name: x.label, kind: x.kind }));
     const seen = new Map<string, string>();
-    texts.forEach((t) => { const k = t.replace(/\s+/g, " ").toLowerCase(); if (!matchLabel(t, names) && !seen.has(k)) seen.set(k, t.replace(/\s+/g, " ")); });
+    texts.forEach(({ program: t, place }) => { const k = t.replace(/\s+/g, " ").toLowerCase(); if (!matchSheetLabel(t, place, labels) && !seen.has(k)) seen.set(k, t.replace(/\s+/g, " ")); });
     setNoLabel(Array.from(seen.values()).sort((a, b) => a.localeCompare(b)));
   }, []);
   useEffect(() => { if (admin) loadNoLabel(); }, [admin, loadNoLabel]);

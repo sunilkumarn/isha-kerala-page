@@ -414,7 +414,7 @@ export default function IshangaScheduling() {
           ) : (
             <>
               <b>{who.name} · {short(markAt.d)} · {`Differs on ${[mk.label ? "the program" : "", mk.place ? "the place" : ""].filter(Boolean).join(" and ")}`}</b>
-              <span>Sheet: {sh && sheetLine(sh) ? entryWords({ program: sh.program_text, place: sh.place_text }, { labelNames: labels.map((l) => l.name), places: placeMap, cities: cityNames }) : "not planned"}. App: {txt(x)}, {what}.</span>
+              <span>Sheet: {sh && sheetLine(sh) ? entryWords({ program: sh.program_text, place: sh.place_text }, { labels, places: placeMap, cities: cityNames }) : "not planned"}. App: {txt(x)}, {what}.</span>
             </>
           )}
           <span className="mut">
