@@ -646,6 +646,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   if (r.teacher_id && !eligible.some((t) => t.id === r.teacher_id)) pickItems.push({ id: r.teacher_id, name: teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned", group: "free" });
   const pickCaption = (() => { const it = pickItems.find((x) => x.id === pick); return !it ? "" : it.group === "this" ? "Planned for this program on the calendar" : it.group === "here" ? `Planned at ${r.cities?.name ?? "this centre"} in the Ishanga sheet` : it.group === "else" && it.note ? `Planned on the calendar: ${it.note}` : (it.group === "busy" || it.group === "differ") && it.note ? it.note : ""; })();
   const pickLabels = { here: `Planned at ${r.cities?.name ?? "this centre"}` };
+  const lookup = (tid: string) => teachers.find((t) => t.id === tid)?.name;
   // "Planned for this": every app plan or sheet run this request stands for (same programme, centre and overlapping dates), one per Ishanga.
   // The same matching as the Ishanga Calendar and the dashboard (lib/ishangaSheet: appRuns, sheetRuns, runFitsRequest).
   const planned = useMemo(() => {
@@ -668,12 +669,13 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   // Exactly one Ishanga planned for this: pre-select them once, for the scheduler to confirm. Several: none is chosen.
   const presetPlan = useRef("");
   useEffect(() => {
-    if (!staff || r.teacher_id || pick || presetPlan.current === r.id || planned.length !== 1) return;
+    // Only once this request's own plans have loaded (ready), so a request opened while another was open never uses the other one's plans.
+    if (!staff || !ready || r.teacher_id || pick || presetPlan.current === r.id || planned.length !== 1) return;
     const t = teachers.find((x) => x.id === planned[0].teacher_id);
     if (!t || !canPlanFor(me, { ...t, full_time: !!t.full_time }) || busyReq.some((x) => x.teacher_id === t.id)) return;
     presetPlan.current = r.id;
     setPick(t.id);
-  }, [staff, r.teacher_id, r.id, pick, planned, teachers, me, busyReq]);
+  }, [staff, ready, r.teacher_id, r.id, pick, planned, teachers, me, busyReq]);
   const free = useMemo(() => eligible.filter((t) => !busyReq.some((x) => x.teacher_id === t.id) && !plans.some((x) => x.teacher_id === t.id) && !planned.some((x) => x.teacher_id === t.id)), [eligible, busyReq, plans, planned]);
   const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   const pastProg = !!(r.end_date ?? r.start_date) && (r.end_date ?? r.start_date)! < today;
@@ -710,7 +712,6 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const phone1 = S(visit ? d.contact1 : d.contact1);
   const reason = flat(d.cxReason);
   const mine = plans.find((x) => x.teacher_id === pick);
-  const lookup = (tid: string) => teachers.find((t) => t.id === tid)?.name;
 
   // Batch names by the hour, so the card says which batch is which.
   const batchList = Array.isArray(d.batches) ? (d.batches as string[]).filter(Boolean) : [];
