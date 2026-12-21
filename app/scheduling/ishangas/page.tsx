@@ -642,8 +642,9 @@ export default function IshangaScheduling() {
                           const mk = marks.get(`${p.id}|${d}`);
                           const mkText = mk ? (mk.kind === "missing" ? "Not in the sheet" : "Differs from the sheet") : "";
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
+                          const filled = cellView(!!x, mk, !!sheetChips.get(`${p.id}|${d}`)) !== "none";
                           return (
-                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={0} role="button"
+                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${filled ? " fl" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={0} role="button"
                               style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
                               title={mkText || undefined}
                               aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
@@ -688,6 +689,13 @@ export default function IshangaScheduling() {
                                   </div>
                                 );
                               })()}
+                              {/* The add-plan "+": always here, laid over the cell (centred when empty, bottom-right corner over chips), shown on hover
+                                  or keyboard focus only, so a row never changes height. A press still starts a drag; Enter or a click plans this day. */}
+                              {okFor(p) && (
+                                <button type="button" className="igadd" aria-label={`Plan for ${p.name} on ${short(d)}`} title="Add a plan"
+                                  onKeyDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => { e.stopPropagation(); if (sup.current) return; openNew({ p: p.name, a: d, b: d }); }}>+</button>
+                              )}
                             </td>
                           );
                         })}
