@@ -69,7 +69,7 @@ export async function GET(req: Request) {
   const marks = calendarMarks({ cells, labels, reqLabel, synced: !!lastSync, syncDay, coveredTo, sheet, cityIds, places });
   const sheetChips = new Map<string, SheetChip>();
   if (lastSync) sheet.forEach((e, k) => { const ch = sheetChip(e, labels, places, cities); if (ch) sheetChips.set(k, ch); });
-  const matched = requestMatches({ plans, sheet: lastSync ? sheet : new Map(), labels, places, cityIds, reqs, reqLabel, from: today, to: last });
+  const matched = requestMatches({ plans, sheet: lastSync ? sheet : new Map(), labels, places, cityIds, reqs, reqLabel, from: today, to: last, active: ACTIVE_STATUSES });
   const circles = openCircles({ cells, marks, sheetChips, labels, onCal: (id) => onCal.has(id), requests: reqs, active: ACTIVE_STATUSES, inApp: (x) => inApp.has(x), today, cityIds, cities, matched });
   const items: PlannedItem[] = plannedItems(circles);
 

@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, requestMatches, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, matchMark, requestMatches, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -337,7 +337,7 @@ function planned({ plans = [], reqs = [], sheet = [], synced = false, onCal = ()
   const marks = calendarMarks({ cells, labels: PL, reqLabel, synced, syncDay: TODAY, coveredTo: synced ? LAST : "", sheet: sh, cityIds, places });
   const chips = new Map();
   if (synced) sh.forEach((e, k) => { const c = sheetChip(e, PL, places, { P: { name: "Pandalam" } }); if (c) chips.set(k, c); });
-  const matched = requestMatches({ plans, sheet: synced ? sh : new Map(), labels: PL, places, cityIds, reqs: live, reqLabel, from: TODAY, to: LAST });   // as the calendar and the dashboard
+  const matched = requestMatches({ plans, sheet: synced ? sh : new Map(), labels: PL, places, cityIds, reqs: live, reqLabel, from: TODAY, to: LAST, active: ACTIVE });   // as the calendar and the dashboard
   const circles = openCircles({ cells, marks, sheetChips: chips, labels: PL, onCal, requests: live, active, inApp, today: TODAY, cityIds, cities: { P: { name: "Pandalam" } }, matched });
   return plannedItems(circles);
 }
@@ -541,7 +541,7 @@ test("request match: two different Ishangas planned give two suggestions (so non
 });
 test("request match: assigned to another Ishanga gives ≠ on the planned days; assigned to this one or unassigned does not", () => {
   const sheet = new Map(days7("BS", "Kanhangad").map((e) => [`${e.teacher_id}|${e.entry_date}`, { program_text: e.program_text, place_text: e.place_text }]));
-  const run = (reqs) => requestMatches({ plans: [], sheet, labels: ML, places: MP, cityIds: new Map(), reqs, reqLabel: fitFor, from: "2026-12-30", to: "2027-03-01" });
+  const run = (reqs) => requestMatches({ plans: [], sheet, labels: ML, places: MP, cityIds: new Map(), reqs, reqLabel: fitFor, from: "2026-12-30", to: "2027-03-01", active: ACTIVE });
   assert.equal(run([kReq({ teacher_id: "AN" })]).get("BS|2027-01-02").other, "AN");
   assert.equal(run([kReq()]).get("BS|2027-01-02").other, null);
   assert.equal(run([kReq({ teacher_id: "BS" })]).get("BS|2027-01-02").other, null);
@@ -556,4 +556,40 @@ test("request match: ○ disappears and the Planned count drops when a matching 
   assert.equal(planned({ sheet: week("B", 6, 7), synced: true }).length, 1);
   assert.equal(planned({ sheet: week("B", 6, 7), synced: true, reqs: [{ ...rq("r2", null, "Inner Engineering", "2027-01-06", "2027-01-12"), teacher_id: null }] }).length, 0);
   assert.equal(planned({ sheet: week("B", 6, 7), synced: true, reqs: [rq("r3", "OTHER", "Inner Engineering", "2027-01-06", "2027-01-12")] }).length, 0);   // assigned elsewhere: ≠, not ○
+});
+
+// ---------- Regression: rows like the real case (Bhadra Seethammal, IEP/Mal 7days at Mavelikara, an unassigned "Web updated" request 6–12 Jan) ----------
+const MV = { mavelikara: { kind: "centre", city_id: "MV" }, wayanad: { kind: "centre", city_id: "WY" } };
+const mvSheet = (from = 6) => new Map(Array.from({ length: 7 }, (_, i) => [`BS|2027-01-${String(from + i).padStart(2, "0")}`, { program_text: "IEP/Mal 7days", place_text: "Mavelikara" }]));
+const mvReq = (o = {}) => ({ id: "mv", program_name: "Inner Engineering", start_date: "2027-01-06", end_date: "2027-01-12", language: "Malayalam", city_id: "MV", teacher_id: null, status: "Web updated", ...o });
+const mvMatch = (reqs, sheet = mvSheet()) => requestMatches({ plans: [], sheet, labels: ML, places: MV, cityIds: new Map(), reqs, reqLabel: fitFor, from: "2027-01-01", to: "2027-03-01", active: ACTIVE });
+
+test("regression: a plan with no request keeps ○; another centre's request or a cancelled one does not take it away", () => {
+  assert.equal(mvMatch([]).size, 0);                                       // no request: ○
+  assert.equal(mvMatch([mvReq({ city_id: "WY" })]).size, 0);               // a request for a different centre: ○
+  assert.equal(mvMatch([mvReq({ start_date: "2027-01-20", end_date: "2027-01-26" })]).size, 0);   // different dates: ○
+  for (const status of ["Cancelled", "Postponed", "Archived"]) assert.equal(mvMatch([mvReq({ status })]).size, 0, status);
+  assert.equal(matchMark(mvMatch([]).get("BS|2027-01-08"), "BS"), null);
+  // the same through the calendar/dashboard count
+  const p = [plan("1", "A", "ie", "2027-01-06", "2027-01-12")];
+  assert.equal(planned({ plans: p, reqs: [{ ...rq("x", null, "Inner Engineering", "2027-01-06", "2027-01-12", "Cancelled"), teacher_id: null }] }).length, 1);
+  assert.equal(planned({ plans: p, reqs: [{ ...rq("x", null, "Inner Engineering", "2027-01-06", "2027-01-12"), teacher_id: null, city_id: "Elsewhere" }] }).length, 1);
+});
+
+test("regression: an active unassigned request, same centre and overlapping dates, gives ◐ (not counted); assigned here ●; elsewhere ≠", () => {
+  assert.equal(matchMark(mvMatch([mvReq()]).get("BS|2027-01-08"), "BS"), "half");
+  assert.equal(matchMark(mvMatch([mvReq({ teacher_id: "BS" })]).get("BS|2027-01-08"), "BS"), "full");
+  assert.equal(matchMark(mvMatch([mvReq({ teacher_id: "EB" })]).get("BS|2027-01-08"), "BS"), "neq");
+  assert.equal(matchMark(mvMatch([mvReq()], mvSheet(9)).get("BS|2027-01-14"), "BS"), "half");   // a run that only overlaps: every day of it
+  const p = [plan("1", "A", "ie", "2027-01-06", "2027-01-12")];
+  assert.equal(planned({ plans: p, reqs: [{ ...rq("x", null, "Inner Engineering", "2027-01-06", "2027-01-12"), teacher_id: null }] }).length, 0);
+});
+
+test("regression: a label with no programme (Satsang (Online)) never gets a mark", () => {
+  const labels = [...ML, { id: "so", name: "Satsang (Online)", colour: "#CFE2F3", kind: "r", program: "", progDays: 0, language: "" }];
+  const sheet = new Map([["BS|2027-01-10", { program_text: "Satsang", place_text: "Online" }]]);
+  const m = requestMatches({ plans: [], sheet, labels, places: MV, cityIds: new Map(), reqs: [mvReq({ program_name: "Monthly Satsang", start_date: "2027-01-10", end_date: "2027-01-10" })], reqLabel: () => null, from: "2027-01-01", to: "2027-03-01", active: ACTIVE });
+  assert.equal(m.size, 0);
+  const chip = sheetChip({ program_text: "Satsang", place_text: "Online" }, labels, {}, {});
+  assert.equal(openCircles({ cells: new Map(), marks: new Map(), sheetChips: new Map([["BS|2027-01-10", chip]]), labels, onCal: () => true, requests: [], active: ACTIVE, inApp: () => false, today: "2027-01-01", cityIds: new Map(), cities: {} }).size, 0);
 });

@@ -2755,3 +2755,5 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .icsdf .icsbtns button{flex:1}
   .sch .icsrow{grid-template-columns:76px minmax(0,1fr)}
 }
+/* ◐: a request has arrived for this plan but nobody is assigned yet. Same ring as ○ and ●, the left half filled. */
+.sch .igsym.half{background:linear-gradient(90deg,var(--ac) 50%,transparent 50%)}

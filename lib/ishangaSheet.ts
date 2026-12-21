@@ -613,6 +613,8 @@ export function requestMatches<R extends FitReq, L extends FitLabel & { id: stri
   plans: { teacher_id: string; label_id?: string | null; start_date: string; end_date: string | null; place?: string | null }[];
   sheet: Map<string, { program_text: string; place_text: string }>; labels: L[]; places: PlaceMap; cityIds: Map<string, string>;
   reqs: R[]; reqLabel: (r: R) => FitLabel | null; from: string; to: string;
+  /** Only requests in these statuses count (ACTIVE_STATUSES): a cancelled, postponed or archived request never stands for a plan. */
+  active: readonly string[];
 }): Map<string, RunMatch<R>> {
   const entries = Array.from(o.sheet, ([k, e]) => ({ teacher_id: k.slice(0, k.indexOf("|")), entry_date: k.slice(k.indexOf("|") + 1), ...e }));
   const runs: PlanRun<L>[] = [...appRuns(o.plans, o.labels, (p) => o.cityIds.get(p.toLowerCase()) ?? null), ...sheetRuns(entries, o.labels, o.places)];
@@ -620,7 +622,7 @@ export function requestMatches<R extends FitReq, L extends FitLabel & { id: stri
   const out = new Map<string, RunMatch<R>>();
   const rank = (m: RunMatch<R>, tid: string) => (m.req.teacher_id === tid ? 0 : !m.req.teacher_id ? 1 : 2);
   for (const run of runs) {
-    const fits = o.reqs.filter((r) => runFitsRequest(run, r, rl.get(r.id) ?? null));
+    const fits = o.reqs.filter((r) => o.active.includes((r as { status?: string }).status ?? "") && runFitsRequest(run, r, rl.get(r.id) ?? null));
     if (!fits.length) continue;
     const best = fits.map((r) => ({ req: r, other: r.teacher_id && r.teacher_id !== run.teacher_id ? r.teacher_id : null })).sort((a, b) => rank(a, run.teacher_id) - rank(b, run.teacher_id))[0];
     for (let d = run.start < o.from ? o.from : run.start; d <= (run.end > o.to ? o.to : run.end); d = addDays(d, 1)) {
@@ -639,4 +641,12 @@ export function plannedFor<L extends FitLabel>(runs: PlanRun<L>[], r: FitReq, re
     if (!out.has(run.teacher_id) && runFitsRequest(run, r, reqLabel)) out.set(run.teacher_id, run);
   }
   return Array.from(out.values());
+}
+
+/** The mark on a plan or sheet chip that an arrived request stands for (requestMatches): ◐ the request has arrived but nobody is assigned,
+ *  ● it is assigned to this Ishanga, ≠ it is assigned to someone else. Null when no request stands for it (then the ○ rules apply). */
+export function matchMark(m: { req: { teacher_id: string | null }; other: string | null } | null | undefined, teacherId: string): "half" | "full" | "neq" | null {
+  if (!m) return null;
+  if (m.other) return "neq";
+  return m.req.teacher_id === teacherId ? "full" : "half";
 }

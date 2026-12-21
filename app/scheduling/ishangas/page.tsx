@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar } from "@/lib/scheduling";
-import { CAL_DAYS, calendarCells, calendarMarks, cellView, dateRuns, entryWords, expectsRequest, openCircles, requestMatches, sheetChip, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, calendarCells, calendarMarks, cellView, dateRuns, entryWords, expectsRequest, matchMark, openCircles, requestMatches, sheetChip, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { cached, invalidate } from "@/lib/refcache";
@@ -202,7 +202,7 @@ export default function IshangaScheduling() {
   }, [synced, sheet, labels, placeMap, cityNames]);
   // App plans and sheet runs that an arrived request stands for (same programme, centre and dates; assigned or not), shared with the dashboard.
   // Those days show no ○; when the request is assigned to someone else, the chip shows ≠.
-  const matched = useMemo(() => requestMatches({ plans, sheet: synced ? sheet : new Map(), labels, places: placeMap, cityIds, reqs, reqLabel: (r: Req) => labelForRequest(r, labels), from: today, to: last }), [plans, synced, sheet, labels, placeMap, cityIds, reqs, today, last]);
+  const matched = useMemo(() => requestMatches({ plans, sheet: synced ? sheet : new Map(), labels, places: placeMap, cityIds, reqs, reqLabel: (r: Req) => labelForRequest(r, labels), from: today, to: last, active: ACTIVE_STATUSES }), [plans, synced, sheet, labels, placeMap, cityIds, reqs, today, last]);
   // "No request yet": a chip whose plan label belongs to a request program, with no active request for this Ishanga on this date (today or later,
   // not scheduled in the app, on the calendar). Worked out here from what the page already holds; one map for sheet chips, one for app plan chips.
   const circles = useMemo(() => {
@@ -618,7 +618,7 @@ export default function IshangaScheduling() {
         </div>
         {tab === "cal" && keyOpen && (
           <div className="igkpop" role="dialog" aria-label="Key">
-            <div className="igkln"><span>≠: the sheet says something else, or nothing<br /><i className="igsym" aria-hidden="true" /> no request yet · dashed: request not confirmed · <i className="igsym on" aria-hidden="true" />: confirmed</span><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
+            <div className="igkln"><span>≠: the sheet says something else, or nothing<br /><i className="igsym" aria-hidden="true" /> no request yet · <i className="igsym half" aria-hidden="true" /> request arrived, not assigned · dashed: request not confirmed · <i className="igsym on" aria-hidden="true" />: confirmed</span><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
             {usedLabels.length > 0 && <div className="igkhr"><b className="igkh">Programs shown</b>{hidN > 0 && <button type="button" className="iglk" onClick={() => setHide([])}>Show all programs</button>}</div>}
             <div className="igkchips">
               {usedLabels.map((l) => <button key={l.id} type="button" className="igchip" style={{ ["--c" as string]: l.colour }} aria-pressed={!hide.includes(l.name)} onClick={() => toggleProg(l.name)}><i />{l.name}</button>)}
@@ -701,8 +701,12 @@ export default function IshangaScheduling() {
                                     onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
                                     onClick={(e) => { e.stopPropagation(); setElseAt({ tid: p.id, d }); }}>≠</button>
                                 ) : null;
-                                const appSym = x ? (v === "missing" ? neqBtn : x.plan && elseBtn ? elseBtn : x.status === "Confirmed" ? <i className="igsym on" title="Confirmed" /> : nrqBtn("app")) : null;
-                                const sheetSym = sc ? elseBtn ?? nrqBtn("sheet") : null;
+                                // A request stands for this plan or sheet day: ◐ arrived but not assigned, ● assigned to this Ishanga (≠ above when to someone else).
+                                const mm = matchMark(matched.get(`${p.id}|${d}`), p.id);
+                                const reqSym = mm === "half" ? <i className="igsym half" role="img" aria-label="Request arrived, not assigned yet" title="Request arrived, not assigned yet" />
+                                  : mm === "full" ? <i className="igsym on" role="img" aria-label="Assigned" title="Assigned" /> : null;
+                                const appSym = x ? (v === "missing" ? neqBtn : x.plan && elseBtn ? elseBtn : x.plan && reqSym ? reqSym : x.status === "Confirmed" ? <i className="igsym on" title="Confirmed" /> : nrqBtn("app")) : null;
+                                const sheetSym = sc ? elseBtn ?? reqSym ?? nrqBtn("sheet") : null;
                                 const appChip = x ? (
                                   <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.status === "Planned" && !expectsRequest(x.plan?.label_id ? labels.find((l) => l.id === x.plan!.label_id) : undefined, (q) => inApp.has(q)) ? " nx" : ""}${x.noRequest ? " nrq" : ""}${appSym ? " dt" : ""}`}>
                                     {first(x.label, appSym)}{x.place ? <small>{x.place}</small> : <small className="nopl">Place not set</small>}
