@@ -1,27 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { isAdmin, onCalendar } from "@/lib/scheduling";
-import { colLetters, matchSheetLabel, sheetIdFrom, suggestCentre, suggestTeacher, type Layout } from "@/lib/ishangaSheet";
+import { changeGroups, colLetters, dayRange, matchSheetLabel, placeKey, sheetIdFrom, suggestCentre, suggestTeacher, type Layout } from "@/lib/ishangaSheet";
 import { useMe } from "../../MeContext";
-import { CardH, SetPage } from "../../SetPage";
+import { SetPage } from "../../SetPage";
 import { plainName } from "../../whoName";
 
 type Settings = { sheet_id: string | null; tab_name: string; names_row: number | null; subheader_row: number | null; first_data_row: number; date_col: string; structure_fingerprint: string | null; confirmed_by_name: string | null; confirmed_at: string | null };
 type Teacher = { id: string; name: string; full_time: boolean | null; tags: string[] | null; capabilities: string[] | null };
 type City = { id: string; name: string; slug: string | null };
 type SavedCol = { first_col: number; heading: string; teacher_id: string | null };
-type SavedPlace = { place_key: string; place_text: string; kind: "centre" | "not_a_centre" | "ignore"; city_id: string | null };
+type PlaceKind = "centre" | "not_a_centre" | "ignore";
+type SavedPlace = { place_key: string; place_text: string; kind: PlaceKind; city_id: string | null };
 type Log = { at: string; by_name: string; kind: string; changed_days: number; skipped_rows: number; note: string | null };
 type ReadCol = { first_col: number; heading: string; letters: string };
 type ReadResult = { sheet_id: string; layout: Layout; detected: boolean; columns: ReadCol[]; places: { key: string; text: string }[]; fingerprint: string };
-type Plan = { key: string; changedDays: number; changes: number; skipped: number; unmatched: string[]; lines: { who: string; date: string; text: string }[]; requests: { request_id: string; title: string; teacher: string; lines: string[] }[] };
+type Line = { who: string; teacher_id: string; date: string; text: string; now: { label: string; colour: string; place: string } | null; was: string };
+type Note = { request_id: string; title: string; teacher: string; teacher_id: string; program: string; centre: string; start: string; end: string; lines: string[] };
+type Plan = { key: string; changedDays: number; changes: number; skipped: number; unmatched: string[]; lines: Line[]; requests: Note[] };
 type Form = { sheet: string; tab_name: string; names_row: string; subheader_row: string; first_data_row: string; date_col: string };
+type Result = { t: string; err?: boolean; detail?: string };
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", weekday: "short" });
-const ERR = { color: "#B3261E", fontWeight: 600 } as const;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const ROWS = 4;
+// Who hears about a request the sync affects: the Bell shows "Ishanga calendar changed" to the scheduling volunteers and admins.
+const NOTIFIED = "Program Scheduling";
 
 async function api<T>(path: string, body?: object): Promise<{ ok: boolean; status: number; j: T & { error?: string } }> {
   const { data } = await supabase.auth.getSession();
@@ -34,8 +40,16 @@ async function api<T>(path: string, body?: object): Promise<{ ok: boolean; statu
   return { ok: res.ok, status: res.status, j };
 }
 
-/** Manual sync of the Ishanga calendar from the Google Sheet. Admins set up the sheet and confirm which columns and places mean what;
- *  the scheduling volunteers and admins press Sync now. Nothing here writes to the app's own plans (teacher_plans). */
+/** A failed call in plain words first; the server's own words go in Details, for admins only. */
+const plainError = (status: number, fallback: string) =>
+  status === 403 ? "You are not allowed to do this." : status === 502 ? "The app could not read the sheet." : fallback;
+
+/** A place pick: "" not matched yet, "c:" centre with no centre chosen yet, "c:<city id>", "not_a_centre", "ignore". */
+const pickOf = (p: SavedPlace | undefined) => (!p ? "" : p.kind === "centre" ? `c:${p.city_id ?? ""}` : p.kind);
+const typeOf = (v: string) => (v.startsWith("c:") ? "centre" : v);
+
+/** Ishanga calendar sync. Admins set up the sheet and confirm which columns and places mean what; the scheduling volunteers and admins
+ *  press Sync now, look over the changes, and apply them. Nothing here writes to the app's own plans (teacher_plans). */
 export default function IshangaSyncPage() {
   const me = useMe();
   const admin = isAdmin(me);
@@ -50,17 +64,26 @@ export default function IshangaSyncPage() {
   const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>([]);
   const [last, setLast] = useState<Log | null>(null);
   const [account, setAccount] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null);
+  const [loadErr, setLoadErr] = useState("");
   const [busy, setBusy] = useState(false);
 
   const [read, setRead] = useState<ReadResult | null>(null);
   const [readFor, setReadFor] = useState("");                     // the fields the columns were read with; changing them means reading again
   const [colPick, setColPick] = useState<Record<number, string>>({});
   const [placePick, setPlacePick] = useState<Record<string, string>>({});
+  const [unmatched, setUnmatched] = useState<string[]>([]);       // sheet places the last sync found with no match yet
+  const [editConn, setEditConn] = useState(false);
+  const [open, setOpen] = useState<{ cols: boolean; places: boolean }>({ cols: false, places: false });
+  const [more, setMore] = useState<{ cols: boolean; places: boolean }>({ cols: false, places: false });
+  const [mapMsg, setMapMsg] = useState<Result | null>(null);
+  const [copied, setCopied] = useState(false);
 
-  const [plan, setPlan] = useState<Plan | null>(null);
-  const [noLabel, setNoLabel] = useState<string[]>([]);   // synced sheet program texts that match no plan label (admins add them with the calendar's "Add your own")
-  const [stopped, setStopped] = useState<string[] | null>(null);
+  const [review, setReview] = useState<Plan | null>(null);
+  const [reviewNote, setReviewNote] = useState("");
+  const [applying, setApplying] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
+  const [noLabel, setNoLabel] = useState<string[]>([]);   // synced sheet programme texts that match no plan label (admins add them with the calendar's "Add your own")
 
   const load = useCallback(async () => {
     const [a, b, c, d, e, f] = await Promise.all([
@@ -72,12 +95,15 @@ export default function IshangaSyncPage() {
       supabase.from("cities").select("id, name, slug").neq("slug", "all-kerala").order("name"),
     ]);
     const err = a.error ?? b.error ?? c.error;
-    if (err) setMsg({ t: err.message, err: true });
+    setLoadErr(err ? err.message : "");
     const st = a.data as Settings | null;
     setS(st);
     if (st) setForm({ sheet: st.sheet_id ? `https://docs.google.com/spreadsheets/d/${st.sheet_id}` : "", tab_name: st.tab_name, names_row: st.names_row ? String(st.names_row) : "", subheader_row: st.subheader_row ? String(st.subheader_row) : "", first_data_row: String(st.first_data_row ?? 8), date_col: st.date_col || "A" });
-    setSavedCols((b.data ?? []) as SavedCol[]);
-    setSavedPlaces((c.data ?? []) as SavedPlace[]);
+    const sc = (b.data ?? []) as SavedCol[], sp = (c.data ?? []) as SavedPlace[];
+    setSavedCols(sc);
+    setSavedPlaces(sp);
+    setColPick(Object.fromEntries(sc.map((x) => [x.first_col, x.teacher_id ?? ""])));
+    setPlacePick(Object.fromEntries(sp.map((x) => [x.place_key, pickOf(x)])));
     setLast(((d.data ?? []) as Log[])[0] ?? null);
     setTeachers(((e.data ?? []) as Teacher[]).filter(onCalendar));
     setCities((f.data ?? []) as City[]);
@@ -105,21 +131,37 @@ export default function IshangaSyncPage() {
   const tName = useMemo(() => new Map(teachers.map((t) => [t.id, t.name])), [teachers]);
   const formKey = JSON.stringify([sheetIdFrom(form.sheet), form.tab_name.trim(), form.names_row, form.subheader_row, form.first_data_row, form.date_col.trim().toUpperCase()]);
   const stale = !!read && readFor !== formKey;
+  const confirmed = !!s?.structure_fingerprint;
 
-  // Suggestions for each column and place, used only to pre-select; the admin confirms.
-  const colSuggest = useMemo(() => Object.fromEntries((read?.columns ?? []).map((c) => [c.first_col, suggestTeacher(c.heading, teachers)])), [read, teachers]);
-  const placeSuggest = useMemo(() => Object.fromEntries((read?.places ?? []).map((p) => [p.key, suggestCentre(p.text, cities)])), [read, cities]);
+  // ---------- The two lists: from the last Read columns when there is one, otherwise the saved mapping (plus places the last sync found unmatched) ----------
+  const colRows = useMemo(() => {
+    if (read) return read.columns.map((c) => {
+      const sv = savedCols.find((x) => x.first_col === c.first_col && x.heading === c.heading);
+      return { first_col: c.first_col, heading: c.heading, letters: c.letters, orig: sv ? sv.teacher_id ?? "" : null };
+    });
+    return savedCols.map((c) => ({ first_col: c.first_col, heading: c.heading, letters: `${colLetters(c.first_col)}–${colLetters(c.first_col + 1)}`, orig: (c.teacher_id ?? "") as string | null }));
+  }, [read, savedCols]);
+  const placeRows = useMemo(() => {
+    const base = read ? read.places.map((p) => ({ key: p.key, text: p.text })) : savedPlaces.map((p) => ({ key: p.place_key, text: p.place_text }));
+    const extra = read ? [] : unmatched.map((t) => ({ key: placeKey(t), text: t })).filter((p) => !base.some((b) => b.key === p.key));
+    return [...base, ...extra].map((p) => { const sv = savedPlaces.find((x) => x.place_key === p.key); return { ...p, orig: (sv ? pickOf(sv) : null) as string | null }; });
+  }, [read, savedPlaces, unmatched]);
 
-  const readColumns = async () => {
-    setBusy(true); setMsg(null); setPlan(null); setStopped(null);
-    const r = await api<ReadResult>("/api/ishanga-calendar", { sheet: form.sheet, tab_name: form.tab_name, names_row: Number(form.names_row) || null, subheader_row: Number(form.subheader_row) || null, first_data_row: Number(form.first_data_row) || 8, date_col: form.date_col });
-    setBusy(false);
-    if (!r.ok) { setRead(null); return setMsg({ t: r.j.error ?? "Could not read the sheet.", err: true }); }
-    const res = r.j;
-    const nf = { ...form, names_row: String(res.layout.names_row ?? ""), subheader_row: String(res.layout.subheader_row ?? "") };
-    setForm(nf);
-    setReadFor(JSON.stringify([res.sheet_id, nf.tab_name.trim(), nf.names_row, nf.subheader_row, nf.first_data_row, nf.date_col.trim().toUpperCase()]));
-    setRead(res);
+  const colVal = (c: { first_col: number }) => colPick[c.first_col] ?? "";
+  const placeVal = (p: { key: string }) => placePick[p.key] ?? "";
+  // A row is new when the saved mapping does not have it, or has it unmatched (a place "not matched yet", a column with no saved choice).
+  const colNew = (c: { orig: string | null }) => c.orig === null;
+  const placeOpen = (p: { orig: string | null; key: string }) => p.orig === null || p.orig === "" || p.orig === "c:";
+  const changedCols = colRows.filter((c) => colVal(c) !== (c.orig ?? "")).length;
+  const changedPlaces = placeRows.filter((p) => placeVal(p) !== (p.orig ?? "")).length;
+  const changed = changedCols + changedPlaces;
+  const showBar = admin && (!!read || changed > 0);
+  const newCols = colRows.some(colNew), newPlaces = placeRows.some(placeOpen);
+  const colsShown = !confirmed || open.cols || editConn || !!read || newCols;
+  const placesShown = !confirmed || open.places || editConn || !!read || newPlaces;
+  const connOpen = admin && (editConn || (!confirmed && !read));   // first time: the fields are open, there is nothing to collapse to
+
+  const startPicks = (res: ReadResult) => {
     // Start from the saved mapping where the same heading is still in the same columns; otherwise from the name match.
     setColPick(Object.fromEntries(res.columns.map((c) => {
       const sv = savedCols.find((x) => x.first_col === c.first_col && x.heading === c.heading);
@@ -127,203 +169,365 @@ export default function IshangaSyncPage() {
     })));
     setPlacePick(Object.fromEntries(res.places.map((p) => {
       const sv = savedPlaces.find((x) => x.place_key === p.key);
-      if (sv) return [p.key, sv.kind === "centre" ? (sv.city_id ? `c:${sv.city_id}` : "") : sv.kind];
+      if (sv) return [p.key, pickOf(sv)];
       const sg = suggestCentre(p.text, cities);
       return [p.key, sg ? `c:${sg}` : ""];
     })));
-    if (res.detected) setMsg({ t: `Found the names in row ${res.layout.names_row} and Program / Place in row ${res.layout.subheader_row}. Check the columns below and confirm.` });
   };
 
+  const readColumns = async () => {
+    setBusy(true); setMapMsg(null);
+    const r = await api<ReadResult>("/api/ishanga-calendar", { sheet: form.sheet, tab_name: form.tab_name, names_row: Number(form.names_row) || null, subheader_row: Number(form.subheader_row) || null, first_data_row: Number(form.first_data_row) || 8, date_col: form.date_col });
+    setBusy(false);
+    if (!r.ok) { setRead(null); return setMapMsg({ t: r.status === 502 ? "The app could not read the sheet. Check the link and the tab name, and that the sheet is shared with the address above." : r.j.error ?? "Could not read the sheet.", err: true, detail: r.j.error }); }
+    const res = r.j;
+    const nf = { ...form, names_row: String(res.layout.names_row ?? ""), subheader_row: String(res.layout.subheader_row ?? "") };
+    setForm(nf);
+    setReadFor(JSON.stringify([res.sheet_id, nf.tab_name.trim(), nf.names_row, nf.subheader_row, nf.first_data_row, nf.date_col.trim().toUpperCase()]));
+    setRead(res);
+    startPicks(res);
+    setEditConn(false);
+    setMore({ cols: false, places: false });
+    setMapMsg({ t: res.detected ? `Found the names in row ${res.layout.names_row} and Program / Place in row ${res.layout.subheader_row}. Check the Ishangas and places, then confirm.` : "Read the sheet. Check the Ishangas and places, then confirm." });
+  };
+
+  const discard = () => {
+    setRead(null); setMapMsg(null);
+    setColPick(Object.fromEntries(savedCols.map((x) => [x.first_col, x.teacher_id ?? ""])));
+    setPlacePick(Object.fromEntries(savedPlaces.map((x) => [x.place_key, pickOf(x)])));
+    if (s) setForm({ sheet: s.sheet_id ? `https://docs.google.com/spreadsheets/d/${s.sheet_id}` : "", tab_name: s.tab_name, names_row: s.names_row ? String(s.names_row) : "", subheader_row: s.subheader_row ? String(s.subheader_row) : "", first_data_row: String(s.first_data_row ?? 8), date_col: s.date_col || "A" });
+  };
+
+  /** One save for every change together. After Read columns it saves both lists and the sheet's layout (as before);
+   *  without one, only the rows that changed, and the sheet's layout stays as it was confirmed. */
   const confirm = async () => {
-    if (!read || stale) return;
-    const picks = read.columns.map((c) => ({ ...c, teacher_id: colPick[c.first_col] || null }));
+    if (stale) return setMapMsg({ t: "The sheet connection changed. Press Read columns again first.", err: true });
+    const picks = colRows.map((c) => ({ first_col: c.first_col, heading: c.heading, letters: c.letters, teacher_id: colVal(c) || null }));
     const off = picks.filter((p) => p.teacher_id && !tName.has(p.teacher_id));
-    if (off.length) return setMsg({ t: `${off.map((p) => p.heading || p.letters).join(", ")}: chosen person is not on the Ishanga Calendar (full time, 90 day, IE or Guru Pooja). Choose a calendar Ishanga or Ignore.`, err: true });
+    if (off.length) return setMapMsg({ t: `${off.map((p) => p.heading || p.letters).join(", ")}: the chosen person is not on the Ishanga Calendar. Choose a calendar Ishanga, or Ignored.`, err: true });
     const seen = new Map<string, string>();
     for (const p of picks) {
       if (!p.teacher_id) continue;
-      if (seen.has(p.teacher_id)) return setMsg({ t: `${tName.get(p.teacher_id)} is chosen for both ${seen.get(p.teacher_id)} and ${p.letters}. Each Ishanga can have one pair of columns.`, err: true });
-      seen.set(p.teacher_id, p.letters);
+      if (seen.has(p.teacher_id)) return setMapMsg({ t: `${tName.get(p.teacher_id)} is chosen for both ${seen.get(p.teacher_id)} and ${p.heading || p.letters}. Each Ishanga can have one sheet column.`, err: true });
+      seen.set(p.teacher_id, p.heading || p.letters);
     }
-    setBusy(true); setMsg(null);
+    const noCentre = placeRows.filter((p) => placeVal(p) === "c:");
+    if (noCentre.length) return setMapMsg({ t: `Choose the centre for ${noCentre.map((p) => p.text).join(", ")}.`, err: true });
+    const row = (p: { key: string; text: string }) => { const v = placeVal(p); return v.startsWith("c:") ? { place_key: p.key, place_text: p.text, kind: "centre", city_id: v.slice(2) } : { place_key: p.key, place_text: p.text, kind: v, city_id: null }; };
+    setBusy(true); setMapMsg(null);
     try {
-      // Mappings first, the fingerprint last: a sync only runs against a fingerprint whose mapping is fully saved.
-      const del = await supabase.from("ishanga_calendar_columns").delete().gte("first_col", 1);
-      if (del.error) throw new Error(del.error.message);
-      const ins = await supabase.from("ishanga_calendar_columns").insert(picks.map((p) => ({ first_col: p.first_col, heading: p.heading, teacher_id: p.teacher_id })));
-      if (ins.error) throw new Error(ins.error.message);
-      const chosen = read.places.filter((p) => placePick[p.key]);
-      if (chosen.length) {
-        const up = await supabase.from("ishanga_calendar_place_map").upsert(chosen.map((p) => {
-          const v = placePick[p.key];
-          return v.startsWith("c:") ? { place_key: p.key, place_text: p.text, kind: "centre", city_id: v.slice(2) } : { place_key: p.key, place_text: p.text, kind: v, city_id: null };
-        }), { onConflict: "place_key" });
-        if (up.error) throw new Error(up.error.message);
+      const now = new Date().toISOString();
+      if (read) {
+        // Mappings first, the layout last: a sync only runs against a layout whose mapping is fully saved.
+        const del = await supabase.from("ishanga_calendar_columns").delete().gte("first_col", 1);
+        if (del.error) throw new Error(del.error.message);
+        const ins = await supabase.from("ishanga_calendar_columns").insert(picks.map((p) => ({ first_col: p.first_col, heading: p.heading, teacher_id: p.teacher_id })));
+        if (ins.error) throw new Error(ins.error.message);
+      } else {
+        const ch = picks.filter((p, i) => (p.teacher_id ?? "") !== (colRows[i].orig ?? ""));
+        if (ch.length) { const up = await supabase.from("ishanga_calendar_columns").upsert(ch.map((p) => ({ first_col: p.first_col, heading: p.heading, teacher_id: p.teacher_id })), { onConflict: "first_col" }); if (up.error) throw new Error(up.error.message); }
       }
-      const cleared = read.places.filter((p) => !placePick[p.key] && savedPlaces.some((x) => x.place_key === p.key)).map((p) => p.key);
+      const touched = read ? placeRows : placeRows.filter((p) => placeVal(p) !== (p.orig ?? ""));
+      const chosen = touched.filter((p) => placeVal(p));
+      if (chosen.length) { const up = await supabase.from("ishanga_calendar_place_map").upsert(chosen.map(row), { onConflict: "place_key" }); if (up.error) throw new Error(up.error.message); }
+      const cleared = touched.filter((p) => !placeVal(p) && savedPlaces.some((x) => x.place_key === p.key)).map((p) => p.key);
       if (cleared.length) { const r = await supabase.from("ishanga_calendar_place_map").delete().in("place_key", cleared); if (r.error) throw new Error(r.error.message); }
-      const l = read.layout;
-      const st = await supabase.from("ishanga_calendar_settings").update({
+      const l = read?.layout;
+      const st = await supabase.from("ishanga_calendar_settings").update(read && l ? {
         sheet_id: read.sheet_id, tab_name: l.tab_name, names_row: l.names_row, subheader_row: l.subheader_row, first_data_row: l.first_data_row, date_col: l.date_col,
-        structure_fingerprint: read.fingerprint, confirmed_by_name: myName, confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-      }).eq("id", true).select("sheet_id");
+        structure_fingerprint: read.fingerprint, confirmed_by_name: myName, confirmed_at: now, updated_at: now,
+      } : { confirmed_by_name: myName, confirmed_at: now, updated_at: now }).eq("id", true).select("sheet_id");
       if (st.error) throw new Error(st.error.message);
       if (!st.data?.length) throw new Error("Nothing was saved. Your account may not be allowed to change these settings.");
-      await supabase.from("ishanga_calendar_sync_log").insert({ by_name: myName, kind: "confirm", note: `${picks.filter((p) => p.teacher_id).length} Ishangas mapped, ${chosen.length} places matched` });
+      await supabase.from("ishanga_calendar_sync_log").insert({ by_name: myName, kind: "confirm", note: `${picks.filter((p) => p.teacher_id).length} Ishangas mapped, ${placeRows.filter((p) => placeVal(p)).length} places matched` });
       setRead(null);
-      setMsg({ t: "Mapping confirmed. Sync now uses it." });
+      setUnmatched((u) => u.filter((t) => !chosen.some((p) => p.key === placeKey(t))));
+      setOpen({ cols: false, places: false });
+      setMapMsg({ t: "Mapping confirmed. Sync now uses it." });
       await load();
     } catch (e) {
-      setMsg({ t: e instanceof Error ? e.message : "Could not save.", err: true });
+      setMapMsg({ t: "The mapping could not be saved. Nothing was changed.", err: true, detail: e instanceof Error ? e.message : undefined });
     }
     setBusy(false);
   };
 
-  const sync = async (apply: boolean) => {
-    setBusy(true); setMsg(null); setStopped(null);
-    const r = await api<{ plan?: Plan; stopped?: boolean; layoutChanges?: string[]; done?: boolean; warn?: string | null }>("/api/ishanga-calendar/sync", apply ? { mode: "apply", key: plan?.key } : { mode: "plan" });
-    setBusy(false);
-    if (r.j.stopped) { setPlan(null); return setStopped(r.j.layoutChanges ?? []); }
-    if (!r.ok) { if (r.status === 409 && r.j.plan) setPlan(r.j.plan); return setMsg({ t: r.j.error ?? "The sync failed.", err: true }); }
-    if (r.j.done) {
-      setPlan(null);
-      setMsg({ t: r.j.warn ?? `Synced. ${r.j.plan?.changes ? `${r.j.plan.changes} change${r.j.plan.changes === 1 ? "" : "s"} saved` : "Nothing had changed"}${r.j.plan?.requests.length ? `, ${r.j.plan.requests.length} request${r.j.plan.requests.length === 1 ? "" : "s"} notified` : ""}.`, err: !!r.j.warn });
-      await load();
-      if (admin) loadNoLabel();
-      return;
-    }
-    setPlan(r.j.plan ?? null);
+  // ---------- Sync now: read and show the changes; apply only from the review ----------
+  const syncNow = async () => {
+    setSyncing(true); setResult(null); setReviewNote("");
+    const r = await api<{ plan?: Plan; stopped?: boolean; layoutChanges?: string[] }>("/api/ishanga-calendar/sync", { mode: "plan" });
+    setSyncing(false);
+    if (r.j.stopped) return setResult({ t: "The sheet's layout has changed, so the sync stopped. Nothing was changed. Ask an admin to check the Ishangas and places below, and confirm the mapping again.", err: true, detail: (r.j.layoutChanges ?? []).join("\n") || undefined });
+    if (!r.ok || !r.j.plan) return setResult({ t: plainError(r.status, r.j.error ?? "The sync could not finish. Nothing was changed."), err: true, detail: r.j.error });
+    setUnmatched(r.j.plan.unmatched ?? []);
+    setReview(r.j.plan);
+  };
+  const apply = async () => {
+    if (!review || applying) return;
+    setApplying(true);
+    const r = await api<{ plan?: Plan; done?: boolean; warn?: string | null }>("/api/ishanga-calendar/sync", { mode: "apply", key: review.key });
+    setApplying(false);
+    if (r.status === 409 && r.j.plan) { setReview(r.j.plan); setReviewNote("The sheet changed while you were looking. These are the changes now."); return; }
+    if (!r.ok || !r.j.done) { setReview(null); return setResult({ t: plainError(r.status, "The changes could not be applied. Nothing was changed."), err: true, detail: r.j.error }); }
+    const p = r.j.plan ?? review, n = p.requests.length;
+    setReview(null);
+    setResult({ t: `Synced ${when(new Date().toISOString())}. ${plural(p.changedDays, "day")} changed.${n ? ` ${plural(n, "notification")} sent to ${NOTIFIED}.` : ""}${r.j.warn ? ` ${r.j.warn}` : ""}`, err: !!r.j.warn });
+    await load();
+    if (admin) loadNoLabel();
   };
 
   const set = (p: Partial<Form>) => setForm({ ...form, ...p });
-  const noLabelLine = noLabel.length > 0 ? <div className="sub" style={{ marginTop: 6 }}>{noLabel.length} sheet entr{noLabel.length === 1 ? "y has" : "ies have"} no plan label: {noLabel.join(", ")}. Add them on the Ishanga Calendar with Add your own.</div> : null;
-  const ready = !!s?.structure_fingerprint;
-  const label = (v: string, sug: string | null) => (v ? (v === sug ? "Suggested from the name" : "") : sug ? "Ignore these columns" : "No match found");
-  const placeLabel = (v: string, sug: string | null) => (v ? (v === (sug ? `c:${sug}` : "") ? "Suggested from the name" : "") : "No match found");
+  const copy = async () => { if (!account) return; try { await navigator.clipboard.writeText(account); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* the address is on screen */ } };
+
+  const matchedN = colRows.filter((c) => colVal(c)).length;
+  const kindN = (k: string) => placeRows.filter((p) => typeOf(placeVal(p)) === k && (k !== "centre" || placeVal(p) !== "c:")).length;
+  const placeHead = [
+    kindN("centre") ? plural(kindN("centre"), "centre") : "",
+    kindN("not_a_centre") ? `${kindN("not_a_centre")} not a centre` : "",
+    kindN("ignore") ? `${kindN("ignore")} information only` : "",
+    placeRows.filter((p) => !placeVal(p) || placeVal(p) === "c:").length ? `${placeRows.filter((p) => !placeVal(p) || placeVal(p) === "c:").length} not matched yet` : "",
+  ].filter(Boolean).join(" · ") || "No places yet";
+
+  // Unmatched rows first when there are new ones.
+  const colOpen = (c: (typeof colRows)[number]) => colNew(c) || !colVal(c);
+  const colList = newCols ? [...colRows].sort((a, b) => Number(!colOpen(a)) - Number(!colOpen(b))) : colRows;
+  const placeList = newPlaces ? [...placeRows].sort((a, b) => Number(!placeOpen(a)) - Number(!placeOpen(b))) : placeRows;
+
+  const showMore = (k: "cols" | "places", total: number) => (total > ROWS && !more[k]
+    ? <button type="button" className="o sm icsmore" onClick={() => setMore({ ...more, [k]: true })}>Show {total - ROWS} more</button> : null);
 
   return (
-    <SetPage title="Ishanga calendar sync" sub="Brings the Ishanga Scheduler sheet into the app when you press Sync now. Only Ishangas on the Ishanga Calendar. The app's own plans are not changed.">
-      {msg && <div className="card" role={msg.err ? "alert" : "status"}><div className="sub" style={msg.err ? ERR : undefined}>{msg.t}</div></div>}
+    <SetPage title="Ishanga calendar sync" sub="Brings the sheet into the Ishanga Calendar. The app's own plans are not changed.">
+      {loadErr && <div className="card" role="alert"><div className="sub icserr">The settings could not be loaded.</div>{admin && <Details text={loadErr} />}</div>}
 
-      <div className="card">
-        <CardH title="Sync" act={mayRun ? <button disabled={busy || !ready} onClick={() => sync(false)}>{busy && !plan ? "Reading…" : "Sync now"}</button> : undefined} />
-        <div className="sub">
-          {last ? <>Last sync {when(last.at)} by {last.by_name} · {last.changed_days} day{last.changed_days === 1 ? "" : "s"} changed{last.skipped_rows ? ` · ${last.skipped_rows} row${last.skipped_rows === 1 ? "" : "s"} without a date skipped` : ""}</> : "Not synced yet."}
-          {s?.confirmed_at ? <> · Mapping confirmed by {s.confirmed_by_name} on {when(s.confirmed_at)}</> : null}
-        </div>
-        {!ready && <div className="sub" style={{ marginTop: 4 }}>An admin needs to read the columns and confirm the mapping first.</div>}
-
-        {stopped && (
-          <div style={{ marginTop: 10 }}>
-            <div style={{ fontWeight: 600 }}>Stopped: the sheet&apos;s layout is not the one confirmed. Nothing was written.</div>
-            <ul className="sub" style={{ margin: "4px 0 0", paddingLeft: 18 }}>{stopped.map((x) => <li key={x}>{x}</li>)}</ul>
-            <div className="sub" style={{ marginTop: 4 }}>{admin ? "Read the columns below and confirm the mapping again." : "An admin needs to read the columns and confirm the mapping again."}</div>
+      {/* Sync */}
+      <div className="card icsc">
+        <div className="icshd">
+          <div>
+            <div className="icsnow">{last ? `Synced ${when(last.at)}` : "Not synced yet"}</div>
+            <div className="sub">
+              {[last ? `By ${last.by_name}` : "", last ? `${plural(last.changed_days, "day")} changed` : "", s?.confirmed_at ? `Mapping confirmed by ${s.confirmed_by_name ?? "an admin"}, ${when(s.confirmed_at)}` : "Mapping not confirmed yet"].filter(Boolean).join(" · ")}
+            </div>
           </div>
-        )}
+          {mayRun && <button disabled={busy || syncing || !confirmed || showBar} onClick={syncNow}>{syncing ? "Reading the sheet…" : "Sync now"}</button>}
+        </div>
+        {!confirmed && <div className="sub icsgap">{admin ? "Connect the sheet below, press Read columns, then confirm the mapping. Sync now is ready after that." : "An admin needs to connect the sheet and confirm the mapping first."}</div>}
+        {showBar && <div className="sub icsgap">Confirm or discard the mapping changes first.</div>}
+        {result && <div className="icsres" role={result.err ? "alert" : "status"}><div className={result.err ? "icserr" : undefined}>{result.t}</div>{admin && result.detail && <Details text={result.detail} />}</div>}
+        {admin && noLabel.length > 0 && <div className="sub icsgap">{plural(noLabel.length, "programme")} in the sheet {noLabel.length === 1 ? "has" : "have"} no plan label yet: {noLabel.join(", ")}. Add them on the Ishanga Calendar with Add your own.</div>}
+      </div>
 
-        {plan && (
-          <div style={{ marginTop: 10 }}>
-            <div style={{ fontWeight: 600 }}>{plan.changes ? `${plan.changes} change${plan.changes === 1 ? "" : "s"} on ${plan.changedDays} day${plan.changedDays === 1 ? "" : "s"}, from today on` : "The sheet matches the app from today on. Nothing to change."}</div>
-            {plan.lines.length > 0 && (
-              <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 4 }}>
-                {plan.lines.map((x, i) => <div key={i} className="sub" style={{ padding: "2px 0" }}>{day(x.date)} · <b style={{ fontWeight: 600 }}>{x.who}</b>: {x.text}</div>)}
-                {plan.changes > plan.lines.length && <div className="sub">and {plan.changes - plan.lines.length} more</div>}
-              </div>
-            )}
-            {plan.requests.length > 0 && (
-              <div style={{ marginTop: 8 }}>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>Assigned requests that no longer fit the sheet ({plan.requests.length}). Each gets a notification.</div>
-                {plan.requests.map((r) => <div key={r.request_id} className="sub" style={{ padding: "2px 0" }}>{r.title}: {r.lines.map((l) => l.replace(/ \(request at [^)]*\)$/, "")).join("; ")}</div>)}
-              </div>
-            )}
-            {plan.unmatched.length > 0 && <div className="sub" style={{ marginTop: 6 }}>{plan.unmatched.length} place{plan.unmatched.length === 1 ? " needs" : "s need"} matching: {plan.unmatched.join(", ")}</div>}
-            {plan.skipped > 0 && <div className="sub">{plan.skipped} row{plan.skipped === 1 ? "" : "s"} without a date skipped.</div>}
-            <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
-              <button disabled={busy} onClick={() => sync(true)}>{busy ? "Saving…" : plan.changes ? "Apply changes" : "Record the sync"}</button>
-              <button className="o" disabled={busy} onClick={() => setPlan(null)}>Cancel</button>
+      {mapMsg && <div className="card" role={mapMsg.err ? "alert" : "status"}><div className={`sub${mapMsg.err ? " icserr" : ""}`}>{mapMsg.t}</div>{admin && mapMsg.detail && <Details text={mapMsg.detail} />}</div>}
+
+      {/* Ishangas */}
+      <div className="card icsc">
+        <div className="icshd">
+          <div><h2>Ishangas</h2><div className="sub">{colRows.length ? `${matchedN} matched · ${colRows.length - matchedN} ignored` : "No sheet columns yet"}</div></div>
+          {confirmed && !read && !newCols && !editConn && colRows.length > 0 && <button type="button" className="o sm" aria-expanded={colsShown} onClick={() => setOpen({ ...open, cols: !open.cols })}>{colsShown ? "Hide" : "Show"}</button>}
+        </div>
+        {colsShown && colRows.length > 0 && (
+          <table className="icst">
+            <thead><tr><th>Sheet column</th><th>Ishanga</th><th aria-label="Matched" /></tr></thead>
+            <tbody>
+              {(more.cols ? colList : colList.slice(0, ROWS)).map((c) => {
+                const v = colVal(c);
+                return (
+                  <tr key={c.first_col} className={colNew(c) ? "icsnew" : undefined}>
+                    <td data-l="Sheet column"><b>{c.heading || "(no name)"}</b> <span className="sub">{c.letters}</span>{colNew(c) && <span className="sub"> · new</span>}</td>
+                    <td data-l="Ishanga">
+                      {admin ? (
+                        <select aria-label={`Ishanga for ${c.heading || c.letters}`} value={v} onChange={(e) => setColPick({ ...colPick, [c.first_col]: e.target.value })}>
+                          <option value="">Ignored</option>
+                          {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        </select>
+                      ) : <span>{v ? tName.get(v) ?? "Someone not on the calendar" : <span className="sub">Ignored</span>}</span>}
+                    </td>
+                    <td className="icsok">{v ? <span aria-label="Matched" title="Matched">✓</span> : null}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        {colsShown && showMore("cols", colRows.length)}
+        {colsShown && admin && colRows.length > 0 && <div className="sub icsgap">Only Ishangas on the Ishanga Calendar are listed.</div>}
+      </div>
+
+      {/* Places */}
+      <div className="card icsc">
+        <div className="icshd">
+          <div><h2>Places</h2><div className="sub">{placeHead}</div></div>
+          {confirmed && !read && !newPlaces && !editConn && placeRows.length > 0 && <button type="button" className="o sm" aria-expanded={placesShown} onClick={() => setOpen({ ...open, places: !open.places })}>{placesShown ? "Hide" : "Show"}</button>}
+        </div>
+        {placesShown && placeRows.length > 0 && (
+          <table className="icst">
+            <thead><tr><th>Sheet place</th><th>Type</th><th>Centre, or shown as</th></tr></thead>
+            <tbody>
+              {(more.places ? placeList : placeList.slice(0, ROWS)).map((p) => {
+                const v = placeVal(p), ty = typeOf(v);
+                const city = v.startsWith("c:") ? cities.find((c) => c.id === v.slice(2)) : undefined;
+                return (
+                  <tr key={p.key} className={placeOpen(p) ? "icsnew" : undefined}>
+                    <td data-l="Sheet place">{p.text}{p.orig === null && <span className="sub"> · new</span>}</td>
+                    <td data-l="Type">
+                      {admin ? (
+                        <select aria-label={`Type of ${p.text}`} value={ty} onChange={(e) => {
+                          const t = e.target.value;
+                          const sg = t === "centre" ? suggestCentre(p.text, cities) : null;
+                          setPlacePick({ ...placePick, [p.key]: t === "centre" ? `c:${v.startsWith("c:") ? v.slice(2) : sg ?? ""}` : t });
+                        }}>
+                          <option value="">Not matched yet</option>
+                          <option value="centre">Centre</option>
+                          <option value="not_a_centre">Not a centre</option>
+                          <option value="ignore">Information only</option>
+                        </select>
+                      ) : <span>{ty === "centre" ? "Centre" : ty === "not_a_centre" ? "Not a centre" : ty === "ignore" ? "Information only" : <span className="sub">Not matched yet</span>}</span>}
+                    </td>
+                    <td data-l="Centre, or shown as">
+                      {ty === "centre" ? (admin ? (
+                        <select aria-label={`Centre for ${p.text}`} value={v.slice(2)} onChange={(e) => setPlacePick({ ...placePick, [p.key]: `c:${e.target.value}` })}>
+                          <option value="">Choose the centre</option>
+                          {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                      ) : <span>{city?.name ?? ""}</span>) : <span className="sub">{p.text}</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        {placesShown && showMore("places", placeRows.length)}
+      </div>
+
+      {/* Sheet connection */}
+      <div className="card icsc">
+        <div className="icshd icsconn">
+          <div className="sub">
+            {s?.sheet_id ? <>Tab {s.tab_name} · names row {s.names_row ?? "not set"} · first data row {s.first_data_row}</> : "No sheet connected yet"}
+            {account ? <> · shared with <b className="icsmail">{account}</b> <button type="button" className="o sm" onClick={copy}>{copied ? "Copied" : "Copy"}</button></> : null}
+          </div>
+          {admin && !connOpen && <button type="button" className="o sm" onClick={() => setEditConn(true)}>Edit</button>}
+        </div>
+        {connOpen && (
+          <div className="icsgap">
+            {!account && <div className="sub icsgap">The server&apos;s Google account is not set up yet.</div>}
+            <div className="icsf">
+              <label className="icsw">Sheet link<input value={form.sheet} placeholder="https://docs.google.com/spreadsheets/d/…" onChange={(e) => set({ sheet: e.target.value })} /></label>
+              <label>Tab<input value={form.tab_name} onChange={(e) => set({ tab_name: e.target.value })} /></label>
+              <label>Names row<input inputMode="numeric" value={form.names_row} placeholder="Find" onChange={(e) => set({ names_row: e.target.value.replace(/\D/g, "") })} /></label>
+              <label>Program/Place row<input inputMode="numeric" value={form.subheader_row} placeholder="Find" onChange={(e) => set({ subheader_row: e.target.value.replace(/\D/g, "") })} /></label>
+              <label>First data row<input inputMode="numeric" value={form.first_data_row} onChange={(e) => set({ first_data_row: e.target.value.replace(/\D/g, "") })} /></label>
+              <label>Date column<input value={form.date_col} maxLength={3} onChange={(e) => set({ date_col: e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase() })} /></label>
+            </div>
+            <div className="sub icsgap">Leave both row numbers empty to find them from the Program and Place labels. Share the sheet with the address above as a viewer. Nothing is saved until you confirm the mapping.</div>
+            <div className="icsbtns">
+              <button disabled={busy || !sheetIdFrom(form.sheet) || !form.tab_name.trim()} onClick={readColumns}>{busy ? "Reading…" : "Read columns"}</button>
+              {confirmed && <button type="button" className="o" disabled={busy} onClick={() => { setEditConn(false); if (!read) discard(); }}>Cancel</button>}
             </div>
           </div>
         )}
       </div>
 
-      <div className="card">
-        <CardH title="The sheet" act={admin ? <button className="o" disabled={busy || !sheetIdFrom(form.sheet) || !form.tab_name.trim()} onClick={readColumns}>Read columns</button> : undefined} />
-        <div className="sub" style={{ marginBottom: 8 }}>{account ? <>Share the sheet with <b style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{account}</b> (Viewer). Only the tab named below is read.</> : "The server's Google account is not set up yet (GOOGLE_SERVICE_ACCOUNT_JSON)."}</div>
-        <div className="icsf">
-          <label className="icsw">Sheet link<input value={form.sheet} disabled={!admin} placeholder="https://docs.google.com/spreadsheets/d/…" onChange={(e) => set({ sheet: e.target.value })} /></label>
-          <label>Tab<input value={form.tab_name} disabled={!admin} onChange={(e) => set({ tab_name: e.target.value })} /></label>
-          <label>Names row<input inputMode="numeric" value={form.names_row} disabled={!admin} placeholder="Find" onChange={(e) => set({ names_row: e.target.value.replace(/\D/g, "") })} /></label>
-          <label>Program/Place row<input inputMode="numeric" value={form.subheader_row} disabled={!admin} placeholder="Find" onChange={(e) => set({ subheader_row: e.target.value.replace(/\D/g, "") })} /></label>
-          <label>First data row<input inputMode="numeric" value={form.first_data_row} disabled={!admin} onChange={(e) => set({ first_data_row: e.target.value.replace(/\D/g, "") })} /></label>
-          <label>Date column<input value={form.date_col} disabled={!admin} maxLength={3} onChange={(e) => set({ date_col: e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase() })} /></label>
+      {showBar && <div className="icsroom" aria-hidden="true" />}
+      {showBar && (
+        <div className="icsbar" role="region" aria-label="Unsaved mapping">
+          <span>{read && !changed ? "The sheet was read. Nothing is saved until you confirm." : `You changed ${plural(changed, "row")}. Nothing is saved until you confirm.`}{stale ? " The sheet connection changed: press Read columns again." : ""}</span>
+          <span className="icsbtns">
+            <button type="button" className="o" disabled={busy} onClick={discard}>Discard</button>
+            <button type="button" disabled={busy || stale} onClick={confirm}>{busy ? "Saving…" : "Confirm mapping"}</button>
+          </span>
         </div>
-        {admin && <div className="sub" style={{ marginTop: 6 }}>Leave both row numbers empty to find them from the Program and Place labels. Nothing is saved until you confirm the mapping.</div>}
-
-        {!read && savedCols.length > 0 && (
-          <div style={{ marginTop: 10 }}>
-            <div style={{ fontWeight: 600, fontSize: 13 }}>Confirmed columns</div>
-            {savedCols.map((c) => <div key={c.first_col} className="sub" style={{ padding: "1px 0" }}>{colLetters(c.first_col)}–{colLetters(c.first_col + 1)} {c.heading || "(no name)"}: {c.teacher_id ? tName.get(c.teacher_id) ?? "someone not on the calendar" : "ignored"}</div>)}
-            <div className="sub" style={{ marginTop: 4 }}>{savedPlaces.length} place{savedPlaces.length === 1 ? "" : "s"} matched: {savedPlaces.filter((p) => p.kind === "centre").length} to centres, {savedPlaces.filter((p) => p.kind === "not_a_centre").length} not a centre, {savedPlaces.filter((p) => p.kind === "ignore").length} ignored.</div>
-            {admin && noLabelLine}
-          </div>
-        )}
-      </div>
-
-      {read && admin && (
-        <>
-          <div className="card">
-            <CardH title="Columns" sub={`${read.columns.length} pairs in ${read.layout.tab_name}`} />
-            {read.columns.map((c) => {
-              const v = colPick[c.first_col] ?? "";
-              const lb = label(v, colSuggest[c.first_col] ?? null);
-              return (
-                <div key={c.first_col} className="icsr">
-                  <div><b style={{ fontWeight: 600 }}>{c.heading || "(no name)"}</b> <span className="sub">{c.letters}</span></div>
-                  <div>
-                    <select aria-label={`Ishanga for ${c.letters}`} value={v} onChange={(e) => setColPick({ ...colPick, [c.first_col]: e.target.value })}>
-                      <option value="">Ignore these columns</option>
-                      {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                    </select>
-                    {lb && <div className="sub">{lb}</div>}
-                  </div>
-                </div>
-              );
-            })}
-            <div className="sub" style={{ marginTop: 6 }}>Only Ishangas on the Ishanga Calendar are listed (full time, 90 day, IE, Guru Pooja).</div>
-          </div>
-
-          <div className="card">
-            <CardH title="Match places to centres" sub={`${read.places.length} places in the sheet`} />
-            {read.places.map((p) => {
-              const v = placePick[p.key] ?? "";
-              const lb = placeLabel(v, placeSuggest[p.key] ?? null);
-              return (
-                <div key={p.key} className="icsr">
-                  <div>{p.text}</div>
-                  <div>
-                    <select aria-label={`Centre for ${p.text}`} value={v} onChange={(e) => setPlacePick({ ...placePick, [p.key]: e.target.value })}>
-                      <option value="">Not matched yet</option>
-                      <option value="not_a_centre">Not a centre</option>
-                      <option value="ignore">Ignore</option>
-                      <optgroup label="Centres">{cities.map((c) => <option key={c.id} value={`c:${c.id}`}>{c.name}</option>)}</optgroup>
-                    </select>
-                    {lb && <div className="sub">{lb}</div>}
-                  </div>
-                </div>
-              );
-            })}
-            {!read.places.length && <div className="sub">No places in the mapped columns.</div>}
-            {noLabelLine}
-            <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
-              <button disabled={busy || stale} onClick={confirm}>{busy ? "Saving…" : "Confirm mapping"}</button>
-              <button className="o" disabled={busy} onClick={() => setRead(null)}>Cancel</button>
-              {stale && <span className="sub">The sheet fields changed. Read the columns again first.</span>}
-              {!stale && Object.values(placePick).some((v) => !v) && <span className="sub">Places not matched yet do not block a sync.</span>}
-            </div>
-            <div className="sub" style={{ marginTop: 6 }}>Confirming saves both lists and the sheet&apos;s layout, under your name ({myName}).</div>
-          </div>
-        </>
       )}
+
+      {review && <Review plan={review} note={reviewNote} applying={applying} onCancel={() => { if (!applying) setReview(null); }} onApply={apply} />}
     </SetPage>
+  );
+}
+
+/** The server's own words, folded away. Admins only. */
+function Details({ text }: { text: string }) {
+  return <details className="icsdet"><summary>Details</summary><pre>{text}</pre></details>;
+}
+
+/** The changes Sync now found, to look over before applying: a dialog on desktop, a bottom sheet on phones. Only the list scrolls. */
+function Review({ plan, note, applying, onCancel, onApply }: { plan: Plan; note: string; applying: boolean; onCancel: () => void; onApply: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef(onCancel);
+  useEffect(() => { cancelRef.current = onCancel; }, [onCancel]);
+  const groups = useMemo(() => changeGroups(plan.lines, (x) => JSON.stringify([x.now, x.was])), [plan.lines]);
+  const ishangas = new Set(plan.lines.map((x) => x.teacher_id)).size;
+  const none = !plan.changes;
+  const summary = none ? "The sheet and the app already match. Nothing to apply."
+    : `${plural(plan.changedDays, "day")} changed for ${plural(ishangas, "Ishanga")}${plan.requests.length ? ` · ${plural(plan.requests.length, "request")} affected` : ""}. Nothing is changed until you apply.`;
+  const shownNotes = new Set(groups.map((g) => g.teacher_id));
+  const restNotes = plan.requests.filter((n) => !shownNotes.has(n.teacher_id));
+
+  // Focus stays inside; Escape closes; the page behind does not scroll.
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    box.current?.querySelector<HTMLElement>("button")?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); cancelRef.current(); return; }
+      if (e.key !== "Tab" || !box.current) return;
+      const f = Array.from(box.current.querySelectorAll<HTMLElement>("button:not([disabled]), [href], summary, [tabindex]:not([tabindex='-1'])"));
+      if (!f.length) return;
+      const first = f[0], lastEl = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); lastEl.focus(); }
+      else if (!e.shiftKey && document.activeElement === lastEl) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("keydown", key); document.body.style.overflow = overflow; prev?.focus?.(); };
+  }, []);
+
+  const sentence = (n: Note) => `This affects the request for ${n.program} at ${n.centre}, ${dayRange(n.start, n.end)}, assigned to ${n.teacher}. ${NOTIFIED} will get a notification.`;
+
+  return (
+    <div className="icsov" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
+      <div className="icsdlg" ref={box} role="dialog" aria-modal="true" aria-labelledby="icsdlg-t" aria-describedby="icsdlg-s">
+        <div className="icsdh">
+          <h2 id="icsdlg-t">{none ? "No changes in the sheet" : "Changes found in the sheet"}</h2>
+          <div id="icsdlg-s" className="sub" role="status">{summary}</div>
+          {note && <div className="sub icsgap">{note}</div>}
+        </div>
+        {!none && (
+          <div className="icsdb" tabIndex={0} aria-label="Changes">
+            {groups.map((g) => (
+              <section key={g.teacher_id} className="icsg">
+                <h3>{g.who}</h3>
+                {g.runs.map((r) => {
+                  const x = r.item;
+                  return (
+                    <div key={r.from} className="icsrow">
+                      <span className="icsd">{r.range}</span>
+                      <span className="icsw2">
+                        {x.now ? <>
+                          {x.now.label ? <span className="icschip" style={{ ["--c" as string]: x.now.colour } as React.CSSProperties}>{x.now.label}</span> : null}
+                          {x.now.place ? <span>{x.now.label ? "at " : ""}{x.now.place}</span> : null}
+                        </> : <span>Not in the sheet any more</span>}
+                        <span className="sub icsearl">earlier: {x.was || "not in the sheet"}</span>
+                      </span>
+                    </div>
+                  );
+                })}
+                {plan.requests.filter((n) => n.teacher_id === g.teacher_id).map((n) => <p key={n.request_id} className="icsreq">{sentence(n)}</p>)}
+              </section>
+            ))}
+            {plan.changes > plan.lines.length && <div className="sub">and {plural(plan.changes - plan.lines.length, "more change")} not listed here.</div>}
+            {restNotes.map((n) => <p key={n.request_id} className="icsreq">{sentence(n)}</p>)}
+          </div>
+        )}
+        <div className="icsdf">
+          {!none && <div className="sub">Only today onward is compared. Plans made in the app stay as they are. Differences are marked ≠ on the calendar.</div>}
+          <div className="icsbtns">
+            {none ? <button type="button" onClick={onCancel}>Close</button> : <>
+              <button type="button" className="o" disabled={applying} onClick={onCancel}>Cancel</button>
+              <button type="button" disabled={applying} aria-disabled={applying} onClick={onApply}>{applying ? "Applying…" : `Apply ${plural(plan.changedDays, "change")}`}</button>
+            </>}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

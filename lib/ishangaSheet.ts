@@ -392,11 +392,37 @@ export function dateRuns(dates: string[]): string {
     const last = runs[runs.length - 1];
     if (last && ms(d) - ms(last[1]) === 86400000) last[1] = d; else runs.push([d, d]);
   }
-  return runs.map(([a, b]) => {
-    if (a === b) return dayMon(a);
-    const [, ma] = a.split("-"), [, mb] = b.split("-");
-    return ma === mb && a.slice(0, 4) === b.slice(0, 4) ? `${+a.slice(8)}–${dayMon(b)}` : `${dayMon(a)}–${dayMon(b)}`;
-  }).join(", ");
+  return runs.map(([a, b]) => dayRange(a, b)).join(", ");
+}
+
+/** One run of days: "14 Jan", "2–5 Jan", or across months "30 Dec–2 Jan". */
+export function dayRange(a: string, b: string): string {
+  if (a === b) return dayMon(a);
+  const [, ma] = a.split("-"), [, mb] = b.split("-");
+  return ma === mb && a.slice(0, 4) === b.slice(0, 4) ? `${+a.slice(8)}–${dayMon(b)}` : `${dayMon(a)}–${dayMon(b)}`;
+}
+
+export type ChangeRun<T> = { from: string; to: string; range: string; item: T };
+export type ChangeGroup<T> = { teacher_id: string; who: string; runs: ChangeRun<T>[] };
+
+/** The sync review's rows: changes grouped by Ishanga (by name), and inside each, one row per run of consecutive days with the same change
+ *  (same key). Groups by name, runs by date. A gap, or a different change, starts a new run. */
+export function changeGroups<T extends { teacher_id: string; who: string; date: string }>(items: T[], key: (x: T) => string): ChangeGroup<T>[] {
+  const byT = new Map<string, T[]>();
+  for (const x of items) byT.set(x.teacher_id, [...(byT.get(x.teacher_id) ?? []), x]);
+  const ms = (d: string) => { const [y, m, x] = d.split("-").map(Number); return Date.UTC(y, m - 1, x); };
+  const out: ChangeGroup<T>[] = [];
+  byT.forEach((xs, tid) => {
+    const sorted = [...xs].sort((a, b) => a.date.localeCompare(b.date));
+    const runs: (ChangeRun<T> & { k: string })[] = [];
+    for (const x of sorted) {
+      const k = key(x), last = runs[runs.length - 1];
+      if (last && last.k === k && ms(x.date) - ms(last.to) === 86400000) last.to = x.date;
+      else runs.push({ from: x.date, to: x.date, range: "", item: x, k });
+    }
+    out.push({ teacher_id: tid, who: sorted[0].who, runs: runs.map(({ from, to, item }) => ({ from, to, item, range: dayRange(from, to) })) });
+  });
+  return out.sort((a, b) => a.who.localeCompare(b.who) || a.teacher_id.localeCompare(b.teacher_id));
 }
 
 /** Whether an item with this plan label expects a centre's request: the label's Kind is Centre asks, it has a program in

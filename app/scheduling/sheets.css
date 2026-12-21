@@ -2693,3 +2693,65 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .ovseg3 .s0:first-child:last-child{border-radius:99px;margin-right:0}
 /* A plan whose label expects no request (Kind is not Centre asks, or no program in "Matches requests for"): no dashed "request not confirmed" outline. Its tint stays. */
 .sch .igt .ch.pl.nx{border:1.5px solid transparent}
+
+/* ---------- Ishanga calendar sync: one quiet page, a review dialog (bottom sheet on phones), a sticky confirm bar ---------- */
+.sch .icsc h2{margin:0;font-size:16px}
+.sch .icshd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.sch .icshd>div{min-width:0}
+.sch .icsnow{font-weight:600;font-size:15px}
+.sch .icsgap{margin-top:8px}
+.sch .icserr{color:var(--no);font-weight:600}
+.sch .icsres{margin-top:10px;font-size:14px}
+.sch .icsmail{font-weight:600;overflow-wrap:anywhere}
+.sch .icsconn .sub{line-height:1.9}
+.sch .icsbtns{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sch .icsgap.icsbtns,.sch .icsgap>.icsbtns{margin-top:10px}
+.sch .icsmore{margin-top:8px}
+.sch .icst{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+.sch .icst th{text-align:left;font-size:12px;font-weight:600;color:var(--mut);padding:4px 8px 6px 0}
+.sch .icst td{border-top:1px solid var(--line);padding:6px 8px 6px 0;vertical-align:middle}
+.sch .icst td b{font-weight:600}
+.sch .icst select{min-height:38px;padding:6px 10px;max-width:100%}
+.sch .icst .icsok{width:24px;color:var(--mut);text-align:center}
+.sch .icst tr.icsnew td:first-child{box-shadow:inset 3px 0 0 var(--line);padding-left:8px}
+@media(max-width:640px){
+  .sch .icst thead{display:none}
+  .sch .icst tr{display:grid;grid-template-columns:1fr auto;border-top:1px solid var(--line);padding:6px 0}
+  .sch .icst td{border:0;padding:2px 0}
+  .sch .icst td:first-child{grid-column:1/-1}
+  .sch .icst td[data-l]:not(:first-child)::before{content:attr(data-l);display:block;font-size:11px;color:var(--mut)}
+  .sch .icst td:nth-child(3):not(.icsok){grid-column:1/-1}
+  .sch .icst tr.icsnew td:first-child{box-shadow:none;padding-left:0}
+}
+.sch .icsdet{margin-top:6px;font-size:12px;color:var(--mut)}
+.sch .icsdet summary{cursor:pointer}
+.sch .icsdet pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 inherit;margin:4px 0 0}
+/* Fixed rather than sticky: a scroll container higher up would stop sticky from following the window. The page keeps room for it (.icsroom). */
+.sch .icsbar{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:40;width:min(calc(var(--wmax) - 32px),calc(100% - 24px));display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:0 6px 24px rgba(8,17,31,.16);font-size:14px}
+.sch .icsroom{height:96px}
+@media(max-width:640px){.sch .icsbar{bottom:0;width:100%;border-radius:14px 14px 0 0;padding-bottom:calc(10px + env(safe-area-inset-bottom))}.sch .icsbar .icsbtns{width:100%}.sch .icsbar .icsbtns button{flex:1}.sch .icsroom{height:140px}}
+.sch .icsov{position:fixed;inset:0;z-index:60;background:rgba(8,17,31,.5);display:grid;place-items:center;padding:16px}
+.sch .icsdlg{background:var(--card);color:var(--ink);border-radius:14px;width:min(680px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(8,17,31,.3)}
+.sch .icsdh{padding:18px 20px 12px;border-bottom:1px solid var(--line);flex:none}
+.sch .icsdh h2{margin:0 0 4px;font-size:17px}
+.sch .icsdb{flex:1 1 auto;min-height:0;max-height:60vh;overflow-y:auto;overscroll-behavior:contain;padding:6px 20px 12px}
+.sch .icsdf{padding:12px 20px 16px;border-top:1px solid var(--line);flex:none;display:flex;flex-direction:column;gap:10px}
+.sch .icsdf .icsbtns{justify-content:flex-end}
+.sch .icsg{padding:10px 0;border-bottom:1px solid var(--line)}
+.sch .icsg:last-of-type{border-bottom:0}
+.sch .icsg h3{margin:0 0 6px;font-size:14px;font-weight:600}
+.sch .icsrow{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:4px 0;font-size:14px;align-items:baseline}
+.sch .icsd{color:var(--mut);font-variant-numeric:tabular-nums}
+.sch .icsw2{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.sch .icschip{display:inline-block;background:var(--c);color:#14233B;border-radius:7px;padding:1px 8px;font-size:12.5px;font-weight:600}
+.sch .icsearl{flex-basis:100%;font-size:12.5px}
+.sch .icsreq{margin:6px 0 2px;font-size:13.5px}
+@media(max-width:640px){
+  .sch .icsov{place-items:end stretch;padding:0}
+  .sch .icsdlg{width:100%;max-height:92vh;max-height:92dvh;border-radius:16px 16px 0 0}
+  .sch .icsdb{max-height:none}
+  .sch .icsdh,.sch .icsdb,.sch .icsdf{padding-left:16px;padding-right:16px}
+  .sch .icsdf{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  .sch .icsdf .icsbtns button{flex:1}
+  .sch .icsrow{grid-template-columns:76px minmax(0,1fr)}
+}

@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -472,4 +472,31 @@ test("sheet key: Satsang + Zoom picks Satsang (Zoom) over Satsang", () => {
   const ls = [{ id: "s", name: "Satsang", kind: "c" }, { id: "z", name: "Satsang (Zoom)", kind: "c" }];
   assert.equal(matchSheetLabel("Satsang", "Zoom", ls).id, "z");
   assert.equal(matchSheetLabel("Satsang", "Online", ls).id, "s");   // no Satsang (Online): the program alone
+});
+
+// ---------- Sync review: changes grouped by Ishanga, consecutive days with the same change as one row ----------
+const ch = (teacher_id, who, date, label) => ({ teacher_id, who, date, label });
+const byLabel = (x) => x.label;
+test("review runs: consecutive days, gaps, single day, month change", () => {
+  const g = changeGroups([
+    ch("b", "Bhadra", "2027-01-05", "IE"), ch("b", "Bhadra", "2027-01-02", "IE"), ch("b", "Bhadra", "2027-01-03", "IE"), ch("b", "Bhadra", "2027-01-04", "IE"),
+    ch("b", "Bhadra", "2027-01-14", "IE"),                                     // a gap: its own row
+    ch("b", "Bhadra", "2027-01-15", "Training"),                               // the next day, another change: its own row
+    ch("a", "Anil", "2027-01-30", "IE"), ch("a", "Anil", "2027-01-31", "IE"), ch("a", "Anil", "2027-02-01", "IE"),
+  ], byLabel);
+  assert.deepEqual(g.map((x) => x.who), ["Anil", "Bhadra"]);   // by name
+  assert.deepEqual(g[0].runs.map((r) => r.range), ["30 Jan–1 Feb"]);
+  assert.deepEqual(g[1].runs.map((r) => [r.range, r.item.label]), [["2–5 Jan", "IE"], ["14 Jan", "IE"], ["15 Jan", "Training"]]);
+  assert.equal(dayRange("2027-01-14", "2027-01-14"), "14 Jan");
+  assert.equal(dayRange("2026-12-30", "2027-01-02"), "30 Dec–2 Jan");
+});
+test("review runs: 200 rows", () => {
+  const items = [];
+  for (let i = 0; i < 200; i++) items.push(ch(`t${i % 4}`, `Ishanga ${i % 4}`, `2027-0${1 + Math.floor(i / 100)}-${String(1 + (i % 25)).padStart(2, "0")}`, i % 2 ? "IE" : "Satsang"));
+  const g = changeGroups(items, byLabel);
+  assert.equal(g.length, 4);
+  assert.equal(g.reduce((n, x) => n + x.runs.reduce((m, r) => m + 1 + Math.round((Date.parse(r.to) - Date.parse(r.from)) / 864e5), 0), 0), 200);   // every day in exactly one row
+  const all = changeGroups(Array.from({ length: 200 }, (_, i) => ch("t", "T", new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10), "IE")), byLabel);
+  assert.deepEqual(all[0].runs.map((r) => r.range), ["1 Jan–19 Jul"]);
+  assert.deepEqual(changeGroups([], byLabel), []);
 });

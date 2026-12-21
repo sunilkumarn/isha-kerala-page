@@ -4,7 +4,7 @@ import { readTab, sheetClientEmail } from "@/lib/googleSheets";
 import { SHEET_ERROR, caller, canSync, todayIst } from "@/lib/ishangaServer";
 import { ACTIVE_STATUSES, labelForRequest, onCalendar } from "@/lib/scheduling";
 import {
-  centreRemark, changeWords, compareDay, dateRuns, diffEntries, fingerprint, fingerprintChanges, parseEntries, placeKey, readColumns,
+  centreRemark, changeWords, compareDay, dateRuns, diffEntries, entryWords, fingerprint, fingerprintChanges, matchSheetLabel, NEUTRAL_CHIP, parseEntries, placeKey, placeText, readColumns,
   type CityName, type Layout, type PlaceKind, type PlaceMap, type SheetEntry, type ShowCtx,
 } from "@/lib/ishangaSheet";
 
@@ -42,10 +42,10 @@ export async function POST(req: Request) {
   const places = new Map(((pm.data ?? []) as { place_key: string; kind: PlaceKind; city_id: string | null }[]).map((p) => [p.place_key, p]));
   // Plan labels (their own names in messages) and centres with their optional short names (before SQL 172, names only).
   const [pl, cq] = await Promise.all([
-    db.from("plan_labels").select("label, kind, program_name, days, language"),
+    db.from("plan_labels").select("label, colour, kind, program_name, days, language"),
     db.from("cities").select("id, name, short_name").then(async (x) => (x.error ? await db.from("cities").select("id, name") : x)),
   ]);
-  const labels = ((pl.data ?? []) as { label: string; kind: string | null; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({ name: x.label, kind: x.kind ?? "c", program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" }));
+  const labels = ((pl.data ?? []) as { label: string; colour: string | null; kind: string | null; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({ name: x.label, colour: x.colour ?? NEUTRAL_CHIP, kind: x.kind ?? "c", program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" }));
   const placeObj: PlaceMap = Object.fromEntries(Array.from(places, ([k, v]) => [k, { kind: v.kind, city_id: v.city_id }]));
   const cities: Record<string, CityName> = Object.fromEntries(((cq.data ?? []) as { id: string; name: string; short_name?: string | null }[]).map((x) => [x.id, { name: x.name, short_name: x.short_name ?? null }]));
   const ctx: ShowCtx = { labels, places: placeObj, cities };
@@ -82,7 +82,7 @@ export async function POST(req: Request) {
   // 4) Requests already assigned to these Ishangas on the changed dates (programs the app schedules itself are left out).
   //    A request is notified only when the new sheet entry no longer fits it, by the same rule the calendar marks days with:
   //    the label differs, the place is another centre or not a centre, or the entry became blank.
-  const notes: { request_id: string; title: string; teacher: string; lines: string[] }[] = [];
+  const notes: { request_id: string; title: string; teacher: string; teacher_id: string; program: string; centre: string; start: string; end: string; lines: string[] }[] = [];
   if (diff.changes.length) {
     const changedIds = Array.from(new Set(diff.changes.map((x) => x.teacher_id)));
     const last = diff.changes[diff.changes.length - 1].entry_date;
@@ -106,7 +106,7 @@ export async function POST(req: Request) {
       // A different-centre remark only for a real centre other than the request's; nothing for places that are not a centre.
       const groups = new Map<string, string[]>();
       for (const x of mine) { const k = changeWords(x, ctx) + centreRemark(x.now, r.city_id, ctx); groups.set(k, [...(groups.get(k) ?? []), x.entry_date]); }
-      notes.push({ request_id: r.id, title: `${base(r.program_name)} · ${centre}`, teacher: who, lines: Array.from(groups, ([k, d]) => `${who}: ${k} on ${dateRuns(d)} (request at ${at}, ${base(r.program_name)})`) });
+      notes.push({ request_id: r.id, title: `${base(r.program_name)} · ${centre}`, teacher: who, teacher_id: r.teacher_id, program: base(r.program_name), centre: at, start: r.start_date, end, lines: Array.from(groups, ([k, d]) => `${who}: ${k} on ${dateRuns(d)} (request at ${at}, ${base(r.program_name)})`) });
     }
   }
 
@@ -114,7 +114,15 @@ export async function POST(req: Request) {
   const changedDays = new Set(diff.changes.map((x) => x.entry_date)).size;
   const plan = {
     key, changedDays, changes: diff.changes.length, skipped, unmatched,
-    lines: diff.changes.slice(0, 300).map((x) => ({ who: teachers.get(x.teacher_id)?.name ?? "", date: x.entry_date, text: changeWords(x, ctx) })),
+    // For the review: the new entry as the calendar draws it (the plan label's own name and colour, the place by placeText), and the earlier one in words.
+    lines: diff.changes.slice(0, 3000).map((x) => {
+      const lab = x.now?.program.trim() ? matchSheetLabel(x.now.program, x.now.place, labels) : null;
+      return {
+        who: teachers.get(x.teacher_id)?.name ?? "", teacher_id: x.teacher_id, date: x.entry_date, text: changeWords(x, ctx),
+        now: x.now ? { label: lab ? lab.name : x.now.program.trim(), colour: lab ? lab.colour : NEUTRAL_CHIP, place: x.now.place.trim() ? placeText(x.now.place, placeObj, cities) : "" } : null,
+        was: entryWords(x.was, ctx),
+      };
+    }),
     requests: notes,
   };
   if (!apply) return NextResponse.json({ plan });
