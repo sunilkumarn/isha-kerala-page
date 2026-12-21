@@ -257,3 +257,41 @@ export function pickGroup(app: { kind: "this" | "else" | "none"; note?: string }
   if (sheet.kind === "here") return { group: "differ", note: `Plan: ${app.note ?? "another program"} · Sheet: at this centre` };
   return { group: "else", note: sheet.kind === "other" ? `${app.note ?? "A plan"} · Sheet: ${sheet.note?.replace(/^Busy: /, "")}` : app.note };
 }
+
+// ---------- The sheet against the app's own plans ----------
+
+/** Labels compared without case or extra spaces. */
+export const normLabel = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** The plan label a sheet program text is (the plan labels were made from the sheet's own labels), or null when it matches none. */
+export function matchLabel(text: string, labelNames: string[]): string | null {
+  const k = normLabel(text);
+  return k ? labelNames.find((n) => normLabel(n) === k) ?? null : null;
+}
+
+export type DayMark = { kind: "differs" | "missing"; label: boolean; place: boolean };
+
+/** One Ishanga on one day that has an app plan or an assigned request, against the sheet. Null when they agree (nothing is marked).
+ *  - Blank in the sheet: "missing" when the date is inside the range the sync covers, otherwise nothing.
+ *  - Label: the sheet's program text must be the app item's expected label. A text that matches no plan label differs.
+ *    When the expected label is not known (null), only the place is compared.
+ *  - Place: only when the sheet place is mapped and the app item has a centre. "Not a centre", or another centre, differs. "Ignore" is skipped. */
+export function compareDay(o: {
+  sheet: { program_text: string; place_text: string } | null | undefined;
+  covered: boolean;
+  expectedLabel: string | null;
+  appCityId: string | null;
+  labelNames: string[];
+  places: PlaceMap;
+}): DayMark | null {
+  const s = o.sheet;
+  if (!s || (!s.program_text.trim() && !s.place_text.trim())) return o.covered ? { kind: "missing", label: false, place: false } : null;
+  let label = false, place = false;
+  if (o.expectedLabel !== null) {
+    const m = matchLabel(s.program_text, o.labelNames);
+    label = !m || normLabel(m) !== normLabel(o.expectedLabel);
+  }
+  const p = s.place_text.trim() ? o.places[placeKey(s.place_text)] : undefined;
+  if (p && o.appCityId && p.kind !== "ignore") place = p.kind === "not_a_centre" || (p.kind === "centre" && !!p.city_id && p.city_id !== o.appCityId);
+  return label || place ? { kind: "differs", label, place } : null;
+}

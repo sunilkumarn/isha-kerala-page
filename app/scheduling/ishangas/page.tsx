@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Who } from "../whoName";
+import { Who, plainName } from "../whoName";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
-import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, onCalendar } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar } from "@/lib/scheduling";
+import { compareDay, entryText, type DayMark, type PlaceMap } from "@/lib/ishangaSheet";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { invalidate } from "@/lib/refcache";
@@ -14,7 +15,8 @@ import { shortNames } from "@/lib/shortName";
 type Teacher = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
 type Label = { id: string; name: string; colour: string; kind: string; days: number; program: string; progDays: number; language: string };
 type Plan = { id: string; teacher_id: string; label_id: string | null; start_date: string; end_date: string | null; place: string | null; status: "Planned" | "Confirmed" };
-type Req = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; teacher_id: string | null; place?: string | null; cities: { name: string } | null };
+type Req = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; teacher_id: string | null; city_id?: string | null; place?: string | null; cities: { name: string } | null };
+type SheetCell = { program_text: string; place_text: string };
 type Log = { id: number; at: string; by_email: string | null; kind: string; text: string };
 type Entry = { key: string; plan?: Plan; req?: Req; label: string; place: string; colour: string; status: "Planned" | "Confirmed"; noRequest: boolean; start: string; end: string };
 type Comp = { mode: "new" | "edit"; id: string; label: string; place: string; start: string; end: string; touched: boolean; status: "Planned" | "Confirmed"; people: string[]; req?: Req; noRequest?: boolean };
@@ -34,13 +36,12 @@ const typeOf = (p: Teacher) => { const a = tags(p); return a.length ? a.join(" �
 const ini = (n: string) => n.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 const txt = (e: { label: string; place: string }) => (e.place ? `${e.label} at ${e.place}` : e.label);
 const KIND_ICON: Record<string, [string, string]> = { a: ["check", "a"], p: ["calendar", "p"], e: ["edit", ""], r: ["trash", "r"] };
-
-function labelForRequest(r: Req, labels: Label[]): Label | null {
-  if (!r.start_date) return null;
-  const days = daysBetween(r.start_date, endOf(r.start_date, r.end_date)) + 1;
-  const c = labels.filter((l) => l.program === base(r.program_name));
-  return c.find((l) => (!l.language || l.language === r.language) && (!l.progDays || l.progDays === days)) ?? (c.length === 1 ? c[0] : null);
-}
+/** The "ishangas free" number under each date: true = an Ishanga with a non-blank sheet entry that day counts as busy.
+ *  false = only the app's own plans and assigned requests make someone busy. */
+const SHEET_ENTRY_MAKES_BUSY = true;
+/** After this many days without a sync the header says so. */
+const SYNC_STALE_DAYS = 2;
+const sheetLine = (e: SheetCell) => [e.program_text, e.place_text].filter((x) => x.trim()).join(" · ");
 
 export default function IshangaScheduling() {
   const me = useMe();
@@ -61,6 +62,14 @@ export default function IshangaScheduling() {
   const [reqs, setReqs] = useState<Req[]>([]);
   const [places, setPlaces] = useState<string[]>([]);
   const [log, setLog] = useState<Log[]>([]);
+  // The Ishanga calendar sheet as last synced: entries for the dates in view, the place mapping and the latest sync. No Google calls here.
+  const [sheet, setSheet] = useState<Map<string, SheetCell>>(new Map());
+  const [placeMap, setPlaceMap] = useState<PlaceMap>({});
+  const [lastSync, setLastSync] = useState<{ at: string; by_name: string; age: number } | null>(null);   // age: whole days since the sync, worked out when loaded
+  const [coveredTo, setCoveredTo] = useState("");      // the last date with any sheet entry in view: blanks after it are not "missing"
+  const [cityIds, setCityIds] = useState<Map<string, string>>(new Map());
+  const [markAt, setMarkAt] = useState<{ tid: string; d: string } | null>(null);   // the marked day opened in the drawer
+  const [assignedBy, setAssignedBy] = useState<string | null>(null);
   const [logPage, setLogPage] = useState(0);
   const [comp, setComp] = useState<Comp | null>(null);
   const SW = ["#D9EAD3", "#FFD6A5", "#D9CCF5", "#D4F1F0", "#F5C6D0", "#FFE59A", "#C9D8F5", "#E8D5C4"];
@@ -118,13 +127,16 @@ export default function IshangaScheduling() {
 
   const load = useCallback(async () => {
     invalidate("teachers-", "plan-labels");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
-    const [t, l, p, r, c, g] = await Promise.all([
+    const [t, l, p, r, c, g, se, sl, sp] = await Promise.all([
       supabase.from("teachers").select("id, name, capabilities, full_time, tags").eq("active", true).order("name"),
       supabase.from("plan_labels").select("id, label, colour, kind, default_days, program_name, days, language").order("label"),
       supabase.from("teacher_plans").select("id, teacher_id, label_id, start_date, end_date, place, status").lte("start_date", last),
-      supabase.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, place:details->>place, cities(name)").not("teacher_id", "is", null).in("status", ACTIVE_STATUSES).lte("start_date", last).limit(2000),
-      supabase.from("cities").select("name").order("name"),
+      supabase.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, city_id, place:details->>place, cities(name)").not("teacher_id", "is", null).in("status", ACTIVE_STATUSES).lte("start_date", last).limit(2000),
+      supabase.from("cities").select("id, name").order("name"),
       supabase.from("plan_log").select("id, at, by_email, kind, text").order("at", { ascending: false }).limit(200),
+      supabase.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", today).lte("entry_date", last).order("entry_date").limit(5000),
+      supabase.from("ishanga_calendar_sync_log").select("at, by_name").eq("kind", "sync").order("at", { ascending: false }).limit(1),
+      supabase.from("ishanga_calendar_place_map").select("place_key, kind, city_id"),
     ]);
     const e = t.error ?? l.error ?? p.error ?? r.error ?? c.error ?? g.error;
     setErr(e ? e.message : null);
@@ -133,7 +145,15 @@ export default function IshangaScheduling() {
     setPlans(((p.data ?? []) as Plan[]).filter((x) => endOf(x.start_date, x.end_date) >= today));
     setReqs(((r.data ?? []) as unknown as Req[]).filter((x) => x.start_date && endOf(x.start_date, x.end_date) >= today));
     setPlaces(((c.data ?? []) as { name: string }[]).map((x) => x.name));
+    setCityIds(new Map(((c.data ?? []) as { id: string; name: string }[]).map((x) => [x.name.trim().toLowerCase(), x.id])));
     setLog((g.data ?? []) as Log[]);
+    // The sheet is optional: before the sync exists (or if it cannot be read) the calendar shows only the app's own items.
+    const rows = se.error ? [] : ((se.data ?? []) as ({ teacher_id: string; entry_date: string } & SheetCell)[]);
+    setSheet(new Map(rows.map((x) => [`${x.teacher_id}|${x.entry_date}`, { program_text: x.program_text ?? "", place_text: x.place_text ?? "" }])));
+    setCoveredTo(rows.reduce((m, x) => (x.entry_date > m ? x.entry_date : m), ""));
+    const ls = sl.error ? null : ((sl.data ?? []) as { at: string; by_name: string }[])[0] ?? null;
+    setLastSync(ls ? { ...ls, age: Math.floor((Date.now() - new Date(ls.at).getTime()) / 864e5) } : null);
+    setPlaceMap(sp.error ? {} : Object.fromEntries(((sp.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }])));
   }, [last, today]);
   useEffect(() => { load(); }, [load]);
 
@@ -158,6 +178,24 @@ export default function IshangaScheduling() {
     }
     return map;
   }, [plans, reqs, labels, labelById, today, last]);
+
+  // Every Ishanga-day with an app plan or an assigned request, compared with the sheet (the sheet is the source of truth).
+  const synced = !!lastSync;
+  const syncDay = lastSync ? iso(new Date(lastSync.at)) : "";
+  const marks = useMemo(() => {
+    const m = new Map<string, DayMark>();
+    if (!synced) return m;
+    const names = labels.map((l) => l.name);
+    cells.forEach((x, k) => {
+      const d = k.slice(k.indexOf("|") + 1);
+      const expected = x.plan ? (x.plan.label_id ? labelById.get(x.plan.label_id)?.name ?? null : null) : x.req ? labelForRequest(x.req, labels)?.name ?? null : null;
+      const city = x.req ? x.req.city_id ?? null : x.plan?.place ? cityIds.get(x.plan.place.trim().toLowerCase()) ?? null : null;
+      const mk = compareDay({ sheet: sheet.get(k), covered: d >= syncDay && !!coveredTo && d <= coveredTo, expectedLabel: expected, appCityId: city, labelNames: names, places: placeMap });
+      if (mk) m.set(k, mk);
+    });
+    return m;
+  }, [synced, syncDay, cells, labels, labelById, cityIds, sheet, coveredTo, placeMap]);
+  const sheetBusy = (tid: string, d: string) => { const e = synced ? sheet.get(`${tid}|${d}`) : undefined; return !!e && !!(e.program_text.trim() || e.place_text.trim()); };
 
   const shortNm = useMemo(() => shortNames(teachers), [teachers]);
   const types = useMemo(() => ["All", ...["Full time", "90 day", "IE", "Guru Pooja"].filter((k) => teachers.some((p) => tags(p).includes(k)))], [teachers]);
@@ -199,11 +237,26 @@ export default function IshangaScheduling() {
     setComp({ mode: "new", id: "", label: "", place: "", start: o?.a ?? today, end: o?.b ?? o?.a ?? today, touched: !!o?.touched, status: "Planned", people: o ? [o.p] : [] });
     setSel(o ? { p: o.p, a: o.a, b: o.b } : null);
   };
-  const openEntry = (e: Entry, name: string) => {
+  const openEntry = (e: Entry, name: string, at?: { tid: string; d: string }) => {
+    setMarkAt(at && marks.has(`${at.tid}|${at.d}`) ? at : null);
     setComp({ mode: "edit", id: e.plan?.id ?? "", label: e.label, place: e.place, start: e.start, end: e.end, touched: true, status: e.status, people: [name], req: e.req, noRequest: e.noRequest });
     setSel({ p: name, a: e.start, b: e.end });
   };
-  const close = () => { setComp(null); setSel(null); };
+  const close = () => { setComp(null); setSel(null); setMarkAt(null); };
+  // A marked day opened from a request: who assigned this Ishanga, from the request's history (by name). Read only when such a day is opened.
+  const markReq = markAt ? cells.get(`${markAt.tid}|${markAt.d}`)?.req : undefined;
+  useEffect(() => {
+    setAssignedBy(null);
+    if (!markReq) return;
+    let live = true;
+    supabase.from("request_history").select("by_name, by_email, action, changes").eq("request_id", markReq.id).order("at", { ascending: false }).limit(50).then(({ data }) => {
+      if (!live) return;
+      const h = ((data ?? []) as { by_name: string | null; by_email: string | null; action: string | null; changes: Record<string, unknown> | null }[])
+        .find((x) => x.action === "Teacher changed" || (!!x.changes && "teacher_id" in x.changes));
+      setAssignedBy(h ? h.by_name || plainName(h.by_email) : "");
+    });
+    return () => { live = false; };
+  }, [markReq]);
 
   const pick = (n: string) => {
     if (!comp) return;
@@ -290,6 +343,32 @@ export default function IshangaScheduling() {
   const warn = comp && lab7?.progDays === 7 && comp.start && comp.end && (wd(comp.start) !== 3 || wd(comp.end) !== 2) ? "A 7 day Inner Engineering program usually runs from Wednesday to Tuesday." : "";
   const len = comp ? `${rng(comp.start, comp.end)} · ${daysBetween(comp.start, comp.end) + 1} ${daysBetween(comp.start, comp.end) === 0 ? "day" : "days"}` : "";
   const pageLog = log.slice(logPage * 20, logPage * 20 + 20);
+  const shownIds = new Set(shown.map((p) => p.id));
+  const nDiff = Array.from(marks.keys()).filter((k) => shownIds.has(k.slice(0, k.indexOf("|")))).length;
+  const syncAge = lastSync?.age ?? 0;
+  const syncNote = !lastSync ? "Sheet not synced yet"
+    : `Sheet synced ${new Date(lastSync.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}${nDiff ? ` · ${nDiff} difference${nDiff === 1 ? "" : "s"}` : ""}${syncAge > SYNC_STALE_DAYS ? ` · Sheet not synced for ${syncAge} days` : ""}`;
+
+  // A marked day: both sides, what differs, when the sheet was synced and who planned the app item.
+  const markInfo = (() => {
+    if (!markAt || !comp) return null;
+    const k = `${markAt.tid}|${markAt.d}`;
+    const mk = marks.get(k), x = cells.get(k), sh = sheet.get(k);
+    if (!mk || !x) return null;
+    const what = mk.kind === "missing" ? "Not in the sheet" : [mk.label ? "the program" : "", mk.place ? "the place" : ""].filter(Boolean).join(" and ");
+    const plan = x.plan ? log.find((l) => l.text.includes(`for ${comp.people[0]}, ${rng(x.start, x.end)}.`) || l.text.startsWith(`Updated ${comp.people[0]}:`)) : undefined;
+    return (
+      <div className="info igdif">
+        <b>{mk.kind === "missing" ? "Not in the sheet" : `Differs from the sheet: ${what}`} on {short(markAt.d)}</b>
+        <span>Sheet: {sh && sheetLine(sh) ? entryText({ program: sh.program_text, place: sh.place_text }) : "blank"}. App: {txt(x)}.</span>
+        <span className="mut">
+          {lastSync ? `Sheet synced ${new Date(lastSync.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}
+          {x.req ? <> · Assigned by {assignedBy === null ? "…" : assignedBy || "not recorded"} · <Link href={`/scheduling/${x.req.id}`}>Open request</Link></>
+            : <> · Planned by {plan ? <Who email={plan.by_email} /> : "not recorded"}</>}
+        </span>
+      </div>
+    );
+  })();
 
   const drawer = comp && (
     <>
@@ -306,6 +385,7 @@ export default function IshangaScheduling() {
             ) : <div className="mut">Not linked to a centre request.</div>}
             {canPlan && ro && <div className="info warnb">You can see this plan but not change it. Planning for full-time and Satsang ishangas is done by specific people.</div>}
             {comp.noRequest && <div className="info warnb">No request yet. A centre usually asks a month ahead.</div>}
+            {markInfo}
           </>
         )}
         {warn && <div className="info warnb">{warn}</div>}
@@ -408,7 +488,8 @@ export default function IshangaScheduling() {
   return (
     <div className="igpage">
       <div className="igtop">
-        <div className="pghd"><h1>Ishanga Calendar</h1><div className="sub">Plan where each ishanga goes. Everyone’s availability is in one view, and requests the scheduler assigns appear here.</div></div>
+        <div className="pghd"><h1>Ishanga Calendar</h1><div className="sub">Plan where each ishanga goes. Everyone’s availability is in one view, and requests the scheduler assigns appear here.</div>
+          <div className="sub igsync">{syncNote}</div></div>
         {canPlan && <button className="igadd" onClick={() => openNew()}><Ic n="plus" />Add program</button>}
       </div>
       <div className="igrow">
@@ -423,6 +504,7 @@ export default function IshangaScheduling() {
         <div className="igkp">
           <b>What the colours mean</b>
           <div className="igkl"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span></div>
+          {synced && <div className="mut">Plain text: from the sheet. Boxed: planned or assigned in the app.</div>}
           <div className="mut">Number under a date = ishangas free.{canPlan ? " Tap a date to plan." : ""}</div>
           {usedLabels.length > 0 && (
             <div className="igkhr"><b className="igkh">Programs shown</b>{hidN > 0 && <button type="button" className="igkall" onClick={() => setHide([])}>Show all programs</button>}</div>
@@ -440,7 +522,7 @@ export default function IshangaScheduling() {
         <>
           <div className="igtools">
             <div className="igchips igtyp">{types.map((k) => <button key={k} className="igchip" aria-pressed={ty === k} onClick={() => chooseType(k)}>{k}</button>)}</div>
-            <div className="iglegend"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span><span>{canPlan ? "Tap or drag on a date to plan. " : ""}Number under a date = ishangas free.</span></div>
+            <div className="iglegend"><span><i className="igsw" />Confirmed</span><span><i className="igsw pl" />Planned, not confirmed yet</span><span>{canPlan ? "Tap or drag on a date to plan. " : ""}Number under a date = ishangas free.</span>{synced && <span>Plain text: from the sheet. Boxed: planned or assigned in the app.</span>}</div>
           </div>
           <div className="igchips igprog">
             {usedLabels.map((l) => <button key={l.id} className="igchip" style={{ ["--c" as string]: l.colour }} aria-pressed={!hide.includes(l.name)} onClick={() => toggleProg(l.name)}><i />{l.name}</button>)}
@@ -456,22 +538,27 @@ export default function IshangaScheduling() {
                   const d = day(i);
                   const dt = new Date(`${d}T00:00:00Z`);
                   const w = dt.getUTCDay(), we = w === 0 || w === 6;
-                  const free = shown.filter((p) => !planAt(p.id, d)).length;
+                  const free = shown.filter((p) => !planAt(p.id, d) && !(SHEET_ENTRY_MAKES_BUSY && sheetBusy(p.id, d))).length;
                   return (
                     <FragmentRow key={d} header={i === 0 || dt.getUTCDate() === 1 ? `${MONF[dt.getUTCMonth()]} ${dt.getUTCFullYear()}` : null} cols={shown.length + 1}>
                       <tr data-d={d} className={`${we ? "we " : ""}${i === 0 ? "today" : ""}`}>
                         <th className="dc" scope="row"><b>{dt.getUTCDate()} {MON[dt.getUTCMonth()]}</b><span>{WD[w]}{i === 0 && <i className="igtb">Today</i>}</span><em className={free ? "" : "z"}>{free}<small className="fw"> free</small></em></th>
                         {shown.map((p) => {
                           const x = planAt(p.id, d);
+                          const se = synced ? sheet.get(`${p.id}|${d}`) : undefined;
+                          const sl = se ? sheetLine(se) : "";
+                          const mk = marks.get(`${p.id}|${d}`);
+                          const mkText = mk ? (mk.kind === "missing" ? "Not in the sheet" : "Differs from the sheet") : "";
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
                           return (
-                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${x && hide.includes(x.label) ? " dim" : ""}`} tabIndex={0} role="button"
+                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${sl || mk ? " hs" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${x && hide.includes(x.label) ? " dim" : ""}`} tabIndex={0} role="button"
                               style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
-                              aria-label={x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}
+                              title={mkText || undefined}
+                              aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${x.status}` : `${p.name}, ${short(d)}, free`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
                               onMouseDown={(e) => { if (e.button !== 0 || !okFor(p) || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}
                               onMouseEnter={() => { const g = drag.current; if (!g || g.p !== p.name || g.b === d) return; g.b = d; g.moved = true; setSel({ p: g.p, a: g.a < g.b ? g.a : g.b, b: g.a < g.b ? g.b : g.a }); }}
-                              onClick={() => { if (sup.current) return; if (x) openEntry(x, p.name); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}
-                              onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) openEntry(x, p.name); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}>
+                              onClick={() => { if (sup.current) return; if (x) openEntry(x, p.name, { tid: p.id, d }); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}
+                              onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) openEntry(x, p.name, { tid: p.id, d }); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}>
                               {x && (
                                 <div className={`ch ${x.status === "Planned" ? "pl" : "cf"}${x.noRequest ? " nrq" : ""}`}>
                                   <b>{x.label}</b>{x.place && <small>{x.place}</small>}
@@ -479,6 +566,7 @@ export default function IshangaScheduling() {
                                   {x.noRequest && <em className="nr">No request yet</em>}
                                 </div>
                               )}
+                              {(sl || mk?.kind === "missing") && <span className={`igsh${mk ? " mk" : ""}`}>{sl || "Not in the sheet"}</span>}
                             </td>
                           );
                         })}

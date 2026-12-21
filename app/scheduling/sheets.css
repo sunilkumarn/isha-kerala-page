@@ -2524,3 +2524,14 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .icsr .sub{font-size:12px;margin-top:2px}
 @media(max-width:640px){.sch .icsf{grid-template-columns:1fr 1fr}.sch .icsr{grid-template-columns:1fr;padding:5px 0}}
 .sch .belli.k-ic .belld{background:var(--mut)}
+
+/* Ishanga Calendar: the synced sheet. Plain small text on one line under (or instead of) the app's boxed chip; it never widens a column.
+   A day that differs from the sheet (or is not in it) gets the light neutral background and quiet bold text. No new colours. */
+.sch{--bg-neutral:var(--sel)}
+.sch .igt .igsh{display:block;width:0;min-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;line-height:1.3;color:var(--mut);text-align:left;padding:1px 2px 0}
+.sch .igt .igsh.mk{font-weight:700}
+.sch .igt td.c.hs .ch{min-height:30px}
+.sch .igt td.c.dif{background:var(--bg-neutral)}
+.sch .igpage .igsync{margin-top:2px}
+.sch .igdr .igdif{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.sch .igdr .igdif a{color:var(--ac);font-weight:600}

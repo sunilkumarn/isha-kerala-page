@@ -2,10 +2,10 @@ import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { readTab, sheetClientEmail } from "@/lib/googleSheets";
 import { SHEET_ERROR, caller, canSync, todayIst } from "@/lib/ishangaServer";
-import { ACTIVE_STATUSES, onCalendar } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, labelForRequest, onCalendar } from "@/lib/scheduling";
 import {
-  dayMon, describeChange, diffEntries, fingerprint, fingerprintChanges, parseEntries, placeKey, readColumns,
-  type Change, type Layout, type PlaceKind, type SheetEntry,
+  compareDay, dayMon, describeChange, diffEntries, fingerprint, fingerprintChanges, parseEntries, placeKey, readColumns,
+  type Change, type Layout, type PlaceKind, type PlaceMap, type SheetEntry,
 } from "@/lib/ishangaSheet";
 
 // Sync now. "plan" reads the sheet and says what would change; "apply" does it, only if the sheet still gives the same plan.
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 type Settings = { sheet_id: string | null; tab_name: string; names_row: number | null; subheader_row: number | null; first_data_row: number; date_col: string; structure_fingerprint: string | null };
 type Teacher = { id: string; name: string; active: boolean; full_time: boolean | null; tags: string[] | null; capabilities: string[] | null };
-type Req = { id: string; program_name: string; start_date: string | null; end_date: string | null; teacher_id: string; city_id: string; details: Record<string, unknown> | null; cities: { name: string } | null };
+type Req = { id: string; program_name: string; start_date: string | null; end_date: string | null; language: string | null; teacher_id: string; city_id: string; details: Record<string, unknown> | null; cities: { name: string } | null };
 
 const base = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
 const fail = (error: string, status = 400, extra: object = {}) => NextResponse.json({ error, ...extra }, { status });
@@ -70,20 +70,28 @@ export async function POST(req: Request) {
   const unmatched = Array.from(new Map(entries.filter((e) => e.place_text && !places.has(placeKey(e.place_text))).map((e) => [placeKey(e.place_text), e.place_text])).values()).sort();
 
   // 4) Requests already assigned to these Ishangas on the changed dates (programs the app schedules itself are left out).
+  //    A request is notified only when the new sheet entry no longer fits it, by the same rule the calendar marks days with:
+  //    the label differs, the place is another centre or not a centre, or the entry became blank.
   const notes: { request_id: string; title: string; teacher: string; lines: string[] }[] = [];
   if (diff.changes.length) {
     const changedIds = Array.from(new Set(diff.changes.map((x) => x.teacher_id)));
     const last = diff.changes[diff.changes.length - 1].entry_date;
-    const [rq, ps] = await Promise.all([
-      db.from("requests").select("id, program_name, start_date, end_date, teacher_id, city_id, details, cities(name)").in("teacher_id", changedIds).in("status", ACTIVE_STATUSES).lte("start_date", last).or(`end_date.gte.${today},and(end_date.is.null,start_date.gte.${today})`).limit(2000),
+    const [rq, ps, pl] = await Promise.all([
+      db.from("requests").select("id, program_name, start_date, end_date, language, teacher_id, city_id, details, cities(name)").in("teacher_id", changedIds).in("status", ACTIVE_STATUSES).lte("start_date", last).or(`end_date.gte.${today},and(end_date.is.null,start_date.gte.${today})`).limit(2000),
       db.from("program_setup").select("name, scheduled_in_app"),
+      db.from("plan_labels").select("label, program_name, days, language"),
     ]);
     if (rq.error) return fail(rq.error.message, 500);
+    const labels = ((pl.data ?? []) as { label: string; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({ name: x.label, program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" }));
+    const labelNames = labels.map((l) => l.name);
+    const placeObj: PlaceMap = Object.fromEntries(Array.from(places, ([k, v]) => [k, { kind: v.kind, city_id: v.city_id }]));
     const inApp = new Set(((ps.data ?? []) as { name: string; scheduled_in_app?: boolean | null }[]).filter((x) => x.scheduled_in_app).map((x) => x.name));
     for (const r of (rq.data ?? []) as unknown as Req[]) {
       if (!r.start_date || inApp.has(r.program_name) || inApp.has(base(r.program_name))) continue;
       const end = r.end_date ?? r.start_date;
-      const mine = diff.changes.filter((x) => x.teacher_id === r.teacher_id && x.entry_date >= r.start_date! && x.entry_date <= end);
+      const expected = labelForRequest(r, labels)?.name ?? null;
+      const mine = diff.changes.filter((x) => x.teacher_id === r.teacher_id && x.entry_date >= r.start_date! && x.entry_date <= end
+        && !!compareDay({ sheet: x.now ? { program_text: x.now.program, place_text: x.now.place } : null, covered: true, expectedLabel: expected, appCityId: r.city_id, labelNames, places: placeObj }));
       if (!mine.length) continue;
       const who = teachers.get(r.teacher_id)?.name ?? "The Ishanga";
       const at = String(r.details?.place ?? "").trim() || r.cities?.name || "the centre";

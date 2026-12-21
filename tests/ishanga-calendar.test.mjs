@@ -4,9 +4,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  compareDay, matchLabel, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
-import { onCalendar } from "../lib/scheduling.ts";
+import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
 // Serial numbers: 46024 = 2026-01-02, 46025 = 2026-01-03, 46026 = 2026-01-04.
 const D1 = 46024, D2 = 46025, D3 = 46026;
@@ -152,4 +152,65 @@ test("suggestion ordering: at the centre, then blank, then busy; plan and sheet 
   assert.equal(pickGroup(none, here, "Inner Engineering").group, "taken");
   // Not mapped to the sheet: the app's own grouping as before.
   assert.equal(pickGroup(none, unmapped).group, "free");
+});
+
+// ---------- The sheet against the app's own plans ----------
+const labelNames = ["IEP/Mal 7days", "Hatha Yoga", "Training"];
+const places = { pandalam: { kind: "centre", city_id: "P" }, kochi: { kind: "centre", city_id: "K" }, iyc: { kind: "not_a_centre", city_id: null } };
+const cmp = (sheet, o = {}) => compareDay({ sheet, covered: true, expectedLabel: "IEP/Mal 7days", appCityId: "P", labelNames, places, ...o });
+const S = (program_text, place_text) => ({ program_text, place_text });
+
+test("labels match without case or extra spaces", () => {
+  assert.equal(matchLabel("  iep/mal   7DAYS ", labelNames), "IEP/Mal 7days");
+  assert.equal(matchLabel("Samyama Volunteering", labelNames), null);
+});
+
+test("same label and centre: nothing marked", () => {
+  assert.equal(cmp(S("IEP/Mal 7days", "Pandalam")), null);
+});
+
+test("different label, same centre: differs on the program", () => {
+  assert.deepEqual(cmp(S("Hatha Yoga", "Pandalam")), { kind: "differs", label: true, place: false });
+});
+
+test("same label, different centre (or not a centre): differs on the place", () => {
+  assert.deepEqual(cmp(S("IEP/Mal 7days", "Kochi")), { kind: "differs", label: false, place: true });
+  assert.deepEqual(cmp(S("IEP/Mal 7days", "IYC")), { kind: "differs", label: false, place: true });
+});
+
+test("sheet text that matches no plan label differs", () => {
+  assert.deepEqual(cmp(S("Committee Meet", "Pandalam")), { kind: "differs", label: true, place: false });
+});
+
+test("request with no unique label: place only", () => {
+  assert.equal(cmp(S("Anything at all", "Pandalam"), { expectedLabel: null }), null);
+  assert.deepEqual(cmp(S("Anything at all", "Kochi"), { expectedLabel: null }), { kind: "differs", label: false, place: true });
+});
+
+test("blank sheet entry inside the synced range: not in the sheet", () => {
+  assert.deepEqual(cmp(S("", "")), { kind: "missing", label: false, place: false });
+  assert.deepEqual(cmp(undefined), { kind: "missing", label: false, place: false });
+});
+
+test("unmapped place: the place part is skipped", () => {
+  assert.equal(cmp(S("IEP/Mal 7days", "Kanghangad")), null);
+  assert.equal(cmp(S("IEP/Mal 7days", "Pandalam"), { appCityId: null }), null);
+});
+
+test("date outside the synced range: a blank is not marked", () => {
+  assert.equal(cmp(undefined, { covered: false }), null);
+  // A non-blank entry is still compared.
+  assert.equal(cmp(S("Hatha Yoga", "Pandalam"), { covered: false }).kind, "differs");
+});
+
+test("labelForRequest: by program, language and days; the only label otherwise", () => {
+  const labels = [
+    { name: "IEP/Mal 7days", program: "Inner Engineering", progDays: 7, language: "Malayalam" },
+    { name: "IEP/Eng 4days", program: "Inner Engineering", progDays: 4, language: "English" },
+    { name: "Hatha", program: "Hatha Yoga", progDays: 0, language: "" },
+  ];
+  const r = (program_name, start_date, end_date, language) => ({ program_name, start_date, end_date, language });
+  assert.equal(labelForRequest(r("Inner Engineering", "2026-01-07", "2026-01-13", "Malayalam"), labels)?.name, "IEP/Mal 7days");
+  assert.equal(labelForRequest(r("Inner Engineering", "2026-01-07", "2026-01-09", "Hindi"), labels), null);
+  assert.equal(labelForRequest(r("Hatha Yoga (Private institution)", "2026-01-07", null, null), labels)?.name, "Hatha");
 });

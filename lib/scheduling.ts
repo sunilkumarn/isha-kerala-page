@@ -34,6 +34,15 @@ export function onCalendar(p: { full_time?: boolean | null; tags?: string[] | nu
   return !!p.full_time || (p.tags ?? []).some((x) => x.toLowerCase() === "90 day") || (p.capabilities ?? []).some((c) => ["guru pooja", "ie"].includes(c.toLowerCase()));
 }
 
+/** The plan label a request stands for: a label of the same program whose language and number of days fit (when the label sets them),
+ *  or the only label of that program. Null when none fits or several do. Shared by the Ishanga Calendar and the sheet sync. */
+export function labelForRequest<L extends { program: string; progDays: number; language: string }>(r: { program_name: string; start_date: string | null; end_date: string | null; language: string | null }, labels: L[]): L | null {
+  if (!r.start_date) return null;
+  const days = daysBetween(r.start_date, r.end_date ?? r.start_date) + 1;
+  const c = labels.filter((l) => l.program === r.program_name.replace(/\s*\(Private institution\)\s*$/i, ""));
+  return c.find((l) => (!l.language || l.language === r.language) && (!l.progDays || l.progDays === days)) ?? (c.length === 1 ? c[0] : null);
+}
+
 export const STATUSES = [
   "Submitted",
   "Awaiting Web Update",

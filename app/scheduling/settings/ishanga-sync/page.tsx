@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { isAdmin, onCalendar } from "@/lib/scheduling";
-import { colLetters, sheetIdFrom, suggestCentre, suggestTeacher, type Layout } from "@/lib/ishangaSheet";
+import { colLetters, matchLabel, sheetIdFrom, suggestCentre, suggestTeacher, type Layout } from "@/lib/ishangaSheet";
 import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
 import { plainName } from "../../whoName";
@@ -59,6 +59,7 @@ export default function IshangaSyncPage() {
   const [placePick, setPlacePick] = useState<Record<string, string>>({});
 
   const [plan, setPlan] = useState<Plan | null>(null);
+  const [noLabel, setNoLabel] = useState<string[]>([]);   // synced sheet program texts that match no plan label (admins add them with the calendar's "Add your own")
   const [stopped, setStopped] = useState<string[] | null>(null);
 
   const load = useCallback(async () => {
@@ -81,6 +82,24 @@ export default function IshangaSyncPage() {
     setTeachers(((e.data ?? []) as Teacher[]).filter(onCalendar));
     setCities((f.data ?? []) as City[]);
   }, []);
+  // Admins only: which synced sheet texts have no plan label yet, from today on.
+  const loadNoLabel = useCallback(async () => {
+    const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+    const texts = new Set<string>();
+    for (let from = 0; from < 20000; from += 1000) {
+      const r = await supabase.from("ishanga_calendar_entries").select("program_text").gte("entry_date", today).order("entry_date").range(from, from + 999);
+      if (r.error) return;
+      ((r.data ?? []) as { program_text: string }[]).forEach((x) => { if (x.program_text.trim()) texts.add(x.program_text.trim()); });
+      if ((r.data ?? []).length < 1000) break;
+    }
+    const l = await supabase.from("plan_labels").select("label");
+    if (l.error) return;
+    const names = ((l.data ?? []) as { label: string }[]).map((x) => x.label);
+    const seen = new Map<string, string>();
+    texts.forEach((t) => { const k = t.replace(/\s+/g, " ").toLowerCase(); if (!matchLabel(t, names) && !seen.has(k)) seen.set(k, t.replace(/\s+/g, " ")); });
+    setNoLabel(Array.from(seen.values()).sort((a, b) => a.localeCompare(b)));
+  }, []);
+  useEffect(() => { if (admin) loadNoLabel(); }, [admin, loadNoLabel]);
   useEffect(() => { load(); api<{ client_email: string | null }>("/api/ishanga-calendar").then((r) => setAccount(r.ok ? r.j.client_email : null)); }, [load]);
 
   const tName = useMemo(() => new Map(teachers.map((t) => [t.id, t.name])), [teachers]);
@@ -170,12 +189,14 @@ export default function IshangaSyncPage() {
       setPlan(null);
       setMsg({ t: r.j.warn ?? `Synced. ${r.j.plan?.changes ? `${r.j.plan.changes} change${r.j.plan.changes === 1 ? "" : "s"} saved` : "Nothing had changed"}${r.j.plan?.requests.length ? `, ${r.j.plan.requests.length} request${r.j.plan.requests.length === 1 ? "" : "s"} notified` : ""}.`, err: !!r.j.warn });
       await load();
+      if (admin) loadNoLabel();
       return;
     }
     setPlan(r.j.plan ?? null);
   };
 
   const set = (p: Partial<Form>) => setForm({ ...form, ...p });
+  const noLabelLine = noLabel.length > 0 ? <div className="sub" style={{ marginTop: 6 }}>{noLabel.length} sheet entr{noLabel.length === 1 ? "y has" : "ies have"} no plan label: {noLabel.join(", ")}. Add them on the Ishanga Calendar with Add your own.</div> : null;
   const ready = !!s?.structure_fingerprint;
   const label = (v: string, sug: string | null) => (v ? (v === sug ? "Suggested from the name" : "") : sug ? "Ignore these columns" : "No match found");
   const placeLabel = (v: string, sug: string | null) => (v ? (v === (sug ? `c:${sug}` : "") ? "Suggested from the name" : "") : "No match found");
@@ -211,7 +232,7 @@ export default function IshangaSyncPage() {
             )}
             {plan.requests.length > 0 && (
               <div style={{ marginTop: 8 }}>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>Requests already assigned on those days ({plan.requests.length}). Each gets a notification.</div>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>Assigned requests that no longer fit the sheet ({plan.requests.length}). Each gets a notification.</div>
                 {plan.requests.map((r) => <div key={r.request_id} className="sub" style={{ padding: "2px 0" }}>{r.title}: {r.lines.map((l) => l.replace(/ \(request at [^)]*\)$/, "")).join("; ")}</div>)}
               </div>
             )}
@@ -243,6 +264,7 @@ export default function IshangaSyncPage() {
             <div style={{ fontWeight: 600, fontSize: 13 }}>Confirmed columns</div>
             {savedCols.map((c) => <div key={c.first_col} className="sub" style={{ padding: "1px 0" }}>{colLetters(c.first_col)}–{colLetters(c.first_col + 1)} {c.heading || "(no name)"}: {c.teacher_id ? tName.get(c.teacher_id) ?? "someone not on the calendar" : "ignored"}</div>)}
             <div className="sub" style={{ marginTop: 4 }}>{savedPlaces.length} place{savedPlaces.length === 1 ? "" : "s"} matched: {savedPlaces.filter((p) => p.kind === "centre").length} to centres, {savedPlaces.filter((p) => p.kind === "not_a_centre").length} not a centre, {savedPlaces.filter((p) => p.kind === "ignore").length} ignored.</div>
+            {admin && noLabelLine}
           </div>
         )}
       </div>
@@ -291,6 +313,7 @@ export default function IshangaSyncPage() {
               );
             })}
             {!read.places.length && <div className="sub">No places in the mapped columns.</div>}
+            {noLabelLine}
             <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
               <button disabled={busy || stale} onClick={confirm}>{busy ? "Saving…" : "Confirm mapping"}</button>
               <button className="o" disabled={busy} onClick={() => setRead(null)}>Cancel</button>
