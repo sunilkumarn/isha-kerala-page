@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, HISTORY_CAP, canSyncRoles, safeBack, CALENDAR_PATH, syncStatus, SYNC_STALE_DAYS, takeRunFlag, runGuard, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, historyRange, historyRow, clockTime, HISTORY_CAP, canSyncRoles, safeBack, CALENDAR_PATH, syncStatus, SYNC_STALE_DAYS, takeRunFlag, runGuard, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -974,4 +974,26 @@ test("sync from the calendar: the header says the data is old after more than 2 
   assert.deepEqual(syncStatus(ago(24 * 9), now, fmt), { text: "Last synced 9 days ago", stale: true });
   assert.deepEqual(syncStatus(null, now, fmt), { text: "Not synced yet", stale: true });
   assert.equal(SYNC_STALE_DAYS, 2);
+});
+
+// ---------- History view: the row's time, the change lines' parts, and the en-dash date range ----------
+test("History rows: lower-case time, day-first ranges with a spaced en dash, and each change line in parts", () => {
+  assert.equal(clockTime(16, 31), "4:31 pm");
+  assert.equal(clockTime(0, 5), "12:05 am");
+  assert.equal(clockTime(12, 0), "12:00 pm");
+  assert.equal(clockTime(9, 7), "9:07 am");
+  assert.equal(historyRange("2027-01-27", "2027-02-02"), "27 Jan – 2 Feb");
+  assert.equal(historyRange("2027-01-06", "2027-01-08"), "6 – 8 Jan");
+  assert.equal(historyRange("2027-01-14", "2027-01-14"), "14 Jan");
+  assert.equal(historyRange("2026-12-30", "2027-01-02"), "30 Dec 2026 – 2 Jan 2027");
+  const base = { ishanga_id: "t1", ishanga_name: "Eshwar", label: "IEP/Mal 7days", place: "Wayanad", from_label: "", from_place: "", date_from: "2027-01-27", date_to: "2027-02-02" };
+  assert.deepEqual(historyRow({ ...base, kind: "added" }), { kind: "added", what: "IEP/Mal 7days", detail: "Wayanad", range: "27 Jan – 2 Feb" });
+  assert.deepEqual(historyRow({ ...base, kind: "removed", place: "" }), { kind: "removed", what: "IEP/Mal 7days", detail: "", range: "27 Jan – 2 Feb" });
+  assert.equal(historyRow({ ...base, kind: "changed", from_label: "IEP/Mal 7days", from_place: "Kannur" }).detail, "Place: Kannur → Wayanad");
+  assert.equal(historyRow({ ...base, kind: "changed", from_label: "IEP/Mal 7days", from_place: "Kannur" }).what, "IEP/Mal 7days");
+  const lab = historyRow({ ...base, kind: "changed", from_label: "Training", from_place: "Wayanad" });
+  assert.deepEqual([lab.what, lab.detail], ["Training → IEP/Mal 7days", "Wayanad"]);
+  const both = historyRow({ ...base, kind: "changed", from_label: "Training", from_place: "IYC" });
+  assert.deepEqual([both.what, both.detail], ["Training · IYC → IEP/Mal 7days", "Wayanad"]);
+  assert.equal(historyRow({ ...base, kind: "added", label: "" }).what, "Blank");
 });

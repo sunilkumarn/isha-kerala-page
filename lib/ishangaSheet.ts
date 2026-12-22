@@ -964,7 +964,29 @@ export function historyWords(x: HistoryItem): string {
   return `Changed: ${what(x.from_label, x.from_place)} to ${what(x.label, x.place)}, ${range}`;
 }
 
-/** The sticky day header over a group of cards: "Today", "Yesterday", or "20 Dec" (with the year when it is not this year's). Local dates. */
+/** A History date range, day first with a spaced en dash: "14 Jan", "6 – 8 Jan", "27 Jan – 2 Feb", across years "30 Dec 2026 – 2 Jan 2027". */
+export function historyRange(a: string, b: string): string {
+  if (a === b) return dayMon(a);
+  if (a.slice(0, 4) !== b.slice(0, 4)) return `${dayMon(a)} ${a.slice(0, 4)} – ${dayMon(b)} ${b.slice(0, 4)}`;
+  return a.slice(5, 7) === b.slice(5, 7) ? `${+a.slice(8)} – ${dayMon(b)}` : `${dayMon(a)} – ${dayMon(b)}`;
+}
+
+/** One History change line in parts: what (the label, or "from → to"), detail (shown muted: the place, or "Place: Kannur → Wayanad"), range. */
+export function historyRow(x: HistoryItem): { kind: HistoryKind; what: string; detail: string; range: string } {
+  const range = historyRange(x.date_from, x.date_to);
+  const lab = (l: string) => l || "Blank";
+  if (x.kind !== "changed") return { kind: x.kind, what: lab(x.label), detail: x.place, range };
+  if (x.label === x.from_label) return { kind: x.kind, what: lab(x.label), detail: `Place: ${x.from_place || "not set"} → ${x.place || "not set"}`, range };
+  if (x.place === x.from_place) return { kind: x.kind, what: `${lab(x.from_label)} → ${lab(x.label)}`, detail: x.place, range };
+  return { kind: x.kind, what: `${[lab(x.from_label), x.from_place].filter(Boolean).join(" · ")} → ${lab(x.label)}`, detail: x.place, range };
+}
+
+/** A run's time in the History row: "4:31 pm", "12:05 am" (lower-case, no leading zero on the hour), from local hours and minutes. */
+export function clockTime(h: number, m: number): string {
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+}
+
+/** The day heading over a day's list of runs: "Today", "Yesterday", or "20 Dec" (with the year when it is not this year's). Local dates. */
 export function historyDay(day: string, today: string): string {
   if (day === today) return "Today";
   if (day === addDays(today, -1)) return "Yesterday";
