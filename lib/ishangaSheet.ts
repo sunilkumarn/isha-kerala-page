@@ -976,3 +976,45 @@ export function historyMissing(err: { code?: string | null; message?: string | n
   if (!err) return false;
   return err.code === "42P01" || err.code === "PGRST205" || /ishanga_sync_history/i.test(err.message ?? "") && /does not exist|could not find|schema cache/i.test(err.message ?? "");
 }
+
+// ---------- Sync now from the calendar: who may, where to come back to, how old the data is ----------
+
+/** Who may run Sync now: the scheduling role or admin. The sync API (canSync) and the calendar's header button use this one check. */
+export function canSyncRoles(roles: Iterable<string> | null | undefined): boolean {
+  const r = new Set(roles ?? []);
+  return r.has("scheduling") || r.has("admin");
+}
+
+export const CALENDAR_PATH = "/scheduling/ishangas";
+/** The "Back to calendar" target from ?back=: only a path on this site under /scheduling (no scheme, no //host, no backslashes, no
+ *  control characters). Anything else, or nothing, is the plain calendar. */
+export function safeBack(v: string | null | undefined): string {
+  const p = (v ?? "").trim();
+  if (!p.startsWith("/scheduling") || p.startsWith("//") || /[\\\s\u0000-\u001f]/.test(p) || /^\/scheduling[^/?#]/.test(p)) return CALENDAR_PATH;
+  return p;
+}
+
+/** The calendar header's sync line: "Sheet synced <time>"; "Last synced N days ago" (stale, the warning colour) when the last sync is more than
+ *  2 days old; "Not synced yet" (also stale) when none has run. */
+export const SYNC_STALE_DAYS = 2;
+export function syncStatus(lastAt: string | null | undefined, nowMs: number, fmt: (at: string) => string): { text: string; stale: boolean } {
+  if (!lastAt) return { text: "Not synced yet", stale: true };
+  const age = Math.floor((nowMs - new Date(lastAt).getTime()) / 864e5);
+  return age > SYNC_STALE_DAYS ? { text: `Last synced ${age} days ago`, stale: true } : { text: `Sheet synced ${fmt(lastAt)}`, stale: false };
+}
+
+/** The sync screen's address: whether it was opened with ?run=1 (start the check by itself), the back path, and the query without run=1
+ *  (written back with history.replaceState right after starting, so a refresh does not start another sync). */
+export function takeRunFlag(search: string): { run: boolean; back: string | null; search: string } {
+  const sp = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const run = sp.get("run") === "1";
+  sp.delete("run");
+  const rest = sp.toString();
+  return { run, back: sp.get("back"), search: rest ? `?${rest}` : "" };
+}
+
+/** One sync at a time: start() is true only when none is running; finish() allows the next one. */
+export function runGuard(): { start: () => boolean; finish: () => void; running: () => boolean } {
+  let on = false;
+  return { start: () => (on ? false : (on = true)), finish: () => { on = false; }, running: () => on };
+}

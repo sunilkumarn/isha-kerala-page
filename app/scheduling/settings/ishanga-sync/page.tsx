@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { isAdmin, onCalendar } from "@/lib/scheduling";
-import { changeGroups, colLetters, dayRange, matchSheetLabel, placeKey, sheetIdFrom, suggestCentre, suggestTeacher, type Layout } from "@/lib/ishangaSheet";
+import { useRouter } from "next/navigation";
+import { canSyncRoles, changeGroups, colLetters, runGuard, safeBack, takeRunFlag, dayRange, matchSheetLabel, placeKey, sheetIdFrom, suggestCentre, suggestTeacher, type Layout } from "@/lib/ishangaSheet";
 import { useMe } from "../../MeContext";
 import { SetPage } from "../../SetPage";
 import { plainName } from "../../whoName";
@@ -53,7 +54,8 @@ const typeOf = (v: string) => (v.startsWith("c:") ? "centre" : v);
 export default function IshangaSyncPage() {
   const me = useMe();
   const admin = isAdmin(me);
-  const mayRun = admin || !!me?.roles.includes("scheduling");
+  const mayRun = canSyncRoles(me?.roles);   // the sync API's own check (canSync)
+  const router = useRouter();
   const myName = me?.full_name?.trim() || plainName(me?.email);
 
   const [s, setS] = useState<Settings | null>(null);
@@ -83,6 +85,12 @@ export default function IshangaSyncPage() {
   const [applying, setApplying] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
+  // Opened from the calendar's Sync now: ?run=1 starts the check by itself (once), ?back= is where "Back to calendar" goes (safeBack).
+  const [loaded, setLoaded] = useState(false);
+  const [wantRun, setWantRun] = useState(false);
+  const [back, setBack] = useState<string | null>(null);
+  const [finished, setFinished] = useState(false);       // applied, or nothing to apply: "Back to calendar" shows
+  const guard = useRef(runGuard());
   const [noLabel, setNoLabel] = useState<string[]>([]);   // synced sheet programme texts that match no plan label (admins add them with the calendar's "Add your own")
 
   const load = useCallback(async () => {
@@ -107,6 +115,7 @@ export default function IshangaSyncPage() {
     setLast(((d.data ?? []) as Log[])[0] ?? null);
     setTeachers(((e.data ?? []) as Teacher[]).filter(onCalendar));
     setCities((f.data ?? []) as City[]);
+    setLoaded(true);
   }, []);
   // Admins only: which synced sheet texts have no plan label yet, from today on.
   const loadNoLabel = useCallback(async () => {
@@ -252,15 +261,32 @@ export default function IshangaSyncPage() {
   };
 
   // ---------- Sync now: read and show the changes; apply only from the review ----------
+  // The sync card's button and the calendar's Sync now (?run=1) both call this. One at a time: a second start while one runs is ignored.
   const syncNow = async () => {
-    setSyncing(true); setResult(null); setReviewNote("");
-    const r = await api<{ plan?: Plan; stopped?: boolean; layoutChanges?: string[] }>("/api/ishanga-calendar/sync", { mode: "plan" });
+    if (!guard.current.start()) return;
+    setSyncing(true); setResult(null); setReviewNote(""); setFinished(false);
+    const r = await api<{ plan?: Plan; stopped?: boolean; layoutChanges?: string[] }>("/api/ishanga-calendar/sync", { mode: "plan" }).finally(() => guard.current.finish());
     setSyncing(false);
     if (r.j.stopped) return setResult({ t: "The sheet's layout has changed, so the sync stopped. Nothing was changed. Ask an admin to check the Ishangas and places below, and confirm the mapping again.", err: true, detail: (r.j.layoutChanges ?? []).join("\n") || undefined });
     if (!r.ok || !r.j.plan) return setResult({ t: plainError(r.status, r.j.error ?? "The sync could not finish. Nothing was changed."), err: true, detail: r.j.error });
     setUnmatched(r.j.plan.unmatched ?? []);
+    if (!r.j.plan.changes) { setFinished(true); load(); }   // nothing to apply: this run is done (and is in the History)
     setReview(r.j.plan);
   };
+  // ?run=1 / ?back=: read once; run=1 leaves the address at once (history.replaceState), so a refresh never starts another sync.
+  useEffect(() => {
+    const f = takeRunFlag(window.location.search);
+    if (f.back !== null) setBack(safeBack(f.back));
+    if (!f.run) return;
+    try { window.history.replaceState(null, "", `${window.location.pathname}${f.search}`); } catch { /* the address is only a convenience */ }
+    setWantRun(true);
+  }, []);
+  // Start it once the settings are loaded and the person is known: only for someone who may sync, with the mapping confirmed. Otherwise ignored.
+  useEffect(() => {
+    if (!wantRun || !loaded || !me) return;
+    setWantRun(false);
+    if (mayRun && confirmed && !showBar) syncNow();
+  });   // eslint-disable-line react-hooks/exhaustive-deps
   const apply = async () => {
     if (!review || applying) return;
     setApplying(true);
@@ -270,6 +296,7 @@ export default function IshangaSyncPage() {
     if (!r.ok || !r.j.done) { setReview(null); return setResult({ t: plainError(r.status, "The changes could not be applied. Nothing was changed."), err: true, detail: r.j.error }); }
     const p = r.j.plan ?? review, n = p.requests.length;
     setReview(null);
+    setFinished(true);
     setResult({ t: `Synced ${when(new Date().toISOString())}. ${plural(p.changedDays, "day")} changed.${n ? ` ${plural(n, "notification")} sent to ${NOTIFIED}.` : ""}${r.j.warn ? ` ${r.j.warn}` : ""}`, err: !!r.j.warn });
     await load();
     if (admin) loadNoLabel();
@@ -313,6 +340,7 @@ export default function IshangaSyncPage() {
         {!confirmed && <div className="sub icsgap">{admin ? "Connect the sheet below, press Read columns, then confirm the mapping. Sync now is ready after that." : "An admin needs to connect the sheet and confirm the mapping first."}</div>}
         {showBar && <div className="sub icsgap">Confirm or discard the mapping changes first.</div>}
         {result && <div className="icsres" role={result.err ? "alert" : "status"}><div className={result.err ? "icserr" : undefined}>{result.t}</div>{admin && result.detail && <Details text={result.detail} />}</div>}
+        {back && finished && !review && <div className="icsbtns icsgap"><button type="button" className="icsback" onClick={() => router.push(back)}>Back to calendar</button></div>}
         {admin && noLabel.length > 0 && <div className="sub icsgap">{plural(noLabel.length, "programme")} in the sheet {noLabel.length === 1 ? "has" : "have"} no plan label yet: {noLabel.join(", ")}. Add them on the Ishanga Calendar with Add your own.</div>}
       </div>
 
@@ -439,7 +467,7 @@ export default function IshangaSyncPage() {
         </div>
       )}
 
-      {review && <Review plan={review} note={reviewNote} applying={applying} onCancel={() => { if (!applying) setReview(null); }} onApply={apply} />}
+      {review && <Review plan={review} note={reviewNote} applying={applying} onCancel={() => { if (!applying) setReview(null); }} onApply={apply} onBack={back ? () => router.push(back) : undefined} />}
     </SetPage>
   );
 }
@@ -450,7 +478,7 @@ function Details({ text }: { text: string }) {
 }
 
 /** The changes Sync now found, to look over before applying: a dialog on desktop, a bottom sheet on phones. Only the list scrolls. */
-function Review({ plan, note, applying, onCancel, onApply }: { plan: Plan; note: string; applying: boolean; onCancel: () => void; onApply: () => void }) {
+function Review({ plan, note, applying, onCancel, onApply, onBack }: { plan: Plan; note: string; applying: boolean; onCancel: () => void; onApply: () => void; onBack?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const cancelRef = useRef(onCancel);
   useEffect(() => { cancelRef.current = onCancel; }, [onCancel]);
@@ -521,7 +549,10 @@ function Review({ plan, note, applying, onCancel, onApply }: { plan: Plan; note:
         <div className="icsdf">
           {!none && <div className="sub">Only today onward is compared. Plans made in the app stay as they are. Differences are marked ≠ on the calendar.</div>}
           <div className="icsbtns">
-            {none ? <button type="button" onClick={onCancel}>Close</button> : <>
+            {none ? <>
+              <button type="button" className={onBack ? "o" : undefined} onClick={onCancel}>Close</button>
+              {onBack && <button type="button" className="icsback" onClick={onBack}>Back to calendar</button>}
+            </> : <>
               <button type="button" className="o" disabled={applying} onClick={onCancel}>Cancel</button>
               <button type="button" disabled={applying} aria-disabled={applying} onClick={onApply}>{applying ? "Applying…" : `Apply ${plural(plan.changedDays, "change")}`}</button>
             </>}

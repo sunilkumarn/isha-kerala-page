@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, HISTORY_CAP, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, HISTORY_CAP, canSyncRoles, safeBack, CALENDAR_PATH, syncStatus, SYNC_STALE_DAYS, takeRunFlag, runGuard, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -917,4 +917,61 @@ test("history: day headers, and a missing table (SQL 175 not run) is told apart 
   assert.equal(historyMissing({ message: "Could not find the table 'public.ishanga_sync_history' in the schema cache" }), true);
   assert.equal(historyMissing({ code: "42501", message: "new row violates row-level security policy" }), false);
   assert.equal(historyMissing(null), false);
+});
+
+// ---------- Sync now from the calendar ----------
+
+test("sync from the calendar: ?run=1 is taken off the address, and the guard lets exactly one sync start", () => {
+  const f = takeRunFlag("?run=1&back=%2Fscheduling%2Fishangas%3Ftype%3DAll%26show%3Dnorequest%26at%3D2027-01-06");
+  assert.equal(f.run, true);
+  assert.equal(f.back, "/scheduling/ishangas?type=All&show=norequest&at=2027-01-06");
+  assert.ok(!f.search.includes("run="));                       // what replaceState writes: a refresh does not start another sync
+  assert.ok(f.search.startsWith("?back="));
+  assert.deepEqual(takeRunFlag("run=1"), { run: true, back: null, search: "" });
+  assert.equal(takeRunFlag("?back=%2Fscheduling").run, false);
+  assert.equal(takeRunFlag("?run=0").run, false);
+  // the page reads the flag once: after replaceState the same address no longer asks for a run
+  assert.equal(takeRunFlag(f.search).run, false);
+  // two starts while one runs: only the first goes; after it finishes the next may start
+  const g = runGuard();
+  let started = 0;
+  const start = () => { if (g.start()) started++; };
+  start(); start(); start();
+  assert.equal(started, 1);
+  assert.equal(g.running(), true);
+  g.finish();
+  start();
+  assert.equal(started, 2);
+});
+
+test("sync from the calendar: the back path must be a same-site path under /scheduling, anything else is the plain calendar", () => {
+  assert.equal(safeBack("/scheduling/ishangas?type=All&show=norequest,differs&at=2027-01-06"), "/scheduling/ishangas?type=All&show=norequest,differs&at=2027-01-06");
+  assert.equal(safeBack("/scheduling"), "/scheduling");
+  for (const bad of ["https://evil.example/scheduling", "//evil.example/scheduling", "/\\evil.example", "javascript:alert(1)", "/schedulingx", "/admin", "", null, undefined, "/scheduling\n/x", " /scheduling/../x y"]) {
+    assert.equal(safeBack(bad), CALENDAR_PATH, String(bad));
+  }
+  assert.equal(CALENDAR_PATH, "/scheduling/ishangas");
+});
+
+test("sync from the calendar: the button is only for scheduling and admin (the API's own check)", () => {
+  assert.equal(canSyncRoles(["scheduling"]), true);
+  assert.equal(canSyncRoles(["admin"]), true);
+  assert.equal(canSyncRoles(new Set(["web_update", "admin"])), true);
+  assert.equal(canSyncRoles(["hatha_scheduling"]), false);
+  assert.equal(canSyncRoles(["web_update"]), false);
+  assert.equal(canSyncRoles([]), false);
+  assert.equal(canSyncRoles(null), false);
+});
+
+test("sync from the calendar: the header says the data is old after more than 2 days, or that no sync has run", () => {
+  const now = Date.parse("2027-01-10T12:00:00Z");
+  const fmt = () => "10 Jan, 9:00 am";
+  const ago = (h) => new Date(now - h * 3600e3).toISOString();
+  assert.deepEqual(syncStatus(ago(3), now, fmt), { text: "Sheet synced 10 Jan, 9:00 am", stale: false });
+  assert.deepEqual(syncStatus(ago(47), now, fmt), { text: "Sheet synced 10 Jan, 9:00 am", stale: false });   // 1 day
+  assert.deepEqual(syncStatus(ago(71), now, fmt), { text: "Sheet synced 10 Jan, 9:00 am", stale: false });   // 2 days: not yet
+  assert.deepEqual(syncStatus(ago(72), now, fmt), { text: "Last synced 3 days ago", stale: true });           // over 2 days
+  assert.deepEqual(syncStatus(ago(24 * 9), now, fmt), { text: "Last synced 9 days ago", stale: true });
+  assert.deepEqual(syncStatus(null, now, fmt), { text: "Not synced yet", stale: true });
+  assert.equal(SYNC_STALE_DAYS, 2);
 });

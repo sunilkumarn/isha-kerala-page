@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { canSyncRoles } from "@/lib/ishangaSheet";
 
 /**
  * Who is calling an Ishanga calendar route. The database is reached with the person's own sign-in token and the public key,
@@ -33,7 +34,8 @@ export async function caller(req: Request): Promise<Caller | null> {
 }
 
 export const canRead = (c: Caller) => c.roles.size > 0;
-export const canSync = (c: Caller) => c.roles.has("scheduling") || c.roles.has("admin");
+// The same check the calendar's Sync now button uses (lib/ishangaSheet canSyncRoles).
+export const canSync = (c: Caller) => canSyncRoles(c.roles);
 export const canMap = (c: Caller) => c.roles.has("admin");
 
 export const todayIst = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);

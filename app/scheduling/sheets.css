@@ -2900,3 +2900,17 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .ighist{max-width:none}
   .sch .ighbtn{padding:9px 10px}
 }
+
+/* ---------- Ishanga Calendar header: Sync now, and how old the sheet data is ---------- */
+.sch .igsyn{align-items:center}
+.sch .igsyn .igstale{color:var(--text-warning,var(--warn))}   /* "Last synced N days ago" / "Not synced yet": the warning text colour, no pill */
+.sch .igsyn .igsyncb{margin-left:0;min-height:36px;padding:0 12px;gap:6px;font-size:13px;font-weight:600}
+.sch .igsyncb .chi{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover){.sch .igsyn .igsyncb:hover{border-color:var(--ac)}}
+@media(max-width:719px){
+  .sch .igsyn{gap:4px 10px}
+  .sch .igsyn .igsyncb{min-height:36px;padding:0 10px}
+}
+/* The sync screen: "Back to calendar", a neutral primary (ink, not the accent) */
+.sch .icsback{min-height:40px;padding:0 16px;border:0;border-radius:10px;background:var(--ink);color:var(--card);font:inherit;font-weight:700;cursor:pointer}
+.sch .icsback:focus-visible{outline:2px solid var(--ac);outline-offset:2px}

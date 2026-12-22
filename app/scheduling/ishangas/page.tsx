@@ -6,7 +6,8 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
-import { CAL_DAYS, CHIP_INK, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, CHIP_INK, canSyncRoles, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { useRouter } from "next/navigation";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { cached, invalidate } from "@/lib/refcache";
@@ -55,7 +56,6 @@ const KIND_ICON: Record<string, [string, string]> = { a: ["check", "a"], p: ["ca
  *  false = only the app's own plans and assigned requests make someone busy. */
 const SHEET_ENTRY_MAKES_BUSY = true;
 /** After this many days without a sync the header says so. */
-const SYNC_STALE_DAYS = 2;
 /** The filters. "IE & Full time" lists everyone who is full time or has the IE capability (the existing tags), in one list. */
 const FILTERS = ["All", "IE & Full time", "90 day", "Guru Pooja"];
 /** A fresh visit (no ?type=) opens this filter. */
@@ -104,6 +104,10 @@ export default function IshangaScheduling() {
   // The Ishanga calendar sheet as last synced: entries for the dates in view, the place mapping and the latest sync. No Google calls here.
   const [sheet, setSheet] = useState<Map<string, SheetCell>>(new Map());
   const [placeMap, setPlaceMap] = useState<PlaceMap>({});
+  const [syncLoaded, setSyncLoaded] = useState(false);   // the sync line waits for the first load, so "Not synced yet" never flashes
+  const router = useRouter();
+  // ?at=<date>: back from Sync now, scroll the grid to the day that was at the top (no highlight, no "from the request" bar).
+  const [atDay, setAtDay] = useState<string | null>(null);
   const [lastSync, setLastSync] = useState<{ at: string; by_name: string; age: number } | null>(null);   // age: whole days since the sync, worked out when loaded
   const [coveredTo, setCoveredTo] = useState("");      // the last date with any sheet entry in view: blanks after it are not "missing"
   const [cityIds, setCityIds] = useState<Map<string, string>>(new Map());
@@ -161,6 +165,11 @@ export default function IshangaScheduling() {
     if (q.get("nrq") === "1" && !sh.includes("norequest")) sh.unshift("norequest");
     if (sh.length || pg.length) { setShowRaw(sh); setProgs(pg); }
     if (q.get("nrq") === "1" || pg.length) setType("All");
+    const at = q.get("at");
+    if (at && /^\d{4}-\d{2}-\d{2}$/.test(at)) {
+      setAtDay(at);
+      try { q.delete("at"); const qs = q.toString().replace(/%2C/g, ","); window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`); } catch { /* the address is only a convenience */ }
+    }
     const a = q.get("date");
     if (!a) return;
     setJump({ a, b: q.get("to") || a, t: q.get("teacher") ?? "" });
@@ -214,6 +223,7 @@ export default function IshangaScheduling() {
     setCoveredTo(rows.reduce((m, x) => (x.entry_date > m ? x.entry_date : m), ""));
     const ls = sl.error ? null : ((sl.data ?? []) as { at: string; by_name: string }[])[0] ?? null;
     setLastSync(ls ? { ...ls, age: Math.floor((Date.now() - new Date(ls.at).getTime()) / 864e5) } : null);
+    setSyncLoaded(true);
     setPlaceMap(sp.error ? {} : Object.fromEntries(((sp.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }])));
   }, [last, today]);
   useEffect(() => { load(); }, [load]);
@@ -270,6 +280,14 @@ export default function IshangaScheduling() {
     const cell = jump.t ? row.querySelector(`td[data-t="${jump.t}"]`) : null;
     (cell ?? row).scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
     window.setTimeout(() => setJump(null), 4000);
+  });
+  // Back from Sync now (?at=): put that day at the top of the grid once its row is there (with a filter on, after the data has loaded).
+  useEffect(() => {
+    if (!atDay) return;
+    const g = gridRef.current, row = g?.querySelector<HTMLElement>(`tr[data-d="${atDay}"]`);
+    if (!g || !row) return;
+    g.scrollTop = Math.max(0, row.offsetTop - (g.querySelector("thead")?.offsetHeight ?? 0));
+    setAtDay(null);
   });
   // Opened for one Ishanga (a request's "View in Ishanga Calendar"): if the filter hides them, switch to a filter that shows them, else All.
   const jumpT = jump?.t ? teachers.find((x) => x.id === jump.t) : undefined;
@@ -527,12 +545,28 @@ export default function IshangaScheduling() {
   const warn = comp && lab7?.progDays === 7 && comp.start && comp.end && (wd(comp.start) !== 3 || wd(comp.end) !== 2) ? "A 7 day Inner Engineering program usually runs from Wednesday to Tuesday." : "";
   const len = comp ? `${rng(comp.start, comp.end)} · ${daysBetween(comp.start, comp.end) + 1} ${daysBetween(comp.start, comp.end) === 0 ? "day" : "days"}` : "";
   const pageLog = log.slice(logPage * 20, logPage * 20 + 20);
-  const syncAge = lastSync?.age ?? 0;
+
   const allDays = Array.from({ length: IGN }, (_, i) => day(i));
   // With a filter on, only the days with at least one chip that stays.
   const visDays = filtering ? allDays.filter((d) => shown.some((p) => info.has(`${p.id}|${d}`) && keep(`${p.id}|${d}`))) : allDays;
   const fmtAt = (at: string) => new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-  const syncNote = !lastSync ? "Sheet not synced yet" : `Sheet synced ${fmtAt(lastSync.at)}${syncAge > SYNC_STALE_DAYS ? ` · Sheet not synced for ${syncAge} days` : ""}`;
+  // The header's sync line: "Sheet synced <time>", or in the warning colour "Last synced N days ago" (over 2 days) or "Not synced yet". Everyone sees it.
+  const sync = syncLoaded ? syncStatus(lastSync?.at, Date.now(), fmtAt) : null;
+  // Sync now: to the sync screen, which starts the check by itself (?run=1). back= is this calendar as it is now: the address (programme chip,
+  // Filter) plus the day at the top of the grid, so "Back to calendar" lands in the same place. The calendar loads afresh when shown again.
+  const goSync = () => {
+    const g = gridRef.current;
+    let top = "";
+    if (g && tab === "cal") {
+      const edge = g.getBoundingClientRect().top + (g.querySelector("thead")?.getBoundingClientRect().height ?? 0);
+      top = Array.from(g.querySelectorAll<HTMLElement>("tr[data-d]")).find((r) => r.getBoundingClientRect().bottom > edge + 2)?.dataset.d ?? "";
+    }
+    const sp = new URLSearchParams(window.location.search);
+    sp.delete("at"); sp.delete("date"); sp.delete("to"); sp.delete("teacher");
+    if (top) sp.set("at", top);
+    const qs = sp.toString();
+    router.push(`/scheduling/settings/ishanga-sync?run=1&back=${encodeURIComponent(`${window.location.pathname}${qs ? `?${qs}` : ""}`)}`);
+  };
   // The source mark of an app plan with no sheet entry (and the Key's): a thin pencil, 1.5px whatever its size.
   const pencil = <svg className="chi" viewBox="0 0 24 24" aria-hidden="true"><path vectorEffect="non-scaling-stroke" d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4M13.5 6.5l4 4" /></svg>;
 
@@ -768,7 +802,15 @@ export default function IshangaScheduling() {
       <div className="ighd">
         <div className="ighd1">
           <h1>Ishanga Calendar</h1>
-          <span className="igsyn"><span>{syncNote}</span></span>
+          <span className="igsyn">
+            {sync && <span className={sync.stale ? "igstale" : undefined}>{sync.text}</span>}
+            {/* Only for people who may sync (the sync API's own check); hidden for everyone else, never just disabled. */}
+            {canSyncRoles(me?.roles) && (
+              <button type="button" className="igkbtn igsyncb" onClick={goSync}>
+                <svg className="chi" viewBox="0 0 24 24" aria-hidden="true"><path vectorEffect="non-scaling-stroke" d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" /></svg>Sync now
+              </button>
+            )}
+          </span>
           <span className="igsp" />
           {canPlan && <button className="igadd igdesk" onClick={() => openNew()}><Ic n="plus" />Add program</button>}
           {canPlan && (
