@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
-import { CAL_DAYS, CHIP_INK, canSyncRoles, chipCols, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, CHIP_INK, canSyncRoles, chipCols, dragSpan, dragStarts, edgeScroll, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useRouter } from "next/navigation";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
@@ -139,7 +139,10 @@ export default function IshangaScheduling() {
   const [toast, setToast] = useState("");
   const [jump, setJump] = useState<{ a: string; b: string; t: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const drag = useRef<{ p: string; a: string; b: string; moved: boolean } | null>(null);
+  // A drag in progress (drag to plan): set on the press, cleared on release. Painted straight on the cells (class igdrag), so moving the
+  // pointer never re-renders the table; the editor opens on release.
+  const drag = useRef<{ end: () => void } | null>(null);
+  useEffect(() => () => drag.current?.end(), []);
   const sup = useRef(false);
 
   const today = iso(new Date());
@@ -518,17 +521,54 @@ export default function IshangaScheduling() {
     setShAt({ tid: p.id, d });
   };
 
-  // drag across one Ishanga's days to plan a range
-  useEffect(() => {
-    const up = () => {
-      const d = drag.current;
-      if (!d) return;
-      drag.current = null;
-      if (d.moved) { sup.current = true; setTimeout(() => (sup.current = false), 0); const a = d.a < d.b ? d.a : d.b, b = d.a < d.b ? d.b : d.a; openNew({ p: d.p, a, b, touched: true }); }
+  // Drag to plan: press on a day of one Ishanga (an empty cell, a sheet chip, or the free area under the chips), move up or down, release:
+  // the plan editor opens for the run. Listened for on the grid (a press bubbles up from the cell, the patch or a sheet chip; the ≠ buttons
+  // stop it), then on the document, so nothing inside a cell can swallow the move or the release. The day under the pointer is found by
+  // height in the pressed column, so moving sideways, over a chip or under the sticky header never loses it; near the top or bottom edge
+  // the grid scrolls. A plain click (no move) still plans one day through the cell's own click.
+  const startDrag = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || drag.current) return;
+    const grid = gridRef.current, el = e.target as HTMLElement;
+    const td = el.closest<HTMLElement>("td.c[data-t]"), a = td?.closest<HTMLElement>("tr[data-d]")?.dataset.d;
+    const p = td ? shown.find((x) => x.id === td.dataset.t) : undefined;
+    if (!grid || !td || !a || !p) return;
+    if (!dragStarts({ canPlan: okFor(p), hasApp: td.classList.contains("has"), onChip: !!el.closest(".ch") })) return;
+    const col = Array.from(grid.querySelectorAll<HTMLElement>("tbody tr[data-d]")).map((tr) => ({ d: tr.dataset.d as string, td: tr.querySelector<HTMLElement>(`td.c[data-t="${p.id}"]`) }))
+      .filter((x): x is { d: string; td: HTMLElement } => !!x.td);
+    const days = col.map((x) => x.d);
+    const ok = (d: string) => d >= today && okFor(p);
+    let span = dragSpan(days, a, a, ok), moved = false, y = e.clientY, raf = 0;
+    if (!span) return;
+    const head = grid.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+    const band = () => { const r = grid.getBoundingClientRect(); return { top: r.top + head, bottom: r.top + grid.clientHeight }; };
+    const paint = () => col.forEach((x) => x.td.classList.toggle("igdrag", !!span && x.d >= span.a && x.d <= span.b));
+    const pick = () => {
+      const { top, bottom } = band(), yy = Math.min(Math.max(y, top + 1), bottom - 1);
+      const hit = col.find((x) => { const r = x.td.getBoundingClientRect(); return yy >= r.top && yy < r.bottom; });
+      if (!hit) return;
+      if (hit.d !== a) moved = true;
+      const nx = dragSpan(days, a, hit.d, ok);
+      if (nx && (nx.a !== span?.a || nx.b !== span?.b)) { span = nx; paint(); }
     };
-    document.addEventListener("mouseup", up);
-    return () => document.removeEventListener("mouseup", up);
-  });
+    const tick = () => { const { top, bottom } = band(), v = edgeScroll(y, top, bottom); if (v) { grid.scrollTop += v; pick(); } raf = requestAnimationFrame(tick); };
+    const move = (ev: MouseEvent) => { if (!(ev.buttons & 1)) return up(); y = ev.clientY; pick(); };
+    const end = () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); window.removeEventListener("blur", end);
+      col.forEach((x) => x.td.classList.remove("igdrag")); grid.classList.remove("igdragging");
+      drag.current = null;
+    };
+    function up() {
+      end();
+      if (!moved || !span) return;
+      sup.current = true; setTimeout(() => (sup.current = false), 0);   // the click that ends a drag does not also plan one day
+      openNew({ p: p!.name, a: span.a, b: span.b, touched: true });
+    }
+    drag.current = { end };
+    grid.classList.add("igdragging"); paint();
+    document.addEventListener("mousemove", move); document.addEventListener("mouseup", up); window.addEventListener("blur", end);
+    raf = requestAnimationFrame(tick);
+  };
 
   if (!isStaff(me)) return <div className="card"><h2>Not available</h2><div className="sub">The Ishanga Calendar is for the scheduling volunteers.</div></div>;
 
@@ -888,7 +928,7 @@ export default function IshangaScheduling() {
           {fromReq && <button type="button" className="igfrom" onClick={() => { setFromReq(null); gridRef.current?.scrollTo({ top: 0, left: 0 }); }}><span>{`Showing ${rng(fromReq.a, fromReq.b)} from the request`}</span><span className="igfx">Show all<span aria-hidden="true">&times;</span></span></button>}
           {more && !hinted && <div className="ighint">Swipe sideways to see more people →</div>}
           <div className={`igwrap${more ? " more" : ""}`}>
-          <div className="iggrid" ref={gridRef} onScroll={() => { checkMore(); const g = gridRef.current; if (g && g.scrollLeft > 8 && !hinted) { setHinted(true); try { sessionStorage.setItem("sch.igswiped", "1"); } catch { /* shows again next time */ } } }}>
+          <div className="iggrid" ref={gridRef} onMouseDown={startDrag} onScroll={() => { checkMore(); const g = gridRef.current; if (g && g.scrollLeft > 8 && !hinted) { setHinted(true); try { sessionStorage.setItem("sch.igswiped", "1"); } catch { /* shows again next time */ } } }}>
             <table className="igt">
               <thead><tr><th className="corner">Date</th>{shown.map((p) => <th key={p.id} title={p.name}><b><span className="nfull">{p.name}</span><span className="nshort">{shortNm.get(p.id) ?? p.name}</span></b><i>{typeOf(p)}</i></th>)}</tr></thead>
               <tbody>
@@ -916,23 +956,31 @@ export default function IshangaScheduling() {
                           const scx = sheetChips.get(`${p.id}|${d}`);
                           const look = info.get(`${p.id}|${d}`)?.look ?? null;   // the state icon, from the shared cell model (chipState)
                           const lookWord = look === "rr" ? "request received, not confirmed" : look === "nq" ? "no request yet" : look === "cf" ? "confirmed" : "";
-                          // Hidden by the Filter: an empty, inert cell (no chip, no add-plan patch, not a button), so nothing is planned over a hidden chip by mistake.
-                          if (filled && !keep(`${p.id}|${d}`)) return <td key={p.id} data-t={p.id} className="c fo" aria-label={`${p.name}, ${short(d)}, hidden by the filter`} />;
+                          // Hidden by the Filter: the chip is not drawn, so the cell looks empty and acts as one: for someone who can plan for this Ishanga it is an
+                          // empty plannable cell (pointer, patch, click or drag plans; its label says a chip is hidden), as a cell with chips also takes a new
+                          // plan. For anyone else it is inert (no patch, not a button).
+                          if (filled && !keep(`${p.id}|${d}`)) return okFor(p) ? (
+                            <td key={p.id} data-t={p.id} className={`c free ck cp fh${inSel ? " sel" : ""}`} tabIndex={0} role="button"
+                              aria-label={`Add a plan on ${p.name}, ${short(d)}. A chip here is hidden by the filter`}
+                              onClick={() => { if (sup.current) return; openNew({ p: p.name, a: d, b: d }); }}
+                              onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); openNew({ p: p.name, a: d, b: d }); }}>
+                              <span className="igpatch" aria-hidden="true" />
+                            </td>
+                          ) : <td key={p.id} data-t={p.id} className="c fo" aria-label={`${p.name}, ${short(d)}, hidden by the filter`} />;
                           // Only cells whose click does something are buttons: any chip (it opens its request, plan or details), or an empty cell this person can plan.
                           const ck = !!x || !!scx || okFor(p);
                           return (
                             <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${ck ? " ck" : ""}${filled ? " igfl" : ""}${!x && okFor(p) && sheetChips.get(`${p.id}|${d}`) ? " igsh" : ""}${okFor(p) ? " cp" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={ck ? 0 : undefined} role={ck ? "button" : undefined}
                               style={x ? ({ ["--c" as string]: x.colour, ["--ci" as string]: chipInk(x.colour) } as React.CSSProperties) : undefined}
                               aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${lookWord}` : !filled && okFor(p) ? `Add a plan on ${p.name}, ${short(d)}` : `${p.name}, ${short(d)}, ${lookWord || "free"}`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
-                              onMouseDown={(e) => { if (e.button !== 0 || !okFor(p) || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}
                               onFocus={(e) => roomFor(e.currentTarget)}
-                              onMouseEnter={(e) => { roomFor(e.currentTarget); const g = drag.current; if (!g || g.p !== p.name || g.b === d) return; g.b = d; g.moved = true; setSel({ p: g.p, a: g.a < g.b ? g.a : g.b, b: g.a < g.b ? g.b : g.a }); }}
+                              onMouseEnter={(e) => roomFor(e.currentTarget)}
                               onClick={() => { if (sup.current) return; if (x) tapEntry(x, p, d); else if (sheetChips.get(`${p.id}|${d}`)) sheetTap(p, d); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}
                               onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) tapEntry(x, p, d); else if (sheetChips.get(`${p.id}|${d}`)) sheetTap(p, d); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}>
                               {/* Where a plan can be started: a soft patch on hover and keyboard focus, no icon and no text. In an empty cell the cell itself is
                                   the button ("Add a plan on …") and the patch only shows it. In a cell with chips the patch is its own button in the free space
                                   under the last chip (when there is 10px or more), so it never covers a chip; it comes before the chips, out of the flow, so a
-                                  row never changes height. A press in an empty cell still starts a drag; Enter, Space or a click plans. */}
+                                  row never changes height. A press in the cell or on the patch starts a drag (startDrag, on the grid); Enter, Space or a click plans. */}
                               {okFor(p) && (filled ? (
                                 <button type="button" className="igpatch" aria-label={`Add a plan on ${p.name}, ${short(d)}`} title="Add a plan"
                                   onFocus={(e) => roomFor(e.currentTarget.parentElement as HTMLElement)}

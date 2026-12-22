@@ -1050,3 +1050,34 @@ export function runGuard(): { start: () => boolean; finish: () => void; running:
   let on = false;
   return { start: () => (on ? false : (on = true)), finish: () => { on = false; }, running: () => on };
 }
+
+// ---------- Drag to plan: press on a day of one Ishanga, move up or down the same column, release to plan the run ----------
+
+/** Where a press may start a drag-to-plan: a cell with no app plan (empty, a sheet chip, or a chip hidden by the Filter), or the free area
+ *  under the chips of a cell with an app plan; only for someone who can plan for this Ishanga. A press on an app chip opens it instead. */
+export function dragStarts(o: { canPlan: boolean; hasApp: boolean; onChip: boolean }): boolean {
+  return o.canPlan && (!o.hasApp || !o.onChip);
+}
+
+/** The run being dragged: from the pressed day a toward the day under the pointer z, in the grid's order (days), up or down. Chips of any
+ *  kind never stop it; a day that may not be planned (ok false: past, no permission) ends it at the last allowed day, with no error.
+ *  null when a itself may not be planned or is not in the grid. */
+export function dragSpan(days: string[], a: string, z: string, ok: (d: string) => boolean): { a: string; b: string } | null {
+  const i = days.indexOf(a), j = days.indexOf(z);
+  if (i < 0 || !ok(a)) return null;
+  if (j < 0 || j === i) return { a, b: a };
+  const step = j > i ? 1 : -1;
+  let k = i;
+  while (k !== j && ok(days[k + step])) k += step;
+  const e = days[k];
+  return e < a ? { a: e, b: a } : { a, b: e };
+}
+
+/** Auto-scroll while dragging near the grid's visible top (under the sticky header) or bottom edge: pixels per frame, negative = up,
+ *  0 in the middle; faster the closer to (or further past) the edge, up to max. The zone is under half a row, so the last visible row
+ *  can be chosen without scrolling. */
+export function edgeScroll(y: number, top: number, bottom: number, zone = 20, max = 18): number {
+  if (y < top + zone) return -Math.min(max, Math.ceil(((top + zone - y) / zone) * max * 0.5));
+  if (y > bottom - zone) return Math.min(max, Math.ceil(((y - (bottom - zone)) / zone) * max * 0.5));
+  return 0;
+}
