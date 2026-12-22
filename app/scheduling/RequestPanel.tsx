@@ -7,6 +7,7 @@ import { plainName } from "./whoName";
 import { ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
+import { busyOnRequests, crewErrorText, saveCrew, type CrewDb } from "@/lib/requestCrew";
 import { addIshanga, appRuns, confirmWord, coverage, dateRuns, dayRange, mainIshanga, noFullCover, partialNote, pickGroup, plannedFor, preselectCrew, sheetRuns, sheetState, type PlaceMap } from "@/lib/ishangaSheet";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
@@ -26,7 +27,7 @@ type Hist = { id: number; at: string; by_email: string | null; by_name?: string 
 type Teacher = { id: string; name: string; capabilities: string[]; tags: string[]; full_time?: boolean | null };
 type SheetRow = { teacher_id: string; entry_date: string; program_text: string; place_text: string };
 type Venue = { id: string; name: string };
-type Busy = { teacher_id: string | null; program_name: string; start_date: string | null; end_date: string | null };
+type Busy = { id?: string; teacher_id: string | null; program_name: string; start_date: string | null; end_date: string | null };
 type Plan = { teacher_id: string; start_date: string; end_date: string | null; place?: string | null; label_id?: string | null };
 type PlanLabel = { id: string; label: string; program_name: string | null; days?: number | null; language?: string | null; kind?: string | null };
 
@@ -235,7 +236,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         if (x.error) throw new Error(x.error.message);
         return (x.data ?? []) as PlanLabel[];
       }).catch(() => null) : Promise.resolve(null),
-      datesKnown ? supabase.from("requests").select("teacher_id, program_name, start_date, end_date").in("status", ACTIVE_STATUSES).neq("id", id).not("teacher_id", "is", null).lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
+      datesKnown ? supabase.from("requests").select("id, teacher_id, program_name, start_date, end_date").in("status", ACTIVE_STATUSES).neq("id", id).lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
       datesKnown ? supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
       datesKnown ? supabase.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", r.start_date!).lte("entry_date", end!) : Promise.resolve(null),
       datesKnown ? cached("ish-cal-map", async () => {
@@ -246,6 +247,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       // The extra Ishangas, in the order they were added. An error (no table, no access) leaves the panel as it was.
       staff ? supabase.from("request_ishangas").select("teacher_id, added_at").eq("request_id", id).order("added_at").then((x) => (x.error ? null : ((x.data ?? []) as { teacher_id: string }[]).map((y) => y.teacher_id)), () => null) : Promise.resolve(null),
     ]);
+    // The extra Ishangas on those other requests are taken too (never "Free on these dates"). Unreadable: main Ishangas only, as before.
+    const others = ((rq?.data ?? []) as Busy[]).filter((x) => (x.end_date ?? x.start_date ?? "") >= (r.start_date ?? ""));
+    const oIds = others.map((x) => x.id!).filter(Boolean);
+    const oRows = ex !== null && oIds.length ? await supabase.from("request_ishangas").select("request_id, teacher_id").in("request_id", oIds).then((x) => (x.error ? null : (x.data ?? []) as { request_id: string; teacher_id: string }[]), () => null) : null;
     const ps = { data: setup?.find((x) => x.name === r.program_name) ?? null };
     setHasPriv(!!setup?.some((x) => x.name === `${baseName(r.program_name)} (Private institution)`));
     setHist((h.data ?? []) as Hist[]);
@@ -265,7 +270,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       setTeachers(teachersList ?? []);
       if (datesKnown && rq && pl) {
         setPlanLabels(labels ?? []);
-        setBusyReq(((rq.data ?? []) as Busy[]).filter((x) => (x.end_date ?? x.start_date ?? "") >= r.start_date!));
+        setBusyReq(busyOnRequests(others.map((x) => ({ ...x, id: x.id ?? "" })), oRows));
         setPlans(((pl.data ?? []) as Plan[]).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!));
         // Before the sheet sync exists (or when it cannot be read) the picker works as before.
         setSheetRows(sh && !sh.error ? ((sh.data ?? []) as SheetRow[]) : []);
@@ -500,7 +505,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         return (x.data ?? []) as PlanLabel[];
       }).then((data) => ({ data })).catch(async () => supabase.from("plan_labels").select("id, label, program_name, days, language")),
     ]);
-    const clash = (rq.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
+    // Also taken as an extra Ishanga on another active request (request_ishangas). Unreadable: main Ishangas only, as before.
+    const xr = await supabase.from("request_ishangas").select("request_id").eq("teacher_id", teacherId).neq("request_id", id).then((x) => (x.error ? [] : ((x.data ?? []) as { request_id: string }[]).map((y) => y.request_id)), () => [] as string[]);
+    const xq = xr.length ? await supabase.from("requests").select("id, program_name, start_date, end_date").in("id", xr).in("status", ACTIVE_STATUSES).lte("start_date", e) : null;
+    type Clash = { program_name: string; start_date: string; end_date: string | null };
+    const clash = [...((rq.data ?? []) as Clash[]), ...((xq?.data ?? []) as Clash[])].filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
     if (clash.length) { setError(`Already confirmed on ${clash[0].program_name} (${clash[0].start_date}). Change the person on that request first.`); return false; }
     const labs = new Map((lb.data ?? []).map((l) => [l.id as string, l as { label: string; program_name: string | null; days?: number | null; language?: string | null }]));
     const over = (pl.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
@@ -521,15 +530,13 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     setPending(null);
     return true;
   };
-  /** Make the request's extra Ishangas exactly `want` (never the main one): delete the removed rows and insert the new ones, by name. "" when saved. */
-  const writeExtras = async (want: string[], had: string[]) => {
-    const gone = had.filter((t) => !want.includes(t)), add = want.filter((t) => !had.includes(t));
-    const [a, b] = await Promise.all([
-      gone.length ? supabase.from("request_ishangas").delete().eq("request_id", id).in("teacher_id", gone) : Promise.resolve({ error: null }),
-      add.length ? supabase.from("request_ishangas").insert(add.map((t) => ({ request_id: id, teacher_id: t, added_by_name: myName }))) : Promise.resolve({ error: null }),
-    ]);
-    return a.error?.message ?? b.error?.message ?? "";
-  };
+  /** How the request and its extra Ishangas are written (saveCrew): the request update and its undo, and the extra rows by name. */
+  const crewDb = (patch: Record<string, unknown>, back: Record<string, unknown>): CrewDb => ({
+    saveRequest: async () => (await supabase.from("requests").update(patch).eq("id", id)).error,
+    revertRequest: async () => (await supabase.from("requests").update({ ...back, updated_at: new Date().toISOString() }).eq("id", id)).error,
+    removeExtras: async (ids) => (await supabase.from("request_ishangas").delete().eq("request_id", id).in("teacher_id", ids)).error,
+    addExtras: async (ids) => (await supabase.from("request_ishangas").insert(ids.map((t) => ({ request_id: id, teacher_id: t, added_by_name: myName })))).error,
+  });
   const namesOf = (ids: string[]) => ids.map((t) => lookup(t) ?? "An Ishanga").join(", ");
   const assignOnly = async (release = false) => {
     setBusy(true); setError(null);
@@ -540,9 +547,12 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     }
     const main = cov ? mainIshanga(cov) : "", others = crew.filter((t) => t !== main);
     for (const t of crew) if (!(await clear(t, release, true))) { setBusy(false); return; }
-    const xe = await writeExtras(others, extras);
-    if (xe) { setError(xe); setBusy(false); return; }
-    await change({ teacher_id: main || null }, crew.length > 1 ? `Teacher changed. Ishangas: ${namesOf([main, ...others])}` : "Teacher changed");
+    // The main Ishanga and the extra ones in one save; any failure puts both back as they were.
+    const patch = { teacher_id: main || null, updated_at: new Date().toISOString() };
+    const xe = await saveCrew(crewDb(patch, { teacher_id: r.teacher_id ?? null }), others, extras, true);
+    if (xe) { setError(crewErrorText(xe)); setBusy(false); return; }
+    await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, by_name: myName, action: crew.length > 1 ? `Teacher changed. Ishangas: ${namesOf([main, ...others])}` : "Teacher changed", changes: { teacher_id: main || null } });
+    await done();
     setBusy(false);
   };
   // Ashram-portal programs wait for the web update person (who updates the Foundation portal, which then publishes on our site).
@@ -621,12 +631,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     for (const t of multi ? crew : [pick]) if (!(await clear(t, release, multi))) { setBusy(false); return; }
     const patch = { teacher_id: main || null, status: toWeb || direct ? "Awaiting Web Update" : "Web updated", details: { ...d, schedBy: by, ...(canSayVol ? { schedVol: volAssigned } : {}), ...(setupPub ? { webOff: !pubOn } : { webOn: pubOn }) }, updated_at: new Date().toISOString() };
     const overrides = overrideNotes.length ? `. Scheduler choices: ${overrideNotes.join(" ")}` : "";
-    // One save: the request and its extra Ishangas together.
-    const [{ error }, xe] = await Promise.all([supabase.from("requests").update(patch).eq("id", id), multi ? writeExtras(others, extras ?? []) : Promise.resolve("")]);
-    if (error || xe) {
-      if (multi && !xe) await writeExtras(extras ?? [], others);   // the request was not saved: put its Ishangas back
-      setError(error?.message ?? xe); setBusy(false); return;
-    }
+    // One save: the request and its extra Ishangas together. Any part failing puts back what this save did (the request's status, Ishanga
+    // and details, and the extra rows), so a failed Confirm never leaves the request confirmed without its Ishangas or its history line.
+    const xe = await saveCrew(crewDb(patch, { status: r.status, teacher_id: r.teacher_id ?? null, details: r.details ?? null }), others, extras ?? [], multi);
+    if (xe) { setError(multi ? crewErrorText(xe) : xe.message); setBusy(false); return; }
     const noOne = multi && !!cov && noFullCover(cov);
     const crewLine = multi && main ? `${noOne ? `Confirmed with no Ishanga for the whole program, ${dateRuns(cov!.days)}. ` : ""}Ishangas: ${namesOf([main, ...others])}` : "";
     await supabase.from("request_history").insert([
@@ -639,7 +647,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       if (pub.error) {
         // Publishing failed: put the request back in Requests so it does not sit in the web update tab by mistake.
         await supabase.from("requests").update({ status: "Submitted", teacher_id: r.teacher_id ?? null, updated_at: new Date().toISOString() }).eq("id", id);
-        if (multi) await writeExtras(extras ?? [], others);
+        if (multi) await saveCrew({ ...crewDb({}, {}), saveRequest: async () => null, revertRequest: async () => null }, extras ?? [], others, true);
         await supabase.from("request_history").insert({ request_id: id, by_email: me?.email, action: `Not confirmed: publishing to the website failed (${pub.error.message})` });
         setError(`Not confirmed. It could not be published to the website: ${pub.error.message}`);
       }
