@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
-import { CAL_DAYS, CHIP_INK, canSyncRoles, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, CHIP_INK, canSyncRoles, chipPad, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useRouter } from "next/navigation";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
@@ -949,7 +949,8 @@ export default function IshangaScheduling() {
                                 if (v === "none") return null;
                                 // Every chip has two lines, so all chips are the same height: with no place the second line says "Place not set" (quiet).
                                 // A sheet entry with only a place shows the place as its first line; its second line is kept, blank.
-                                // Corners: the state icon top-right, the pencil top-left, the ≠ bottom-right. A chip with any of them has 20px side padding.
+                                // Icons: the ≠ and the state icon in one group top-right (≠ first), the pencil alone top-left. The side padding (cp8, cp18,
+                                // cp22, cp40) comes from what the chip shows (chipPad), the same on both sides, so the text is centred and never under an icon.
                                 const first = (label: string) => <span className="chn"><b>{label}</b></span>;
                                 const stateIcon = (s: typeof look) => s ? <span className="chs" role="img" aria-label={STATE_TITLE[s]} title={STATE_TITLE[s]}>{STATE_ICON[s]}</span> : null;
                                 // ≠ in the bottom-right corner: the sheet says something else, or nothing; its words are in its title and the details.
@@ -971,22 +972,20 @@ export default function IshangaScheduling() {
                                 // The pencil: an app plan with no sheet entry, for an Ishanga who has a sheet column.
                                 const pen = !!x && v === "missing" && sheetCols.has(p.id);
                                 const appChip = x ? (
-                                  <div className={`ch${look ? ` st-${look}` : ""}${look || appSym || pen ? " dt" : ""}${chipInk(x.colour) !== CHIP_INK ? " dk" : ""}`}>
+                                  <div className={`ch${look ? ` st-${look}` : ""} cp${chipPad({ pen, neq: !!appSym, state: !!look })}${chipInk(x.colour) !== CHIP_INK ? " dk" : ""}`}>
                                     {pen && <span className="chp" role="img" aria-label="Planned in the app" title="Planned in the app">{pencil}</span>}
-                                    {stateIcon(look)}
                                     {first(x.label)}{x.place ? <small>{x.place}</small> : <small className="nopl">Place not set</small>}
-                                    {appSym}
+                                    {(appSym || look) && <span className="chig">{appSym}{stateIcon(look)}</span>}
                                   </div>
                                 ) : null;
                                 // A sheet chip looks like a plan chip and is never changed here. Its tap: sheetTap (the request it stands for, the prefilled plan
                                 // editor, or the "From the sheet" strip). A drag across it still plans. Beside an app plan it has no state icon (the app chip has it).
                                 const shLook = x ? null : look;
                                 const sheetEl = sc ? (
-                                  <div className={`ch shc${shLook ? ` st-${shLook}` : ""}${shLook || sheetSym ? " dt" : ""}${chipInk(sc.colour) !== CHIP_INK ? " dk" : ""}`} style={{ ["--c" as string]: sc.colour, ["--ci" as string]: chipInk(sc.colour) } as React.CSSProperties}
+                                  <div className={`ch shc${shLook ? ` st-${shLook}` : ""} cp${chipPad({ pen: false, neq: !!sheetSym, state: !!shLook })}${chipInk(sc.colour) !== CHIP_INK ? " dk" : ""}`} style={{ ["--c" as string]: sc.colour, ["--ci" as string]: chipInk(sc.colour) } as React.CSSProperties}
                                     onClick={(e) => { e.stopPropagation(); if (sup.current) return; sheetTap(p, d); }}>
-                                    {stateIcon(shLook)}
                                     {first(sc.label)}{sc.place ? <small>{sc.place}</small> : se?.place_text.trim() ? <small aria-hidden="true">&nbsp;</small> : <small className="nopl">Place not set</small>}
-                                    {sheetSym}
+                                    {(sheetSym || shLook) && <span className="chig">{sheetSym}{stateIcon(shLook)}</span>}
                                   </div>
                                 ) : null;
                                 if (v === "app") return appChip;

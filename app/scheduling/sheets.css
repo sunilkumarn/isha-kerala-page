@@ -2775,8 +2775,8 @@ html:has(.sch){scrollbar-gutter:stable}
 /* ---------- Ishanga Calendar chips: filled in the programme colour, the state as one icon. These come last. ----------
    Every chip is filled in its label colour (--c, set per chip from the real label; a sheet text that matches no label keeps the neutral grey).
    Its text and icons are --ci, the label's text colour picked in code for at least 4.5:1 on that fill (chipInk), the same in light and dark mode.
-   Corners: state icon top-right (.chs: circle-dashed no request yet, clock request received, circle-check confirmed; none when no request is
-   expected), pencil top-left (.chp: planned in the app only), ≠ bottom-right (.igneqi: the sheet says something else). */
+   Icons: one group top-right (.chig: the ≠ .igneqi first, the sheet says something else, then the state icon .chs: no request yet, request
+   received, confirmed; none when no request is expected), and the pencil alone top-left (.chp: planned in the app only). */
 .sch .igt td.c{padding:4px;height:49px;cursor:default}         /* 49px: 4px padding around a two-line chip */
 .sch .igt td.c.ck{cursor:pointer}
 .sch .igt td.c.ck:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
@@ -2790,24 +2790,23 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .igt .ch small.nopl{color:var(--mut);opacity:.55;font-style:normal;font-weight:400}
 .sch .igt .ch.dk{--mut:#9AABC4}                                 /* a dark fill (white text): the light muted colour */
 .sch .igt .ch + .ch{margin-top:3px}                            /* stacked chips in one cell */
-.sch .igt .ch.dt,.sch .igt .igmk .ch.dt{padding-left:20px;padding-right:20px}   /* any corner icon: the name stays centred and clear of it */
 .sch .igt .ch .chi{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.sch .igt .ch>.chs{position:absolute;right:4px;top:4px;width:15px;height:15px;display:block;pointer-events:none}
+.sch .igt .ch>.chig{position:absolute;right:4px;top:4px;display:flex;align-items:center;gap:3px;height:15px;pointer-events:none}   /* ≠ then the state icon: never on top of each other */
+.sch .igt .ch .chig>.chs{display:block;flex:none;width:15px;height:15px;margin:0;pointer-events:none}
 .sch .igt .ch>.chp{position:absolute;left:4px;top:5px;width:11px;height:11px;display:block;opacity:.75;pointer-events:none}
-.sch .igt .ch>.igneqi{position:absolute;right:6px;bottom:3px;top:auto;left:auto;display:block;width:auto;height:auto;min-width:0;min-height:0;margin:0;padding:0;
-  border:0;border-radius:0;background:none;box-shadow:none;color:inherit;opacity:.7;font-family:inherit;font-size:11px;font-weight:400;line-height:1;cursor:pointer}
-.sch .igt .ch>.igneqi::after{content:"";position:absolute;inset:-5px -6px -3px -6px}   /* a larger hit area, inside the chip's corner */
-.sch .igt .ch>.igneqi:active{transform:none}
-.sch .igt .ch>.igneqi:focus-visible{outline:2px solid var(--ac);outline-offset:1px;opacity:1}
+.sch .igt .ch .chig>.igneqi{position:relative;display:block;flex:none;width:auto;height:15px;pointer-events:auto;min-width:0;min-height:0;margin:0;padding:0;
+  border:0;border-radius:0;background:none;box-shadow:none;color:inherit;opacity:.7;font-family:inherit;font-size:12px;font-weight:400;line-height:15px;cursor:pointer}
+.sch .igt .ch .chig>.igneqi::after{content:"";position:absolute;inset:-4px -3px -4px -4px}   /* a larger hit area, inside the chip's corner */
+.sch .igt .ch .chig>.igneqi:active{transform:none}
+.sch .igt .ch .chig>.igneqi:focus-visible{outline:2px solid var(--ac);outline-offset:1px;opacity:1}
 /* hover: only on devices with hover, only on what a click acts on; a 1px outline in the chip's text colour, no layout shift */
 @media(hover:hover){
   .sch .igt td.ck .ch:hover{outline:1px solid currentColor;outline-offset:-1px}
-  .sch .igt .ch>.igneqi:hover{opacity:1;filter:none;background:none}
+  .sch .igt .ch .chig>.igneqi:hover{opacity:1;filter:none;background:none}
 }
 @media not (hover:hover){.sch .igt .igplus{display:none}}       /* never a "+" on touch */
 @media(max-width:719px){
   .sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{padding:5px 6px}
-  .sch .igt .ch.dt,.sch .igt .igmk .ch.dt{padding-left:20px;padding-right:20px}
   .sch .igt td.c{height:47px}
   .sch .igt .dc .igdn{margin-left:4px}
 }
@@ -2937,3 +2936,22 @@ html:has(.sch){scrollbar-gutter:stable}
 /* The sync screen: "Back to calendar", a neutral primary (ink, not the accent) */
 .sch .icsback{min-height:40px;padding:0 16px;border:0;border-radius:10px;background:var(--ink);color:var(--card);font:inherit;font-weight:700;cursor:pointer}
 .sch .icsback:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+
+/* ---------- Ishanga Calendar chips: side padding from the icons shown (chipPad), and a minimum day column ----------
+   cp8 no icons, cp18 the pencil, cp22 one icon top-right, cp40 the ≠ and the state icon. Both sides get the same, so the text stays centred.
+   Later than every other chip padding rule (and as specific), so it wins in a differs cell (.igmk) and on phones too. */
+.sch .igt .ch.cp8{padding-left:8px;padding-right:8px}
+.sch .igt .ch.cp18{padding-left:18px;padding-right:18px}
+.sch .igt .ch.cp22{padding-left:22px;padding-right:22px}
+.sch .igt .ch.cp40{padding-left:40px;padding-right:40px}
+.sch .igt .ch .chn{width:100%}
+.sch .igt .ch .chn b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}   /* two lines, then … */
+.sch .igt .ch small{display:block;width:100%}
+/* The text never makes a column wider than its chip needs: a long name wraps (two lines, then …), a long place ends in …. */
+.sch .igt .ch .chn,.sch .igt .ch small{max-width:112px}
+@media(max-width:719px){.sch .igt .ch .chn,.sch .igt .ch small{max-width:96px}}
+/* Each Ishanga day column: the chip itself is at least 128px (112px on phones), so a chip with both icons keeps 48px (32px) of text.
+   The cell adds its 4px padding on each side and its 1px border. Wider than the screen, the grid scrolls inside .iggrid (overflow:auto),
+   with the header row and the date column sticky; the page itself never scrolls sideways. */
+.sch .igt td.c{min-width:calc(128px + 9px)}
+@media(max-width:719px){.sch .igt td.c{min-width:calc(112px + 9px)}}

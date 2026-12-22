@@ -2,9 +2,10 @@
 // Node 22.18+ runs the TypeScript modules directly (type stripping); they have no imports of their own.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, historyRange, historyRow, clockTime, HISTORY_CAP, canSyncRoles, safeBack, CALENDAR_PATH, syncStatus, SYNC_STALE_DAYS, takeRunFlag, runGuard, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, chipPad, CHIP_PADS, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, historyRange, historyRow, clockTime, HISTORY_CAP, canSyncRoles, safeBack, CALENDAR_PATH, syncStatus, SYNC_STALE_DAYS, takeRunFlag, runGuard, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -996,4 +997,25 @@ test("History rows: lower-case time, day-first ranges with a spaced en dash, and
   const both = historyRow({ ...base, kind: "changed", from_label: "Training", from_place: "IYC" });
   assert.deepEqual([both.what, both.detail], ["Training · IYC → IEP/Mal 7days", "Wayanad"]);
   assert.equal(historyRow({ ...base, kind: "added", label: "" }).what, "Blank");
+});
+
+// ---------- Chip icons: one group top-right (≠ then the state icon), the pencil top-left, padding from what the chip shows ----------
+test("chip padding: from the icons shown, the same on both sides, and sheets.css has a rule for each", () => {
+  const p = (pen, neq, state) => chipPad({ pen, neq, state });
+  assert.equal(p(false, false, false), 8);    // no icons
+  assert.equal(p(false, false, true), 22);    // the state icon
+  assert.equal(p(false, true, false), 22);    // the ≠ only
+  assert.equal(p(false, true, true), 40);     // the ≠ and the state icon
+  assert.equal(p(true, false, false), 18);    // the pencil only
+  assert.equal(p(true, false, true), 22);     // the pencil and the state icon: the larger side
+  assert.equal(p(true, true, true), 40);      // all three
+  const css = readFileSync(new URL("../app/scheduling/sheets.css", import.meta.url), "utf8");
+  for (const n of CHIP_PADS) assert.match(css, new RegExp(`\\.sch \\.igt \\.ch\\.cp${n}\\{padding-left:${n}px;padding-right:${n}px\\}`));
+  assert.match(css, /\.sch \.igt \.ch>\.chig\{position:absolute;right:4px;top:4px;display:flex;align-items:center;gap:3px/);
+  assert.match(css, /\.sch \.igt td\.c\{min-width:calc\(128px \+ 9px\)\}/);
+  assert.match(css, /@media\(max-width:719px\)\{\.sch \.igt td\.c\{min-width:calc\(112px \+ 9px\)\}\}/);
+  // the ≠ comes first in the group, then the state icon
+  const page = readFileSync(new URL("../app/scheduling/ishangas/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /<span className="chig">\{appSym\}\{stateIcon\(look\)\}<\/span>/);
+  assert.match(page, /<span className="chig">\{sheetSym\}\{stateIcon\(shLook\)\}<\/span>/);
 });

@@ -813,6 +813,15 @@ export function planOverlaps<P extends CalPlan, R extends CalReq>(cells: Map<str
 
 // ---------- Chip states: every chip is filled in its programme colour; one icon in the top-right corner shows the state ----------
 
+/** A chip's side padding from what it shows, so text never runs under an icon: the ≠ and the state icon sit in one group top-right
+ *  (22px for one of them, 40px for both), the pencil alone top-left (18px), 8px with none. Both sides get the larger, so the text stays centred.
+ *  The chip's class is `cp<n>`; sheets.css has a rule for each value in CHIP_PADS. */
+export const CHIP_PADS = [8, 18, 22, 40] as const;
+export function chipPad(o: { pen: boolean; neq: boolean; state: boolean }): (typeof CHIP_PADS)[number] {
+  const right = o.neq && o.state ? 40 : o.neq || o.state ? 22 : 8;
+  return Math.max(right, o.pen ? 18 : 8) as (typeof CHIP_PADS)[number];
+}
+
 export type ChipState = "cf" | "rr" | "nq";
 /** The state icon of a chip on the Ishanga Calendar, or null for none:
  *  - nq circle-dashed "No request yet": exactly the openCircles days of this chip's source (what the dashboard counts as Planned);
