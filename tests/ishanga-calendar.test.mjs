@@ -1022,7 +1022,7 @@ test("chip grid: side columns from the icons shown, the same on both sides, and 
   assert.match(css, /@media\(max-width:719px\)\{\.sch \.igt td\.c\{min-width:calc\(36px \+ 2 \* 38px \+ 2 \* 4px \+ 9px\)\}\}/);
   // the desktop button size rule leaves the ≠ alone (it made the ≠ 28×36px and pushed it into the name)
   const sched = readFileSync(new URL("../app/scheduling/scheduling.css", import.meta.url), "utf8");
-  assert.match(sched, /\.sch\.sch button:not\(\.sm\)[^{]*:not\(\.igneqi\)\{min-height:36px/);
+  assert.match(sched, /\.sch\.sch button:not\(\.sm\)[^{]*:not\(\.igneqi\)[^{]*\{min-height:36px/);
   // markup: the pencil, the text in the middle, then the ≠ and the state icon; the ≠ is drawn, not a font character
   const page = readFileSync(new URL("../app/scheduling/ishangas/page.tsx", import.meta.url), "utf8");
   assert.match(page, /<span className="chig">\{appSym\}\{stateIcon\(look\)\}<\/span>/);
@@ -1052,4 +1052,22 @@ test("state icons: one inline-SVG component with the dashed ring, clock and soli
   assert.match(page, /aria-label=\{STATE_TITLE\[s\]\} title=\{STATE_TITLE\[s\]\}><StateIcon s=\{s\} \/>/);   // the chips keep their words
   const css = readFileSync(new URL("../app/scheduling/sheets.css", import.meta.url), "utf8");
   assert.match(css, /\.sch \.igt \.ch\{--chip-bg:var\(--c\)\}/);                // the tick is cut out in the chip's own fill
+});
+
+// ---------- Where a plan can be started: a soft patch on hover and focus, no "+" ----------
+test("add-plan patch: no '+' left; an empty cell is the button, a cell with chips has a patch button in its free space", () => {
+  const page = readFileSync(new URL("../app/scheduling/ishangas/page.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/scheduling/sheets.css", import.meta.url), "utf8");
+  const sched = readFileSync(new URL("../app/scheduling/scheduling.css", import.meta.url), "utf8");
+  assert.doesNotMatch(page + css, /igplus|M6 1\.5v9M1\.5 6h9/);                       // the "+" icon, its box and its CSS are gone
+  assert.match(page, /className="igpatch" aria-label=\{`Add a plan on \$\{p\.name\}, \$\{short\(d\)\}`\}/);
+  assert.match(page, /!filled && okFor\(p\) \? `Add a plan on \$\{p\.name\}, \$\{short\(d\)\}`/);   // the empty cell's own label
+  assert.match(page, /<span className="igpatch" aria-hidden="true" \/>/);
+  assert.match(page, /td\.dataset\.room = r\.bottom - low >= 10 \? "1" : ""/);         // under 10px free: nothing
+  // the recipe: 7% tint, 8px radius, 3px in from the edges, a soft inner shadow, fades in over 120ms, nothing at rest
+  assert.match(css, /\.sch \.igt \.igpatch\{all:unset;box-sizing:border-box;position:absolute;inset:3px;display:block;border-radius:8px;\s*background:color-mix\(in srgb,var\(--ac\) 7%,transparent\);\s*box-shadow:inset 0 0 0 1px color-mix\(in srgb,var\(--ac\) 14%,transparent\),inset 0 1px 6px color-mix\(in srgb,var\(--ac\) 10%,transparent\);\s*opacity:0;transition:opacity 120ms ease/);
+  assert.match(css, /@media\(hover:hover\)\{\s*\.sch \.igt td\.cp:not\(\.igfl\):hover \.igpatch,\.sch \.igt td\.igfl\[data-room="1"\] \.igpatch:hover\{opacity:1\}/);   // hover only where hover exists
+  assert.match(css, /@media\(hover:none\)\{[^}]*:active \.igpatch[^}]*transition:opacity 150ms/);   // a tap: a brief pressed tint
+  assert.match(css, /\.igpatch:focus-visible\{opacity:1;outline:2px solid var\(--ac\)/);
+  assert.match(sched, /:not\(\.igpatch\)\{min-height:36px/);                          // the desktop button size rule leaves it alone
 });

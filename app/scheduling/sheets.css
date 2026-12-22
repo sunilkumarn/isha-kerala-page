@@ -2594,28 +2594,28 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .igt .ch{padding-right:8px}
 .sch .igt .ch .ck,.sch .igt .ch .pd{display:none}
 
-/* Ishanga Calendar: the add-plan "+" is an overlay, never in the cell's flow, so rows keep their height on hover. A bare thin "+",
-   no button look. It comes before the chips in the cell, so chips paint over it. Hidden until the pointer is over the cell
-   (devices with hover only) or the keyboard is on it. Only cells the volunteer can plan (.cp) have it. */
+/* Ishanga Calendar: where a plan can be started, a soft shadowy patch on hover and keyboard focus. No icon, no text; at rest nothing shows.
+   Empty cell (.cp, not .igfl): the patch fills the cell 3px in from its edges; the cell itself is the button.
+   Cell with chips (.igfl): the patch is its own button in the free space under the last chip (--free-top, measured on hover), only when
+   that space is 10px or more (data-room); it never covers a chip. Out of the flow, so no row ever changes height. */
 .sch .igt td.c{position:relative}
-.sch .igt .igplus{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;width:24px;height:24px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:none;box-shadow:none;color:var(--mut);opacity:0;pointer-events:none;transition:opacity 120ms ease;cursor:pointer}
-.sch .igt .igplus svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
-.sch .igt .igplus:hover{color:var(--ink);filter:none}
-.sch .igt .igplus:active{transform:translate(-50%,-50%)}
-/* in a cell with chips: the bottom-right corner, the "+" itself 4px from the right and 3px from the bottom, in a 24px hit area */
-.sch .igt td.igfl .igplus{left:auto;top:auto;right:0;bottom:0;transform:none;align-items:flex-end;justify-content:flex-end;padding:0 4px 3px 0}
-.sch .igt td.igfl .igplus:active{transform:none}
-/* an empty cell the volunteer can plan: a very light tint over the whole cell, on top of the weekend or today colour */
-.sch .igt td.cp:not(.igfl)::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--ac) 6%,transparent);opacity:0;transition:opacity 120ms ease;pointer-events:none}
+.sch .igt .igpatch{all:unset;box-sizing:border-box;position:absolute;inset:3px;display:block;border-radius:8px;
+  background:color-mix(in srgb,var(--ac) 7%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ac) 14%,transparent),inset 0 1px 6px color-mix(in srgb,var(--ac) 10%,transparent);
+  opacity:0;transition:opacity 120ms ease;pointer-events:none}
+.sch .igt td.igfl .igpatch{top:calc(var(--free-top,100%) + 2px)}
+.sch .igt td.igfl[data-room="1"] .igpatch{pointer-events:auto;cursor:pointer}
+.sch .igt td.igfl:not([data-room="1"]) .igpatch{visibility:hidden}     /* under 10px free (or not measured yet): nothing, not even for Tab */
 @media(hover:hover){
-  .sch .igt td.cp:not(.igfl):hover::before,.sch .igt td.cp:not(.igfl):focus-within::before{opacity:1}
-  .sch .igt td.c:not(.igfl):hover .igplus,.sch .igt td.igfl[data-room="1"]:hover .igplus{opacity:1;pointer-events:auto}
-  .sch .igt td.c:not(.igfl):focus-within .igplus,.sch .igt td.igfl[data-room="1"]:focus-within .igplus{opacity:1;pointer-events:auto}
+  .sch .igt td.cp:not(.igfl):hover .igpatch,.sch .igt td.igfl[data-room="1"] .igpatch:hover{opacity:1}
 }
-.sch .igt td.c:not(.igfl):focus-visible .igplus,.sch .igt td.igfl[data-room="1"]:focus-visible .igplus,.sch .igt .igplus:focus-visible{opacity:1;pointer-events:auto}
-/* a cell with chips and no free space under the last one: no "+" at all (not even for Tab) */
-.sch .igt td.igfl:not([data-room="1"]) .igplus{visibility:hidden}
-.sch .igt .igplus:focus-visible{outline:2px solid var(--ac);outline-offset:0}
+/* keyboard: the patch shows, with the focus ring on the patch itself */
+.sch .igt td.cp:not(.igfl):focus-visible{outline:none}
+.sch .igt td.cp:not(.igfl):focus-visible .igpatch,.sch .igt .igpatch:focus-visible{opacity:1;outline:2px solid var(--ac);outline-offset:0}
+/* touch: no hover patch; a tap gives a brief pressed tint */
+@media(hover:none){
+  .sch .igt td.cp:not(.igfl):active .igpatch,.sch .igt td.igfl[data-room="1"] .igpatch:active{opacity:1;transition:opacity 150ms ease}
+}
 
 /* Ishanga Calendar: text inside a chip. Name and place grouped and centred as one block; the height is the content plus padding only.
    The name may wrap to two lines, the place stays on one; the dot hangs to the right of the centred name and does not move it. */
@@ -2789,7 +2789,6 @@ html:has(.sch){scrollbar-gutter:stable}
 @media(hover:hover){
   .sch .igt td.ck .ch:hover{outline:1px solid currentColor;outline-offset:-1px}
 }
-@media not (hover:hover){.sch .igt .igplus{display:none}}       /* never a "+" on touch */
 @media(max-width:719px){
   .sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{padding:5px 6px}
   .sch .igt td.c{height:47px}

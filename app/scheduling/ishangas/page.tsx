@@ -352,13 +352,16 @@ export default function IshangaScheduling() {
   const planAt = (tid: string, d: string) => cells.get(`${tid}|${d}`) ?? null;
   // App plans and requests only: a sheet card never blocks planning (lib/ishangaSheet planOverlaps).
   const busyFor = (tid: string, a: string, b: string, ex?: string) => planOverlaps(cells, tid, a, b, ex);
-  // A cell with chips shows its corner "+" only when the space under the last chip can hold it (17px: the 12px "+" 3px from the bottom, 2px clear).
-  // Measured on hover; data-room is not managed by React, so it stays until the next hover.
+  // A cell with chips shows its add-plan patch only in the free space under the last chip, and only when that space is at least 10px high.
+  // Measured on hover and focus (--free-top: where the free space starts); data-room and --free-top are not managed by React, so they stay
+  // until the next hover and never re-render the row.
   const roomFor = (td: HTMLElement) => {
     if (!td.classList.contains("igfl")) return;
     let low = 0;
-    Array.from(td.children).forEach((el) => { if (!el.classList.contains("igplus")) low = Math.max(low, el.getBoundingClientRect().bottom); });
-    td.dataset.room = td.getBoundingClientRect().bottom - low >= 17 ? "1" : "";
+    Array.from(td.children).forEach((el) => { if (!el.classList.contains("igpatch")) low = Math.max(low, el.getBoundingClientRect().bottom); });
+    const r = td.getBoundingClientRect();
+    td.dataset.room = r.bottom - low >= 10 ? "1" : "";
+    td.style.setProperty("--free-top", `${Math.round(low - r.top)}px`);
   };
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2600); };
 
@@ -913,29 +916,29 @@ export default function IshangaScheduling() {
                           const scx = sheetChips.get(`${p.id}|${d}`);
                           const look = info.get(`${p.id}|${d}`)?.look ?? null;   // the state icon, from the shared cell model (chipState)
                           const lookWord = look === "rr" ? "request received, not confirmed" : look === "nq" ? "no request yet" : look === "cf" ? "confirmed" : "";
-                          // Hidden by the Filter: an empty, inert cell (no chip, no "+", not a button), so nothing is planned over a hidden chip by mistake.
+                          // Hidden by the Filter: an empty, inert cell (no chip, no add-plan patch, not a button), so nothing is planned over a hidden chip by mistake.
                           if (filled && !keep(`${p.id}|${d}`)) return <td key={p.id} data-t={p.id} className="c fo" aria-label={`${p.name}, ${short(d)}, hidden by the filter`} />;
                           // Only cells whose click does something are buttons: any chip (it opens its request, plan or details), or an empty cell this person can plan.
                           const ck = !!x || !!scx || okFor(p);
                           return (
                             <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${ck ? " ck" : ""}${filled ? " igfl" : ""}${!x && okFor(p) && sheetChips.get(`${p.id}|${d}`) ? " igsh" : ""}${okFor(p) ? " cp" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={ck ? 0 : undefined} role={ck ? "button" : undefined}
                               style={x ? ({ ["--c" as string]: x.colour, ["--ci" as string]: chipInk(x.colour) } as React.CSSProperties) : undefined}
-                              aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${lookWord}` : `${p.name}, ${short(d)}, ${lookWord || "free"}`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
+                              aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${lookWord}` : !filled && okFor(p) ? `Add a plan on ${p.name}, ${short(d)}` : `${p.name}, ${short(d)}, ${lookWord || "free"}`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
                               onMouseDown={(e) => { if (e.button !== 0 || !okFor(p) || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}
                               onFocus={(e) => roomFor(e.currentTarget)}
                               onMouseEnter={(e) => { roomFor(e.currentTarget); const g = drag.current; if (!g || g.p !== p.name || g.b === d) return; g.b = d; g.moved = true; setSel({ p: g.p, a: g.a < g.b ? g.a : g.b, b: g.a < g.b ? g.b : g.a }); }}
                               onClick={() => { if (sup.current) return; if (x) tapEntry(x, p, d); else if (sheetChips.get(`${p.id}|${d}`)) sheetTap(p, d); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}
                               onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) tapEntry(x, p, d); else if (sheetChips.get(`${p.id}|${d}`)) sheetTap(p, d); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}>
-                              {/* The add-plan "+": always here and out of the flow (centred when empty, bottom-right corner when there are chips), shown on hover
-                                  or keyboard focus only, so a row never changes height. It comes before the chips, so a chip always stays on top of it;
-                                  in a cell with chips it shows only when there is room under the last chip. A press still starts a drag; Enter or a click plans. */}
-                              {okFor(p) && (
-                                <button type="button" className="igplus" aria-label={`Plan for ${p.name} on ${short(d)}`} title="Add a plan"
+                              {/* Where a plan can be started: a soft patch on hover and keyboard focus, no icon and no text. In an empty cell the cell itself is
+                                  the button ("Add a plan on …") and the patch only shows it. In a cell with chips the patch is its own button in the free space
+                                  under the last chip (when there is 10px or more), so it never covers a chip; it comes before the chips, out of the flow, so a
+                                  row never changes height. A press in an empty cell still starts a drag; Enter, Space or a click plans. */}
+                              {okFor(p) && (filled ? (
+                                <button type="button" className="igpatch" aria-label={`Add a plan on ${p.name}, ${short(d)}`} title="Add a plan"
+                                  onFocus={(e) => roomFor(e.currentTarget.parentElement as HTMLElement)}
                                   onKeyDown={(e) => e.stopPropagation()}
-                                  onClick={(e) => { e.stopPropagation(); if (sup.current) return; if (!x && sheetChips.get(`${p.id}|${d}`)) openFromSheet(p, d); else openNew({ p: p.name, a: d, b: d }); }}>
-                                  <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" /></svg>
-                                </button>
-                              )}
+                                  onClick={(e) => { e.stopPropagation(); if (sup.current) return; if (!x && sheetChips.get(`${p.id}|${d}`)) openFromSheet(p, d); else openNew({ p: p.name, a: d, b: d }); }} />
+                              ) : <span className="igpatch" aria-hidden="true" />)}
                               {(() => {
                                 const sc = sheetChips.get(`${p.id}|${d}`) ?? null;
                                 const v = cellView(!!x, mk, !!sc);
