@@ -811,17 +811,33 @@ export function planOverlaps<P extends CalPlan, R extends CalReq>(cells: Map<str
   return Array.from(o.values());
 }
 
-// ---------- Chip looks: the chip's own look is its state ----------
+// ---------- Chip states: every chip is filled in its programme colour; one icon in the top-right corner shows the state ----------
 
-export type ChipLook = "cf" | "rr" | "nq";
-/** The look of a chip on the Ishanga Calendar (no dots, no glyphs, no words):
- *  - cf filled: confirmed or assigned here (an assigned request, a Confirmed plan, a match assigned to this Ishanga), or nothing expected;
- *  - rr solid outline: a request has arrived for this day but is not confirmed here (unassigned, or assigned to another Ishanga);
- *  - nq dashed outline: no request yet, exactly the openCircles days of this chip's source (what the dashboard counts as Planned). */
-export function chipLook(o: { src: "sheet" | "app"; confirmed?: boolean; mark: "half" | "full" | "neq" | null; circle?: "sheet" | "app" | null }): ChipLook {
-  if (o.confirmed || o.mark === "full") return "cf";
+export type ChipState = "cf" | "rr" | "nq";
+/** The state icon of a chip on the Ishanga Calendar, or null for none:
+ *  - nq circle-dashed "No request yet": exactly the openCircles days of this chip's source (what the dashboard counts as Planned);
+ *  - rr clock "Request received, not confirmed": a request stands for this day (requestMatches) but is unassigned or assigned to another Ishanga;
+ *  - cf circle-check "Confirmed": an assigned request, a match assigned to this Ishanga, or a Confirmed plan whose label expects a request;
+ *  - null: the chip expects no request (expectsRequest false, e.g. Satsang (Online)), a sheet text that matches no label, or a request-program
+ *    chip outside the ○ rules (in the past, not on the calendar, a day the app marks ≠). */
+export function chipState(o: { src: "sheet" | "app"; req?: boolean; confirmed?: boolean; expects?: boolean; mark: "half" | "full" | "neq" | null; circle?: "sheet" | "app" | null }): ChipState | null {
+  if (o.req || o.mark === "full" || (o.confirmed && (o.expects || !!o.mark))) return "cf";
   if (o.mark) return "rr";
-  return o.circle === o.src ? "nq" : "cf";
+  if (o.circle === o.src) return "nq";
+  return null;
+}
+
+/** The text (and icon) colour of a chip on its programme colour: the page's dark ink when it reads at 4.5:1 or better, else white, else black
+ *  (one of the two always reaches 4.5:1). Light and dark mode alike, since chips keep their programme fill in both. */
+export const CHIP_INK = "#14233B";
+export function chipInk(colour: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(colour.trim());
+  if (!m) return CHIP_INK;
+  const rgb = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) as [number, number, number];
+  const ink: [number, number, number] = [0x14, 0x23, 0x3b], white: [number, number, number] = [255, 255, 255], black: [number, number, number] = [0, 0, 0];
+  if (contrastRatio(rgb, ink) >= 4.5) return CHIP_INK;
+  if (contrastRatio(rgb, white) >= 4.5) return "#FFFFFF";
+  return contrastRatio(rgb, black) >= contrastRatio(rgb, white) ? "#000000" : "#FFFFFF";
 }
 
 const lum = (c: [number, number, number]) => {

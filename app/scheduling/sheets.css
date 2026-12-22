@@ -2767,57 +2767,53 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pdh .crnf{margin-top:4px;font-size:13px;color:var(--mut)}
 .sch .msoft.mnofull{color:var(--mut)}
 
-/* ---------- Ishanga Calendar chips: the chip's own look shows its state. These come last. ----------
-   .cf confirmed (also any plan that expects no request): filled in the programme colour.
-   .rr request received, not confirmed: no fill, solid outline in the programme's strong colour.
-   .nq no request yet: no fill, dashed outline in the strong colour.
-   Colours come from the chip's label colour (--c); a sheet text that matches no label keeps the neutral grey fill. */
-.sch .igt td.c{padding:4px}
-.sch .igt .ch,.sch .igkc{--chip-bg:var(--c);--chip-strong:color-mix(in srgb,var(--chip-bg),black 45%);--chip-ink:color-mix(in srgb,var(--chip-bg),black 78%)}
-.sch .igt .ch{display:flex;flex-direction:column;justify-content:center;align-items:center;height:auto;min-height:0;padding:5px 8px;gap:1px;
-  line-height:1.25;background:var(--chip-bg);border:1.5px solid var(--chip-bg)}
-.sch .igt .ch.rr{background:transparent;border:1.5px solid var(--chip-strong);color:var(--chip-ink)}
-.sch .igt .ch.nq{background:transparent;border:1.5px dashed var(--chip-strong);color:var(--chip-ink)}
-.sch .igt .ch .chn{font-size:11.5px;line-height:1.25}
-.sch .igt .ch small{line-height:1.25}
-.sch .igt .ch + .ch{margin-top:3px}          /* stacked chips in one cell */
-/* the pencil: an app plan with no sheet entry. 14px on both sides so the name stays centred. */
-.sch .igt .ch.dt{padding-left:14px;padding-right:14px}
-.sch .igt .ch .chp{position:absolute;left:4px;top:3px;width:11px;height:11px;opacity:.75;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-/* ≠: small and muted in the top-right corner, with any look */
-.sch .igt .ch .chn>.igneqi{width:auto;height:14.375px;right:4px;top:3px;padding:0 2px;border-radius:0;font-size:11.5px;font-weight:400;line-height:14.375px;color:var(--mut)}
-.sch .igt .ch .chn>.igneqi:hover{background:none;color:currentColor}
-.sch .igt .ch.rr small.nopl,.sch .igt .ch.nq small.nopl,.sch .igt .ch.rr .igneqi,.sch .igt .ch.nq .igneqi{color:var(--chip-ink)}
+/* ---------- Ishanga Calendar chips: filled in the programme colour, the state as one icon. These come last. ----------
+   Every chip is filled in its label colour (--c, set per chip from the real label; a sheet text that matches no label keeps the neutral grey).
+   Its text and icons are --ci, the label's text colour picked in code for at least 4.5:1 on that fill (chipInk), the same in light and dark mode.
+   Corners: state icon top-right (.chs: circle-dashed no request yet, clock request received, circle-check confirmed; none when no request is
+   expected), pencil top-left (.chp: planned in the app only), ≠ bottom-right (.igneqi: the sheet says something else). */
+.sch .igt td.c{padding:4px;height:49px;cursor:default}         /* 49px: 4px padding around a two-line chip */
+.sch .igt td.c.ck{cursor:pointer}
+.sch .igt td.c.ck:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+.sch .igt .ch{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;height:auto;min-height:0;padding:6px 8px;
+  line-height:1.25;border:0;border-radius:9px;background:var(--c);color:var(--ci,#14233B);position:relative;cursor:pointer}
+.sch .igt .ch.shc{cursor:pointer;padding:6px 8px}
+.sch .igt .igmk .ch{min-height:0;padding:6px 8px}
+.sch .igt .ch .chn{display:block;max-width:100%;min-width:0;font-size:11.5px;line-height:1.25}
+.sch .igt .ch .chn b{line-height:1.25;-webkit-line-clamp:2;line-clamp:2}
+.sch .igt .ch small{font-size:10.5px;line-height:1.25;margin-top:0;opacity:1;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sch .igt .ch small.nopl{color:var(--mut);opacity:.55;font-style:normal;font-weight:400}
+.sch .igt .ch.dk{--mut:#9AABC4}                                 /* a dark fill (white text): the light muted colour */
+.sch .igt .ch + .ch{margin-top:3px}                            /* stacked chips in one cell */
+.sch .igt .ch.dt,.sch .igt .igmk .ch.dt{padding-left:20px;padding-right:20px}   /* any corner icon: the name stays centred and clear of it */
+.sch .igt .ch .chi{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.sch .igt .ch>.chs{position:absolute;right:4px;top:4px;width:15px;height:15px;display:block;pointer-events:none}
+.sch .igt .ch>.chp{position:absolute;left:4px;top:5px;width:11px;height:11px;display:block;opacity:.75;pointer-events:none}
+.sch .igt .ch>.igneqi{position:absolute;right:6px;bottom:3px;top:auto;left:auto;display:block;width:auto;height:auto;min-width:0;min-height:0;margin:0;padding:0;
+  border:0;border-radius:0;background:none;box-shadow:none;color:inherit;opacity:.7;font-family:inherit;font-size:11px;font-weight:400;line-height:1;cursor:pointer}
+.sch .igt .ch>.igneqi::after{content:"";position:absolute;inset:-5px -6px -3px -6px}   /* a larger hit area, inside the chip's corner */
+.sch .igt .ch>.igneqi:active{transform:none}
+.sch .igt .ch>.igneqi:focus-visible{outline:2px solid var(--ac);outline-offset:1px;opacity:1}
+/* hover: only on devices with hover, only on what a click acts on; a 1px outline in the chip's text colour, no layout shift */
+@media(hover:hover){
+  .sch .igt td.ck .ch:hover{outline:1px solid currentColor;outline-offset:-1px}
+  .sch .igt .ch>.igneqi:hover{opacity:1;filter:none;background:none}
+}
+@media not (hover:hover){.sch .igt .igplus{display:none}}       /* never a "+" on touch */
 @media(max-width:719px){
-  .sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{padding:4px 6px}
-  .sch .igt .ch.dt{padding-left:14px;padding-right:14px}
-  .sch .igt .ch .chn>.igneqi{right:3px;top:2px}
-  .sch .igt .ch .chp{left:3px;top:2px}
-  .sch .igt td.c{height:48px}                /* 4px cell padding around a two-line chip */
+  .sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{padding:5px 6px}
+  .sch .igt .ch.dt,.sch .igt .igmk .ch.dt{padding-left:20px;padding-right:20px}
+  .sch .igt td.c{height:47px}
   .sch .igt .dc .igdn{margin-left:4px}
 }
-/* Dark mode: a filled chip stays light with dark text. A hollow chip sits on the dark page, so its outline is the programme colour and its text
-   a light tint of it (at least 4.5:1 on the page). */
-@media(prefers-color-scheme:dark){
-  .sch .igt .ch.rr,.sch .igt .ch.nq,.sch .igkc.rr,.sch .igkc.nq{--chip-strong:color-mix(in srgb,var(--chip-bg) 80%,white);--chip-ink:color-mix(in srgb,var(--chip-bg) 35%,white)}
-}
-/* Browsers with relative colours: the outline and text keep the programme's hue at a fixed lightness (outline about 5:1 on white,
-   text about 12:1; in dark mode light tints of it). Others use the color-mix values above. */
-@supports (color:oklch(from red l c h)){
-  .sch .igt .ch,.sch .igkc{--chip-strong:oklch(from var(--chip-bg) .52 calc(c * 2.2 + .01) h);--chip-ink:oklch(from var(--chip-bg) .32 calc(c * 1.5) h)}
-  @media(prefers-color-scheme:dark){
-    .sch .igt .ch.rr,.sch .igt .ch.nq,.sch .igkc.rr,.sch .igkc.nq{--chip-strong:oklch(from var(--chip-bg) .8 calc(c * 1.6) h);--chip-ink:oklch(from var(--chip-bg) .9 calc(c * 1.2) h)}
-  }
-}
-/* the Key: small chips in each look */
+/* the Key: the real icons with words */
 .sch .igkpop .igkl2{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--ink)}
 .sch .igkpop .igkl2>span{display:inline-flex;align-items:center;gap:6px}
-.sch .igkc{position:relative;display:inline-block;flex:none;width:22px;height:13px;border-radius:4px;box-sizing:border-box;background:var(--chip-bg);border:1.5px solid var(--chip-bg)}
-.sch .igkc.rr{background:transparent;border:1.5px solid var(--chip-strong)}
-.sch .igkc.nq{background:transparent;border:1.5px dashed var(--chip-strong)}
-.sch .igkc.pen{color:var(--chip-ink)}
-.sch .igkc.pen .chp{position:absolute;left:2px;top:.5px;width:9px;height:9px;opacity:.75;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.sch .igkpop .igkne{color:var(--mut)}
-/* date column: "≠ N" the size of the "free" pill, 4px apart */
+.sch .igki{display:inline-flex;align-items:center;justify-content:center;flex:none;width:15px;height:15px;color:var(--ink)}
+.sch .igki .chi{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.sch .igki.pen .chi{width:11px;height:11px;opacity:.75}
+.sch .igkpop .igkne{display:inline-flex;justify-content:center;width:15px;color:var(--mut);font-weight:400}
+/* date column: "≠ N" the size of the "free" pill text, 4px apart */
 .sch .igt .dc .igfc{gap:4px}
 .sch .igt .dc .igdn{font-size:10.5px}
+

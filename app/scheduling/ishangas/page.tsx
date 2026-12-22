@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
-import { CAL_DAYS, NEUTRAL_CHIP, calendarCells, calendarMarks, cardRequests, cellView, chipLook, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, CHIP_INK, calendarCells, calendarMarks, cardRequests, cellView, chipInk, chipState, expectsRequest, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { cached, invalidate } from "@/lib/refcache";
@@ -19,6 +19,15 @@ type Label = { id: string; name: string; colour: string; kind: string; days: num
 type Plan = { id: string; teacher_id: string; label_id: string | null; start_date: string; end_date: string | null; place: string | null; status: "Planned" | "Confirmed" };
 type Req = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; teacher_id: string | null; city_id?: string | null; place?: string | null; created_at?: string | null; cities: { name: string } | null };
 type SheetCell = { program_text: string; place_text: string };
+
+// A chip's state icon (Tabler outline icons, inline: no request, 1.5px stroke at any size), drawn in the chip's own text colour.
+const tabler = (d: string) => <svg className="chi" viewBox="0 0 24 24" aria-hidden="true"><path vectorEffect="non-scaling-stroke" d={d} /></svg>;
+const STATE_ICON: Record<"nq" | "rr" | "cf", React.ReactNode> = {
+  nq: tabler("M8.56 3.69a9 9 0 0 0 -2.92 1.95M3.69 8.56a9 9 0 0 0 -.69 3.44M3.69 15.44a9 9 0 0 0 1.95 2.92M8.56 20.31a9 9 0 0 0 3.44 .69M15.44 20.31a9 9 0 0 0 2.92 -1.95M20.31 15.44a9 9 0 0 0 .69 -3.44M20.31 8.56a9 9 0 0 0 -1.95 -2.92M15.44 3.69a9 9 0 0 0 -3.44 -.69"),   // circle-dashed
+  rr: tabler("M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0M12 7v5l3 3"),   // clock
+  cf: tabler("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M9 12l2 2l4 -4"),   // circle-check
+};
+const STATE_TITLE = { nq: "No request yet", rr: "Request received, not confirmed", cf: "Confirmed" } as const;
 type Log = { id: number; at: string; by_email: string | null; kind: string; text: string };
 type Entry = CalEntry<Plan, Req>;
 /** The request view: the card's requests (several: a list first), the one open, and where the card came from (its quiet top line). */
@@ -463,7 +472,7 @@ export default function IshangaScheduling() {
   const fmtAt = (at: string) => new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const syncNote = !lastSync ? "Sheet not synced yet" : `Sheet synced ${fmtAt(lastSync.at)}${syncAge > SYNC_STALE_DAYS ? ` · Sheet not synced for ${syncAge} days` : ""}`;
   // The source mark of an app plan with no sheet entry (and the Key's): a thin pencil, 1.5px whatever its size.
-  const pencil = <svg className="chp" viewBox="0 0 24 24" aria-hidden="true"><path vectorEffect="non-scaling-stroke" d="M4 20h4l10.5-10.5a2.83 2.83 0 0 0-4-4L4 16v4M13.5 6.5l4 4" /></svg>;
+  const pencil = <svg className="chi" viewBox="0 0 24 24" aria-hidden="true"><path vectorEffect="non-scaling-stroke" d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4M13.5 6.5l4 4" /></svg>;
   const diffBtn = synced && (nDiff > 0 || diffOnly) ? (
     <button type="button" className="igdifb" aria-pressed={diffOnly} onClick={() => setDiffOnly(!diffOnly)}>
       {diffOnly ? "Showing days with differences · show all" : <><span className="igdesk">{nDiff} difference{nDiff === 1 ? "" : "s"}</span><span className="igphone">{nDiff} differ</span></>}
@@ -726,11 +735,11 @@ export default function IshangaScheduling() {
         </div>
         {tab === "cal" && keyOpen && (
           <div className="igkpop" role="dialog" aria-label="Key">
-            <div className="igkln" style={{ ["--c" as string]: NEUTRAL_CHIP } as React.CSSProperties}><div className="igkl2">
-              <span><i className="igkc" aria-hidden="true" />confirmed</span>
-              <span><i className="igkc rr" aria-hidden="true" />request received</span>
-              <span><i className="igkc nq" aria-hidden="true" />no request yet</span>
-              <span><i className="igkc pen" aria-hidden="true">{pencil}</i>planned in the app only</span>
+            <div className="igkln"><div className="igkl2">
+              <span><i className="igki" aria-hidden="true">{STATE_ICON.nq}</i>no request yet</span>
+              <span><i className="igki" aria-hidden="true">{STATE_ICON.rr}</i>request received</span>
+              <span><i className="igki" aria-hidden="true">{STATE_ICON.cf}</i>confirmed</span>
+              <span><i className="igki pen" aria-hidden="true">{pencil}</i>planned in the app only</span>
               <span><b className="igkne" aria-hidden="true">≠</b>the sheet says something else</span>
             </div><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
             {usedLabels.length > 0 && <div className="igkhr"><b className="igkh">Programs shown</b>{hidN > 0 && <button type="button" className="iglk" onClick={() => setHide([])}>Show all programs</button>}</div>}
@@ -770,17 +779,21 @@ export default function IshangaScheduling() {
                           const mkText = mk ? (mk.kind === "missing" ? "Not in the sheet" : "Differs from the sheet") : "";
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
                           const filled = cellView(!!x, mk, !!sheetChips.get(`${p.id}|${d}`)) !== "none";
-                          // The chip's look is its state: cf filled (confirmed or assigned here, or no request expected), rr outline (a request has arrived,
-                          // not confirmed here), nq dashed outline (no request yet: exactly the ○ days the dashboard counts as Planned).
+                          // Every chip is filled in its programme colour; its state is one icon in the top-right corner (chipState): nq circle-dashed
+                          // (no request yet: exactly the ○ days the dashboard counts as Planned), rr clock (request received, not confirmed), cf circle-check
+                          // (confirmed or assigned), none when no request is expected.
                           const mm = matchMark(matched.get(`${p.id}|${d}`), p.id);
                           const circ = circles.get(`${p.id}|${d}`)?.src;
-                          const look = x ? chipLook({ src: "app", confirmed: !!x.req || x.status === "Confirmed", mark: mm, circle: circ })
-                            : sheetChips.get(`${p.id}|${d}`) ? chipLook({ src: "sheet", mark: mm, circle: circ }) : null;
-                          const lookWord = look === "rr" ? "request received" : look === "nq" ? "no request yet" : look ? "confirmed" : "";
+                          const scx = sheetChips.get(`${p.id}|${d}`);
+                          const xLab = x?.plan?.label_id ? labels.find((l) => l.id === x.plan!.label_id) : undefined;
+                          const look = x ? chipState({ src: "app", req: !!x.req, confirmed: x.status === "Confirmed", expects: expectsRequest(xLab, (g) => inApp.has(g)), mark: mm, circle: circ })
+                            : scx ? chipState({ src: "sheet", expects: scx.matched && expectsRequest(scx, (g) => inApp.has(g)), mark: mm, circle: circ }) : null;
+                          const lookWord = look === "rr" ? "request received, not confirmed" : look === "nq" ? "no request yet" : look === "cf" ? "confirmed" : "";
+                          // Only cells whose click does something are buttons: any chip (it opens its request, plan or details), or an empty cell this person can plan.
+                          const ck = !!x || !!scx || okFor(p);
                           return (
-                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${filled ? " igfl" : ""}${!x && okFor(p) && sheetChips.get(`${p.id}|${d}`) ? " igsh" : ""}${okFor(p) ? " cp" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) || (emph && filled && !(circles.get(`${p.id}|${d}`) && (!emph.progs.length || emph.progs.includes(circles.get(`${p.id}|${d}`)!.program)))) ? " dim" : ""}`} tabIndex={0} role="button"
-                              style={x ? ({ ["--c" as string]: x.colour } as React.CSSProperties) : undefined}
-                              title={mk?.kind === "differs" ? mkText : undefined}
+                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${ck ? " ck" : ""}${filled ? " igfl" : ""}${!x && okFor(p) && sheetChips.get(`${p.id}|${d}`) ? " igsh" : ""}${okFor(p) ? " cp" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) || (emph && filled && !(circles.get(`${p.id}|${d}`) && (!emph.progs.length || emph.progs.includes(circles.get(`${p.id}|${d}`)!.program)))) ? " dim" : ""}`} tabIndex={ck ? 0 : undefined} role={ck ? "button" : undefined}
+                              style={x ? ({ ["--c" as string]: x.colour, ["--ci" as string]: chipInk(x.colour) } as React.CSSProperties) : undefined}
                               aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${lookWord}` : `${p.name}, ${short(d)}, ${lookWord || "free"}`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
                               onMouseDown={(e) => { if (e.button !== 0 || !okFor(p) || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}
                               onFocus={(e) => roomFor(e.currentTarget)}
@@ -803,9 +816,10 @@ export default function IshangaScheduling() {
                                 if (v === "none") return null;
                                 // Every chip has two lines, so all chips are the same height: with no place the second line says "Place not set" (quiet).
                                 // A sheet entry with only a place shows the place as its first line; its second line is kept, blank.
-                                // The name in its own span, so the ≠ hangs in the corner and the name stays centred.
-                                const first = (label: string, sym: React.ReactNode) => <span className="chn"><b>{label}</b>{sym}</span>;
-                                // ≠ in the top-right corner: the sheet says something else, or nothing; its words are in its title and the details.
+                                // Corners: the state icon top-right, the pencil top-left, the ≠ bottom-right. A chip with any of them has 20px side padding.
+                                const first = (label: string) => <span className="chn"><b>{label}</b></span>;
+                                const stateIcon = (s: typeof look) => s ? <span className="chs" role="img" aria-label={STATE_TITLE[s]} title={STATE_TITLE[s]}>{STATE_ICON[s]}</span> : null;
+                                // ≠ in the bottom-right corner: the sheet says something else, or nothing; its words are in its title and the details.
                                 const neqBtn = (
                                   <button type="button" className="igneqi" aria-label={`${mkText || "Not in the sheet"}: details`} title={mkText || "Not in the sheet"}
                                     onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
@@ -824,17 +838,22 @@ export default function IshangaScheduling() {
                                 // The pencil: an app plan with no sheet entry, for an Ishanga who has a sheet column.
                                 const pen = !!x && v === "missing" && sheetCols.has(p.id);
                                 const appChip = x ? (
-                                  <div className={`ch ${look}${appSym || pen ? " dt" : ""}`} title={pen ? "Planned in the app" : undefined}>
-                                    {pen && pencil}
-                                    {first(x.label, appSym)}{x.place ? <small>{x.place}</small> : <small className="nopl">Place not set</small>}
+                                  <div className={`ch${look ? ` st-${look}` : ""}${look || appSym || pen ? " dt" : ""}${chipInk(x.colour) !== CHIP_INK ? " dk" : ""}`}>
+                                    {pen && <span className="chp" role="img" aria-label="Planned in the app" title="Planned in the app">{pencil}</span>}
+                                    {stateIcon(look)}
+                                    {first(x.label)}{x.place ? <small>{x.place}</small> : <small className="nopl">Place not set</small>}
+                                    {appSym}
                                   </div>
                                 ) : null;
                                 // A sheet chip looks like a plan chip and is never changed here. Its tap: sheetTap (the request it stands for, the prefilled plan
-                                // editor, or the "From the sheet" strip). A drag across it still plans. Beside an app plan it is filled (the app chip has the state).
+                                // editor, or the "From the sheet" strip). A drag across it still plans. Beside an app plan it has no state icon (the app chip has it).
+                                const shLook = x ? null : look;
                                 const sheetEl = sc ? (
-                                  <div className={`ch shc ${x ? "cf" : look}${sheetSym ? " dt" : ""}`} style={{ ["--c" as string]: sc.colour } as React.CSSProperties}
+                                  <div className={`ch shc${shLook ? ` st-${shLook}` : ""}${shLook || sheetSym ? " dt" : ""}${chipInk(sc.colour) !== CHIP_INK ? " dk" : ""}`} style={{ ["--c" as string]: sc.colour, ["--ci" as string]: chipInk(sc.colour) } as React.CSSProperties}
                                     onClick={(e) => { e.stopPropagation(); if (sup.current) return; sheetTap(p, d); }}>
-                                    {first(sc.label, sheetSym)}{sc.place ? <small>{sc.place}</small> : se?.place_text.trim() ? <small aria-hidden="true">&nbsp;</small> : <small className="nopl">Place not set</small>}
+                                    {stateIcon(shLook)}
+                                    {first(sc.label)}{sc.place ? <small>{sc.place}</small> : se?.place_text.trim() ? <small aria-hidden="true">&nbsp;</small> : <small className="nopl">Place not set</small>}
+                                    {sheetSym}
                                   </div>
                                 ) : null;
                                 if (v === "app") return appChip;
