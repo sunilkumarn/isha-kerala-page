@@ -1073,10 +1073,20 @@ export function dragSpan(days: string[], a: string, z: string, ok: (d: string) =
   return e < a ? { a: e, b: a } : { a, b: e };
 }
 
+/** What a release finishes a drag with: the run from the pressed day a to the day z under the release (read from that cell's date at the
+ *  release, so nothing uses positions taken before a scroll), or null. null when released outside the grid or on no day (cancel), and for a
+ *  press and release on the same day with no move in between: that is a plain click, which the cell's own click plans. A release on another
+ *  day counts even with no move events in between. */
+export function dragRelease(o: { days: string[]; a: string; z: string | null; inGrid: boolean; moved: boolean; ok: (d: string) => boolean }): { a: string; b: string } | null {
+  if (!o.inGrid || !o.z) return null;
+  if (!o.moved && o.z === o.a) return null;
+  return dragSpan(o.days, o.a, o.z, o.ok);
+}
+
 /** Auto-scroll while dragging near the grid's visible top (under the sticky header) or bottom edge: pixels per frame, negative = up,
- *  0 in the middle; faster the closer to (or further past) the edge, up to max. The zone is under half a row, so the last visible row
- *  can be chosen without scrolling. */
-export function edgeScroll(y: number, top: number, bottom: number, zone = 20, max = 18): number {
+ *  0 in the middle; faster the closer to (or further past) the edge, up to max. The zone (24px) is under half a row, so the last visible
+ *  row can be chosen without scrolling; the page also waits until the pointer has stayed in the zone for a moment. */
+export function edgeScroll(y: number, top: number, bottom: number, zone = 24, max = 18): number {
   if (y < top + zone) return -Math.min(max, Math.ceil(((top + zone - y) / zone) * max * 0.5));
   if (y > bottom - zone) return Math.min(max, Math.ceil(((y - (bottom - zone)) / zone) * max * 0.5));
   return 0;

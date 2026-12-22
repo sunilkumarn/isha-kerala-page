@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
-import { CAL_DAYS, CHIP_INK, canSyncRoles, chipCols, dragSpan, dragStarts, edgeScroll, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, CHIP_INK, canSyncRoles, chipCols, dragRelease, dragSpan, dragStarts, edgeScroll, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useRouter } from "next/navigation";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
@@ -522,13 +522,21 @@ export default function IshangaScheduling() {
   };
 
   // Drag to plan: press on a day of one Ishanga (an empty cell, a sheet chip, or the free area under the chips), move up or down, release:
-  // the plan editor opens for the run. Listened for on the grid (a press bubbles up from the cell, the patch or a sheet chip; the ≠ buttons
-  // stop it), then on the document, so nothing inside a cell can swallow the move or the release. The day under the pointer is found by
-  // height in the pressed column, so moving sideways, over a chip or under the sticky header never loses it; near the top or bottom edge
-  // the grid scrolls. A plain click (no move) still plans one day through the cell's own click.
-  const startDrag = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || drag.current) return;
+  // the plan editor opens for the run, from the earliest to the latest day. Pointer events: the press is heard on the grid (it bubbles up
+  // from the cell, the patch or a sheet chip; never from a ≠ button or an app chip), the moves and the release on the document, so nothing
+  // inside a cell can swallow them and the release counts wherever it happens.
+  // - The release finishes the run, never the click: after a drag the click lands on the common ancestor (tbody) and runs no cell handler.
+  //   The day is read again at the release from the cell under the pointer in the pressed column (its data-d), so a press and a release on
+  //   another day with no move in between still plans that run, and nothing uses positions taken before a scroll.
+  // - A press and release on the same day with no move is a plain click: the cell's own click plans that one day.
+  // - Releasing outside the grid, Escape, or a lost release (the button is up when the pointer moves) cancels: no editor, no marked cell.
+  // - The grid never scrolls on a press: the native mousedown focus is prevented and no cell is focused from script. It scrolls
+  //   only while a drag holds the pointer within 24px of the top (under the sticky header) or bottom edge for a moment.
+  // - Touch keeps its tap (one day); a touch press never starts a drag.
+  const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || e.pointerType === "touch" || drag.current) return;
     const grid = gridRef.current, el = e.target as HTMLElement;
+    if (el.closest(".igneqi")) return;
     const td = el.closest<HTMLElement>("td.c[data-t]"), a = td?.closest<HTMLElement>("tr[data-d]")?.dataset.d;
     const p = td ? shown.find((x) => x.id === td.dataset.t) : undefined;
     if (!grid || !td || !a || !p) return;
@@ -537,38 +545,56 @@ export default function IshangaScheduling() {
       .filter((x): x is { d: string; td: HTMLElement } => !!x.td);
     const days = col.map((x) => x.d);
     const ok = (d: string) => d >= today && okFor(p);
-    let span = dragSpan(days, a, a, ok), moved = false, y = e.clientY, raf = 0;
+    let span = dragSpan(days, a, a, ok), moved = false, y = e.clientY, raf = 0, edgeSince = 0;
     if (!span) return;
     const head = grid.querySelector("thead")?.getBoundingClientRect().height ?? 0;
-    const band = () => { const r = grid.getBoundingClientRect(); return { top: r.top + head, bottom: r.top + grid.clientHeight }; };
+    const band = () => { const r = grid.getBoundingClientRect(); return { top: r.top + head, bottom: r.top + grid.clientHeight, left: r.left, right: r.left + grid.clientWidth }; };
     const paint = () => col.forEach((x) => x.td.classList.toggle("igdrag", !!span && x.d >= span.a && x.d <= span.b));
+    // the day under a height in the pressed column, read from the cell's data-d at this moment
+    const dayAt = (yy0: number) => {
+      const { top, bottom } = band(), yy = Math.min(Math.max(yy0, top + 1), bottom - 1);
+      return col.find((x) => { const r = x.td.getBoundingClientRect(); return yy >= r.top && yy < r.bottom; })?.d ?? null;
+    };
     const pick = () => {
-      const { top, bottom } = band(), yy = Math.min(Math.max(y, top + 1), bottom - 1);
-      const hit = col.find((x) => { const r = x.td.getBoundingClientRect(); return yy >= r.top && yy < r.bottom; });
-      if (!hit) return;
-      if (hit.d !== a) moved = true;
-      const nx = dragSpan(days, a, hit.d, ok);
+      const z = dayAt(y);
+      if (!z) return;
+      if (z !== a) moved = true;
+      const nx = dragSpan(days, a, z, ok);
       if (nx && (nx.a !== span?.a || nx.b !== span?.b)) { span = nx; paint(); }
     };
-    const tick = () => { const { top, bottom } = band(), v = edgeScroll(y, top, bottom); if (v) { grid.scrollTop += v; pick(); } raf = requestAnimationFrame(tick); };
-    const move = (ev: MouseEvent) => { if (!(ev.buttons & 1)) return up(); y = ev.clientY; pick(); };
+    const tick = (now: number) => {
+      const { top, bottom } = band(), v = moved ? edgeScroll(y, top, bottom) : 0;
+      if (!v) edgeSince = 0; else if (!edgeSince) edgeSince = now;
+      else if (now - edgeSince > 250) { grid.scrollTop += v; pick(); }   // only a pointer held at the edge scrolls, never one passing by
+      raf = requestAnimationFrame(tick);
+    };
+    const move = (ev: PointerEvent) => { if (!(ev.buttons & 1)) return end(); y = ev.clientY; pick(); };
+    const key = (ev: KeyboardEvent) => { if (ev.key !== "Escape") return; ev.preventDefault(); end(); td.blur(); };
     const end = () => {
       cancelAnimationFrame(raf);
-      document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); window.removeEventListener("blur", end);
+      document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", end);
+      document.removeEventListener("keydown", key, true); window.removeEventListener("blur", end);
       col.forEach((x) => x.td.classList.remove("igdrag")); grid.classList.remove("igdragging");
       drag.current = null;
     };
-    function up() {
+    const up = (ev: PointerEvent) => {
+      const b = band(), inside = ev.clientX >= b.left && ev.clientX < b.right && ev.clientY >= b.top - head && ev.clientY < b.bottom;
+      const z = inside ? dayAt(ev.clientY) : null;
+      const fin = dragRelease({ days, a, z, inGrid: inside, moved, ok });
       end();
-      if (!moved || !span) return;
-      sup.current = true; setTimeout(() => (sup.current = false), 0);   // the click that ends a drag does not also plan one day
-      openNew({ p: p!.name, a: span.a, b: span.b, touched: true });
-    }
+      if (!fin) return;   // outside the grid: cancelled; the same day with no move: the cell's click plans it
+      sup.current = true; setTimeout(() => (sup.current = false), 0);   // the click after a drag is ignored, so nothing opens twice
+      openNew({ p: p!.name, a: fin.a, b: fin.b, touched: true });
+    };
     drag.current = { end };
     grid.classList.add("igdragging"); paint();
-    document.addEventListener("mousemove", move); document.addEventListener("mouseup", up); window.addEventListener("blur", end);
+    document.addEventListener("pointermove", move); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", end);
+    document.addEventListener("keydown", key, true); window.addEventListener("blur", end);
     raf = requestAnimationFrame(tick);
   };
+  // The press's own mousedown: no native focus and no text selection. Focusing the cell could scroll the grid, and focus set from script
+  // after a mouse press draws a focus ring that stays on the cell; a mouse press needs neither (Tab still focuses cells as before).
+  const pressFocus = (e: React.MouseEvent<HTMLDivElement>) => { if (drag.current) e.preventDefault(); };
 
   if (!isStaff(me)) return <div className="card"><h2>Not available</h2><div className="sub">The Ishanga Calendar is for the scheduling volunteers.</div></div>;
 
@@ -928,7 +954,7 @@ export default function IshangaScheduling() {
           {fromReq && <button type="button" className="igfrom" onClick={() => { setFromReq(null); gridRef.current?.scrollTo({ top: 0, left: 0 }); }}><span>{`Showing ${rng(fromReq.a, fromReq.b)} from the request`}</span><span className="igfx">Show all<span aria-hidden="true">&times;</span></span></button>}
           {more && !hinted && <div className="ighint">Swipe sideways to see more people →</div>}
           <div className={`igwrap${more ? " more" : ""}`}>
-          <div className="iggrid" ref={gridRef} onMouseDown={startDrag} onScroll={() => { checkMore(); const g = gridRef.current; if (g && g.scrollLeft > 8 && !hinted) { setHinted(true); try { sessionStorage.setItem("sch.igswiped", "1"); } catch { /* shows again next time */ } } }}>
+          <div className="iggrid" ref={gridRef} onPointerDown={startDrag} onMouseDown={pressFocus} onScroll={() => { checkMore(); const g = gridRef.current; if (g && g.scrollLeft > 8 && !hinted) { setHinted(true); try { sessionStorage.setItem("sch.igswiped", "1"); } catch { /* shows again next time */ } } }}>
             <table className="igt">
               <thead><tr><th className="corner">Date</th>{shown.map((p) => <th key={p.id} title={p.name}><b><span className="nfull">{p.name}</span><span className="nshort">{shortNm.get(p.id) ?? p.name}</span></b><i>{typeOf(p)}</i></th>)}</tr></thead>
               <tbody>
