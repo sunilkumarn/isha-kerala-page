@@ -14,6 +14,7 @@ import { cached, invalidate } from "@/lib/refcache";
 import { shortNames } from "@/lib/shortName";
 import RequestPanel from "../RequestPanel";
 import SyncHistory from "./SyncHistory";
+import StateIcon, { STATE_TITLE } from "./StateIcon";
 import { useDetailScreen } from "../useDetailScreen";
 
 type Teacher = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
@@ -22,14 +23,6 @@ type Plan = { id: string; teacher_id: string; label_id: string | null; start_dat
 type Req = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; teacher_id: string | null; city_id?: string | null; place?: string | null; created_at?: string | null; cities: { name: string } | null };
 type SheetCell = { program_text: string; place_text: string };
 
-// A chip's state icon (Tabler outline icons, inline: no request, 1.5px stroke at any size), drawn in the chip's own text colour.
-const tabler = (d: string) => <svg className="chi" viewBox="0 0 24 24" aria-hidden="true"><path vectorEffect="non-scaling-stroke" d={d} /></svg>;
-const STATE_ICON: Record<"nq" | "rr" | "cf", React.ReactNode> = {
-  nq: tabler("M8.56 3.69a9 9 0 0 0 -2.92 1.95M3.69 8.56a9 9 0 0 0 -.69 3.44M3.69 15.44a9 9 0 0 0 1.95 2.92M8.56 20.31a9 9 0 0 0 3.44 .69M15.44 20.31a9 9 0 0 0 2.92 -1.95M20.31 15.44a9 9 0 0 0 .69 -3.44M20.31 8.56a9 9 0 0 0 -1.95 -2.92M15.44 3.69a9 9 0 0 0 -3.44 -.69"),   // circle-dashed
-  rr: tabler("M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0M12 7v5l3 3"),   // clock
-  cf: tabler("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M9 12l2 2l4 -4"),   // circle-check
-};
-const STATE_TITLE = { nq: "No request yet", rr: "Request received, not confirmed", cf: "Confirmed" } as const;
 type Log = { id: number; at: string; by_email: string | null; kind: string; text: string };
 type Entry = CalEntry<Plan, Req>;
 /** The request view: the card's requests (several: a list first), the one open, and where the card came from (its quiet top line). */
@@ -847,7 +840,7 @@ export default function IshangaScheduling() {
                       <span className="mfc igfltc">
                         {CHIP_FILTERS.map((f) => (
                           <button key={f.k} type="button" className={`fsb${show.includes(f.k) ? " on" : ""}`} aria-pressed={show.includes(f.k)} onClick={() => toggleShow(f.k)}>
-                            <i className="igki" aria-hidden="true">{f.k === "norequest" ? STATE_ICON.nq : f.k === "received" ? STATE_ICON.rr : f.k === "confirmed" ? STATE_ICON.cf : f.k === "apponly" ? pencil : <b className="igkne">≠</b>}</i>
+                            <i className="igki" aria-hidden="true">{f.k === "norequest" ? <StateIcon s="nq" /> : f.k === "received" ? <StateIcon s="rr" /> : f.k === "confirmed" ? <StateIcon s="cf" /> : f.k === "apponly" ? pencil : <b className="igkne">≠</b>}</i>
                             <span className="igfl1">{f.label}</span><span className="fcn">{fCounts[f.k]}</span>
                           </button>
                         ))}
@@ -872,9 +865,9 @@ export default function IshangaScheduling() {
         {tab === "cal" && keyOpen && (
           <div className="igkpop" role="dialog" aria-label="Key">
             <div className="igkln"><div className="igkl2">
-              <span><i className="igki" aria-hidden="true">{STATE_ICON.nq}</i>no request yet</span>
-              <span><i className="igki" aria-hidden="true">{STATE_ICON.rr}</i>request received</span>
-              <span><i className="igki" aria-hidden="true">{STATE_ICON.cf}</i>confirmed</span>
+              <span><i className="igki" aria-hidden="true"><StateIcon s="nq" /></i>no request yet</span>
+              <span><i className="igki" aria-hidden="true"><StateIcon s="rr" /></i>request received</span>
+              <span><i className="igki" aria-hidden="true"><StateIcon s="cf" /></i>confirmed</span>
               <span><i className="igki pen" aria-hidden="true">{pencil}</i>planned in the app only</span>
               <span><b className="igkne" aria-hidden="true">≠</b>the sheet says something else</span>
             </div><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
@@ -914,8 +907,8 @@ export default function IshangaScheduling() {
                           const mkText = mk ? (mk.kind === "missing" ? "Not in the sheet" : "Differs from the sheet") : "";
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
                           const filled = cellView(!!x, mk, !!sheetChips.get(`${p.id}|${d}`)) !== "none";
-                          // Every chip is filled in its programme colour; its state is one icon in the top-right corner (chipState): nq circle-dashed
-                          // (no request yet: exactly the ○ days the dashboard counts as Planned), rr clock (request received, not confirmed), cf circle-check
+                          // Every chip is filled in its programme colour; its state is one icon in the top-right corner (chipState): nq dashed ring
+                          // (no request yet: exactly the ○ days the dashboard counts as Planned), rr hourglass (request received, not confirmed), cf solid disc with a tick
                           // (confirmed or assigned), none when no request is expected.
                           const scx = sheetChips.get(`${p.id}|${d}`);
                           const look = info.get(`${p.id}|${d}`)?.look ?? null;   // the state icon, from the shared cell model (chipState)
@@ -952,7 +945,7 @@ export default function IshangaScheduling() {
                                 // Icons: the ≠ and the state icon in one group top-right (≠ first), the pencil alone top-left. The side padding (cp8, cp18,
                                 // cp22, cp40) comes from what the chip shows (chipPad), the same on both sides, so the text is centred and never under an icon.
                                 const first = (label: string) => <span className="chn"><b>{label}</b></span>;
-                                const stateIcon = (s: typeof look) => s ? <span className="chs" role="img" aria-label={STATE_TITLE[s]} title={STATE_TITLE[s]}>{STATE_ICON[s]}</span> : null;
+                                const stateIcon = (s: typeof look) => s ? <span className="chs" role="img" aria-label={STATE_TITLE[s]} title={STATE_TITLE[s]}><StateIcon s={s} /></span> : null;
                                 // ≠ in the bottom-right corner: the sheet says something else, or nothing; its words are in its title and the details.
                                 const neqBtn = (
                                   <button type="button" className="igneqi" aria-label={`${mkText || "Not in the sheet"}: details`} title={mkText || "Not in the sheet"}

@@ -753,7 +753,7 @@ test("overlap: a plan over a sheet card is allowed; over another app plan or a r
   assert.deepEqual(planOverlaps(cells, "B", "2027-01-25", "2027-01-27").map((e) => e.key), ["rr1"]);
 });
 
-test("chip states: circle-dashed on the dashboard's Planned days, clock when a request arrived, circle-check when confirmed, else no icon", () => {
+test("chip states: the dashed ring on the dashboard's Planned days, the hourglass when a request arrived, the solid disc when confirmed, else no icon", () => {
   assert.equal(chipState({ src: "app", req: true, mark: null, circle: null }), "cf");                      // an assigned request
   assert.equal(chipState({ src: "app", confirmed: true, expects: true, mark: null, circle: null }), "cf"); // a Confirmed plan that expects a request
   assert.equal(chipState({ src: "app", confirmed: true, expects: true, mark: "half", circle: null }), "cf"); // confirmed wins over an unassigned match
@@ -768,7 +768,7 @@ test("chip states: circle-dashed on the dashboard's Planned days, clock when a r
   assert.equal(chipState({ src: "sheet", expects: false, mark: null, circle: null }), null);                // a sheet text that matches no label
 });
 
-test("chip states: the circle-dashed chips are exactly the Planned items, and every chip's text colour reads at 4.5:1", () => {
+test("chip states: the dashed-ring chips are exactly the Planned items, and every chip's text colour reads at 4.5:1", () => {
   // every nq chip is an openCircles entry, and every openCircles entry is drawn nq (the dashboard count)
   const cells = calendarCells({ plans: [plan("p1", "A", "ie", "2027-01-06", "2027-01-08"), plan("p2", "B", "ie", "2027-01-06", "2027-01-06", "Confirmed")], reqs: [], labels: PL, reqLabel: (r) => labelForRequest(r, PL), today: TODAY, last: LAST });
   const circ = openCircles({ cells, marks: new Map(), sheetChips: new Map(), labels: PL, onCal: () => true, requests: [], active: ["Submitted"], inApp: () => false, today: TODAY, cityIds: new Map(), cities: {} });
@@ -1018,4 +1018,23 @@ test("chip padding: from the icons shown, the same on both sides, and sheets.css
   const page = readFileSync(new URL("../app/scheduling/ishangas/page.tsx", import.meta.url), "utf8");
   assert.match(page, /<span className="chig">\{appSym\}\{stateIcon\(look\)\}<\/span>/);
   assert.match(page, /<span className="chig">\{sheetSym\}\{stateIcon\(shLook\)\}<\/span>/);
+});
+
+// ---------- Request-state icons: one shared component everywhere (chips, Key, Filter) ----------
+test("state icons: one inline-SVG component with the dashed ring, hourglass and solid disc, used by the chips, the Key and the Filter", () => {
+  const ic = readFileSync(new URL("../app/scheduling/ishangas/StateIcon.tsx", import.meta.url), "utf8");
+  assert.match(ic, /viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"/);
+  assert.match(ic, /<circle cx="8" cy="8" r="6\.2" fill="none" stroke="currentColor" strokeWidth="1\.1" strokeDasharray="1\.6 2\.1" strokeLinecap="round" opacity="0\.8" \/>/);
+  assert.match(ic, /d="M4\.5 2h7M4\.5 14h7M5 2c0 3\.2 3 3\.6 3 6s-3 2\.8-3 6M11 2c0 3\.2-3 3\.6-3 6s3 2\.8 3 6"[^>]*strokeWidth="1\.4"/);
+  assert.match(ic, /<circle cx="8" cy="8" r="7" fill="currentColor" \/>/);
+  assert.match(ic, /d="M4\.8 8\.2l2\.3 2\.3 4\.2-4\.6"[^>]*stroke: "var\(--chip-bg/);
+  assert.match(ic, /nq: "No request yet", rr: "Request received, not confirmed", cf: "Confirmed"/);
+  assert.doesNotMatch(ic, /https?:|<img|<use/);                               // drawn inline, nothing fetched
+  const page = readFileSync(new URL("../app/scheduling/ishangas/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /STATE_ICON|const tabler/);                         // the old Tabler state icons are gone
+  for (const s of ["nq", "rr", "cf"]) assert.match(page, new RegExp(`<i className="igki" aria-hidden="true"><StateIcon s="${s}" /></i>`));   // the Key
+  assert.match(page, /f\.k === "norequest" \? <StateIcon s="nq" \/> : f\.k === "received" \? <StateIcon s="rr" \/> : f\.k === "confirmed" \? <StateIcon s="cf" \/>/);   // the Filter
+  assert.match(page, /aria-label=\{STATE_TITLE\[s\]\} title=\{STATE_TITLE\[s\]\}><StateIcon s=\{s\} \/>/);   // the chips keep their words
+  const css = readFileSync(new URL("../app/scheduling/sheets.css", import.meta.url), "utf8");
+  assert.match(css, /\.sch \.igt \.ch\{--chip-bg:var\(--c\)\}/);                // the tick is cut out in the chip's own fill
 });

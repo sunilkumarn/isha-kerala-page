@@ -2955,3 +2955,15 @@ html:has(.sch){scrollbar-gutter:stable}
    with the header row and the date column sticky; the page itself never scrolls sideways. */
 .sch .igt td.c{min-width:calc(128px + 9px)}
 @media(max-width:719px){.sch .igt td.c{min-width:calc(112px + 9px)}}
+
+/* ---------- Request-state icons (StateIcon: dashed ring, hourglass, solid disc with a tick), the same in the chips, the Key and the Filter ----------
+   The tick is cut out in --chip-bg: the surface right behind the icon (the chip's fill, a toggle, the card). */
+.sch{--chip-bg:var(--card)}
+.sch .igt .ch{--chip-bg:var(--c)}
+.sch .fsb{--chip-bg:#fff}
+.sch .fsb.on{--chip-bg:#E3EDFC}
+@media(prefers-color-scheme:dark){
+  .sch .igflt .fsb{--chip-bg:var(--card)}
+  .sch .igflt .fsb.on{--chip-bg:var(--chip)}
+}
+.sch .sti{display:block;flex:none;width:15px;height:15px;overflow:visible}
