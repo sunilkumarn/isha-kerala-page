@@ -600,9 +600,7 @@
 .sch .igt .dc span{font-size:11.5px;color:var(--mut)}
 .sch .igt .dc em{display:table;margin-top:2px;font-style:normal;font-size:10.5px;font-weight:700;color:#17713A;background:#E3F5E9;border-radius:999px;padding:0 7px}
 .sch .igt .dc em.z{color:var(--mut);background:rgba(120,130,160,.12)}
-.sch .igt tr.we .dc, .sch .igt tr.we td.free{background:#EEF1F7}
-.sch .igt tr.today .dc{background:#FFF1B8;box-shadow:inset 4px 0 0 var(--gold)}
-.sch .igt tr.today td.free{background:#FFF8DB}
+.sch .igt tr.today .dc{box-shadow:inset 4px 0 0 var(--gold)}
 .sch .igt tr.mrow td{position:sticky;left:0;background:#27558F;color:#fff;font-weight:700;font-size:12.5px;padding:4px 10px}
 .sch .igtb{display:inline-block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#8A4A00;background:#FFD79A;border-radius:6px;padding:0 5px;margin-left:5px;font-style:normal}
 .sch .igt td.c{height:50px;padding:3px;text-align:center;vertical-align:middle;cursor:pointer;user-select:none;position:relative;min-width:112px}
@@ -1127,9 +1125,18 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .iggrid{border-radius:14px}
 .sch .igt thead th{background:var(--bar);color:var(--bar-ink)}
 .sch .igt tr.mrow td{background:var(--ac);color:var(--on)}
-.sch .igt tr.we .dc,.sch .igt tr.we td.free{background:color-mix(in srgb,var(--ink) 4%,var(--card))}
-.sch .igt tr.today .dc{background:color-mix(in srgb,var(--gold) 20%,var(--card));box-shadow:inset 4px 0 0 var(--gold)}
-.sch .igt tr.today td.free{background:color-mix(in srgb,var(--gold) 10%,var(--card))}
+/* Day tint: ONE variable, painted once on the row. Every cell is transparent so
+   the tint is even across all columns (cells with chips, empty cells, first and
+   last column). The sticky date cell must stay opaque while scrolling sideways,
+   so it paints the same variable; --row-tint is always mixed into --card, so it
+   is opaque and the same colour as the row. Chips keep their own fills. */
+.sch .igt tbody tr{--row-tint:var(--card)}
+.sch .igt tr.we{--row-tint:color-mix(in srgb,var(--ink) 4%,var(--card))}
+.sch .igt tr.today{--row-tint:color-mix(in srgb,var(--gold) 10%,var(--card))}
+.sch .igt tbody tr:not(.mrow){background:var(--row-tint)}
+.sch .igt tbody tr:not(.mrow) td.c:not(.jmp){background:transparent}
+.sch .igt tbody tr:not(.mrow) .dc{background:var(--row-tint)}
+.sch .igt tr.today .dc{box-shadow:inset 4px 0 0 var(--gold)}
 .sch .igt .dc em{color:var(--mut);background:var(--chip);font-weight:600}
 .sch .igt .dc em.z{color:var(--mut);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 .sch .igtb{color:var(--warn);background:color-mix(in srgb,var(--gold) 22%,var(--card))}

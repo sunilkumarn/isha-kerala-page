@@ -1071,3 +1071,18 @@ test("add-plan patch: no '+' left; an empty cell is the button, a cell with chip
   assert.match(css, /\.igpatch:focus-visible\{opacity:1;outline:2px solid var\(--ac\)/);
   assert.match(sched, /:not\(\.igpatch\)\{min-height:36px/);                          // the desktop button size rule leaves it alone
 });
+
+test("day tint: painted once on the row with --row-tint; cells transparent; sticky date cell uses the same variable", () => {
+  const css = readFileSync(new URL("../app/scheduling/sheets.css", import.meta.url), "utf8");
+  // only rows set the tint variable
+  assert.match(css, /\.sch \.igt tr\.we\{--row-tint:/);
+  assert.match(css, /\.sch \.igt tr\.today\{--row-tint:/);
+  for (const m of css.matchAll(/([^{}]+)\{[^}]*--row-tint:/g)) assert.match(m[1].trim(), /\btr(\.\w+)?$/, `--row-tint set outside a row: ${m[1]}`);
+  assert.match(css, /\.sch \.igt tbody tr:not\(\.mrow\)\{background:var\(--row-tint\)\}/);
+  assert.match(css, /\.sch \.igt tbody tr:not\(\.mrow\) td\.c:not\(\.jmp\)\{background:transparent\}/);
+  assert.match(css, /\.sch \.igt tbody tr:not\(\.mrow\) \.dc\{background:var\(--row-tint\)\}/);
+  // no tint painted on empty cells only, and no separate date-cell colour for weekend/today
+  assert.doesNotMatch(css, /tr\.(we|today) td\.free\{background/);
+  assert.doesNotMatch(css, /tr\.(we|today) \.dc\{[^}]*background/);
+  assert.doesNotMatch(css, /\.igt[^{}]*td\.(has|free|igfl|igsh|cp)[^{}]*\{[^}]*background(-color)?:/);
+});
