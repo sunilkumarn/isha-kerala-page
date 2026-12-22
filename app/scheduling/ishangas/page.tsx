@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
-import { CAL_DAYS, CHIP_INK, canSyncRoles, chipCols, dragRelease, dragSpan, dragStarts, edgeScroll, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, CHIP_INK, canSyncRoles, chipCols, dragColumns, dragRelease, dragSpan, dragStarts, edgeScroll, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useRouter } from "next/navigation";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
@@ -135,7 +135,7 @@ export default function IshangaScheduling() {
     setWhoOpen(false); setWhoQ(""); setFreeOnly(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!comp, comp?.mode, comp?.id]);
-  const [sel, setSel] = useState<{ p: string; a: string; b: string } | null>(null);
+  const [sel, setSel] = useState<{ p: string; ps?: string[]; a: string; b: string } | null>(null);   // ps: several Ishangas (a drag across columns)
   const [toast, setToast] = useState("");
   const [jump, setJump] = useState<{ a: string; b: string; t: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -370,9 +370,9 @@ export default function IshangaScheduling() {
 
   const writeLog = async (kind: string, text: string) => { await supabase.from("plan_log").insert({ by_email: me?.email, kind, text }); };
 
-  const openNew = (o?: { p: string; a: string; b: string; touched?: boolean }) => {
-    setComp({ mode: "new", id: "", label: "", place: "", start: o?.a ?? today, end: o?.b ?? o?.a ?? today, touched: !!o?.touched, status: "Planned", people: o ? [o.p] : [] });
-    setSel(o ? { p: o.p, a: o.a, b: o.b } : null);
+  const openNew = (o?: { p: string; ps?: string[]; a: string; b: string; touched?: boolean }) => {
+    setComp({ mode: "new", id: "", label: "", place: "", start: o?.a ?? today, end: o?.b ?? o?.a ?? today, touched: !!o?.touched, status: "Planned", people: o ? (o.ps?.length ? o.ps : [o.p]) : [] });
+    setSel(o ? { p: o.p, ps: o.ps, a: o.a, b: o.b } : null);
   };
   const openEntry = (e: Entry, name: string) => {
     setComp({ mode: "edit", id: e.plan?.id ?? "", label: e.label, place: e.place, start: e.start, end: e.end, touched: true, status: e.status, people: [name], req: e.req, noRequest: e.noRequest });
@@ -521,80 +521,112 @@ export default function IshangaScheduling() {
     setShAt({ tid: p.id, d });
   };
 
-  // Drag to plan: press on a day of one Ishanga (an empty cell, a sheet chip, or the free area under the chips), move up or down, release:
-  // the plan editor opens for the run, from the earliest to the latest day. Pointer events: the press is heard on the grid (it bubbles up
-  // from the cell, the patch or a sheet chip; never from a ≠ button or an app chip), the moves and the release on the document, so nothing
-  // inside a cell can swallow them and the release counts wherever it happens.
-  // - The release finishes the run, never the click: after a drag the click lands on the common ancestor (tbody) and runs no cell handler.
-  //   The day is read again at the release from the cell under the pointer in the pressed column (its data-d), so a press and a release on
-  //   another day with no move in between still plans that run, and nothing uses positions taken before a scroll.
-  // - A press and release on the same day with no move is a plain click: the cell's own click plans that one day.
-  // - Releasing outside the grid, Escape, or a lost release (the button is up when the pointer moves) cancels: no editor, no marked cell.
-  // - The grid never scrolls on a press: the native mousedown focus is prevented and no cell is focused from script. It scrolls
-  //   only while a drag holds the pointer within 24px of the top (under the sticky header) or bottom edge for a moment.
+  // Drag to plan: press on a cell (an empty cell, a sheet chip, or the free area under the chips), drag down or up over days and left or right
+  // over Ishangas, release: the plan editor opens for the rectangle, every selected Ishanga from the earliest to the latest day. A label beside
+  // the pointer says what is selected. The press is heard on the grid (it bubbles up from the cell, the patch or a sheet chip; never from a ≠
+  // button or an app chip), the moves and the release on the document (pointer and mouse events, whichever come), so nothing inside a cell
+  // can swallow them and the release counts wherever it happens.
+  // - The cell is read from the event's own target cell (its data-d and data-t) whenever the event happened on a cell; otherwise from the
+  //   pointer's position at that moment (clamped under the sticky header and right of the date column). Never from positions taken earlier.
+  // - The release finishes, never the click: after a drag the click lands on a common ancestor and runs no cell handler. A release on another
+  //   cell plans even with no move in between; a press and release on the same cell with no move is a plain click (the cell's click plans it).
+  // - Releasing outside the grid, Escape, or a lost release (a real move with the button up) cancels: no editor, no mark, no label.
+  // - The grid never scrolls on a press: the native mousedown focus is prevented and no cell is focused from script. It scrolls only while a
+  //   drag holds the pointer within 24px of an edge for a moment. Days before today, and Ishangas this person cannot plan, are never selected.
   // - Touch keeps its tap (one day); a touch press never starts a drag.
-  const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || e.pointerType === "touch" || drag.current) return;
+  const startDrag = (e: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
+    const ne = e.nativeEvent as MouseEvent & { pointerType?: string; sourceCapabilities?: { firesTouchEvents?: boolean } | null };
+    if (e.button !== 0 || drag.current || ne.pointerType === "touch" || ne.sourceCapabilities?.firesTouchEvents) return;
     const grid = gridRef.current, el = e.target as HTMLElement;
-    if (el.closest(".igneqi")) return;
+    if (!grid || el.closest(".igneqi")) return;
     const td = el.closest<HTMLElement>("td.c[data-t]"), a = td?.closest<HTMLElement>("tr[data-d]")?.dataset.d;
-    const p = td ? shown.find((x) => x.id === td.dataset.t) : undefined;
-    if (!grid || !td || !a || !p) return;
-    if (!dragStarts({ canPlan: okFor(p), hasApp: td.classList.contains("has"), onChip: !!el.closest(".ch") })) return;
-    const col = Array.from(grid.querySelectorAll<HTMLElement>("tbody tr[data-d]")).map((tr) => ({ d: tr.dataset.d as string, td: tr.querySelector<HTMLElement>(`td.c[data-t="${p.id}"]`) }))
-      .filter((x): x is { d: string; td: HTMLElement } => !!x.td);
-    const days = col.map((x) => x.d);
-    const ok = (d: string) => d >= today && okFor(p);
-    let span = dragSpan(days, a, a, ok), moved = false, y = e.clientY, raf = 0, edgeSince = 0;
-    if (!span) return;
+    const p0 = td ? shown.find((x) => x.id === td.dataset.t) : undefined;
+    if (!td || !a || !p0) return;
+    if (!dragStarts({ canPlan: okFor(p0), hasApp: td.classList.contains("has"), onChip: !!el.closest(".ch") })) return;
+    const rows = Array.from(grid.querySelectorAll<HTMLElement>("tbody tr[data-d]")).map((tr) => ({ d: tr.dataset.d as string, tr }));
+    const days = rows.map((r) => r.d);
+    const ids = Array.from(td.closest("tr")!.querySelectorAll<HTMLElement>("td.c[data-t]")).map((x) => x.dataset.t as string);   // left to right
+    const who = new Map(shown.map((x) => [x.id, x]));
+    const okDay = (d: string) => d >= today, okCol = (id: string) => okFor(who.get(id));
+    const cellIn = (r: { tr: HTMLElement }, id: string) => r.tr.querySelector<HTMLElement>(`td.c[data-t="${id}"]`);
+    let dz = a, cz = p0.id, moved = false, x = e.clientX, y = e.clientY, raf = 0, edgeSince = 0;
+    let run = dragSpan(days, a, a, okDay), cols = dragColumns(ids, p0.id, p0.id, okCol);
+    if (!run || !cols.length) return;
     const head = grid.querySelector("thead")?.getBoundingClientRect().height ?? 0;
-    const band = () => { const r = grid.getBoundingClientRect(); return { top: r.top + head, bottom: r.top + grid.clientHeight, left: r.left, right: r.left + grid.clientWidth }; };
-    const paint = () => col.forEach((x) => x.td.classList.toggle("igdrag", !!span && x.d >= span.a && x.d <= span.b));
-    // the day under a height in the pressed column, read from the cell's data-d at this moment
-    const dayAt = (yy0: number) => {
-      const { top, bottom } = band(), yy = Math.min(Math.max(yy0, top + 1), bottom - 1);
-      return col.find((x) => { const r = x.td.getBoundingClientRect(); return yy >= r.top && yy < r.bottom; })?.d ?? null;
+    const side = rows[0]?.tr.querySelector(".dc")?.getBoundingClientRect().width ?? 0;
+    const band = () => { const r = grid.getBoundingClientRect(); return { top: r.top + head, bottom: r.top + grid.clientHeight, left: r.left + side, right: r.left + grid.clientWidth, r }; };
+    // the cell an event happened on (its own target), else the cell at the pointer now
+    const at = (ev: MouseEvent): { d: string; t: string } | null => {
+      const c = (ev.target as HTMLElement | null)?.closest?.<HTMLElement>("td.c[data-t]");
+      const cd = c?.closest<HTMLElement>("tr[data-d]")?.dataset.d;
+      if (c && cd && grid.contains(c)) return { d: cd, t: c.dataset.t as string };
+      const b = band();
+      if (!ev.clientX && !ev.clientY) return null;   // an event with no position (made by a script) and not on a cell
+      const yy = Math.min(Math.max(ev.clientY, b.top + 1), b.bottom - 1), xx = Math.min(Math.max(ev.clientX, b.left + 1), b.right - 1);
+      const r = rows.find((q) => { const k = (cellIn(q, p0.id) ?? q.tr).getBoundingClientRect(); return yy >= k.top && yy < k.bottom; });
+      const t = ids.find((id) => { const k = cellIn(rows[0], id)?.getBoundingClientRect(); return !!k && xx >= k.left && xx < k.right; });
+      return r && t ? { d: r.d, t } : null;
     };
-    const pick = () => {
-      const z = dayAt(y);
-      if (!z) return;
-      if (z !== a) moved = true;
-      const nx = dragSpan(days, a, z, ok);
-      if (nx && (nx.a !== span?.a || nx.b !== span?.b)) { span = nx; paint(); }
+    const tip = document.createElement("div");
+    tip.className = "igdragtip"; tip.setAttribute("aria-hidden", "true");
+    (grid.closest(".sch") ?? document.body).appendChild(tip);
+    let marked: HTMLElement[] = [];
+    const paint = () => {
+      marked.forEach((c) => c.classList.remove("igdrag"));
+      marked = [];
+      if (run) rows.forEach((r) => { if (r.d >= run!.a && r.d <= run!.b) cols.forEach((id) => { const c = cellIn(r, id); if (c) { c.classList.add("igdrag"); marked.push(c); } }); });
+      const n = run ? Math.round((Date.parse(run.b) - Date.parse(run.a)) / 864e5) + 1 : 0;
+      tip.textContent = run ? `${rng(run.a, run.b)} · ${n} day${n === 1 ? "" : "s"} · ${cols.length === 1 ? who.get(cols[0])?.name ?? "" : `${cols.length} Ishangas`}` : "";
+      tip.style.left = `${x + 14}px`; tip.style.top = `${y + 18}px`;
+    };
+    const go = (c: { d: string; t: string } | null) => {
+      if (!c) return;
+      if (c.d !== a || c.t !== p0.id) moved = true;
+      dz = c.d; cz = c.t;
+      run = dragSpan(days, a, dz, okDay) ?? run; cols = dragColumns(ids, p0.id, cz, okCol);
+      paint();
     };
     const tick = (now: number) => {
-      const { top, bottom } = band(), v = moved ? edgeScroll(y, top, bottom) : 0;
-      if (!v) edgeSince = 0; else if (!edgeSince) edgeSince = now;
-      else if (now - edgeSince > 250) { grid.scrollTop += v; pick(); }   // only a pointer held at the edge scrolls, never one passing by
+      const b = band();
+      const vy = moved ? edgeScroll(y, b.top, b.bottom) : 0, vx = moved ? edgeScroll(x, b.left, b.right) : 0;
+      if (!vy && !vx) edgeSince = 0; else if (!edgeSince) edgeSince = now;
+      else if (now - edgeSince > 250) { grid.scrollTop += vy; grid.scrollLeft += vx; go(at(new MouseEvent("mousemove", { clientX: x, clientY: y }))); }   // only a pointer held at the edge scrolls
       raf = requestAnimationFrame(tick);
     };
-    const move = (ev: PointerEvent) => { if (!(ev.buttons & 1)) return end(); y = ev.clientY; pick(); };
-    const key = (ev: KeyboardEvent) => { if (ev.key !== "Escape") return; ev.preventDefault(); end(); td.blur(); };
+    const move = (ev: MouseEvent) => {
+      if (ev.isTrusted && !(ev.buttons & 1)) return end();   // the button came up outside the window: the release was lost
+      if (ev.clientX || ev.clientY) { x = ev.clientX; y = ev.clientY; }
+      go(at(ev));
+    };
+    const key = (ev: KeyboardEvent) => { if (ev.key !== "Escape") return; ev.preventDefault(); end(); };
     const end = () => {
       cancelAnimationFrame(raf);
-      document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", end);
-      document.removeEventListener("keydown", key, true); window.removeEventListener("blur", end);
-      col.forEach((x) => x.td.classList.remove("igdrag")); grid.classList.remove("igdragging");
+      for (const k of ["pointermove", "mousemove"]) document.removeEventListener(k, move as EventListener);
+      for (const k of ["pointerup", "mouseup"]) document.removeEventListener(k, up as EventListener);
+      document.removeEventListener("pointercancel", end); document.removeEventListener("keydown", key, true); window.removeEventListener("blur", end);
+      marked.forEach((c) => c.classList.remove("igdrag")); marked = []; tip.remove(); grid.classList.remove("igdragging");
       drag.current = null;
     };
-    const up = (ev: PointerEvent) => {
-      const b = band(), inside = ev.clientX >= b.left && ev.clientX < b.right && ev.clientY >= b.top - head && ev.clientY < b.bottom;
-      const z = inside ? dayAt(ev.clientY) : null;
-      const fin = dragRelease({ days, a, z, inGrid: inside, moved, ok });
+    const up = (ev: MouseEvent) => {
+      const c = at(ev), b = band().r, onGrid = grid.contains(ev.target as Node) || (ev.clientX >= b.left && ev.clientX < b.right && ev.clientY >= b.top && ev.clientY < b.bottom);
+      const changed = !!c && (c.d !== a || c.t !== p0.id);
+      const fin = dragRelease({ days, a, z: c?.d ?? null, inGrid: onGrid && !!c, moved: moved || changed, ok: okDay });
+      const people = c ? dragColumns(ids, p0.id, c.t, okCol).map((id) => who.get(id)?.name ?? "").filter(Boolean) : [];
       end();
-      if (!fin) return;   // outside the grid: cancelled; the same day with no move: the cell's click plans it
+      if (!fin || !people.length) return;   // outside the grid: cancelled; the same cell with no move: the cell's click plans it
       sup.current = true; setTimeout(() => (sup.current = false), 0);   // the click after a drag is ignored, so nothing opens twice
-      openNew({ p: p!.name, a: fin.a, b: fin.b, touched: true });
+      openNew({ p: people[0], ps: people, a: fin.a, b: fin.b, touched: true });
     };
     drag.current = { end };
     grid.classList.add("igdragging"); paint();
-    document.addEventListener("pointermove", move); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", end);
-    document.addEventListener("keydown", key, true); window.addEventListener("blur", end);
+    for (const k of ["pointermove", "mousemove"]) document.addEventListener(k, move as EventListener);
+    for (const k of ["pointerup", "mouseup"]) document.addEventListener(k, up as EventListener);
+    document.addEventListener("pointercancel", end); document.addEventListener("keydown", key, true); window.addEventListener("blur", end);
     raf = requestAnimationFrame(tick);
   };
-  // The press's own mousedown: no native focus and no text selection. Focusing the cell could scroll the grid, and focus set from script
-  // after a mouse press draws a focus ring that stays on the cell; a mouse press needs neither (Tab still focuses cells as before).
-  const pressFocus = (e: React.MouseEvent<HTMLDivElement>) => { if (drag.current) e.preventDefault(); };
+  // The press's mousedown: starts a drag when no pointer event came first (some tools send mouse events only); then no native focus and no
+  // text selection. Focusing the cell could scroll the grid, and focus set from script after a mouse press leaves a focus ring on the cell.
+  const pressFocus = (e: React.MouseEvent<HTMLDivElement>) => { if (!drag.current) startDrag(e); if (drag.current) e.preventDefault(); };
 
   if (!isStaff(me)) return <div className="card"><h2>Not available</h2><div className="sub">The Ishanga Calendar is for the scheduling volunteers.</div></div>;
 
@@ -748,7 +780,7 @@ export default function IshangaScheduling() {
         )}
         <div>
           <div className="two">
-            <label>From<input type="date" value={comp.start} disabled={ro || linked} onChange={(e) => { const a = e.target.value; if (!a) return; const b = comp.end < a ? a : comp.end; setComp({ ...comp, start: a, end: b, touched: true }); if (comp.people[0]) setSel({ p: comp.people[0], a, b }); }} /></label>
+            <label>From<input type="date" value={comp.start} disabled={ro || linked} onChange={(e) => { const a = e.target.value; if (!a) return; const b = comp.end < a ? a : comp.end; setComp({ ...comp, start: a, end: b, touched: true }); if (comp.people[0]) setSel({ p: comp.people[0], ps: comp.people, a, b }); }} /></label>
             <label>To<input type="date" value={comp.end} disabled={ro || linked} onChange={(e) => { const b = e.target.value; if (!b) return; const a = b < comp.start ? b : comp.start; setComp({ ...comp, start: a, end: b < a ? a : b, touched: true }); }} /></label>
           </div>
           {!ro && !linked && (
@@ -788,7 +820,7 @@ export default function IshangaScheduling() {
                       const b = busyFor(p.id, comp.start, comp.end), on = comp.people.includes(p.name);
                       return (
                         <label key={p.id} className={`wr${on ? " on" : ""}`} style={okFor(p) ? undefined : { opacity: 0.55 }}>
-                          <input type="checkbox" checked={on} disabled={!okFor(p)} onChange={() => { const ppl = on ? comp.people.filter((x) => x !== p.name) : [...comp.people, p.name]; setComp({ ...comp, people: ppl }); setSel(ppl.length === 1 ? { p: ppl[0], a: comp.start, b: comp.end } : null); }} />
+                          <input type="checkbox" checked={on} disabled={!okFor(p)} onChange={() => { const ppl = on ? comp.people.filter((x) => x !== p.name) : [...comp.people, p.name]; setComp({ ...comp, people: ppl }); setSel(ppl.length ? { p: ppl[0], ps: ppl, a: comp.start, b: comp.end } : null); }} />
                           <span className="av">{ini(p.name)}</span>
                           <span className="nm"><b>{p.name}</b><small className={b.length ? "bz" : ""}>{!okFor(p) ? "Planned by someone else" : b.length ? `On ${txt(b[0])}${b.length > 1 ? ` +${b.length - 1} more` : ""}` : typeOf(p)}</small></span>
                           {b.length > 0 && <span className="st b">Busy</span>}
@@ -974,7 +1006,7 @@ export default function IshangaScheduling() {
                           const sl = se ? sheetLine(se) : "";
                           const mk = marks.get(`${p.id}|${d}`);
                           const mkText = mk ? (mk.kind === "missing" ? "Not in the sheet" : "Differs from the sheet") : "";
-                          const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
+                          const inSel = sel && (sel.ps ? sel.ps.includes(p.name) : sel.p === p.name) && d >= sel.a && d <= sel.b;
                           const filled = cellView(!!x, mk, !!sheetChips.get(`${p.id}|${d}`)) !== "none";
                           // Every chip is filled in its programme colour; its state is one icon in the top-right corner (chipState): nq dashed ring
                           // (no request yet: exactly the ○ days the dashboard counts as Planned), rr clock (request received, not confirmed), cf solid disc with a tick
@@ -1003,7 +1035,7 @@ export default function IshangaScheduling() {
                               onMouseEnter={(e) => roomFor(e.currentTarget)}
                               onClick={() => { if (sup.current) return; if (x) tapEntry(x, p, d); else if (sheetChips.get(`${p.id}|${d}`)) sheetTap(p, d); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}
                               onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (x) tapEntry(x, p, d); else if (sheetChips.get(`${p.id}|${d}`)) sheetTap(p, d); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}>
-                              {/* Where a plan can be started: a soft patch on hover and keyboard focus, no icon and no text. In an empty cell the cell itself is
+                              {/* Where a plan can be started: a soft patch with a "+" on hover and keyboard focus. In an empty cell the cell itself is
                                   the button ("Add a plan on …") and the patch only shows it. In a cell with chips the patch is its own button in the free space
                                   under the last chip (when there is 10px or more), so it never covers a chip; it comes before the chips, out of the flow, so a
                                   row never changes height. A press in the cell or on the patch starts a drag (startDrag, on the grid); Enter, Space or a click plans. */}

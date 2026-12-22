@@ -1073,6 +1073,16 @@ export function dragSpan(days: string[], a: string, z: string, ok: (d: string) =
   return e < a ? { a: e, b: a } : { a, b: e };
 }
 
+/** The Ishangas a drag covers sideways along a row: every column from the pressed one (c0) to the one under the pointer (cz), left or right,
+ *  in the grid's order (ids), keeping only those the person may plan for (ok); columns they may not plan are skipped, never a stop.
+ *  [] when c0 itself may not be planned. */
+export function dragColumns(ids: string[], c0: string, cz: string, ok: (id: string) => boolean): string[] {
+  const i = ids.indexOf(c0);
+  if (i < 0 || !ok(c0)) return [];
+  const j = ids.indexOf(cz) < 0 ? i : ids.indexOf(cz);
+  return ids.slice(Math.min(i, j), Math.max(i, j) + 1).filter(ok);
+}
+
 /** What a release finishes a drag with: the run from the pressed day a to the day z under the release (read from that cell's date at the
  *  release, so nothing uses positions taken before a scroll), or null. null when released outside the grid or on no day (cancel), and for a
  *  press and release on the same day with no move in between: that is a plain click, which the cell's own click plans. A release on another
