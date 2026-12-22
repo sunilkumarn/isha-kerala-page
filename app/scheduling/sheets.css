@@ -1856,7 +1856,12 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* ===== Ishanga Calendar and Add program: phones (desktop keeps its layout) ===== */
 .sch .igrow{display:block}
-.sch .igaddm,.sch .igkey,.sch .ighint,.sch .igfrom,.sch .tnm,.sch .pgbotw,.sch .igdr .bk{display:none}
+.sch .igaddm,.sch .igkey,.sch .ighint,.sch .tnm,.sch .pgbotw,.sch .igdr .bk{display:none}
+/* "Showing planned, no request yet" / "Showing … from the request": the way back to the full calendar, on desktop too (phones: full width, below) */
+.sch .igfrom{display:inline-flex;align-items:center;gap:12px;margin:0 0 8px;padding:6px 10px 6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--chip);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.sch .igfrom .igfx{display:inline-flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
+@media(hover:hover){.sch .igfrom:hover{border-color:var(--ac)}}
+.sch .igfrom:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .sch .igwrap{position:relative}
 .sch .igt .dc em small{font-size:inherit}
 .sch .igdr .pc.add{border-style:dashed;color:var(--ac);background:transparent;box-shadow:none}
@@ -2524,9 +2529,9 @@ html:has(.sch){scrollbar-gutter:stable}
 /* A sheet entry is drawn as an ordinary plan chip in its label's colour (no tick: only app-confirmed items have one). Read-only. */
 .sch .igt .ch.shc{cursor:default;padding-right:8px}
 .sch .igt .ch b,.sch .igt .ch small{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-/* A day whose app plan or request differs from the sheet (or is not in it): a 2px bar beside the content and one "≠" line under the chip.
-   Only that line opens the details; the rest of the cell plans as before. */
-.sch .igt .igmk{border-left:2px solid var(--text-primary);padding-left:4px}
+/* A day whose app plan or request differs from the sheet (or is not in it): no bar; the chip's own "≠" (bottom-right) marks it and opens the
+   details, and the date column counts the day ("≠ N"). The wrapper adds no width, so these chips line up with the rest. */
+.sch .igt .igmk{border-left:0;padding-left:0}
 .sch .igt .igmk .ch{min-height:28px;padding-top:2px;padding-bottom:2px}
 .sch .igt .dc .igfc{display:flex;align-items:center;gap:5px;margin-top:2px}
 .sch .igt .dc .igfc em{margin-top:0}
@@ -2817,3 +2822,81 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .igt .dc .igfc{gap:4px}
 .sch .igt .dc .igdn{font-size:10.5px}
 
+
+/* ---------- Ishanga Calendar toolbar: Calendar | Changes | History, the programme chips, Filter, Key ---------- */
+.sch .ighd2{flex-wrap:wrap}
+.sch .ighd2 .igview{display:inline-flex;flex:none;flex-wrap:nowrap}
+.sch .ighd2 .igview button{white-space:nowrap}
+.sch .igfltw{position:relative;display:flex;margin-left:auto}
+.sch .ighd2 .igfltw + .igkbtn{margin-left:0}
+.sch .igfbtn .ic{width:15px;height:15px}
+.sch .igkbtn .igdot.igfn{background:var(--ac);color:var(--on)}
+.sch .igkbtn:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.sch .igt td.c.fo{cursor:default}                      /* a chip hidden by the Filter: inert */
+/* The Filter overlay: the Requests screen's own (.mfs: a bottom sheet on phones); on desktop a popover under the button. */
+.sch .igflt .fsb{justify-content:flex-start;gap:7px;width:100%;min-height:36px;padding:6px 10px 6px 8px;border-radius:8px;font-size:13px}
+.sch .igflt .fsb .igki{color:currentColor}
+.sch .igflt .fsb .igki .igkne{width:auto;color:currentColor;font-size:14px;line-height:1}
+.sch .igflt .fsb .igfl1{flex:1;text-align:left}
+.sch .igflt .fsb .fcn{min-width:22px;padding:0 6px;border-radius:999px;background:var(--chip);color:var(--ink);font-size:11.5px;font-weight:600;line-height:18px;text-align:center}
+.sch .igflt .fsb:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.sch .igfltc{flex-direction:column}
+@media(prefers-color-scheme:dark){
+  .sch .igflt .fsb{background:var(--card);border-color:var(--line);color:var(--ink)}
+  .sch .igflt .fsb::before{border-color:var(--mut)}
+  .sch .igflt .fsb.on{background:var(--chip);border-color:var(--ac);color:var(--ink)}
+  .sch .igflt .fsb.on::before{background:var(--ac);border-color:var(--ac);color:var(--on)}
+}
+@media(min-width:720px){
+  .sch .mfs.igflt{display:block;position:absolute;top:calc(100% + 6px);right:0;z-index:20}
+  .sch .igflt .mfsb{position:fixed;inset:0;background:transparent}
+  .sch .igflt .mfsp{position:relative;width:320px;max-height:70vh;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:12px 14px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(10,25,50,.18)}
+  .sch .igflt .mfsh{display:flex;align-items:center;justify-content:space-between;font-size:15px}
+  .sch .igflt .mfsx{min-height:0;width:30px;height:30px;padding:0;border:0;background:transparent;color:var(--mut);font-size:22px;line-height:1;cursor:pointer}
+  .sch .igflt .mfl{display:flex;flex-direction:column;gap:6px}
+  .sch .igflt .mfl>span:first-child{font-size:12px;font-weight:700;color:var(--mut)}
+  .sch .igflt .mfc{display:flex;gap:6px}
+  .sch .igflt .mfc:not(.igfltc){flex-wrap:wrap}
+  .sch .igflt .mfc:not(.igfltc) .fsb{width:auto}
+  .sch .igflt .mfsf{display:flex;gap:8px;justify-content:flex-end}
+  .sch .igflt .mfsf .o{min-height:36px;padding:0 14px}
+  .sch .igflt .mfsf .mfdn{min-height:36px;padding:0 18px;border:0;border-radius:10px;background:var(--ac);color:var(--on);font:inherit;font-weight:700;cursor:pointer}
+}
+
+/* ---------- Ishanga Calendar: History (sync runs, newest first, by day) ---------- */
+.sch .ighist{display:flex;flex-direction:column;gap:4px;max-width:760px}
+.sch .ighday{display:flex;flex-direction:column;gap:8px}
+.sch .ighdh{position:sticky;top:0;z-index:2;margin:6px 0 0;padding:6px 0;background:var(--bg);color:var(--mut);font-size:12.5px;font-weight:700}
+.sch .ighcard{border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.sch .ighbtn{display:grid;grid-template-columns:1fr auto;grid-template-areas:'w ch' 's ch';gap:2px 10px;align-items:center;width:100%;min-height:0;margin:0;padding:10px 12px;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.sch .ighbtn:disabled{cursor:default;opacity:1}
+.sch .ighbtn:active{transform:none}
+.sch .ighbtn:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+.sch .ighw{grid-area:w;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;font-size:13.5px}
+.sch .ighw .mut{color:var(--mut);font-size:12.5px}
+.sch .ighs{grid-area:s;font-size:13px;color:var(--ink)}
+.sch .ighch{grid-area:ch;width:18px;height:18px;fill:none;stroke:var(--mut);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.sch .ighcard.open .ighch{transform:rotate(180deg)}
+@media(prefers-reduced-motion:reduce){.sch .ighch{transition:none}}
+@media(hover:hover){.sch .ighbtn:not(:disabled):hover{background:var(--sel)}}
+.sch .ighbody{border-top:1px solid var(--line);padding:8px 12px 10px}
+.sch .ighlist{max-height:360px;overflow-y:auto;font-size:13px}           /* only a very long list scrolls inside the card */
+.sch .ighlist h4{margin:8px 0 2px;font-size:13px}
+.sch .ighlist h4:first-child{margin-top:0}
+.sch .ighlist ul{margin:0;padding:0 0 0 16px;display:flex;flex-direction:column;gap:2px}
+.sch .ighlist .mut{margin:6px 0 0;color:var(--mut)}
+.sch .ighopen{margin-top:8px;font-size:13px}
+.sch .ighmore{align-self:flex-start;margin-top:8px}
+
+/* Phones: the view switch on one line, then the programme chips in their own sideways strip with Filter and Key beside it. */
+@media(max-width:719px){
+  .sch .ighd2{display:flex;flex-wrap:wrap;gap:6px}
+  .sch .ighd2 .igview{display:flex;width:100%;margin:0}
+  .sch .ighd2 .igview button{flex:1 1 0;justify-content:center;min-width:0;padding:0 6px;font-size:13px}
+  .sch .ighd2 .igview button .ic{width:15px;height:15px}
+  .sch .ighd2 .igtyp{flex:1 1 0;min-width:0;width:auto;overflow-x:auto}
+  .sch .igfltw{margin-left:0}
+  .sch .ighd2 .igkbtn{flex:none;padding:0 10px}
+  .sch .ighist{max-width:none}
+  .sch .ighbtn{padding:9px 10px}
+}

@@ -849,3 +849,130 @@ export function contrastRatio(a: [number, number, number], b: [number, number, n
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 }
+
+// ---------- The calendar's state filter (Filter button): which chips stay ----------
+
+export type ChipFilter = "norequest" | "received" | "confirmed" | "differs" | "apponly";
+/** In the order the overlay lists them; the keys are what ?show= holds. */
+export const CHIP_FILTERS: { k: ChipFilter; label: string }[] = [
+  { k: "norequest", label: "No request yet" },
+  { k: "received", label: "Request received" },
+  { k: "confirmed", label: "Confirmed" },
+  { k: "differs", label: "Differs from the sheet" },
+  { k: "apponly", label: "App only" },
+];
+/** ?show=norequest,differs as filters: unknown words dropped, no repeats, in the overlay's order. Empty or missing: none (show everything). */
+export function parseShow(v: string | null | undefined): ChipFilter[] {
+  const want = new Set((v ?? "").split(",").map((x) => x.trim().toLowerCase()));
+  return CHIP_FILTERS.map((f) => f.k).filter((k) => want.has(k));
+}
+/** The filters one cell answers to: its chip's state icon (chipState), ≠ (any calendarMarks mark), and the pencil (app only). */
+export function cellFilterKeys(o: { state: ChipState | null; differs: boolean; appOnly: boolean }): ChipFilter[] {
+  const out: ChipFilter[] = [];
+  if (o.state === "nq") out.push("norequest");
+  if (o.state === "rr") out.push("received");
+  if (o.state === "cf") out.push("confirmed");
+  if (o.differs) out.push("differs");
+  if (o.appOnly) out.push("apponly");
+  return out;
+}
+/** Several filters selected: a cell stays when it matches ANY of them. None selected: every cell stays. */
+export function matchesAny(keys: ChipFilter[], selected: ChipFilter[]): boolean {
+  return !selected.length || keys.some((k) => selected.includes(k));
+}
+export type FilterCell = { teacher_id: string; date: string; label: string; place: string; keys: ChipFilter[] };
+/** The live count beside each filter, for the cells in view (the programme chip's Ishangas, the visible days). Counted as items, as the dashboard
+ *  counts Planned: a run of consecutive days of one Ishanga with the same label and place is one. "No request yet" is plannedItems over the
+ *  openCircles days in view, the dashboard's own helpers, so with All and the whole window it is the dashboard's Planned number. */
+export function filterCounts(cells: FilterCell[], circles: Map<string, Circle>): Record<ChipFilter, number> {
+  const inView = new Set(cells.map((c) => `${c.teacher_id}|${c.date}`));
+  const out = { norequest: 0, received: 0, confirmed: 0, differs: 0, apponly: 0 } as Record<ChipFilter, number>;
+  out.norequest = plannedItems(new Map(Array.from(circles).filter(([k]) => inView.has(k)))).length;
+  for (const k of ["received", "confirmed", "differs", "apponly"] as const) {
+    const xs = cells.filter((c) => c.keys.includes(k)).sort((a, b) => a.teacher_id.localeCompare(b.teacher_id) || a.date.localeCompare(b.date));
+    let prev: FilterCell | null = null;
+    for (const c of xs) {
+      if (!(prev && prev.teacher_id === c.teacher_id && prev.label === c.label && prev.place === c.place && addDays(prev.date, 1) === c.date)) out[k]++;
+      prev = c;
+    }
+  }
+  return out;
+}
+
+// ---------- Sync history (SQL 175, ishanga_sync_history): one row per applied Sync now ----------
+
+export type HistoryKind = "added" | "changed" | "removed";
+/** One run of days for one Ishanga with the same change. label/place: the entry now (for removed: what was there); from_*: what it was. */
+export type HistoryItem = { ishanga_id: string; ishanga_name: string; kind: HistoryKind; label: string; place: string; from_label: string; from_place: string; date_from: string; date_to: string };
+export type HistorySummary = { ishangas_changed: number; added: number; changed: number; removed: number; requests_affected: number; requests?: { title: string; teacher: string }[]; truncated?: boolean };
+/** At most this many items per run are stored; summary.truncated says there were more. */
+export const HISTORY_CAP = 500;
+
+/** A sync's day changes as history items: grouped by Ishanga into runs of consecutive days with the same change, in the sync review's words
+ *  (the plan label's own name, the place by placeText). Capped at HISTORY_CAP. */
+export function historyChanges(changes: Change[], nameOf: (teacherId: string) => string, ctx: ShowCtx, cap = HISTORY_CAP): { items: HistoryItem[]; truncated: boolean } {
+  const show = (e: { program: string; place: string } | null) => {
+    if (!e) return { label: "", place: "" };
+    const p = e.program.trim();
+    return { label: p ? matchSheetLabel(p, e.place, ctx.labels)?.name ?? p : "", place: placeText(e.place, ctx.places, ctx.cities) };
+  };
+  const days = changes.map((c) => {
+    const was = show(c.was), now = show(c.now);
+    const kind: HistoryKind = !c.was ? "added" : !c.now ? "removed" : "changed";
+    const cur = kind === "removed" ? was : now;
+    return { ishanga_id: c.teacher_id, ishanga_name: nameOf(c.teacher_id), kind, label: cur.label, place: cur.place, from_label: kind === "changed" ? was.label : "", from_place: kind === "changed" ? was.place : "", date: c.entry_date };
+  }).sort((a, b) => a.ishanga_name.localeCompare(b.ishanga_name) || a.ishanga_id.localeCompare(b.ishanga_id) || a.date.localeCompare(b.date));
+  const items: HistoryItem[] = [];
+  const same = (a: HistoryItem, b: (typeof days)[number]) => a.ishanga_id === b.ishanga_id && a.kind === b.kind && a.label === b.label && a.place === b.place && a.from_label === b.from_label && a.from_place === b.from_place;
+  for (const d of days) {
+    const last = items[items.length - 1];
+    if (last && same(last, d) && addDays(last.date_to, 1) === d.date) { last.date_to = d.date; continue; }
+    const { date, ...rest } = d;
+    items.push({ ...rest, date_from: date, date_to: date });
+  }
+  return { items: items.slice(0, cap), truncated: items.length > cap };
+}
+
+/** The summary saved with a run: Ishangas with any changed day, and runs added, changed and removed. */
+export function historySummary(changes: Change[], items: HistoryItem[], truncated: boolean, requests: { title: string; teacher: string }[]): HistorySummary {
+  const s: HistorySummary = { ishangas_changed: new Set(changes.map((c) => c.teacher_id)).size, added: 0, changed: 0, removed: 0, requests_affected: requests.length, requests };
+  for (const x of items) s[x.kind]++;
+  if (truncated) s.truncated = true;
+  return s;
+}
+
+const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+/** A card's one line: "3 Ishangas changed · 7 plans added · 2 removed", or "No changes". */
+export function historyLine(s: Partial<HistorySummary> | null | undefined): string {
+  const a = s?.added ?? 0, c = s?.changed ?? 0, r = s?.removed ?? 0;
+  if (!a && !c && !r) return "No changes";
+  const parts = [many(s?.ishangas_changed ?? 0, "Ishanga") + " changed"];
+  if (a) parts.push(`${many(a, "plan")} added`);
+  if (c) parts.push(`${a ? c : many(c, "plan")} changed`);
+  if (r) parts.push(`${a || c ? r : many(r, "plan")} removed`);
+  return parts.join(" · ");
+}
+
+/** One item in words: "Added: IEP/Mal 7 days, Wayanad, 12–18 Jan", "Changed: place Kannur to Wayanad, 12–18 Jan", "Removed: Break, 3 Jan". */
+export function historyWords(x: HistoryItem): string {
+  const range = dayRange(x.date_from, x.date_to);
+  const what = (l: string, p: string) => [l, p].filter(Boolean).join(", ") || "blank";
+  if (x.kind === "added") return `Added: ${what(x.label, x.place)}, ${range}`;
+  if (x.kind === "removed") return `Removed: ${what(x.label, x.place)}, ${range}`;
+  if (x.label === x.from_label) return `Changed: place ${x.from_place || "not set"} to ${x.place || "not set"}${x.label ? ` (${x.label})` : ""}, ${range}`;
+  if (x.place === x.from_place) return `Changed: ${x.from_label || "blank"} to ${x.label || "blank"}${x.place ? `, ${x.place}` : ""}, ${range}`;
+  return `Changed: ${what(x.from_label, x.from_place)} to ${what(x.label, x.place)}, ${range}`;
+}
+
+/** The sticky day header over a group of cards: "Today", "Yesterday", or "20 Dec" (with the year when it is not this year's). Local dates. */
+export function historyDay(day: string, today: string): string {
+  if (day === today) return "Today";
+  if (day === addDays(today, -1)) return "Yesterday";
+  return day.slice(0, 4) === today.slice(0, 4) ? dayMon(day) : `${dayMon(day)} ${day.slice(0, 4)}`;
+}
+
+/** Whether a read or write failed because ishanga_sync_history is not there yet (SQL 175 not run): then History says "Not available yet". */
+export function historyMissing(err: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!err) return false;
+  return err.code === "42P01" || err.code === "PGRST205" || /ishanga_sync_history/i.test(err.message ?? "") && /does not exist|could not find|schema cache/i.test(err.message ?? "");
+}

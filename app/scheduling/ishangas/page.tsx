@@ -6,12 +6,13 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
-import { CAL_DAYS, CHIP_INK, calendarCells, calendarMarks, cardRequests, cellView, chipInk, chipState, expectsRequest, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, CHIP_INK, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { cached, invalidate } from "@/lib/refcache";
 import { shortNames } from "@/lib/shortName";
 import RequestPanel from "../RequestPanel";
+import SyncHistory from "./SyncHistory";
 import { useDetailScreen } from "../useDetailScreen";
 
 type Teacher = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
@@ -67,12 +68,29 @@ export default function IshangaScheduling() {
   const me = useMe();
   const canPlan = isStaff(me) && (isAdmin(me) || !!me?.roles.includes("scheduling"));
   const okFor = (t?: Pick<Teacher, "capabilities" | "full_time" | "tags"> | null) => canPlan && !!t && canPlanFor(me, t);
-  const [tab, setTab] = useState<"cal" | "log">("cal");
+  const [tab, setTab] = useState<"cal" | "log" | "hist">("cal");
   const [type, setType] = useState(DEFAULT_TYPE);
   const [keyOpen, setKeyOpen] = useState(false);          // phone: the "Key" note under the chips
   const [addOwn, setAddOwn] = useState(false);            // "+ Add your own" box inside a group of programs
   const [fromReq, setFromReq] = useState<{ a: string; b: string } | null>(null);   // opened from a request: which dates are shown
-  const [emph, setEmph] = useState<{ progs: string[] } | null>(null);   // opened from the dashboard's "Planned, no request yet": only those ○ chips stand out
+  // The state filter (Filter button), kept in the address: ?show=norequest,differs. Several: a chip matching ANY stays. None: everything shows.
+  // progs: the dashboard's "Planned, no request yet" for some programmes (?prog=…), listed in the Filter overlay so Clear removes it too.
+  const [show, setShowRaw] = useState<ChipFilter[]>([]);
+  const [progs, setProgs] = useState<string[]>([]);
+  const [fltOpen, setFltOpen] = useState(false);
+  const fltBtn = useRef<HTMLButtonElement>(null);
+  const fltBox = useRef<HTMLDivElement>(null);
+  const setShow = (s: ChipFilter[], p: string[] = progs) => {
+    setShowRaw(s); setProgs(p);
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      sp.delete("nrq"); sp.delete("prog"); sp.delete("show");
+      if (s.length) sp.set("show", s.join(","));
+      p.forEach((x) => sp.append("prog", x));
+      const qs = sp.toString().replace(/%2C/g, ",");
+      window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+    } catch { /* the address is only a convenience */ }
+  };
   const [more, setMore] = useState(false);                // phone: more people to the right of the grid
   const [hinted, setHinted] = useState(false);            // phone: the swipe hint has been used
   const gridRef = useRef<HTMLDivElement>(null);
@@ -100,7 +118,6 @@ export default function IshangaScheduling() {
   const setShAt = (v: { tid: string; d: string } | null) => { setShAtRaw(v); if (v) { setMarkAtRaw(null); setElseAtRaw(null); } };
   const [inApp, setInApp] = useState<Set<string>>(new Set());   // programs marked "Scheduled in the app": no "No request yet" mark
   const [assignedBy, setAssignedBy] = useState<string | null>(null);
-  const [diffOnly, setDiffOnly] = useState(false);       // only the days with differences
   const [menuOpen, setMenuOpen] = useState(false);       // phone: the ··· menu
   const [logPage, setLogPage] = useState(0);
   const [comp, setComp] = useState<Comp | null>(null);
@@ -138,8 +155,12 @@ export default function IshangaScheduling() {
     if (q.get("view") === "sat") { window.location.replace(`/scheduling/satsang?${q.toString()}`); return; }
     const tp = q.get("type");
     if (tp) setType(normType(tp));
-    // ?nrq=1 (and &prog=<program>): from the dashboard's Planned stage or segment. All Ishangas, the other chips dimmed.
-    if (q.get("nrq") === "1") { setType("All"); setEmph({ progs: q.getAll("prog").filter(Boolean) }); }
+    // ?show=…: the state filter. ?nrq=1 (older dashboard links) is ?show=norequest. With &prog=<program> (the dashboard's Planned stage or
+    // segment) only those programmes; both open All Ishangas.
+    const sh = parseShow(q.get("show")), pg = q.getAll("prog").filter(Boolean);
+    if (q.get("nrq") === "1" && !sh.includes("norequest")) sh.unshift("norequest");
+    if (sh.length || pg.length) { setShowRaw(sh); setProgs(pg); }
+    if (q.get("nrq") === "1" || pg.length) setType("All");
     const a = q.get("date");
     if (!a) return;
     setJump({ a, b: q.get("to") || a, t: q.get("teacher") ?? "" });
@@ -258,6 +279,48 @@ export default function IshangaScheduling() {
   }, [jumpT, type]);
   const ty = types.includes(type) ? type : "All";
   const shown = teachers.filter((p) => inFilter(p, ty));
+  // Every chip cell in view (this programme chip's Ishangas, the whole window), worked out once: its state icon (chipState), the filters it
+  // answers to, and its label, place and programme. The grid draws from it and the Filter counts come from it, so the two always agree.
+  type CellInfo = { look: ChipState | null; keys: ChipFilter[]; label: string; place: string; prog: string };
+  const info = useMemo(() => {
+    const m = new Map<string, CellInfo>();
+    for (const p of teachers) {
+      if (!inFilter(p, ty)) continue;
+      for (let i = 0; i < IGN; i++) {
+        const d = day(i), k = `${p.id}|${d}`;
+        const x = cells.get(k), scx = sheetChips.get(k), mk = marks.get(k);
+        const v = cellView(!!x, mk, !!scx);
+        if (v === "none") continue;
+        const mm = matchMark(matched.get(k), p.id), circ = circles.get(k)?.src;
+        const xLab = x?.plan?.label_id ? labels.find((l) => l.id === x.plan!.label_id) : undefined;
+        const look = x ? chipState({ src: "app", req: !!x.req, confirmed: x.status === "Confirmed", expects: expectsRequest(xLab, (g) => inApp.has(g)), mark: mm, circle: circ })
+          : scx ? chipState({ src: "sheet", expects: scx.matched && expectsRequest(scx, (g) => inApp.has(g)), mark: mm, circle: circ }) : null;
+        const pen = !!x && v === "missing" && sheetCols.has(p.id);
+        const prog = xLab?.program || (x?.req ? labelForRequest(x.req, labels)?.program ?? "" : "") || scx?.program || "";
+        m.set(k, { look, keys: cellFilterKeys({ state: look, differs: !!mk, appOnly: pen }), label: x ? x.label : scx?.label ?? "", place: x ? x.place : scx?.place ?? "", prog });
+      }
+    }
+    return m;
+  }, [teachers, ty, day, cells, sheetChips, marks, matched, circles, labels, inApp, sheetCols]);
+  const filtering = show.length > 0 || progs.length > 0;
+  const keep = (k: string) => { const f = info.get(k); return !filtering || (!!f && matchesAny(f.keys, show) && (!progs.length || progs.includes(f.prog))); };
+  // The count beside each filter: the cells in view (and the dashboard's programmes, when it sent some), as items.
+  const fCounts = useMemo(() => {
+    const list: FilterCell[] = [];
+    info.forEach((f, k) => { if (progs.length && !progs.includes(f.prog)) return; const i = k.indexOf("|"); list.push({ teacher_id: k.slice(0, i), date: k.slice(i + 1), label: f.label, place: f.place, keys: f.keys }); });
+    const circ = progs.length ? new Map(Array.from(circles).filter(([, c]) => progs.includes(c.program))) : circles;
+    return filterCounts(list, circ);
+  }, [info, circles, progs]);
+  const fN = show.length + (progs.length ? 1 : 0);
+  // The Filter overlay: Escape closes it, focus starts on its first toggle and goes back to the Filter button.
+  useEffect(() => {
+    if (!fltOpen) return;
+    fltBox.current?.querySelector<HTMLElement>(".fsb, button")?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setFltOpen(false); fltBtn.current?.focus(); } };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [fltOpen]);
+  const toggleShow = (k: ChipFilter) => setShow(show.includes(k) ? show.filter((x) => x !== k) : CHIP_FILTERS.map((f) => f.k).filter((x) => x === k || show.includes(x)));
   // Phone: show a soft edge and a hint while there are more people to the right of the grid.
   const checkMore = () => { const g = gridRef.current; if (!g) return; setMore(g.scrollLeft + g.clientWidth < g.scrollWidth - 4); };
   useEffect(() => {
@@ -464,20 +527,14 @@ export default function IshangaScheduling() {
   const warn = comp && lab7?.progDays === 7 && comp.start && comp.end && (wd(comp.start) !== 3 || wd(comp.end) !== 2) ? "A 7 day Inner Engineering program usually runs from Wednesday to Tuesday." : "";
   const len = comp ? `${rng(comp.start, comp.end)} · ${daysBetween(comp.start, comp.end) + 1} ${daysBetween(comp.start, comp.end) === 0 ? "day" : "days"}` : "";
   const pageLog = log.slice(logPage * 20, logPage * 20 + 20);
-  const shownIds = new Set(shown.map((p) => p.id));
-  const nDiff = Array.from(marks.keys()).filter((k) => shownIds.has(k.slice(0, k.indexOf("|")))).length;
   const syncAge = lastSync?.age ?? 0;
   const allDays = Array.from({ length: IGN }, (_, i) => day(i));
-  const visDays = diffOnly ? allDays.filter((d) => shown.some((p) => marks.has(`${p.id}|${d}`))) : allDays;
+  // With a filter on, only the days with at least one chip that stays.
+  const visDays = filtering ? allDays.filter((d) => shown.some((p) => info.has(`${p.id}|${d}`) && keep(`${p.id}|${d}`))) : allDays;
   const fmtAt = (at: string) => new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const syncNote = !lastSync ? "Sheet not synced yet" : `Sheet synced ${fmtAt(lastSync.at)}${syncAge > SYNC_STALE_DAYS ? ` · Sheet not synced for ${syncAge} days` : ""}`;
   // The source mark of an app plan with no sheet entry (and the Key's): a thin pencil, 1.5px whatever its size.
   const pencil = <svg className="chi" viewBox="0 0 24 24" aria-hidden="true"><path vectorEffect="non-scaling-stroke" d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4M13.5 6.5l4 4" /></svg>;
-  const diffBtn = synced && (nDiff > 0 || diffOnly) ? (
-    <button type="button" className="igdifb" aria-pressed={diffOnly} onClick={() => setDiffOnly(!diffOnly)}>
-      {diffOnly ? "Showing days with differences · show all" : <><span className="igdesk">{nDiff} difference{nDiff === 1 ? "" : "s"}</span><span className="igphone">{nDiff} differ</span></>}
-    </button>
-  ) : null;
 
   // The strip for a marked day: both sides in words, the sync time, who planned it (by name) and a link to the request or plan.
   const detail = (() => {
@@ -711,27 +768,64 @@ export default function IshangaScheduling() {
       <div className="ighd">
         <div className="ighd1">
           <h1>Ishanga Calendar</h1>
-          <span className="igsyn"><span>{syncNote}</span>{diffBtn}</span>
+          <span className="igsyn"><span>{syncNote}</span></span>
           <span className="igsp" />
           {canPlan && <button className="igadd igdesk" onClick={() => openNew()}><Ic n="plus" />Add program</button>}
-          <div className="igmore igphone">
-            <button type="button" aria-label="More" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>···</button>
-            {menuOpen && (
-              <div className="igmenu" role="menu">
-                {canPlan && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openNew(); }}>Add program</button>}
-                {tab === "cal" && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setKeyOpen(!keyOpen); }}>Key{hidN > 0 ? ` (${hidN} hidden)` : ""}</button>}
-                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setKeyOpen(false); setTab(tab === "cal" ? "log" : "cal"); }}>{tab === "cal" ? "Changes" : "Calendar"}</button>
-              </div>
-            )}
-          </div>
+          {canPlan && (
+            <div className="igmore igphone">
+              <button type="button" aria-label="More" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>···</button>
+              {menuOpen && (
+                <div className="igmenu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openNew(); }}>Add program</button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
+        {/* Row 2: the view switch (one line on phones too), then on the Calendar the programme chips, Filter and Key. */}
         <div className="ighd2">
-          <div className="igtabs igdesk" role="tablist">
+          <div className="igtabs igview" role="tablist" aria-label="View">
             <button role="tab" aria-selected={tab === "cal"} onClick={() => setTab("cal")}><Ic n="calendar" />Calendar</button>
-            <button role="tab" aria-selected={tab === "log"} onClick={() => { setTab("log"); setKeyOpen(false); }}><Ic n="clock" />Changes</button>
+            <button role="tab" aria-selected={tab === "log"} onClick={() => { setTab("log"); setKeyOpen(false); setFltOpen(false); }}><Ic n="clock" />Changes</button>
+            <button role="tab" aria-selected={tab === "hist"} onClick={() => { setTab("hist"); setKeyOpen(false); setFltOpen(false); }}><Ic n="refresh" />History</button>
           </div>
           {tab === "cal" && <div className="igchips igtyp" role="group" aria-label="Show">{types.map((k) => <button key={k} className="igchip" aria-pressed={ty === k} onClick={() => chooseType(k)}>{k}</button>)}</div>}
-          {tab === "cal" && <button type="button" className={`igkbtn igdesk${keyOpen ? " on" : ""}`} aria-expanded={keyOpen} onClick={() => setKeyOpen(!keyOpen)}>Key{hidN > 0 && <i className="igdot" aria-hidden="true">{hidN}</i>}</button>}
+          {tab === "cal" && (
+            <div className="igfltw">
+              <button type="button" ref={fltBtn} className={`igkbtn igfbtn${fltOpen || fN ? " on" : ""}`} aria-haspopup="dialog" aria-expanded={fltOpen} onClick={() => { setFltOpen(!fltOpen); setKeyOpen(false); }}>
+                <Ic n="filter" />Filter{fN > 0 && <i className="igdot igfn" aria-label={`${fN} on`}>{fN}</i>}
+              </button>
+              {fltOpen && (
+                // The Requests screen's filter overlay (the same markup and classes: a bottom sheet on phones, here a popover on desktop).
+                <div className="mfs igflt" role="dialog" aria-modal="true" aria-label="Filter">
+                  <div className="mfsb" onClick={() => setFltOpen(false)} />
+                  <div className="mfsp" ref={fltBox}>
+                    <div className="mfsh"><b>Filter</b><button type="button" className="mfsx" onClick={() => { setFltOpen(false); fltBtn.current?.focus(); }} aria-label="Close">&times;</button></div>
+                    <div className="mfl"><span>Show chips that are</span>
+                      <span className="mfc igfltc">
+                        {CHIP_FILTERS.map((f) => (
+                          <button key={f.k} type="button" className={`fsb${show.includes(f.k) ? " on" : ""}`} aria-pressed={show.includes(f.k)} onClick={() => toggleShow(f.k)}>
+                            <i className="igki" aria-hidden="true">{f.k === "norequest" ? STATE_ICON.nq : f.k === "received" ? STATE_ICON.rr : f.k === "confirmed" ? STATE_ICON.cf : f.k === "apponly" ? pencil : <b className="igkne">≠</b>}</i>
+                            <span className="igfl1">{f.label}</span><span className="fcn">{fCounts[f.k]}</span>
+                          </button>
+                        ))}
+                      </span>
+                    </div>
+                    {progs.length > 0 && (
+                      <div className="mfl"><span>Programmes, from the dashboard</span>
+                        <span className="mfc">{progs.map((g) => <button key={g} type="button" className="fsb on" aria-pressed="true" onClick={() => setShow(show, progs.filter((x) => x !== g))}>{g}</button>)}</span>
+                      </div>
+                    )}
+                    <div className="mfsf">
+                      <button type="button" className="o" disabled={!fN} onClick={() => setShow([], [])}>Clear</button>
+                      <button type="button" className="mfdn" onClick={() => { setFltOpen(false); fltBtn.current?.focus(); }}>Done</button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {tab === "cal" && <button type="button" className={`igkbtn${keyOpen ? " on" : ""}`} aria-expanded={keyOpen} onClick={() => { setKeyOpen(!keyOpen); setFltOpen(false); }}>Key{hidN > 0 && <i className="igdot" aria-hidden="true">{hidN}</i>}</button>}
         </div>
         {tab === "cal" && keyOpen && (
           <div className="igkpop" role="dialog" aria-label="Key">
@@ -753,8 +847,7 @@ export default function IshangaScheduling() {
 
       {tab === "cal" ? (
         <>
-          {emph && <button type="button" className="igfrom" onClick={() => { setEmph(null); try { const sp = new URLSearchParams(window.location.search); sp.delete("nrq"); sp.delete("prog"); const qs = sp.toString(); window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`); } catch { /* the address is only a convenience */ } }}>{`Showing planned, no request yet${emph.progs.length ? ` · ${emph.progs.join(", ")}` : ""}`}<span aria-hidden="true">&times;</span></button>}
-          {fromReq && <button type="button" className="igfrom" onClick={() => { setFromReq(null); gridRef.current?.scrollTo({ top: 0, left: 0 }); }}>{`Showing ${rng(fromReq.a, fromReq.b)} from the request`}<span aria-hidden="true">&times;</span></button>}
+          {fromReq && <button type="button" className="igfrom" onClick={() => { setFromReq(null); gridRef.current?.scrollTo({ top: 0, left: 0 }); }}><span>{`Showing ${rng(fromReq.a, fromReq.b)} from the request`}</span><span className="igfx">Show all<span aria-hidden="true">&times;</span></span></button>}
           {more && !hinted && <div className="ighint">Swipe sideways to see more people →</div>}
           <div className={`igwrap${more ? " more" : ""}`}>
           <div className="iggrid" ref={gridRef} onScroll={() => { checkMore(); const g = gridRef.current; if (g && g.scrollLeft > 8 && !hinted) { setHinted(true); try { sessionStorage.setItem("sch.igswiped", "1"); } catch { /* shows again next time */ } } }}>
@@ -782,17 +875,15 @@ export default function IshangaScheduling() {
                           // Every chip is filled in its programme colour; its state is one icon in the top-right corner (chipState): nq circle-dashed
                           // (no request yet: exactly the ○ days the dashboard counts as Planned), rr clock (request received, not confirmed), cf circle-check
                           // (confirmed or assigned), none when no request is expected.
-                          const mm = matchMark(matched.get(`${p.id}|${d}`), p.id);
-                          const circ = circles.get(`${p.id}|${d}`)?.src;
                           const scx = sheetChips.get(`${p.id}|${d}`);
-                          const xLab = x?.plan?.label_id ? labels.find((l) => l.id === x.plan!.label_id) : undefined;
-                          const look = x ? chipState({ src: "app", req: !!x.req, confirmed: x.status === "Confirmed", expects: expectsRequest(xLab, (g) => inApp.has(g)), mark: mm, circle: circ })
-                            : scx ? chipState({ src: "sheet", expects: scx.matched && expectsRequest(scx, (g) => inApp.has(g)), mark: mm, circle: circ }) : null;
+                          const look = info.get(`${p.id}|${d}`)?.look ?? null;   // the state icon, from the shared cell model (chipState)
                           const lookWord = look === "rr" ? "request received, not confirmed" : look === "nq" ? "no request yet" : look === "cf" ? "confirmed" : "";
+                          // Hidden by the Filter: an empty, inert cell (no chip, no "+", not a button), so nothing is planned over a hidden chip by mistake.
+                          if (filled && !keep(`${p.id}|${d}`)) return <td key={p.id} data-t={p.id} className="c fo" aria-label={`${p.name}, ${short(d)}, hidden by the filter`} />;
                           // Only cells whose click does something are buttons: any chip (it opens its request, plan or details), or an empty cell this person can plan.
                           const ck = !!x || !!scx || okFor(p);
                           return (
-                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${ck ? " ck" : ""}${filled ? " igfl" : ""}${!x && okFor(p) && sheetChips.get(`${p.id}|${d}`) ? " igsh" : ""}${okFor(p) ? " cp" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) || (emph && filled && !(circles.get(`${p.id}|${d}`) && (!emph.progs.length || emph.progs.includes(circles.get(`${p.id}|${d}`)!.program)))) ? " dim" : ""}`} tabIndex={ck ? 0 : undefined} role={ck ? "button" : undefined}
+                            <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${ck ? " ck" : ""}${filled ? " igfl" : ""}${!x && okFor(p) && sheetChips.get(`${p.id}|${d}`) ? " igsh" : ""}${okFor(p) ? " cp" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={ck ? 0 : undefined} role={ck ? "button" : undefined}
                               style={x ? ({ ["--c" as string]: x.colour, ["--ci" as string]: chipInk(x.colour) } as React.CSSProperties) : undefined}
                               aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${lookWord}` : `${p.name}, ${short(d)}, ${lookWord || "free"}`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
                               onMouseDown={(e) => { if (e.button !== 0 || !okFor(p) || x) return; drag.current = { p: p.name, a: d, b: d, moved: false }; }}
@@ -859,7 +950,7 @@ export default function IshangaScheduling() {
                                 if (v === "app") return appChip;
                                 if (v === "sheet") return sheetEl;
                                 if (v === "missing") return <div className="igmk">{appChip}</div>;
-                                // Differs from the sheet: both chips beside a bar, sheet first; the ≠ in the app chip opens the details.
+                                // Differs from the sheet: both chips, sheet first; the ≠ in the app chip opens the details.
                                 return <div className="igmk">{sheetEl}{appChip}</div>;
                               })()}
                             </td>
@@ -874,11 +965,13 @@ export default function IshangaScheduling() {
           </div>
           </div>
           {shown.length === 0 && <div className="sub">No Ishangas match this filter.</div>}
-          {diffOnly && visDays.length === 0 && <div className="sub">No days with differences.</div>}
+          {filtering && visDays.length === 0 && shown.length > 0 && <div className="sub">No chips match the filter. <button type="button" className="iglk" onClick={() => setShow([], [])}>Clear the filter</button></div>}
           {detail}
           {elseDetail}
           {sheetDetail}
         </>
+      ) : tab === "hist" ? (
+        <SyncHistory today={today} last={last} onOpen={(tid, d) => { jumped.current = false; setJump({ a: d, b: d, t: tid }); setTab("cal"); }} />
       ) : log.length === 0 ? (
         <div className="card"><div className="sub">Nothing has changed yet. Plans you add, confirm or remove will be listed here.</div></div>
       ) : (

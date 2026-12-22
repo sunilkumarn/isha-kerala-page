@@ -4,7 +4,7 @@ import { readTab, sheetClientEmail } from "@/lib/googleSheets";
 import { SHEET_ERROR, caller, canSync, todayIst } from "@/lib/ishangaServer";
 import { ACTIVE_STATUSES, labelForRequest, onCalendar } from "@/lib/scheduling";
 import {
-  centreRemark, changeWords, compareDay, dateRuns, diffEntries, entryWords, fingerprint, fingerprintChanges, matchSheetLabel, NEUTRAL_CHIP, parseEntries, placeKey, placeText, readColumns,
+  centreRemark, changeWords, compareDay, dateRuns, diffEntries, entryWords, fingerprint, fingerprintChanges, historyChanges, historyMissing, historySummary, matchSheetLabel, NEUTRAL_CHIP, parseEntries, placeKey, placeText, readColumns,
   type CityName, type Layout, type PlaceKind, type PlaceMap, type SheetEntry, type ShowCtx,
 } from "@/lib/ishangaSheet";
 
@@ -141,7 +141,21 @@ export async function POST(req: Request) {
     }),
     requests: notes,
   };
-  if (!apply) return NextResponse.json({ plan });
+  // 6) The History view's row (SQL 175): one per applied run, and one when Sync now finds nothing to change (nothing to apply then).
+  //    Names only, never emails. If it cannot be saved (the table is not there yet, or anything else) the sync has still succeeded:
+  //    the error is only logged.
+  const saveHistory = async (at: string) => {
+    try {
+      const { items, truncated } = historyChanges(diff.changes, (id) => teachers.get(id)?.name ?? "", ctx);
+      const requests = notes.map((n) => ({ title: n.title, teacher: n.teacher }));
+      const hist = await db.from("ishanga_sync_history").insert({ ran_at: at, ran_by_name: c.name, summary: historySummary(diff.changes, items, truncated, requests), changes: items });
+      if (hist.error) console.error(`ishanga_sync_history: ${historyMissing(hist.error) ? "table missing (run SQL 175)" : hist.error.message}`);
+    } catch (e) { console.error("ishanga_sync_history:", e); }
+  };
+  if (!apply) {
+    if (!diff.changes.length) await saveHistory(new Date().toISOString());
+    return NextResponse.json({ plan });
+  }
   if (body.key !== key) return fail("The sheet changed after the plan was shown. Look at the new plan before applying.", 409, { plan });
 
   // 5) Write only what changed: one batched upsert, the cleared cells deleted, then the notifications and one log line.
@@ -163,5 +177,6 @@ export async function POST(req: Request) {
   }
   const log = await db.from("ishanga_calendar_sync_log").insert({ by_name: c.name, kind: "sync", changed_days: changedDays, skipped_rows: skipped, note: `${diff.changes.length} change${diff.changes.length === 1 ? "" : "s"}, ${notes.length} request${notes.length === 1 ? "" : "s"} notified` });
   if (log.error && !warn) warn = `The calendar was synced, but the log line could not be saved: ${log.error.message}`;
+  await saveHistory(now);
   return NextResponse.json({ done: true, plan, warn });
 }

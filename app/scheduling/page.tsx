@@ -510,7 +510,7 @@ function Home() {
     const SEP = ["Inner Engineering", "Hatha Yoga", "Monthly Satsang", "Ashram Visit"];
     const pl = planned;
     const plOf = (ns: string[]) => (pl ? ns.reduce((a, n) => a + (pl.byProgram[n] ?? 0), 0) : 0);
-    const toCal = (ns: string[]) => nav.push(`/scheduling/ishangas?nrq=1${ns.map((n) => `&prog=${encodeURIComponent(n)}`).join("")}`);
+    const toCal = (ns: string[]) => nav.push(`/scheduling/ishangas?show=norequest${ns.map((n) => `&prog=${encodeURIComponent(n)}`).join("")}`);
     // Programs planned on the Ishanga Calendar but with no requests yet still get their row.
     const progs = Array.from(new Set([...names, ...Object.keys(pl?.byProgram ?? {})]));
     const inP = (ns: string[], s: Exclude<Tab, "dash">) => inStage(s).filter((r) => ns.includes(baseName(r.program_name))).length;
@@ -548,7 +548,7 @@ function Home() {
         <div className="card ovc">
           <div className="cardh"><h2>Pipeline</h2><span className="sub">{R.length ? `${toAssign} to assign and confirm · ${R.length - toAssign} to confirm` : "Nothing waiting for Scheduling"}</span></div>
           <div className={`ovst${planned ? " five" : ""}`}>
-            {planned && <button type="button" className={`ovs s0${P ? "" : " zero"}`} aria-label={`${P} planned, no request yet`} onClick={() => nav.push("/scheduling/ishangas?nrq=1")}><span className="ovn">{P}</span><span className="ovl">Planned</span><span className="ovsb">no request yet</span></button>}
+            {planned && <button type="button" className={`ovs s0${P ? "" : " zero"}`} aria-label={`${P} planned, no request yet`} onClick={() => nav.push("/scheduling/ishangas?show=norequest&type=All")}><span className="ovn">{P}</span><span className="ovl">Planned</span><span className="ovsb">no request yet</span></button>}
             {stat(R.length, "New requests", "waiting for Scheduling", "req", "s1")}
             {stat(C.length, "Awaiting web update", "confirmed by Scheduling", "conf", "s2")}
             {stat(L.length, "Web updated", "live on the website", "live", "s3")}

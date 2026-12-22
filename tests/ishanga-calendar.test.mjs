@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, CHIP_INK, contrastRatio, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, HISTORY_CAP, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -786,4 +786,135 @@ test("chip states: the circle-dashed chips are exactly the Planned items, and ev
   assert.equal(chipInk("#D9EAD3"), CHIP_INK);   // pale programme colours keep the page's dark ink
   assert.equal(chipInk("#1A4D9E"), "#FFFFFF");
   assert.equal(chipInk("not a colour"), CHIP_INK);
+});
+
+// ---------- The calendar's Filter (state filter) and the sync History ----------
+
+// The calendar page's cell model, as page.tsx builds it: chipState per cell, then the keys it answers to.
+function filterModel({ plans = [], reqs = [], sheet = [] }) {
+  const active = ACTIVE.filter(Boolean);
+  const live = reqs.filter((r) => active.includes(r.status));
+  const reqLabel = (r) => labelForRequest(r, PL);
+  const cells = calendarCells({ plans, reqs: live, labels: PL, reqLabel, today: TODAY, last: LAST });
+  const sh = new Map(sheet.map(([t, d, program_text, place_text]) => [`${t}|${d}`, { program_text, place_text }]));
+  const places = { pandalam: { kind: "centre", city_id: "P" } };
+  const cityIds = new Map([["pandalam", "P"]]);
+  const marks = calendarMarks({ cells, labels: PL, reqLabel, synced: true, syncDay: TODAY, coveredTo: LAST, sheet: sh, cityIds, places });
+  const chips = new Map();
+  sh.forEach((e, k) => { const c = sheetChip(e, PL, places, { P: { name: "Pandalam" } }); if (c) chips.set(k, c); });
+  const matched = requestMatches({ plans, sheet: sh, labels: PL, places, cityIds, reqs: live, reqLabel, from: TODAY, to: LAST, active: ACTIVE });
+  const circles = openCircles({ cells, marks, sheetChips: chips, labels: PL, onCal: () => true, requests: live, active, inApp: () => false, today: TODAY, cityIds, cities: { P: { name: "Pandalam" } }, matched });
+  const list = [];
+  const keys = new Set([...cells.keys(), ...chips.keys()]);
+  for (const k of keys) {
+    const tid = k.slice(0, k.indexOf("|")), x = cells.get(k), sc = chips.get(k), mk = marks.get(k);
+    const v = cellView(!!x, mk, !!sc);
+    if (v === "none") continue;
+    const mm = matchMark(matched.get(k), tid), circ = circles.get(k)?.src;
+    const lab = x?.plan?.label_id ? PL.find((l) => l.id === x.plan.label_id) : undefined;
+    const state = x ? chipState({ src: "app", req: !!x.req, confirmed: x.status === "Confirmed", expects: expectsRequest(lab, () => false), mark: mm, circle: circ })
+      : chipState({ src: "sheet", expects: sc.matched && expectsRequest(sc, () => false), mark: mm, circle: circ });
+    list.push({ teacher_id: tid, date: k.slice(k.indexOf("|") + 1), label: x ? x.label : sc.label, place: x ? x.place : sc.place, keys: cellFilterKeys({ state, differs: !!mk, appOnly: !!x && v === "missing" }) });
+  }
+  return { list, circles };
+}
+
+test("filter: ?show= parses known words in order; a cell stays when it matches ANY selected filter; none selected keeps all", () => {
+  assert.deepEqual(parseShow("differs, norequest,bogus,differs"), ["norequest", "differs"]);
+  assert.deepEqual(parseShow(""), []);
+  assert.deepEqual(parseShow(null), []);
+  assert.deepEqual(CHIP_FILTERS.map((f) => f.k), ["norequest", "received", "confirmed", "differs", "apponly"]);
+  assert.deepEqual(cellFilterKeys({ state: "nq", differs: true, appOnly: true }), ["norequest", "differs", "apponly"]);
+  assert.deepEqual(cellFilterKeys({ state: null, differs: false, appOnly: false }), []);
+  assert.equal(matchesAny(["norequest"], []), true);                         // nothing selected: everything shows
+  assert.equal(matchesAny([], []), true);
+  assert.equal(matchesAny(["norequest"], ["confirmed", "norequest"]), true);  // any of them
+  assert.equal(matchesAny(["confirmed", "differs"], ["differs"]), true);
+  assert.equal(matchesAny(["confirmed"], ["norequest", "differs"]), false);
+  assert.equal(matchesAny([], ["norequest"]), false);                        // a chip with no icon is hidden by any state filter
+});
+
+test("filter: the 'No request yet' count is the dashboard's Planned number (plannedItems over openCircles), counted as items", () => {
+  const scene = {
+    plans: [plan("p1", "A", "ie", "2027-01-06", "2027-01-12"), plan("p2", "B", "ie", "2027-01-20", "2027-01-26", "Confirmed"), plan("p3", "D", "sat", "2027-02-01", "2027-02-01")],
+    sheet: [...week("C", 6, 7), ...week("E", 13, 3)],
+  };
+  const { list, circles } = filterModel(scene);
+  const n = filterCounts(list, circles);
+  assert.equal(n.norequest, planned({ ...scene, synced: true }).length);   // the dashboard's own count, same scene
+  // The two sheet runs (C, 7 days; E, 3 days). The app plans of A and D are not in the synced sheet: they are ≠ and app only, no ○ (as before).
+  assert.equal(n.norequest, 2);
+  // every nq cell is counted once per run: a 7-day run is one item, as the dashboard counts it
+  const nqCells = list.filter((c) => c.keys.includes("norequest"));
+  assert.equal(nqCells.length, 10);
+  assert.equal(n.confirmed, 1);   // p2: a Confirmed request-program plan, 7 days, one item
+  assert.equal(n.differs, 3);     // A, B and D: app plans the sheet does not have
+  assert.equal(n.apponly, 3);
+  // counts only what is in view: dropping Ishanga C drops its item
+  const noC = list.filter((c) => c.teacher_id !== "C");
+  assert.equal(filterCounts(noC, circles).norequest, 1);
+});
+
+test("filter: received, differs and app-only counts are runs of the same label and place; a gap starts a new one", () => {
+  const cells = [
+    { teacher_id: "A", date: "2027-01-06", label: "IE", place: "P", keys: ["received", "differs"] },
+    { teacher_id: "A", date: "2027-01-07", label: "IE", place: "P", keys: ["received", "differs"] },
+    { teacher_id: "A", date: "2027-01-09", label: "IE", place: "P", keys: ["received"] },             // a gap: a second run
+    { teacher_id: "B", date: "2027-01-07", label: "IE", place: "P", keys: ["apponly", "differs"] },
+    { teacher_id: "B", date: "2027-01-08", label: "IE", place: "Q", keys: ["apponly", "differs"] },   // another place: a second run
+  ];
+  assert.deepEqual(filterCounts(cells, new Map()), { norequest: 0, received: 2, confirmed: 0, differs: 3, apponly: 2 });
+});
+
+test("history: day changes become ranges per Ishanga with the review's words, added / changed / removed, capped", () => {
+  const ch = (t, d, was, now) => ({ teacher_id: t, entry_date: d, was, now });
+  const e = (program, place) => ({ program, place });
+  const names = { A: "Anup", B: "Bhadra" };
+  const changes = [
+    ...[6, 7, 8].map((d) => ch("A", `2027-01-0${d}`, null, e("IEP/Mal 7days", "Pandalam"))),
+    ch("A", "2027-01-10", null, e("IEP/Mal 7days", "Pandalam")),                                  // a gap: a new range
+    ...[12, 13].map((d) => ch("B", `2027-01-${d}`, e("IEP/Mal 7days", "Mavelikara"), e("IEP/Mal 7days", "Pandalam"))),
+    ch("B", "2027-01-20", e("Training", "IYC"), null),
+  ];
+  const { items, truncated } = historyChanges(changes, (id) => names[id], ctx);
+  assert.equal(truncated, false);
+  assert.deepEqual(items.map((x) => [x.ishanga_name, x.kind, x.date_from, x.date_to]), [
+    ["Anup", "added", "2027-01-06", "2027-01-08"], ["Anup", "added", "2027-01-10", "2027-01-10"],
+    ["Bhadra", "changed", "2027-01-12", "2027-01-13"], ["Bhadra", "removed", "2027-01-20", "2027-01-20"],
+  ]);
+  // places by placeText (the centre's short name), labels by their own names
+  assert.equal(items[0].place, "Pandalam");
+  assert.equal(historyWords(items[0]), "Added: IEP/Mal 7days, Pandalam, 6–8 Jan");
+  assert.equal(historyWords(items[2]), "Changed: place Mavelikara to Pandalam (IEP/Mal 7days), 12–13 Jan");
+  assert.equal(historyWords(items[3]), "Removed: Training, IYC, 20 Jan");
+  assert.equal(historyWords({ ...items[2], from_label: "Training", from_place: "Pandalam" }), "Changed: Training to IEP/Mal 7days, Pandalam, 12–13 Jan");
+  // the summary and its one line
+  const s = historySummary(changes, items, truncated, [{ title: "Inner Engineering · Pandalam", teacher: "Anup" }]);
+  assert.deepEqual({ ...s, requests: undefined }, { ishangas_changed: 2, added: 2, changed: 1, removed: 1, requests_affected: 1, requests: undefined });
+  assert.equal(historyLine(s), "2 Ishangas changed · 2 plans added · 1 changed · 1 removed");
+  assert.equal(historyLine({ ishangas_changed: 3, added: 7, changed: 0, removed: 2 }), "3 Ishangas changed · 7 plans added · 2 removed");
+  assert.equal(historyLine({ ishangas_changed: 1, added: 0, changed: 0, removed: 1 }), "1 Ishanga changed · 1 plan removed");
+  assert.equal(historyLine(historySummary([], [], false, [])), "No changes");
+  assert.equal(historyLine(null), "No changes");
+  // more than the cap: only the first ones are kept, and the run says so
+  const lots = Array.from({ length: 40 }, (_, i) => ch("A", new Date(Date.UTC(2027, 0, 1 + i * 2)).toISOString().slice(0, 10), null, e("Training", "IYC")));
+  const capped = historyChanges(lots, () => "Anup", ctx, 25);
+  assert.equal(capped.items.length, 25);
+  assert.equal(capped.truncated, true);
+  assert.equal(historySummary(lots, capped.items, true, []).truncated, true);
+  assert.equal(historyChanges(lots, () => "Anup", ctx).items.length, 40);   // the real cap is 500
+  assert.equal(HISTORY_CAP, 500);
+});
+
+test("history: day headers, and a missing table (SQL 175 not run) is told apart from other errors", () => {
+  assert.equal(historyDay("2026-12-22", "2026-12-22"), "Today");
+  assert.equal(historyDay("2026-12-21", "2026-12-22"), "Yesterday");
+  assert.equal(historyDay("2026-12-20", "2026-12-22"), "20 Dec");
+  assert.equal(historyDay("2027-01-01", "2027-01-02"), "Yesterday");
+  assert.equal(historyDay("2026-12-31", "2027-01-02"), "31 Dec 2026");
+  assert.equal(historyMissing({ code: "42P01", message: "relation \"ishanga_sync_history\" does not exist" }), true);
+  assert.equal(historyMissing({ code: "PGRST205", message: "Could not find the table 'public.ishanga_sync_history' in the schema cache" }), true);
+  assert.equal(historyMissing({ message: "Could not find the table 'public.ishanga_sync_history' in the schema cache" }), true);
+  assert.equal(historyMissing({ code: "42501", message: "new row violates row-level security policy" }), false);
+  assert.equal(historyMissing(null), false);
 });
