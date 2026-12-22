@@ -908,7 +908,7 @@ export default function IshangaScheduling() {
                           const inSel = sel && sel.p === p.name && d >= sel.a && d <= sel.b;
                           const filled = cellView(!!x, mk, !!sheetChips.get(`${p.id}|${d}`)) !== "none";
                           // Every chip is filled in its programme colour; its state is one icon in the top-right corner (chipState): nq dashed ring
-                          // (no request yet: exactly the ○ days the dashboard counts as Planned), rr hourglass (request received, not confirmed), cf solid disc with a tick
+                          // (no request yet: exactly the ○ days the dashboard counts as Planned), rr clock (request received, not confirmed), cf solid disc with a tick
                           // (confirmed or assigned), none when no request is expected.
                           const scx = sheetChips.get(`${p.id}|${d}`);
                           const look = info.get(`${p.id}|${d}`)?.look ?? null;   // the state icon, from the shared cell model (chipState)

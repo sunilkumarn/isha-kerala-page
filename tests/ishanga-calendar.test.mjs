@@ -753,7 +753,7 @@ test("overlap: a plan over a sheet card is allowed; over another app plan or a r
   assert.deepEqual(planOverlaps(cells, "B", "2027-01-25", "2027-01-27").map((e) => e.key), ["rr1"]);
 });
 
-test("chip states: the dashed ring on the dashboard's Planned days, the hourglass when a request arrived, the solid disc when confirmed, else no icon", () => {
+test("chip states: the dashed ring on the dashboard's Planned days, the clock when a request arrived, the solid disc when confirmed, else no icon", () => {
   assert.equal(chipState({ src: "app", req: true, mark: null, circle: null }), "cf");                      // an assigned request
   assert.equal(chipState({ src: "app", confirmed: true, expects: true, mark: null, circle: null }), "cf"); // a Confirmed plan that expects a request
   assert.equal(chipState({ src: "app", confirmed: true, expects: true, mark: "half", circle: null }), "cf"); // confirmed wins over an unassigned match
@@ -1021,11 +1021,13 @@ test("chip padding: from the icons shown, the same on both sides, and sheets.css
 });
 
 // ---------- Request-state icons: one shared component everywhere (chips, Key, Filter) ----------
-test("state icons: one inline-SVG component with the dashed ring, hourglass and solid disc, used by the chips, the Key and the Filter", () => {
+test("state icons: one inline-SVG component with the dashed ring, clock and solid disc, used by the chips, the Key and the Filter", () => {
   const ic = readFileSync(new URL("../app/scheduling/ishangas/StateIcon.tsx", import.meta.url), "utf8");
   assert.match(ic, /viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"/);
   assert.match(ic, /<circle cx="8" cy="8" r="6\.2" fill="none" stroke="currentColor" strokeWidth="1\.1" strokeDasharray="1\.6 2\.1" strokeLinecap="round" opacity="0\.8" \/>/);
-  assert.match(ic, /d="M4\.5 2h7M4\.5 14h7M5 2c0 3\.2 3 3\.6 3 6s-3 2\.8-3 6M11 2c0 3\.2-3 3\.6-3 6s3 2\.8 3 6"[^>]*strokeWidth="1\.4"/);
+  assert.match(ic, /<circle cx="8" cy="8" r="6\.3" fill="none" stroke="currentColor" strokeWidth="1\.4" \/>/);   // the clock
+  assert.match(ic, /d="M8 4\.6V8l2\.2 1\.4"[^>]*strokeWidth="1\.4" strokeLinecap="round" strokeLinejoin="round"/);
+  assert.doesNotMatch(ic, /M4\.5 2h7/);                                       // no hourglass left
   assert.match(ic, /<circle cx="8" cy="8" r="7" fill="currentColor" \/>/);
   assert.match(ic, /d="M4\.8 8\.2l2\.3 2\.3 4\.2-4\.6"[^>]*stroke: "var\(--chip-bg/);
   assert.match(ic, /nq: "No request yet", rr: "Request received, not confirmed", cf: "Confirmed"/);

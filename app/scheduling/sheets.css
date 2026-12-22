@@ -2956,7 +2956,7 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .igt td.c{min-width:calc(128px + 9px)}
 @media(max-width:719px){.sch .igt td.c{min-width:calc(112px + 9px)}}
 
-/* ---------- Request-state icons (StateIcon: dashed ring, hourglass, solid disc with a tick), the same in the chips, the Key and the Filter ----------
+/* ---------- Request-state icons (StateIcon: dashed ring, clock, solid disc with a tick), the same in the chips, the Key and the Filter ----------
    The tick is cut out in --chip-bg: the surface right behind the icon (the chip's fill, a toggle, the card). */
 .sch{--chip-bg:var(--card)}
 .sch .igt .ch{--chip-bg:var(--c)}

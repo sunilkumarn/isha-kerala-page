@@ -1,7 +1,7 @@
 // The three request states of an Ishanga Calendar chip, drawn the same everywhere they appear (the chips, the Key line, the Filter toggles):
 // inline SVG, 16×16 drawing at 15px, in the text colour around it (currentColor), no network request.
 //   nq  No request yet                    a thin dashed ring (light: 1.1 stroke, 80% opacity)
-//   rr  Request received, not confirmed   an hourglass
+//   rr  Request received, not confirmed   a clock (outline circle with hands)
 //   cf  Confirmed                         a solid disc with a tick cut out in the surface colour behind it (--chip-bg)
 
 export type ReqState = "nq" | "rr" | "cf";
@@ -16,7 +16,10 @@ export default function StateIcon({ s }: { s: ReqState }) {
       {s === "nq" ? (
         <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.1" strokeDasharray="1.6 2.1" strokeLinecap="round" opacity="0.8" />
       ) : s === "rr" ? (
-        <path d="M4.5 2h7M4.5 14h7M5 2c0 3.2 3 3.6 3 6s-3 2.8-3 6M11 2c0 3.2-3 3.6-3 6s3 2.8 3 6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        <>
+          <circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          <path d="M8 4.6V8l2.2 1.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        </>
       ) : (
         <>
           <circle cx="8" cy="8" r="7" fill="currentColor" />

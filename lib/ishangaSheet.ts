@@ -825,7 +825,7 @@ export function chipPad(o: { pen: boolean; neq: boolean; state: boolean }): (typ
 export type ChipState = "cf" | "rr" | "nq";
 /** The state icon of a chip on the Ishanga Calendar, or null for none:
  *  - nq dashed ring "No request yet": exactly the openCircles days of this chip's source (what the dashboard counts as Planned);
- *  - rr hourglass "Request received, not confirmed": a request stands for this day (requestMatches) but is unassigned or assigned to another Ishanga;
+ *  - rr clock "Request received, not confirmed": a request stands for this day (requestMatches) but is unassigned or assigned to another Ishanga;
  *  - cf solid disc with a tick "Confirmed": an assigned request, a match assigned to this Ishanga, or a Confirmed plan whose label expects a request;
  *  - null: the chip expects no request (expectsRequest false, e.g. Satsang (Online)), a sheet text that matches no label, or a request-program
  *    chip outside the ○ rules (in the past, not on the calendar, a day the app marks ≠). */
