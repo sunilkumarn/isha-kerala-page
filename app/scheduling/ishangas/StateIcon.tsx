@@ -29,3 +29,13 @@ export default function StateIcon({ s }: { s: ReqState }) {
     </svg>
   );
 }
+
+/** The ≠ mark ("the sheet says something else", or "assigned to another Ishanga"): two short lines and a diagonal, 12px, in the text colour
+ *  at 80%. Drawn, not a font character, so it lines up with the 15px state icon in any font. Decorative: its button carries the words. */
+export function NeqIcon() {
+  return (
+    <svg className="neqi" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
+      <path d="M2.5 4.6h7M2.5 7.4h7M7.6 2.2l-3.2 7.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity="0.8" />
+    </svg>
+  );
+}

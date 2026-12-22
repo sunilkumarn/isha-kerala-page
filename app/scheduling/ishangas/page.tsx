@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
-import { CAL_DAYS, CHIP_INK, canSyncRoles, chipPad, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, CHIP_INK, canSyncRoles, chipCols, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useRouter } from "next/navigation";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
@@ -14,7 +14,7 @@ import { cached, invalidate } from "@/lib/refcache";
 import { shortNames } from "@/lib/shortName";
 import RequestPanel from "../RequestPanel";
 import SyncHistory from "./SyncHistory";
-import StateIcon, { STATE_TITLE } from "./StateIcon";
+import StateIcon, { NeqIcon, STATE_TITLE } from "./StateIcon";
 import { useDetailScreen } from "../useDetailScreen";
 
 type Teacher = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
@@ -840,7 +840,7 @@ export default function IshangaScheduling() {
                       <span className="mfc igfltc">
                         {CHIP_FILTERS.map((f) => (
                           <button key={f.k} type="button" className={`fsb${show.includes(f.k) ? " on" : ""}`} aria-pressed={show.includes(f.k)} onClick={() => toggleShow(f.k)}>
-                            <i className="igki" aria-hidden="true">{f.k === "norequest" ? <StateIcon s="nq" /> : f.k === "received" ? <StateIcon s="rr" /> : f.k === "confirmed" ? <StateIcon s="cf" /> : f.k === "apponly" ? pencil : <b className="igkne">≠</b>}</i>
+                            <i className="igki" aria-hidden="true">{f.k === "norequest" ? <StateIcon s="nq" /> : f.k === "received" ? <StateIcon s="rr" /> : f.k === "confirmed" ? <StateIcon s="cf" /> : f.k === "apponly" ? pencil : <NeqIcon />}</i>
                             <span className="igfl1">{f.label}</span><span className="fcn">{fCounts[f.k]}</span>
                           </button>
                         ))}
@@ -869,7 +869,7 @@ export default function IshangaScheduling() {
               <span><i className="igki" aria-hidden="true"><StateIcon s="rr" /></i>request received</span>
               <span><i className="igki" aria-hidden="true"><StateIcon s="cf" /></i>confirmed</span>
               <span><i className="igki pen" aria-hidden="true">{pencil}</i>planned in the app only</span>
-              <span><b className="igkne" aria-hidden="true">≠</b>the sheet says something else</span>
+              <span><i className="igki" aria-hidden="true"><NeqIcon /></i>the sheet says something else</span>
             </div><button type="button" className="igdx" aria-label="Close the key" onClick={() => setKeyOpen(false)}>&times;</button></div>
             {usedLabels.length > 0 && <div className="igkhr"><b className="igkh">Programs shown</b>{hidN > 0 && <button type="button" className="iglk" onClick={() => setHide([])}>Show all programs</button>}</div>}
             <div className="igkchips">
@@ -942,15 +942,15 @@ export default function IshangaScheduling() {
                                 if (v === "none") return null;
                                 // Every chip has two lines, so all chips are the same height: with no place the second line says "Place not set" (quiet).
                                 // A sheet entry with only a place shows the place as its first line; its second line is kept, blank.
-                                // Icons: the ≠ and the state icon in one group top-right (≠ first), the pencil alone top-left. The side padding (cp8, cp18,
-                                // cp22, cp40) comes from what the chip shows (chipPad), the same on both sides, so the text is centred and never under an icon.
+                                // A chip is a three-column grid: the pencil in the left column, the name and place in the middle, the ≠ and the state icon together in the
+                                // right column (≠ first). Both side columns are as wide as the wider one needs (chipCols: class cw0, cw16, cw20, cw38).
                                 const first = (label: string) => <span className="chn"><b>{label}</b></span>;
                                 const stateIcon = (s: typeof look) => s ? <span className="chs" role="img" aria-label={STATE_TITLE[s]} title={STATE_TITLE[s]}><StateIcon s={s} /></span> : null;
                                 // ≠ in the bottom-right corner: the sheet says something else, or nothing; its words are in its title and the details.
                                 const neqBtn = (
                                   <button type="button" className="igneqi" aria-label={`${mkText || "Not in the sheet"}: details`} title={mkText || "Not in the sheet"}
                                     onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
-                                    onClick={(e) => { e.stopPropagation(); setMarkAt({ tid: p.id, d }); }}>≠</button>
+                                    onClick={(e) => { e.stopPropagation(); setMarkAt({ tid: p.id, d }); }}><NeqIcon /></button>
                                 );
                                 // The request this plan stands for is assigned to someone else: "≠" too. Its tap opens that request (the details strip for
                                 // someone who cannot read requests).
@@ -958,16 +958,16 @@ export default function IshangaScheduling() {
                                 const elseBtn = (src: "sheet" | "app") => hasElse ? (
                                   <button type="button" className="igneqi" aria-label="The request is assigned to another Ishanga: details" title="Assigned to another Ishanga"
                                     onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
-                                    onClick={(e) => { e.stopPropagation(); if (!openReq(hitAt(p.id, d), { src, tid: p.id, d, entry: src === "app" && x ? x : undefined })) setElseAt({ tid: p.id, d }); }}>≠</button>
+                                    onClick={(e) => { e.stopPropagation(); if (!openReq(hitAt(p.id, d), { src, tid: p.id, d, entry: src === "app" && x ? x : undefined })) setElseAt({ tid: p.id, d }); }}><NeqIcon /></button>
                                 ) : null;
                                 const appSym = x ? (v === "missing" || v === "both" ? neqBtn : x.plan && hasElse ? elseBtn("app") : null) : null;
                                 const sheetSym = sc ? elseBtn("sheet") : null;
                                 // The pencil: an app plan with no sheet entry, for an Ishanga who has a sheet column.
                                 const pen = !!x && v === "missing" && sheetCols.has(p.id);
                                 const appChip = x ? (
-                                  <div className={`ch${look ? ` st-${look}` : ""} cp${chipPad({ pen, neq: !!appSym, state: !!look })}${chipInk(x.colour) !== CHIP_INK ? " dk" : ""}`}>
+                                  <div className={`ch${look ? ` st-${look}` : ""} cw${chipCols({ pen, neq: !!appSym, state: !!look })}${chipInk(x.colour) !== CHIP_INK ? " dk" : ""}`}>
                                     {pen && <span className="chp" role="img" aria-label="Planned in the app" title="Planned in the app">{pencil}</span>}
-                                    {first(x.label)}{x.place ? <small>{x.place}</small> : <small className="nopl">Place not set</small>}
+                                    <span className="chm">{first(x.label)}{x.place ? <small>{x.place}</small> : <small className="nopl">Place not set</small>}</span>
                                     {(appSym || look) && <span className="chig">{appSym}{stateIcon(look)}</span>}
                                   </div>
                                 ) : null;
@@ -975,9 +975,9 @@ export default function IshangaScheduling() {
                                 // editor, or the "From the sheet" strip). A drag across it still plans. Beside an app plan it has no state icon (the app chip has it).
                                 const shLook = x ? null : look;
                                 const sheetEl = sc ? (
-                                  <div className={`ch shc${shLook ? ` st-${shLook}` : ""} cp${chipPad({ pen: false, neq: !!sheetSym, state: !!shLook })}${chipInk(sc.colour) !== CHIP_INK ? " dk" : ""}`} style={{ ["--c" as string]: sc.colour, ["--ci" as string]: chipInk(sc.colour) } as React.CSSProperties}
+                                  <div className={`ch shc${shLook ? ` st-${shLook}` : ""} cw${chipCols({ pen: false, neq: !!sheetSym, state: !!shLook })}${chipInk(sc.colour) !== CHIP_INK ? " dk" : ""}`} style={{ ["--c" as string]: sc.colour, ["--ci" as string]: chipInk(sc.colour) } as React.CSSProperties}
                                     onClick={(e) => { e.stopPropagation(); if (sup.current) return; sheetTap(p, d); }}>
-                                    {first(sc.label)}{sc.place ? <small>{sc.place}</small> : se?.place_text.trim() ? <small aria-hidden="true">&nbsp;</small> : <small className="nopl">Place not set</small>}
+                                    <span className="chm">{first(sc.label)}{sc.place ? <small>{sc.place}</small> : se?.place_text.trim() ? <small aria-hidden="true">&nbsp;</small> : <small className="nopl">Place not set</small>}</span>
                                     {(sheetSym || shLook) && <span className="chig">{sheetSym}{stateIcon(shLook)}</span>}
                                   </div>
                                 ) : null;

@@ -2629,11 +2629,6 @@ html:has(.sch){scrollbar-gutter:stable}
 }
 
 /* Ishanga Calendar: "not in the sheet" shows only a "≠" in the chip's right padding, where the dot would be (16px button, glyph centred at right 6px). */
-.sch .igt .ch .chn>.igneqi{position:absolute;right:3.5px;top:calc(5px + (1.25em - 16px) / 2);display:flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:none;color:inherit;font-family:inherit;font-weight:700;font-size:13px;line-height:1;cursor:pointer}
-.sch .igt .ch .chn>.igneqi:hover{filter:none;background:rgba(20,35,59,.08)}
-.sch .igt .ch .chn>.igneqi:active{transform:none}
-.sch .igt .ch .chn>.igneqi:focus-visible{outline:2px solid var(--ac);outline-offset:0}
-@media(max-width:719px){.sch .igt .ch .chn>.igneqi{right:2.5px;top:calc(4px + (1.25em - 16px) / 2)}}
 
 /* Ishanga Calendar: the second line is always there. "Place not set" is quiet: the muted colour at about 55%.
    Chips stay light in dark mode, so on a chip the muted colour is the light-theme one (as for the accent). */
@@ -2775,8 +2770,7 @@ html:has(.sch){scrollbar-gutter:stable}
 /* ---------- Ishanga Calendar chips: filled in the programme colour, the state as one icon. These come last. ----------
    Every chip is filled in its label colour (--c, set per chip from the real label; a sheet text that matches no label keeps the neutral grey).
    Its text and icons are --ci, the label's text colour picked in code for at least 4.5:1 on that fill (chipInk), the same in light and dark mode.
-   Icons: one group top-right (.chig: the ≠ .igneqi first, the sheet says something else, then the state icon .chs: no request yet, request
-   received, confirmed; none when no request is expected), and the pencil alone top-left (.chp: planned in the app only). */
+   Layout: a three-column grid (see "chips as a grid" below): the pencil, the name and place, then the ≠ and the state icon. */
 .sch .igt td.c{padding:4px;height:49px;cursor:default}         /* 49px: 4px padding around a two-line chip */
 .sch .igt td.c.ck{cursor:pointer}
 .sch .igt td.c.ck:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
@@ -2791,18 +2785,9 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .igt .ch.dk{--mut:#9AABC4}                                 /* a dark fill (white text): the light muted colour */
 .sch .igt .ch + .ch{margin-top:3px}                            /* stacked chips in one cell */
 .sch .igt .ch .chi{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.sch .igt .ch>.chig{position:absolute;right:4px;top:4px;display:flex;align-items:center;gap:3px;height:15px;pointer-events:none}   /* ≠ then the state icon: never on top of each other */
-.sch .igt .ch .chig>.chs{display:block;flex:none;width:15px;height:15px;margin:0;pointer-events:none}
-.sch .igt .ch>.chp{position:absolute;left:4px;top:5px;width:11px;height:11px;display:block;opacity:.75;pointer-events:none}
-.sch .igt .ch .chig>.igneqi{position:relative;display:block;flex:none;width:auto;height:15px;pointer-events:auto;min-width:0;min-height:0;margin:0;padding:0;
-  border:0;border-radius:0;background:none;box-shadow:none;color:inherit;opacity:.7;font-family:inherit;font-size:12px;font-weight:400;line-height:15px;cursor:pointer}
-.sch .igt .ch .chig>.igneqi::after{content:"";position:absolute;inset:-4px -3px -4px -4px}   /* a larger hit area, inside the chip's corner */
-.sch .igt .ch .chig>.igneqi:active{transform:none}
-.sch .igt .ch .chig>.igneqi:focus-visible{outline:2px solid var(--ac);outline-offset:1px;opacity:1}
 /* hover: only on devices with hover, only on what a click acts on; a 1px outline in the chip's text colour, no layout shift */
 @media(hover:hover){
   .sch .igt td.ck .ch:hover{outline:1px solid currentColor;outline-offset:-1px}
-  .sch .igt .ch .chig>.igneqi:hover{opacity:1;filter:none;background:none}
 }
 @media not (hover:hover){.sch .igt .igplus{display:none}}       /* never a "+" on touch */
 @media(max-width:719px){
@@ -2816,7 +2801,6 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .igki{display:inline-flex;align-items:center;justify-content:center;flex:none;width:15px;height:15px;color:var(--ink)}
 .sch .igki .chi{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .sch .igki.pen .chi{width:11px;height:11px;opacity:.75}
-.sch .igkpop .igkne{display:inline-flex;justify-content:center;width:15px;color:var(--mut);font-weight:400}
 /* date column: "≠ N" the size of the "free" pill text, 4px apart */
 .sch .igt .dc .igfc{gap:4px}
 .sch .igt .dc .igdn{font-size:10.5px}
@@ -2835,7 +2819,6 @@ html:has(.sch){scrollbar-gutter:stable}
 /* The Filter overlay: the Requests screen's own (.mfs: a bottom sheet on phones); on desktop a popover under the button. */
 .sch .igflt .fsb{justify-content:flex-start;gap:7px;width:100%;min-height:36px;padding:6px 10px 6px 8px;border-radius:8px;font-size:13px}
 .sch .igflt .fsb .igki{color:currentColor}
-.sch .igflt .fsb .igki .igkne{width:auto;color:currentColor;font-size:14px;line-height:1}
 .sch .igflt .fsb .igfl1{flex:1;text-align:left}
 .sch .igflt .fsb .fcn{min-width:22px;padding:0 6px;border-radius:999px;background:var(--chip);color:var(--ink);font-size:11.5px;font-weight:600;line-height:18px;text-align:center}
 .sch .igflt .fsb:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
@@ -2937,24 +2920,40 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .icsback{min-height:40px;padding:0 16px;border:0;border-radius:10px;background:var(--ink);color:var(--card);font:inherit;font-weight:700;cursor:pointer}
 .sch .icsback:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 
-/* ---------- Ishanga Calendar chips: side padding from the icons shown (chipPad), and a minimum day column ----------
-   cp8 no icons, cp18 the pencil, cp22 one icon top-right, cp40 the ≠ and the state icon. Both sides get the same, so the text stays centred.
-   Later than every other chip padding rule (and as specific), so it wins in a differs cell (.igmk) and on phones too. */
-.sch .igt .ch.cp8{padding-left:8px;padding-right:8px}
-.sch .igt .ch.cp18{padding-left:18px;padding-right:18px}
-.sch .igt .ch.cp22{padding-left:22px;padding-right:22px}
-.sch .igt .ch.cp40{padding-left:40px;padding-right:40px}
-.sch .igt .ch .chn{width:100%}
-.sch .igt .ch .chn b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}   /* two lines, then … */
-.sch .igt .ch small{display:block;width:100%}
-/* The text never makes a column wider than its chip needs: a long name wraps (two lines, then …), a long place ends in …. */
-.sch .igt .ch .chn,.sch .igt .ch small{max-width:112px}
-@media(max-width:719px){.sch .igt .ch .chn,.sch .igt .ch small{max-width:96px}}
-/* Each Ishanga day column: the chip itself is at least 128px (112px on phones), so a chip with both icons keeps 48px (32px) of text.
-   The cell adds its 4px padding on each side and its 1px border. Wider than the screen, the grid scrolls inside .iggrid (overflow:auto),
-   with the header row and the date column sticky; the page itself never scrolls sideways. */
-.sch .igt td.c{min-width:calc(128px + 9px)}
-@media(max-width:719px){.sch .igt td.c{min-width:calc(112px + 9px)}}
+/* ---------- Ishanga Calendar chips as a grid: [pencil] [name and place] [≠ and state icon] ----------
+   The side columns are real grid columns (no absolute positioning), so the text can never run under an icon and the icons never overlap.
+   Their width comes from what the chip shows (chipCols, class cw<n>): both sides the same, so the text stays centred. */
+.sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{display:grid;grid-template-columns:var(--chip-left,0px) minmax(0,1fr) var(--chip-right,0px);
+  align-items:center;column-gap:0;padding:6px 6px;text-align:center}
+.sch .igt .ch.cw0{--chip-left:0px;--chip-right:0px}
+.sch .igt .ch.cw16{--chip-left:16px;--chip-right:16px}
+.sch .igt .ch.cw20{--chip-left:20px;--chip-right:20px}
+.sch .igt .ch.cw38{--chip-left:38px;--chip-right:38px}
+.sch .igt .ch>.chm{grid-column:2;grid-row:1;min-width:0;max-width:112px;width:100%;justify-self:center;display:flex;flex-direction:column;align-items:stretch;gap:1px}
+.sch .igt .ch>.chm .chn{display:block;width:100%;max-width:none}
+.sch .igt .ch>.chm .chn b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere;text-overflow:ellipsis}   /* two lines, then … */
+.sch .igt .ch>.chm small{display:block;width:100%;max-width:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}   /* one line, then … */
+/* icons line up with the name (first) line: top-aligned, 1px down */
+.sch .igt .ch>.chp{grid-column:1;grid-row:1;align-self:start;justify-self:start;display:block;width:11px;height:11px;margin-top:1px;opacity:.75;pointer-events:none}
+.sch .igt .ch>.chig{grid-column:3;grid-row:1;align-self:start;display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-end;gap:3px;margin-top:1px;min-width:0}
+.sch .igt .ch>.chig>.chs{display:block;flex:none;width:15px;height:15px;margin:0;pointer-events:none}
+.sch .igt .ch>.chig>.igneqi{all:unset;box-sizing:border-box;display:block;flex:none;width:12px;height:12px;margin-top:1.5px;color:inherit;cursor:pointer;border-radius:3px}
+.sch .igt .ch>.chig>.igneqi .neqi{display:block;width:12px;height:12px}
+.sch .igt .ch>.chig>.igneqi{position:relative}
+.sch .igt .ch>.chig>.igneqi::after{content:"";position:absolute;inset:-5px -3px -5px -5px}   /* a larger tap target, inside the chip */
+.sch .igt .ch>.chig>.igneqi:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+@media(hover:hover){.sch .igt .ch>.chig>.igneqi:hover .neqi path{opacity:1}}
+@media(max-width:719px){
+  .sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{padding:5px 4px}
+  .sch .igt .ch>.chm{max-width:96px}
+}
+/* the ≠ in the Key and the Filter: the same drawn mark */
+.sch .igki .neqi{display:block;width:12px;height:12px}
+/* Each Ishanga day column: wide enough that a chip with both icons keeps at least 52px of text on desktop (36px on phones):
+   text + both 38px side columns + the chip's padding + the cell's 4px padding each side and its 1px border. Wider than the screen,
+   the grid scrolls sideways inside .iggrid (overflow:auto) with the header row and the date column sticky; the page never scrolls sideways. */
+.sch .igt td.c{min-width:calc(52px + 2 * 38px + 2 * 6px + 9px)}
+@media(max-width:719px){.sch .igt td.c{min-width:calc(36px + 2 * 38px + 2 * 4px + 9px)}}
 
 /* ---------- Request-state icons (StateIcon: dashed ring, clock, solid disc with a tick), the same in the chips, the Key and the Filter ----------
    The tick is cut out in --chip-bg: the surface right behind the icon (the chip's fill, a toggle, the card). */

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, chipPad, CHIP_PADS, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, historyRange, historyRow, clockTime, HISTORY_CAP, canSyncRoles, safeBack, CALENDAR_PATH, syncStatus, SYNC_STALE_DAYS, takeRunFlag, runGuard, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, chipCols, CHIP_COLS, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, historyRange, historyRow, clockTime, HISTORY_CAP, canSyncRoles, safeBack, CALENDAR_PATH, syncStatus, SYNC_STALE_DAYS, takeRunFlag, runGuard, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -999,25 +999,38 @@ test("History rows: lower-case time, day-first ranges with a spaced en dash, and
   assert.equal(historyRow({ ...base, kind: "added", label: "" }).what, "Blank");
 });
 
-// ---------- Chip icons: one group top-right (≠ then the state icon), the pencil top-left, padding from what the chip shows ----------
-test("chip padding: from the icons shown, the same on both sides, and sheets.css has a rule for each", () => {
-  const p = (pen, neq, state) => chipPad({ pen, neq, state });
-  assert.equal(p(false, false, false), 8);    // no icons
-  assert.equal(p(false, false, true), 22);    // the state icon
-  assert.equal(p(false, true, false), 22);    // the ≠ only
-  assert.equal(p(false, true, true), 40);     // the ≠ and the state icon
-  assert.equal(p(true, false, false), 18);    // the pencil only
-  assert.equal(p(true, false, true), 22);     // the pencil and the state icon: the larger side
-  assert.equal(p(true, true, true), 40);      // all three
+// ---------- Chips as a grid: [pencil] [name and place] [≠ and state icon], side columns from what the chip shows ----------
+test("chip grid: side columns from the icons shown, the same on both sides, and sheets.css sets them for each", () => {
+  const c = (pen, neq, state) => chipCols({ pen, neq, state });
+  assert.equal(c(false, false, false), 0);    // no icon
+  assert.equal(c(false, false, true), 20);    // state icon only
+  assert.equal(c(false, true, false), 20);    // ≠ only
+  assert.equal(c(false, true, true), 38);     // ≠ and the state icon
+  assert.equal(c(true, false, false), 16);    // pencil only
+  assert.equal(c(true, false, true), 20);     // pencil and the state icon: the larger, both sides
+  assert.equal(c(true, true, true), 38);      // pencil, ≠ and the state icon
   const css = readFileSync(new URL("../app/scheduling/sheets.css", import.meta.url), "utf8");
-  for (const n of CHIP_PADS) assert.match(css, new RegExp(`\\.sch \\.igt \\.ch\\.cp${n}\\{padding-left:${n}px;padding-right:${n}px\\}`));
-  assert.match(css, /\.sch \.igt \.ch>\.chig\{position:absolute;right:4px;top:4px;display:flex;align-items:center;gap:3px/);
-  assert.match(css, /\.sch \.igt td\.c\{min-width:calc\(128px \+ 9px\)\}/);
-  assert.match(css, /@media\(max-width:719px\)\{\.sch \.igt td\.c\{min-width:calc\(112px \+ 9px\)\}\}/);
-  // the ≠ comes first in the group, then the state icon
+  for (const n of CHIP_COLS) assert.match(css, new RegExp(`\\.sch \\.igt \\.ch\\.cw${n}\\{--chip-left:${n}px;--chip-right:${n}px\\}`));
+  assert.match(css, /grid-template-columns:var\(--chip-left,0px\) minmax\(0,1fr\) var\(--chip-right,0px\)/);
+  assert.match(css, /\.sch \.igt \.ch>\.chp\{grid-column:1;grid-row:1;align-self:start/);
+  assert.match(css, /\.sch \.igt \.ch>\.chm\{grid-column:2;grid-row:1;min-width:0/);
+  assert.match(css, /\.sch \.igt \.ch>\.chig\{grid-column:3;grid-row:1;align-self:start;display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-end;gap:3px/);
+  // no icon is placed on top of the chip any more
+  assert.doesNotMatch(css, /\.ch>\.chig\{position:absolute|\.ch>\.chp\{position:absolute|\.chn>\.igneqi|\.ch\.cp\d+|\.ch\.dt\b/);
+  // the columns hold 52px of text with both icons (36px on phones)
+  assert.match(css, /\.sch \.igt td\.c\{min-width:calc\(52px \+ 2 \* 38px \+ 2 \* 6px \+ 9px\)\}/);
+  assert.match(css, /@media\(max-width:719px\)\{\.sch \.igt td\.c\{min-width:calc\(36px \+ 2 \* 38px \+ 2 \* 4px \+ 9px\)\}\}/);
+  // the desktop button size rule leaves the ≠ alone (it made the ≠ 28×36px and pushed it into the name)
+  const sched = readFileSync(new URL("../app/scheduling/scheduling.css", import.meta.url), "utf8");
+  assert.match(sched, /\.sch\.sch button:not\(\.sm\)[^{]*:not\(\.igneqi\)\{min-height:36px/);
+  // markup: the pencil, the text in the middle, then the ≠ and the state icon; the ≠ is drawn, not a font character
   const page = readFileSync(new URL("../app/scheduling/ishangas/page.tsx", import.meta.url), "utf8");
   assert.match(page, /<span className="chig">\{appSym\}\{stateIcon\(look\)\}<\/span>/);
   assert.match(page, /<span className="chig">\{sheetSym\}\{stateIcon\(shLook\)\}<\/span>/);
+  assert.match(page, /<span className="chm">\{first\(x\.label\)\}/);
+  assert.doesNotMatch(page, />≠<\/button>|>≠<\/b>/);
+  const ic = readFileSync(new URL("../app/scheduling/ishangas/StateIcon.tsx", import.meta.url), "utf8");
+  assert.match(ic, /export function NeqIcon\(\)[\s\S]*viewBox="0 0 12 12" width="12" height="12"[\s\S]*strokeWidth="1\.4"[\s\S]*opacity="0\.8"/);
 });
 
 // ---------- Request-state icons: one shared component everywhere (chips, Key, Filter) ----------

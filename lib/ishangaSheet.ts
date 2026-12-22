@@ -813,13 +813,14 @@ export function planOverlaps<P extends CalPlan, R extends CalReq>(cells: Map<str
 
 // ---------- Chip states: every chip is filled in its programme colour; one icon in the top-right corner shows the state ----------
 
-/** A chip's side padding from what it shows, so text never runs under an icon: the ≠ and the state icon sit in one group top-right
- *  (22px for one of them, 40px for both), the pencil alone top-left (18px), 8px with none. Both sides get the larger, so the text stays centred.
- *  The chip's class is `cp<n>`; sheets.css has a rule for each value in CHIP_PADS. */
-export const CHIP_PADS = [8, 18, 22, 40] as const;
-export function chipPad(o: { pen: boolean; neq: boolean; state: boolean }): (typeof CHIP_PADS)[number] {
-  const right = o.neq && o.state ? 40 : o.neq || o.state ? 22 : 8;
-  return Math.max(right, o.pen ? 18 : 8) as (typeof CHIP_PADS)[number];
+/** A chip is a three-column grid: [left: the pencil] [middle: the name and place] [right: the ≠ then the state icon]. The side columns' width
+ *  comes from what the chip shows: right 0px none, 20px one icon, 38px the ≠ and a state icon; left 16px with the pencil. Both columns get
+ *  the larger, so the text stays centred. Real columns: the text can never run under an icon. The chip's class is `cw<n>`; sheets.css sets
+ *  --chip-left and --chip-right for each value in CHIP_COLS. */
+export const CHIP_COLS = [0, 16, 20, 38] as const;
+export function chipCols(o: { pen: boolean; neq: boolean; state: boolean }): (typeof CHIP_COLS)[number] {
+  const right = o.neq && o.state ? 38 : o.neq || o.state ? 20 : 0;
+  return Math.max(right, o.pen ? 16 : 0) as (typeof CHIP_COLS)[number];
 }
 
 export type ChipState = "cf" | "rr" | "nq";
