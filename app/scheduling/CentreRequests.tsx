@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { RECENT_DAYS, REQUEST_COLS, afterFilter, greeting, ownsCentre, progTitle, viewFilter, type ListView } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import RequestPanel from "./RequestPanel";
 import RowCard, { type Row } from "./RowCard";
-import { useDetailScreen } from "./useDetailScreen";
 import { NotAvailable, useCentreChoice } from "./CentreChoice";
 
 /** How many requests one read brings. "Show more" reads the next ones. */
@@ -55,7 +55,7 @@ export default function CentreRequests() {
   const [error, setError] = useState<string | null>(null);
   const [sel1, setSel1] = useState("");
   const [wide, setWide] = useState(false);
-  const closeSel = useDetailScreen(wide ? "" : sel1, setSel1);
+  const [phone, setPhone] = useState(false);   // below 720px an open request is its own screen, in place of the list
   const [gone, setGone] = useState(false);   // a link to a request that is not one of the person's centres'
   const k = (c: string) => `${who}|${view}|${c}`;
 
@@ -123,7 +123,7 @@ export default function CentreRequests() {
   }, [ready, openId, cid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const f = () => setWide(window.innerWidth >= 1024);
+    const f = () => { setWide(window.innerWidth >= 1024); setPhone(window.matchMedia("(max-width:719px)").matches); };
     f(); window.addEventListener("resize", f);
     return () => window.removeEventListener("resize", f);
   }, []);
@@ -140,8 +140,52 @@ export default function CentreRequests() {
     return () => el?.classList.remove("mdp");
   }, [wide, all.length]);
 
-  const pick = (id: string) => { if (sel1 === id) { if (wide) setSel1(""); else closeSel(); } else setSel1(id); };
+  // Phone: opening a request adds ?open=<id> as a new history step, so the phone's Back button and the ‹ arrow both return to
+  // the list, and a reload keeps the request open. The list's scroll position is put back on return; ?view stays as it was.
+  const pushed = useRef(false);
+  const listY = useRef(0);
+  const addr = (id: string) => {
+    const u = new URL(window.location.href);
+    if (id) u.searchParams.set("open", id); else u.searchParams.delete("open");
+    return `${u.pathname}${u.search}${u.hash}`;
+  };
+  const openScreen = (id: string) => {
+    listY.current = window.scrollY;
+    done.current = id;   // already in the list: the ?open lookup above has nothing to do
+    try { window.history.pushState(null, "", addr(id)); pushed.current = true; } catch { /* the address is unchanged either way */ }
+    setSel1(id);
+  };
+  const closeScreen = () => {
+    if (pushed.current) { pushed.current = false; window.history.back(); return; }   // the address loses ?open; the effect below closes it
+    try { window.history.replaceState(null, "", addr("")); } catch { /* ignore */ }   // opened by a link or a reload
+    setSel1("");
+  };
+  useEffect(() => {
+    if (!phone || openId || !sel1) return;
+    pushed.current = false;   // Back (the browser's or the phone's) took ?open off the address
+    setSel1("");
+  }, [phone, openId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (id: string) => {
+    if (phone) { if (sel1 === id) closeScreen(); else openScreen(id); return; }
+    setSel1(sel1 === id ? "" : id);
+  };
   const selRow = all.find((x) => x.id === sel1) ?? null;
+  const screen = phone && !!selRow;
+  // While the request screen is open the list under it is hidden and the page does not scroll; on return it is where it was.
+  useEffect(() => {
+    if (!screen) return;
+    const root = document.querySelector(".sch") as HTMLElement | null;
+    const bar = document.querySelector(".sch .bar") as HTMLElement | null;
+    if (root && bar) root.style.setProperty("--barh", `${bar.offsetHeight}px`);
+    const html = document.documentElement, body = document.body;
+    const was = [html.style.overflow, body.style.overflow];
+    window.scrollTo({ top: 0, behavior: "instant" });   // the top bar scrolls with the page on a phone: bring it back above the screen
+    root?.classList.add("ccdo"); html.style.overflow = "hidden"; body.style.overflow = "hidden";
+    return () => {
+      root?.classList.remove("ccdo"); html.style.overflow = was[0]; body.style.overflow = was[1];
+      const y = listY.current; requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" }));
+    };
+  }, [screen]);
   const custom = customs.get(`${who}|${cid}`) ?? [];
   const ccState = (r: Row) => {
     const d = (r.details ?? {}) as { creativeName?: string };
@@ -177,8 +221,8 @@ export default function CentreRequests() {
       <div className="card rql ccv">
         <div className="rqlist nst">
           {all.map((r) => (
-            <RowCard key={r.id} r={r} staff={false} sel={sel1 === r.id} open={sel1 === r.id} onPick={() => pick(r.id)}>
-              {!wide && sel1 === r.id && <RequestPanel r={r} onChanged={() => reloadFor(r.city_id)} />}
+            <RowCard key={r.id} r={r} staff={false} sel={!phone && sel1 === r.id} open={!phone && sel1 === r.id} onPick={() => pick(r.id)}>
+              {!wide && !phone && sel1 === r.id && <RequestPanel r={r} onChanged={() => reloadFor(r.city_id)} />}
             </RowCard>
           ))}
           {pg?.more ? <div className="ccmore"><button type="button" className="o" disabled={busy === "more"} onClick={showMore}>{busy === "more" ? "Loading…" : "Show more"}</button></div> : null}
@@ -190,6 +234,19 @@ export default function CentreRequests() {
           </div>
         )}
       </div>
+      {/* Phone: the open request is a screen of its own, in place of the list. It is drawn at the page root, outside the list
+          (the list is a size container, and some phone browsers would place a fixed layer inside it relative to the list). */}
+      {screen && selRow && typeof document !== "undefined" && document.querySelector(".sch")
+        ? createPortal(
+          <div className="ccds" role="dialog" aria-modal="true" aria-label={progTitle(selRow.program_name, selRow as never)}>
+            <div className="rql"><div className="rqlist nst">
+              <RowCard r={selRow} staff={false} sel open onPick={closeScreen}>
+                <RequestPanel r={selRow} onChanged={() => reloadFor(selRow.city_id)} />
+              </RowCard>
+            </div></div>
+          </div>,
+          document.querySelector(".sch") as HTMLElement)
+        : null}
     </>
   );
 }

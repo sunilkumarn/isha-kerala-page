@@ -87,7 +87,7 @@ test("lists: only the chosen centre, filtered in the query; no centre headings a
 
 test("requests: one list, no Overview, stage tabs or counters; 30 a page per centre, cached; same card and detail", () => {
   assert.match(home, /if \(isCentreOnly\(me\)\) return <CentreRequests \/>;\s*return <Home \/>;/);
-  assert.doesNotMatch(list, /role="tablist"|createPortal|className="kpi|STG/);
+  assert.doesNotMatch(list, /role="tablist"|className="kpi|STG/);   // (createPortal is now used once: the phone request screen)
   assert.match(list, /export const CENTRE_PAGE = 30;/);
   assert.match(list, /\.eq\("city_id", cid\)\s*\.not\("status", "in", "\(Archived,Central\)"\)/);
   assert.match(list, /pages\.has\(`\$\{who\}\|\$\{view\}\|\$\{cid\}`\) \? \[\] : \[fetchFirst\(cid, view\)\]/);

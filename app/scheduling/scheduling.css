@@ -196,6 +196,18 @@
 .sch.cco .ccv .rqlist .rq.cmp:first-child{margin-top:0}
 /* The open request on a phone: the program is the header (no centre line for this role), as large as the centre line was. */
 @media(max-width:719px){.sch.cco .rqlist .rq.cmp.sel>.top .mid.nocen>.prog .pb{font-size:18px;font-weight:700!important;line-height:1.25}}
+/* Phone: an open request is its own screen in place of the list. Fixed under the top bar, the page's own solid background,
+   its own scroll; the list under it is hidden (it keeps its place, so its scroll position comes back) and the top bar,
+   with the centre picker's list, stays above it. Sheets and dialogs opened from the request sit above its content. */
+@media(max-width:719px){
+  .sch.cco .ccds{position:fixed;left:0;right:0;top:var(--barh,0px);bottom:0;z-index:20;background:var(--bg);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .sch.cco .ccds .rql{display:block;margin:0;padding:0;border:0;background:transparent;box-shadow:none;overflow:visible}
+  .sch.cco .ccds .rqlist{container-type:normal;border:0;padding:0}
+  .sch.cco .ccds .rql .rq.cmp.sel{position:static!important;inset:auto;z-index:auto;overflow:visible;min-height:100%;background:var(--bg)!important}
+  .sch.cco .ccds .rq.cmp.sel>.rq.pdp{padding:0 12px 24px!important}
+  .sch.cco.ccdo>.w{visibility:hidden}
+  .sch.cco.ccdo .bar{z-index:30}
+}
 /* "3 creatives ready": a quiet accent line under the status text. The status itself is unchanged. */
 .sch .ccrdy{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--ac);white-space:nowrap;flex-basis:100%}
 .sch .ccrdy .ic{width:13px;height:13px}

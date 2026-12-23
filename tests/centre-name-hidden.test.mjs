@@ -53,7 +53,7 @@ test("one shared row and header: RowCard and RequestPanel decide with the one ro
   assert.doesNotMatch(card, /showCentre \|\| open/);
   assert.match(panel, /const cco = isCentreOnly\(me\);/);
   assert.match(panel, /<b>\{progTitle\(prog, r as never\)\}\{cco && !creative \? "" : ` · \$\{creative \? creativeCentre\(r\) : centreLabel\(r\)\}`\}<\/b>/);
-  assert.match(list, /<RowCard key=\{r\.id\} r=\{r\} staff=\{false\} sel=\{sel1 === r\.id\} open=\{sel1 === r\.id\}/);   // no showCentre
+  assert.match(list, /<RowCard key=\{r\.id\} r=\{r\} staff=\{false\} sel=\{!phone && sel1 === r\.id\} open=\{!phone && sel1 === r\.id\} onPick/);   // no showCentre
 });
 
 test("forms and the Requests heading do not name the centre for this role", () => {
