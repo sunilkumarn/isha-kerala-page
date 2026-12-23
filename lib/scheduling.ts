@@ -336,6 +336,28 @@ export function readyCreatives(r: { status: string; start_date: string | null; e
   return (r.creative_links ?? []).filter((l) => !!l && /^https?:\/\//i.test(String(l.url ?? "")));
 }
 
+/** The centre coordinator's Requests list has two views. "Upcoming and recent": programs that end today or later, or ended in the last
+ *  RECENT_DAYS days, and every request without a date. "Past": programs that ended before that. A program ends on its end_date, or on its
+ *  start_date when it has no end_date (a one-day program). Cancelled requests follow the same rule. Change the window here only. */
+export const RECENT_DAYS = 14;
+export type ListView = "current" | "past";
+/** The first day that is still "recent": a program ending on this day or later is in the current view. */
+export const recentFrom = (today: string) => isoAddDays(today, -RECENT_DAYS);
+/** The view's date rule, as a database filter (the body of a PostgREST or=(…)). The rows are filtered in the query, never on the screen. */
+export function viewFilter(view: ListView, today: string): string {
+  const c = recentFrom(today);
+  return view === "past"
+    ? `end_date.lt.${c},and(end_date.is.null,start_date.lt.${c})`
+    : `end_date.gte.${c},and(end_date.is.null,start_date.gte.${c}),start_date.is.null`;
+}
+/** Both views are newest first: by start date (undated requests first), then id. The next page starts after the last row shown
+ *  (keyset paging), so a page never counts through the rows before it. */
+export function afterFilter(last: { start_date: string | null; id: string }): string {
+  return last.start_date
+    ? `start_date.lt.${last.start_date},and(start_date.eq.${last.start_date},id.lt.${last.id})`
+    : `start_date.not.is.null,and(start_date.is.null,id.lt.${last.id})`;
+}
+
 /** A contact as the Contacts pages read it. */
 export type ContactRow = { id: string; name: string; phone: string | null; city_id: string; is_center_specific: boolean | null; place: string | null };
 export const CONTACT_DEFAULT = "Centre default";

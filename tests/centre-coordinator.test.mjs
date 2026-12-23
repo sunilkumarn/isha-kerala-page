@@ -91,7 +91,7 @@ test("centre filter: grouped under All with several centres, no headings with on
   assert.equal(groupedByCentre("c1", MINE), false);
   assert.equal(groupedByCentre("all", MINE.slice(0, 1)), false);
   assert.deepEqual(countByCentre([{ city_id: "c1" }, { city_id: "c2" }, { city_id: "c1" }]), { c1: 2, c2: 1 });
-  assert.match(choice, /cached\(`cc-count-\$\{t\}-\$\{list\.join\(","\)\}`, \(\) => readCounts\(t, list\), 30 \* 60 \* 1000\)/);
+  assert.match(choice, /cached\(`cc-count-\$\{t\}-\$\{t === "requests" \? todayIst\(\) \+ "-" : ""\}\$\{list\.join\(","\)\}`, \(\) => readCounts\(t, list\), 30 \* 60 \* 1000\)/);
   assert.match(choice, /from\("requests"\)\.select\("city_id"\)\.in\("city_id", ids\)/);
   for (const [s, unit] of [[list, "request"], [venues, "venue"], [contacts, "number"]]) {
     assert.match(s, new RegExp(`<CentreHead name=\\{[^}]+\\} n=\\{[^}]*\\} unit="${unit}" />`));
@@ -107,9 +107,9 @@ test("requests: one list, no Overview, stage tabs or counters; 30 a page per cen
   assert.match(home, /if \(isCentreOnly\(me\)\) return <CentreRequests \/>;\s*return <Home \/>;/);
   assert.doesNotMatch(list, /role="tablist"|createPortal|className="kpi|STG/);
   assert.match(list, /export const CENTRE_PAGE = 30;/);
-  assert.match(list, /\.eq\("city_id", cid\)\s*\.not\("status", "in", "\(Archived,Central\)"\)\s*\.order\("created_at", \{ ascending: false \}\)/);
-  assert.match(list, /const todo = list\.filter\(\(c\) => !pages\.has\(`\$\{who\}\|\$\{c\}`\)\);/);
-  assert.match(list, /readPage\(cid, pg\.rows\.length, pg\.rows\.length \+ CENTRE_PAGE - 1\)/);
+  assert.match(list, /\.eq\("city_id", cid\)\s*\.not\("status", "in", "\(Archived,Central\)"\)/);
+  assert.match(list, /const todo = list\.filter\(\(c\) => !pages\.has\(`\$\{who\}\|\$\{view\}\|\$\{c\}`\)\);/);
+  assert.match(list, /readPage\(cid, view, CENTRE_PAGE, pg\.rows\[pg\.rows\.length - 1\]\)/);
   assert.match(list, /<RowCard key=\{r\.id\} r=\{r\} staff=\{false\}/);
   assert.match(list, /<RequestPanel r=\{r\} onChanged=/);
   assert.match(home, /import RowCard, \{ MON, ago, ymd, type Row \} from "\.\/RowCard";/);

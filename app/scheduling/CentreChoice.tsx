@@ -4,7 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { supabase } from "@/lib/supabase";
 import { cached, invalidate } from "@/lib/refcache";
 import { Ic } from "./Icons";
-import { centreParam, contactCells, countByCentre, resolveCentre, type ContactRow, type MyCentre } from "@/lib/scheduling";
+import { centreParam, contactCells, countByCentre, resolveCentre, viewFilter, type ContactRow, type MyCentre } from "@/lib/scheduling";
+
+const todayIst = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
 
 /** Which list a count is for. */
 export type CentreTab = "requests" | "venues" | "contacts";
@@ -28,7 +30,8 @@ export const tabOf = (path: string): CentreTab | null => (path === "/scheduling"
 async function readCounts(tab: CentreTab, ids: string[]): Promise<Record<string, number>> {
   if (!ids.length) return {};
   if (tab === "requests") {
-    const r = await supabase.from("requests").select("city_id").in("city_id", ids).not("status", "in", "(Archived,Central)").limit(5000);
+    // Counted for the default view (upcoming and recent), the one the person sees first; filtered in the query like the list.
+    const r = await supabase.from("requests").select("city_id").in("city_id", ids).not("status", "in", "(Archived,Central)").or(viewFilter("current", todayIst())).limit(5000);
     if (r.error) throw new Error(r.error.message);
     return countByCentre((r.data ?? []) as { city_id: string }[]);
   }
@@ -95,7 +98,7 @@ export function CentreChoiceProvider({ ids, pathname, children }: { ids: string[
   const load = useCallback((t: CentreTab) => {
     if (mine.length < 2) return;
     const list = mine.map((m) => m.id);
-    cached(`cc-count-${t}-${list.join(",")}`, () => readCounts(t, list), 30 * 60 * 1000)
+    cached(`cc-count-${t}-${t === "requests" ? todayIst() + "-" : ""}${list.join(",")}`, () => readCounts(t, list), 30 * 60 * 1000)
       .then((c) => setCounts((o) => ({ ...o, [t]: c })), () => { /* the chips show without counts */ });
   }, [mine]);
   useEffect(() => { if (tab) load(tab); }, [tab, load]);
