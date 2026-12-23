@@ -53,7 +53,16 @@ const ymd = (d: string) => d.split("-").map(Number) as [number, number, number];
 const dayCount = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
 const DASH = " – ";
 
-/** A date range. "range": ജനുവരി 20 – 26, 2027 / 20 – 26 January 2027. "words": 20 മുതൽ 26 വരെ / 20 to 26 January. */
+/**
+ * How the Date range tag reads, in one place: change a phrase's order here and every message follows. Always the month and year, no weekday.
+ * {d1} {M1} {y1} = the first day, its month and year; {d2} {M2} {y2} = the last day.
+ */
+export const DATE_PHRASES: Record<Lang, { single: string; sameMonth: string; sameYear: string; otherYear: string }> = {
+  Malayalam: { single: "{y1} {M1} {d1}", sameMonth: "{y1} {M1} {d1} മുതൽ {d2} വരെ", sameYear: "{y1} {M1} {d1} മുതൽ {M2} {d2} വരെ", otherYear: "{y1} {M1} {d1} മുതൽ {y2} {M2} {d2} വരെ" },
+  English: { single: "{d1} {M1} {y1}", sameMonth: "{d1} to {d2} {M1} {y1}", sameYear: "{d1} {M1} to {d2} {M2} {y1}", otherYear: "{d1} {M1} {y1} to {d2} {M2} {y2}" },
+};
+
+/** A date range. "words" (the tag's default): DATE_PHRASES. "range", as in a pasted message: ജനുവരി 20 – 26, 2027 / 20 – 26 January 2027. */
 export function dateRange(start: string | null, end: string | null, lang: Lang, style: "range" | "words" = "words"): string {
   if (!start) return "";
   const [y1, m1, d1] = ymd(start);
@@ -61,13 +70,16 @@ export function dateRange(start: string | null, end: string | null, lang: Lang, 
   const M1 = monthName(m1, lang), M2 = monthName(m2, lang);
   const single = y1 === y2 && m1 === m2 && d1 === d2;
   const sameMonth = y1 === y2 && m1 === m2;
+  if (style === "words") {
+    const p = DATE_PHRASES[lang];
+    const v: Record<string, string> = { d1: String(d1), M1, y1: String(y1), d2: String(d2), M2, y2: String(y2) };
+    return (single ? p.single : sameMonth ? p.sameMonth : y1 === y2 ? p.sameYear : p.otherYear).replace(/\{(\w+)\}/g, (_m, k: string) => v[k]);
+  }
   if (lang === "Malayalam") {
-    if (style === "words") return single ? `${M1} ${d1}` : sameMonth ? `${d1} മുതൽ ${d2} വരെ` : `${M1} ${d1} മുതൽ ${M2} ${d2} വരെ`;
     if (single) return `${M1} ${d1}, ${y1}`;
     if (sameMonth) return `${M1} ${d1}${DASH}${d2}, ${y1}`;
     return y1 === y2 ? `${M1} ${d1}${DASH}${M2} ${d2}, ${y1}` : `${M1} ${d1}, ${y1}${DASH}${M2} ${d2}, ${y2}`;
   }
-  if (style === "words") return single ? `${d1} ${M1}` : sameMonth ? `${d1} to ${d2} ${M1}` : `${d1} ${M1} to ${d2} ${M2}`;
   if (single) return `${d1} ${M1} ${y1}`;
   if (sameMonth) return `${d1}${DASH}${d2} ${M1} ${y1}`;
   return y1 === y2 ? `${d1} ${M1}${DASH}${d2} ${M2} ${y1}` : `${d1} ${M1} ${y1}${DASH}${d2} ${M2} ${y2}`;

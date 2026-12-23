@@ -53,15 +53,34 @@ test("number to words, and the duration in words", () => {
   assert.equal(durationWords(4, "English"), "four days");
 });
 
-test("date ranges: same month and across months, both styles, both languages", () => {
-  assert.equal(dateRange("2027-01-14", "2027-01-20", "Malayalam"), "14 മുതൽ 20 വരെ");
-  assert.equal(dateRange("2027-01-30", "2027-02-05", "Malayalam"), "ജനുവരി 30 മുതൽ ഫെബ്രുവരി 5 വരെ");
-  assert.equal(dateRange("2027-01-14", "2027-01-20", "English"), "14 to 20 January");
-  assert.equal(dateRange("2027-01-30", "2027-02-05", "English"), "30 January to 5 February");
+test("date ranges always carry the month and year: all four cases in both languages, and the pasted range style", () => {
+  const ml = (a, b) => dateRange(a, b, "Malayalam"), en = (a, b) => dateRange(a, b, "English");
+  assert.equal(ml("2027-02-03", "2027-02-09"), "2027 ഫെബ്രുവരി 3 മുതൽ 9 വരെ");
+  assert.equal(ml("2027-01-28", "2027-02-03"), "2027 ജനുവരി 28 മുതൽ ഫെബ്രുവരി 3 വരെ");
+  assert.equal(ml("2026-12-28", "2027-01-03"), "2026 ഡിസംബർ 28 മുതൽ 2027 ജനുവരി 3 വരെ");
+  assert.equal(ml("2027-02-03", "2027-02-03"), "2027 ഫെബ്രുവരി 3");
+  assert.equal(en("2027-02-03", "2027-02-09"), "3 to 9 February 2027");
+  assert.equal(en("2027-01-28", "2027-02-03"), "28 January to 3 February 2027");
+  assert.equal(en("2026-12-28", "2027-01-03"), "28 December 2026 to 3 January 2027");
+  assert.equal(en("2027-02-03", "2027-02-03"), "3 February 2027");
+  // a leap year: 29 February exists in 2028
+  assert.equal(ml("2028-02-26", "2028-03-03"), "2028 ഫെബ്രുവരി 26 മുതൽ മാർച്ച് 3 വരെ");
+  assert.equal(en("2028-02-29", "2028-02-29"), "29 February 2028");
+  assert.equal(fillMessage("{duration}", ctx({ start: "2028-02-26", end: "2028-03-03" }), "English").text, "seven days");
+  // the pasted message's own style is unchanged
   assert.equal(dateRange("2027-01-20", "2027-01-26", "Malayalam", "range"), "ജനുവരി 20 – 26, 2027");
-  assert.equal(dateRange("2027-01-30", "2027-02-05", "Malayalam", "range"), "ജനുവരി 30 – ഫെബ്രുവരി 5, 2027");
   assert.equal(dateRange("2026-12-30", "2027-01-02", "English", "range"), "30 December 2026 – 2 January 2027");
-  assert.equal(dateRange("2027-01-20", "2027-01-20", "English", "range"), "20 January 2027");
+});
+
+test("the Date range tag never renders without a month and a year", () => {
+  const MONTH = /January|February|March|April|May|June|July|August|September|October|November|December|ജനുവരി|ഫെബ്രുവരി|മാർച്ച്|ഏപ്രിൽ|മേയ്|ജൂൺ|ജൂലൈ|ഓഗസ്റ്റ്|സെപ്റ്റംബർ|ഒക്ടോബർ|നവംബർ|ഡിസംബർ/;
+  const pairs = [["2027-02-03", "2027-02-09"], ["2027-01-28", "2027-02-03"], ["2026-12-28", "2027-01-03"], ["2027-02-03", "2027-02-03"], ["2027-02-03", null], ["2028-02-29", "2028-03-01"]];
+  for (const lang of ["Malayalam", "English"]) for (const p of ["", ":range"]) for (const [a, b] of pairs) {
+    const t = fillMessage(`{dates${p}}`, ctx({ start: a, end: b }), lang).text;
+    assert.match(t, MONTH, `${lang} ${p} ${a} ${b}: ${t}`);
+    assert.match(t, /\b20\d\d\b/, `${lang} ${p} ${a} ${b}: ${t}`);
+  }
+  assert.match(src("lib/messageTags.ts"), /export const DATE_PHRASES: Record<Lang, \{ single: string; sameMonth: string; sameYear: string; otherYear: string \}> = \{/);
 });
 
 test("an optional line is left out when its tag is empty and shown when it has a value", () => {
@@ -154,7 +173,7 @@ test("Messages screen: one store, Save writes once, no autosave", () => {
 });
 
 test("marked text no sample request has is still recognised by its shape", () => {
-  assert.equal(fromMarked("#14 to 20 January#", [SAMPLE], "English"), "{dates}");
+  assert.equal(fromMarked("#14 to 20 January 2027#", [SAMPLE], "English"), "{dates}");
   assert.equal(fromMarked("#March#", [SAMPLE], "English"), "{month}");
   assert.equal(fromMarked("#isha.co/kollam#", [SAMPLE], "English"), "{link}");
   assert.equal(fromMarked("#98765 43210#", [SAMPLE], "English"), "{contacts}");
@@ -211,11 +230,11 @@ test("the earlier Malayalam Inner Engineering message loads with no problem and 
   const f = fillMessage(OLD_ML, OLD_CTX, "Malayalam");
   assert.equal(f.ready, true);
   assert.match(f.text, /^കോഴിക്കോട് · /);                 // the Malayalam centre name, not Kozhikode
-  assert.match(f.text, /📅 3 മുതൽ 9 വരെ\n/);               // the Malayalam date form, no weekdays
+  assert.match(f.text, /📅 2027 ഫെബ്രുവരി 3 മുതൽ 9 വരെ\n/);   // the Malayalam date form with month and year, no weekdays
   assert.match(f.text, /📍 ടൗൺ ഹാൾ, മെയിൻ റോഡ്, കോഴിക്കോട്\n/);
   assert.match(f.text, /🗺 https:\/\/maps\.app\.goo\.gl\/x\n/);
   assert.match(f.text, /👉 isha\.co\/kozhikode$/);           // {url} is the short link
-  assert.equal(fillMessage("{date}", OLD_CTX, "English").text, "3 to 9 February");
+  assert.equal(fillMessage("{date}", OLD_CTX, "English").text, "3 to 9 February 2027");
   assert.equal(fillMessage("{centre}", OLD_CTX, "English").text, "Kozhikode");
 });
 
