@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { canTemplates } from "@/lib/scheduling";
 import {
-  LANGS, SAMPLE, TAGS, TAG_CHOICES, dateRange, fillMessage, fromMarked, langOf, messageContext, pieces, problems, programKey, tagsInUse, tokenOf,
+  LANGS, SAMPLE, TAGS, TAG_CHOICES, dateRange, fillMessage, fromMarked, langOf, messageContext, normalizeBody, pieces, problems, programKey, tagsInUse, tokenOf,
   variantFor, type MsgCtx, type MsgRequest, type Variant,
 } from "@/lib/messageTags";
 import { useMe } from "../../MeContext";
@@ -100,10 +100,10 @@ function Editor({ body, lang, samples, onChange }: { body: string; lang: string;
       span.dataset.tok = tokenOf(type, param, !!def.optional);
       menu.range.deleteContents(); menu.range.insertNode(span);
     } else if (menu.chip) {
-      const old = menu.chip.dataset.tok ?? "";
-      const text = /^\{unknown:/.test(old) ? decodeURIComponent(old.slice(9, -1)) : "";
+      const prev = menu.chip.dataset.tok ?? "";
+      const text = /^\{unknown:/.test(prev) ? decodeURIComponent(prev.slice(9, -1)) : "";
       const param = def.params && text ? def.params(text)[0] : undefined;
-      menu.chip.dataset.tok = tokenOf(type, param, old.endsWith("?}") || !!def.optional);
+      menu.chip.dataset.tok = tokenOf(type, param, prev.endsWith("?}") || !!def.optional);
     }
     setMenu(null); commit(serialize(el.current), true);
   };
@@ -157,6 +157,7 @@ function MessagesInner() {
   const [busy, setBusy] = useState(false);
   const [reqs, setReqs] = useState<(MsgRequest & { id: string })[]>([]);
   const [sampleId, setSampleId] = useState("");
+  const [converted, setConverted] = useState(0);
 
   const load = useCallback(async () => {
     const [t, p, v] = await Promise.all([
@@ -166,7 +167,13 @@ function MessagesInner() {
     ]);
     const err = t.error ?? p.error ?? v.error;
     if (err) setMsg(err.message);
-    setRows((t.data ?? []) as Row[]);
+    const got = (t.data ?? []) as Row[];
+    setRows(got);
+    // Messages written with the earlier placeholder names ({url}, {centre}, {date}, ...) open with today's tags; Save keeps them.
+    const conv: Record<string, string> = {};
+    got.forEach((r) => { const b = normalizeBody(r.body ?? ""); if (b !== (r.body ?? "")) conv[keyOf(r.program_name, r.label_id, langOf(r.language))] = b; });
+    setConverted(Object.keys(conv).length);
+    setDrafts((d) => ({ ...conv, ...d }));
     setPrograms(((p.data ?? []) as { name: string }[]).map((x) => x.name));
     setVariants((v.data ?? []) as Variant[]);
   }, []);
@@ -223,7 +230,7 @@ function MessagesInner() {
     const { error } = await supabase.rpc("save_message_variants", { p_items: dirty.map((i) => ({ id: i.id, program_name: i.program, label_id: i.label, language: i.language, body: bodyOf(i), active: true })) });
     setBusy(false);
     if (error) return setMsg(error.message);
-    setDrafts({}); setExtra([]); setMsg("Saved."); void load();
+    setDrafts({}); setExtra([]); setConverted(0); setMsg("Saved."); void load();
   };
   const add = () => {
     if (!adding?.program) return;
@@ -241,6 +248,7 @@ function MessagesInner() {
         <button type="button" disabled={busy || !dirty.length} onClick={save}>{busy ? "Saving…" : "Save"}</button>
       </div>
       {msg && <div className="sub" role="status">{msg}</div>}
+      {converted > 0 && dirty.length > 0 && <div className="sub" role="note">{converted === 1 ? "One message was" : `${converted} messages were`} updated to the current tag names. Save to keep the change.</div>}
       <div className="msgg">
         <nav className="msgl" aria-label="Messages">
           <label className="msgpk"><span className="sub">Message</span>
@@ -277,7 +285,7 @@ function MessagesInner() {
               <div className="msgch"><b>{cur.program}</b><span className="sub">{vName(cur.label)} · {cur.language}</span></div>
               <Editor body={body} lang={cur.language} samples={samples} onChange={(b) => setDrafts((d) => ({ ...d, [cur.key]: b }))} />
               <div className="sub msghint">Paste the message with each detail between # marks (for example #January#): it becomes a tag. Or select text and choose “Make this a tag”.</div>
-              <div className="sub msgiu">Tags in use: {tagsInUse(body).map((t) => TAGS[t]?.label ?? t).join(" · ") || "none"}</div>
+              <div className="sub msgiu">Tags in use: {tagsInUse(body).length ? tagsInUse(body).map((t) => <span key={t} className={`mtag${TAGS[t] ? "" : " bad"}`}>{TAGS[t]?.label ?? `{${t}}`}</span>) : "none"}</div>
               {probs.length > 0 && <ul className="msgpb" role="alert">{probs.map((p) => <li key={p}>{p}</li>)}</ul>}
               {cur.by && <div className="sub">Last saved by {cur.by}{cur.at ? ` · ${new Date(cur.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}</div>}
             </section>

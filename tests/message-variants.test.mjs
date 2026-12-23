@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   SAMPLE, TAGS, dateRange, durationWords, fillMessage, fromMarked, languagesFor, monthName, numberWord, problems, resolveTemplate,
-  tagsInUse, timeSlots, variantFor,
+  tagsInUse, timeSlots, variantFor, normalizeBody, ALIASES, TAG_CHOICES,
 } from "../lib/messageTags.ts";
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -165,7 +165,7 @@ test("problems: unknown tags and # marks without a partner are flagged before sa
   assert.equal(problems(fromMarked("Hello #something odd#", [SAMPLE], "English")).length, 1);
   assert.match(problems("A lone # mark")[0], /# mark without its closing #/);
   assert.deepEqual(problems("{month} {nosuch}").length, 1);
-  assert.ok(Object.values(TAGS).filter((t) => !t.legacy).length >= 9);
+  assert.ok(Object.keys(TAGS).length >= 9);
 });
 
 test("names, never emails: who saved a message is a name set by the database", () => {
@@ -183,4 +183,56 @@ test("sql/177: no new tables, existing messages kept, safe to run twice", () => 
   assert.match(sql, /if not exists \(select 1 from public\.message_templates m\s+where m\.name = 'From creative sharing messages \| '/);
   assert.match(sql, /create unique index if not exists message_templates_one_active/);
   assert.doesNotMatch(sql, /\bdrop table\b|\bdelete from\b/i);
+});
+
+// Placeholders of the earlier templates are today's tags under another name.
+const OLD_ML = "{centre} · ഇന്നർ എഞ്ചിനീയറിംഗ്\n📅 {date}\n⏰ {time}\n📍 {venue}\n🗺 {map}\n📞 {contact}\n👉 {url}";
+const OLD_CTX = ctx({ centre: "Kozhikode", centreMl: "കോഴിക്കോട്", start: "2027-02-03", end: "2027-02-09", venue: "Town Hall", venueMl: "ടൗൺ ഹാൾ",
+  address: "Main Road, Kozhikode", addressMl: "മെയിൻ റോഡ്, കോഴിക്കോട്", map: "https://maps.app.goo.gl/x", link: "https://isha.co/kozhikode" });
+
+test("each earlier placeholder name reads as today's tag", () => {
+  assert.equal(normalizeBody("{centre}"), "{centre_name}");
+  assert.equal(normalizeBody("{date}"), "{dates}");
+  assert.equal(normalizeBody("{contact}"), "{contacts}");
+  assert.equal(normalizeBody("{url}"), "{link}");
+  assert.equal(normalizeBody("{time}"), "{times}");
+  assert.equal(normalizeBody("a {programs}{schedule} b"), "a  b");    // never had a value: left out
+  assert.equal(normalizeBody("{venue} {map} {days} {program} {fee} {pincode} {language}"), "{venue} {map} {days} {program} {fee} {pincode} {language}");
+  for (const t of Object.values(ALIASES).filter(Boolean)) assert.ok(TAGS[t], t);
+  assert.equal(TAGS.map.label, "Map link");
+  assert.equal(TAGS.venue.label, "Venue");
+});
+
+test("the earlier Malayalam Inner Engineering message loads with no problem and no old wording", () => {
+  assert.deepEqual(problems(OLD_ML), []);
+  const labels = tagsInUse(OLD_ML).map((t) => TAGS[t].label);
+  assert.deepEqual(labels, ["Centre name", "Date range", "Time slots", "Venue", "Map link", "Contacts", "Link"]);
+  for (const l of [...labels, ...TAG_CHOICES.map((c) => c.label)]) assert.doesNotMatch(l, /old|legacy/i);
+  const f = fillMessage(OLD_ML, OLD_CTX, "Malayalam");
+  assert.equal(f.ready, true);
+  assert.match(f.text, /^കോഴിക്കോട് · /);                 // the Malayalam centre name, not Kozhikode
+  assert.match(f.text, /📅 3 മുതൽ 9 വരെ\n/);               // the Malayalam date form, no weekdays
+  assert.match(f.text, /📍 ടൗൺ ഹാൾ, മെയിൻ റോഡ്, കോഴിക്കോട്\n/);
+  assert.match(f.text, /🗺 https:\/\/maps\.app\.goo\.gl\/x\n/);
+  assert.match(f.text, /👉 isha\.co\/kozhikode$/);           // {url} is the short link
+  assert.equal(fillMessage("{date}", OLD_CTX, "English").text, "3 to 9 February");
+  assert.equal(fillMessage("{centre}", OLD_CTX, "English").text, "Kozhikode");
+});
+
+test("a link that is there is shown; a gap only when it is truly missing; a truly unknown tag still errors", () => {
+  assert.equal(fillMessage("👉 {url}", OLD_CTX, "Malayalam", "__").text, "👉 isha.co/kozhikode");
+  const none = fillMessage("👉 {url}", ctx({ link: "" }), "Malayalam", "__");
+  assert.equal(none.text, "👉 __");
+  assert.deepEqual(none.missing, ["Link"]);
+  assert.match(problems("{nosuch}")[0], /unknown tag \{nosuch\}/);
+  assert.equal(fillMessage("{nosuch}", SAMPLE, "English").ready, false);
+});
+
+test("load → Save → load keeps the same text", () => {
+  const loaded = normalizeBody(OLD_ML);            // what the screen shows and Save stores
+  assert.equal(normalizeBody(loaded), loaded);     // loading the saved body changes nothing more
+  assert.equal(fillMessage(loaded, OLD_CTX, "Malayalam").text, fillMessage(OLD_ML, OLD_CTX, "Malayalam").text);
+  assert.match(page, /got\.forEach\(\(r\) => \{ const b = normalizeBody\(r\.body \?\? ""\); if \(b !== \(r\.body \?\? ""\)\) conv\[/);
+  assert.match(page, /setDrafts\(\(d\) => \(\{ \.\.\.conv, \.\.\.d \}\)\)/);   // converted bodies are unsaved changes, kept by Save
+  assert.doesNotMatch(page, /\(old\)|legacy/i);
 });

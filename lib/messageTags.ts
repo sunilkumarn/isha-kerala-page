@@ -134,17 +134,18 @@ export function sundayIn(start: string | null, end: string | null, lang: Lang): 
 }
 
 const stripUrl = (u: string) => u.trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
-const fmtLongEn = (d: string) => {
-  const [y, m, dd] = ymd(d);
-  return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]}, ${dd} ${MONTHS.English[m - 1].slice(0, 3)} ${y}`;
-};
+
+/** The venue in the message's language: its name and address (the address alone when it already starts with the name). */
+function venueLine(c: MsgCtx, lang: Lang): string {
+  const n = (lang === "Malayalam" ? c.venueMl : c.venue).trim(), a = (lang === "Malayalam" ? c.addressMl : c.address).trim();
+  return !a ? n : !n || a.startsWith(n) ? a : `${n}, ${a}`;
+}
 
 export type TagType = {
   label: string;                                   // shown in the menu and on the chip
   render: (ctx: MsgCtx, lang: Lang, param?: string) => string;
   params?: (text: string) => (string | undefined)[]; // the parameter choices to try when a pasted text is recognised
   optional?: boolean;                              // new tags of this type hide their line when empty
-  legacy?: boolean;                                // the old {placeholders}: kept working, not offered for new tags, may be empty
 };
 
 /** Every tag type. A new type is one entry here. */
@@ -158,27 +159,28 @@ export const TAGS: Record<string, TagType> = {
   address: { label: "Venue address", render: (c, l) => (l === "Malayalam" ? c.addressMl : c.address) },
   link: { label: "Link", render: (c) => (c.link ? stripUrl(c.link) : "") },
   contacts: { label: "Contacts", render: (c) => c.contacts.filter(Boolean).join(", ") },
-  // The old placeholders, as the communication page filled them before.
-  centre: { label: "Centre (old)", legacy: true, render: (c) => (c.place ? (c.centre ? `${c.centre} · ${c.place}` : c.place) : c.centre) },
-  program: { label: "Program (old)", legacy: true, render: (c) => c.program },
-  language: { label: "Language (old)", legacy: true, render: (c) => c.language },
-  days: { label: "Days (old)", legacy: true, render: (c) => String(c.start && c.end ? dayCount(c.start, c.end) : 1) },
-  date: { label: "Date (old)", legacy: true, render: (c) => (c.start ? (c.start === (c.end ?? c.start) ? fmtLongEn(c.start) : `${fmtLongEn(c.start)} to ${fmtLongEn(c.end as string)}`) : "") },
-  time: { label: "Time (old)", legacy: true, render: (c) => (c.batches.length ? c.batches.join(", ") : c.time || (c.timeFrom && c.timeTo ? `${timeSlot(clockMinutes(c.timeFrom) ?? 0, clockMinutes(c.timeTo), "English")}` : "")) },
-  venue: { label: "Venue (old)", legacy: true, render: (c) => (c.language === "Malayalam" ? c.venueMl : "") || c.venue },
-  map: { label: "Map (old)", legacy: true, render: (c) => c.map },
-  pincode: { label: "Pincode (old)", legacy: true, render: (c) => c.pincode },
-  contact: { label: "Contact (old)", legacy: true, render: (c) => c.contacts[0] ?? "" },
-  fee: { label: "Fee (old)", legacy: true, render: (c) => c.fee },
-  programs: { label: "Programs (old)", legacy: true, render: () => "" },
-  schedule: { label: "Schedule (old)", legacy: true, render: () => "" },
+  venue: { label: "Venue", render: (c, l) => venueLine(c, l) },
+  map: { label: "Map link", render: (c) => c.map },
+  program: { label: "Program", render: (c) => c.program },
+  language: { label: "Program language", render: (c) => c.language },
+  days: { label: "Number of days", render: (c) => (c.start ? String(dayCount(c.start, c.end && c.end >= c.start ? c.end : c.start)) : "") },
+  pincode: { label: "Pincode", render: (c) => c.pincode },
+  fee: { label: "Fee", render: (c) => c.fee },
 };
 /** The types offered when making a tag. */
-export const TAG_CHOICES = Object.entries(TAGS).filter(([, t]) => !t.legacy).map(([k, t]) => ({ type: k, label: t.label }));
+export const TAG_CHOICES = Object.entries(TAGS).map(([k, t]) => ({ type: k, label: t.label }));
+
+/** Placeholder names of the earlier templates, read as today's tags. "" = a placeholder that never had a value: left out. */
+export const ALIASES: Record<string, string> = {
+  centre: "centre_name", date: "dates", contact: "contacts", url: "link", time: "times", programs: "", schedule: "",
+};
 
 export type Token = { type: string; param?: string; optional: boolean; raw: string; text?: string };
 const TOKEN = /\{([a-z_]+)(?::([^{}?]*))?(\?)?\}/g;
 export const tokenOf = (type: string, param?: string, optional = false) => `{${type}${param ? `:${param}` : ""}${optional ? "?" : ""}}`;
+/** A body with every earlier placeholder name written as today's tag ({url} → {link}, {centre} → {centre_name}, ...). */
+export const normalizeBody = (body: string) =>
+  (body ?? "").replace(/\{([a-z_]+)((?::[^{}?]*)?)(\??)\}/g, (m, t: string, p: string, o: string) => (t in ALIASES ? (ALIASES[t] ? `{${ALIASES[t]}${p}${o}}` : "") : m));
 /** An unrecognised #marker#, kept until a type is chosen; never saved. */
 export const unknownToken = (text: string) => `{unknown:${encodeURIComponent(text)}}`;
 
@@ -209,7 +211,7 @@ export function fillMessage(body: string, ctx: MsgCtx, language: string, gap = "
   const lang = langOf(language);
   const missing: string[] = [];
   const lines: Seg[][] = [];
-  for (const line of (body ?? "").replace(/\r\n/g, "\n").split("\n")) {
+  for (const line of normalizeBody(body).replace(/\r\n/g, "\n").split("\n")) {
     const segs: Seg[] = [];
     let drop = false;
     for (const p of pieces(line)) {
@@ -218,8 +220,8 @@ export function fillMessage(body: string, ctx: MsgCtx, language: string, gap = "
       const value = def ? def.render(ctx, lang, p.tok.param).trim() : "";
       if (!value && p.tok.optional) { drop = true; break; }
       const empty = !value;
-      if (empty && !def?.legacy) missing.push(def ? def.label : p.tok.type === "unknown" ? `Unknown tag: ${p.tok.text}` : `Unknown tag: ${p.tok.type}`);
-      segs.push({ tag: p.tok.type, label: def?.label ?? "Unknown tag", value: empty && !def?.legacy ? gap : value, missing: empty && !def?.legacy, optional: p.tok.optional });
+      if (empty) missing.push(def ? def.label : p.tok.type === "unknown" ? `Unknown tag: ${p.tok.text}` : `Unknown tag: ${p.tok.type}`);
+      segs.push({ tag: p.tok.type, label: def?.label ?? "Unknown tag", value: empty ? gap : value, missing: empty, optional: p.tok.optional });
     }
     if (!drop) lines.push(segs);
   }
@@ -231,7 +233,6 @@ export function fillMessage(body: string, ctx: MsgCtx, language: string, gap = "
 function recognise(text: string, samples: MsgCtx[], lang: Lang, prefix: boolean): { tok: string; rest: string; len: number } | null {
   let best: { tok: string; rest: string; len: number } | null = null;
   for (const [type, def] of Object.entries(TAGS)) {
-    if (def.legacy) continue;
     for (const param of def.params ? def.params(text) : [undefined]) {
       for (const c of samples) {
         const v = def.render(c, lang, param).trim();
@@ -274,7 +275,7 @@ export function fromMarked(text: string, samples: MsgCtx[], language: string): s
 /** What has to be fixed before saving: unknown tags and # marks without a partner. */
 export function problems(body: string): string[] {
   const out: string[] = [];
-  (body ?? "").split("\n").forEach((line, i) => {
+  normalizeBody(body).split("\n").forEach((line, i) => {
     for (const p of pieces(line)) {
       if ("t" in p) { if (p.t.includes("#")) out.push(`Line ${i + 1}: a # mark without its closing #`); continue; }
       if (p.tok.type === "unknown") out.push(`Line ${i + 1}: “${p.tok.text}” is not a tag yet. Tap it to choose its type.`);
@@ -284,7 +285,7 @@ export function problems(body: string): string[] {
   return out;
 }
 /** The tag types a body uses, in order, once each. */
-export const tagsInUse = (body: string) => [...new Set([...(body ?? "").matchAll(TOKEN)].map((m) => m[1]).filter((t) => t !== "unknown"))];
+export const tagsInUse = (body: string) => [...new Set([...normalizeBody(body).matchAll(TOKEN)].map((m) => m[1]).filter((t) => t !== "unknown"))];
 
 /* ---------- requests, variants and resolution ---------- */
 
