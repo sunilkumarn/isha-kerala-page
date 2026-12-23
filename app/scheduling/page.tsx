@@ -609,7 +609,7 @@ function Home() {
             {shown.map((r, i) => (
               <Fragment key={r.id}>
                 {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}
-                <RowCard r={r} staff={staff} fees={fees} aud={aud} ipub={ipub} ps={psi} fs={fsOf(r)} noFull={noFullIds.has(r.id)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
+                <RowCard r={r} showCentre staff={staff} fees={fees} aud={aud} ipub={ipub} ps={psi} fs={fsOf(r)} noFull={noFullIds.has(r.id)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
                   {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
                 </RowCard>
               </Fragment>
@@ -681,7 +681,7 @@ function Home() {
         <div className="card rql" style={{ marginTop: 14 }}>
           <div className="cardh"><h2>Coming up next</h2></div>
           <div className="rqlist">
-            {next.map((r) => <RowCard key={r.id} r={r} staff={false} fees={fees} sel={false} open={false} onPick={() => { go(stageOf(r)); setSel(r.id); }} />)}
+            {next.map((r) => <RowCard key={r.id} r={r} showCentre staff={false} fees={fees} sel={false} open={false} onPick={() => { go(stageOf(r)); setSel(r.id); }} />)}
             {!next.length && <div className="sub">{loading ? "Loading…" : "No upcoming programs yet. Use “New request” to raise one."}</div>}
           </div>
         </div>

@@ -98,8 +98,8 @@ test("centre filter: grouped under All with several centres, no headings with on
     assert.match(s, /const grouped = groupedByCentre\(sel, mine\);/);
   }
   // Rows under a heading leave the centre out.
-  assert.match(list, /noCentre=\{grouped\}/);
-  assert.match(card, /const t = noCentre \? place : centreLabel\(r\);/);
+  assert.doesNotMatch(list, /showCentre/);   // rows never repeat the centre: the filter or the heading says it
+  assert.match(card, /showCentre = false/);
   assert.match(contacts, /if \(!grouped\) return c\.name;/);
 });
 

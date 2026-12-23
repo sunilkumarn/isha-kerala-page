@@ -166,7 +166,7 @@ export default function CentreRequests() {
               <Fragment key={cid}>
                 {grouped && c ? <CentreHead name={c.name} n={past ? undefined : counts.requests?.[cid]} unit="request" /> : null}
                 {(pg?.rows ?? []).map((r) => (
-                  <RowCard key={r.id} r={r} staff={false} noCentre={grouped} sel={sel1 === r.id} open={sel1 === r.id} onPick={() => pick(r.id)}>
+                  <RowCard key={r.id} r={r} staff={false} sel={sel1 === r.id} open={sel1 === r.id} onPick={() => pick(r.id)}>
                     {!wide && sel1 === r.id && <RequestPanel r={r} onChanged={() => reloadFor(r.city_id)} />}
                   </RowCard>
                 ))}

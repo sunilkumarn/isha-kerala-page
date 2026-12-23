@@ -42,7 +42,7 @@ export function dateWords(r: Row) {
   if (r.start_date === e) return `${wd(r.start_date)} ${a[2]} ${MON[a[1] - 1]}`;
   return a[1] === b[1] ? `${a[2]} to ${b[2]} ${MON[b[1] - 1]}` : `${a[2]} ${MON[a[1] - 1]} to ${b[2]} ${MON[b[1] - 1]}`;
 }
-export default function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, noFull, noCentre, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; noFull?: boolean; noCentre?: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>; children?: React.ReactNode }) {
+export default function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, noFull, showCentre = false, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; noFull?: boolean; showCentre?: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const plain = isCentreOnly(useMe());   // a centre coordinator sees outcomes, not which team a step waits on
   const d = (r.details ?? {}) as Record<string, unknown>;
@@ -89,10 +89,11 @@ export default function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ip
       <div className="top tg" role="button" tabIndex={0} onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter") onPick(); }} title={open ? "Tap to close" : "Tap for details"}>
         {open ? <button type="button" className="mback" aria-label="Back to the list" onClick={(e) => { e.stopPropagation(); onPick(); }}>&#8249;</button> : null}
         <Tile r={r} />
-        <div className="mid">
+        <div className={`mid${showCentre || open ? "" : " nocen"}`}>
           {open ? null : <div className="mdl">{dateWords(r)}</div>}
-          {/* noCentre: the list is grouped under a centre heading, so only the place chosen on the request (if any) shows here. */}
-          {(() => { const place = typeof r.details?.place === "string" ? r.details.place.trim() : ""; const t = noCentre ? place : centreLabel(r); return t || open ? <div className="cen">{t}{open ? <HeadExpected r={r} staff={staff} /> : null}</div> : null; })()}
+          {/* The centre (and place) shows only where nothing above the row says which centre it is (showCentre), and on the open request's
+              header. In a list scoped by the centre filter or under a centre heading the program is the row's title. */}
+          {showCentre || open ? (() => { const t = centreLabel(r); return t || open ? <div className="cen">{t}{open ? <HeadExpected r={r} staff={staff} /> : null}</div> : null; })() : null}
           <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
           {showCwho && <div className="cwho"><Ic n="person" /><span className="rl">{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} </span><b>{r.teachers!.name}</b>{rowIcons}</div>}
           {showNeed ? <div className="mneedl"><Ic n="person" />Not assigned yet{rowIcons}</div> : null}
