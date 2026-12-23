@@ -279,6 +279,9 @@ export function creativeChip(state: string | null | undefined, assignedLabel = "
 
 
 /** The centre, with the place chosen on the request added after it. The centre is always shown. */
+/** Whether a request row or header shows its centre: where nothing above says which centre it is (showCentre), and on the open
+ *  request's header, except for a centre coordinator, whose centre picker already says it (then never, in any state). */
+export const showsCentreLine = (showCentre: boolean, open: boolean, centreOnly: boolean) => !centreOnly && (showCentre || open);
 export function centreLabel(r: { details?: Record<string, unknown> | null; cities?: { name: string } | null }): string {
   const p = typeof r.details?.place === "string" ? r.details.place.trim() : "";
   const c = r.cities?.name ?? "";

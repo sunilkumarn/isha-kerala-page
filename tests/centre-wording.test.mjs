@@ -11,7 +11,7 @@ const INTERNAL = /schedul|web update person|communication|creative team|creative
 
 test("the Requests heading line names no team", () => {
   const list = src("app/scheduling/CentreRequests.tsx");
-  assert.match(list, /`Every request from \$\{centre \|\| "your centre"\}, newest first\.`/);
+  assert.match(list, /"Every request from your centre, newest first\."/);
   assert.doesNotMatch(list, /Scheduling assigns/);
 });
 

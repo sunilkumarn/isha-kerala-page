@@ -149,7 +149,6 @@ export default function CentreRequests() {
     if (r.creative_state === "Shared") return d.creativeName ? `Delivered to ${d.creativeName}` : "Delivered";
     return r.creative_state ? "In progress" : "Requested";
   };
-  const centre = mine.find((m) => m.id === cid)?.name ?? "";
 
   if (gone) return <NotAvailable what="request" back="Back to Requests" go={() => { setGone(false); router.replace(`${pathname}${cid ? `?centre=${encodeURIComponent(cid)}` : ""}`); }} />;
   return (
@@ -161,7 +160,7 @@ export default function CentreRequests() {
             <button type="button" className={past ? "on" : ""} aria-pressed={past} onClick={() => setView("past")}>Past</button>
           </div>
         </div>
-        <div className="sub">{past ? `Programs that ended more than ${RECENT_DAYS} days ago` : `Every request from ${centre || "your centre"}, newest first.`}</div></div>
+        <div className="sub">{past ? `Programs that ended more than ${RECENT_DAYS} days ago` : "Every request from your centre, newest first."}</div></div>
       {error && <div className="card"><div className="why"><div>{error}</div></div></div>}
       {custom.length > 0 && (
         <div className="card ccl">

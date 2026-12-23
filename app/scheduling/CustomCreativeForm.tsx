@@ -20,7 +20,7 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
   const staff = isStaff(me);
   // A centre coordinator's custom creative is for the centre chosen in the menu bar: its requests only, read by centre, and no Centre choice.
   const cco = isCentreOnly(me) && !open;
-  const { sel: pickedCentre, mine } = useCentreChoice();
+  const { sel: pickedCentre } = useCentreChoice();   // the centre is the one in the menu bar, not named again here
   const [progs, setProgs] = useState<Prog[]>([]);
   const [items, setItems] = useState<string[]>([]);
   const [reqs, setReqs] = useState<Req[]>([]);
@@ -173,7 +173,7 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
                   <label className="lb">For which request (optional)</label>
                   <select value={forId} onChange={(e) => { setForId(e.target.value); if (e.target.value) setProgram(""); }}>
                     <option value="">Not for a request</option>
-                    {options.map((x) => <option key={x.id} value={x.id}>{x.program_name} · {x.cities?.name ?? ""} · {formatDateRange(x.start_date, x.end_date)}</option>)}
+                    {options.map((x) => <option key={x.id} value={x.id}>{x.program_name} · {cco ? "" : `${x.cities?.name ?? ""} · `}{formatDateRange(x.start_date, x.end_date)}</option>)}
                   </select>
                   <div className="hint">Only your centre&apos;s requests are listed. The creative team sees its dates, venue and language.</div>
                 </div>
@@ -185,12 +185,6 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
                     <option value="">Choose the program</option>
                     {progs.map((x) => <option key={x.name}>{x.name}</option>)}
                   </select>
-                </div>
-              )}
-              {!forId && cco && (
-                <div>
-                  <label className="lb">Centre</label>
-                  <div className="ccfix">{mine.find((c) => c.id === cityId)?.name ?? ""}</div>
                 </div>
               )}
               {!forId && !cco && myCities.length !== 1 && (

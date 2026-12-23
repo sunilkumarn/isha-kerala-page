@@ -2,7 +2,7 @@
 
 // One request in a list: the card the scheduling team and the centre coordinators both see. Moved here unchanged from the Home page
 // so the centre coordinator's single list (CentreRequests.tsx) shows exactly the same card.
-import { baseName, centreLabel, creativeForCentre, isCentreOnly, progTitle, readyCreatives, reqChip, venueChangeOf, webSubmitted, type RequestRow } from "@/lib/scheduling";
+import { baseName, centreLabel, showsCentreLine, creativeForCentre, isCentreOnly, progTitle, readyCreatives, reqChip, venueChangeOf, webSubmitted, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { HeadExpected, HeadTop } from "./headBits";
@@ -45,6 +45,8 @@ export function dateWords(r: Row) {
 export default function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, noFull, showCentre = false, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; noFull?: boolean; showCentre?: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const plain = isCentreOnly(useMe());   // a centre coordinator sees outcomes, not which team a step waits on
+  // The centre (and place) line; never for a centre coordinator (the picker says it): the program is then the title in every state.
+  const centreOn = showsCentreLine(showCentre, open, plain);
   const d = (r.details ?? {}) as Record<string, unknown>;
   const private_ = /Private institution/i.test(r.program_name);
   const setupFee = (fees ?? {})[prog] ?? "";
@@ -89,12 +91,10 @@ export default function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ip
       <div className="top tg" role="button" tabIndex={0} onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter") onPick(); }} title={open ? "Tap to close" : "Tap for details"}>
         {open ? <button type="button" className="mback" aria-label="Back to the list" onClick={(e) => { e.stopPropagation(); onPick(); }}>&#8249;</button> : null}
         <Tile r={r} />
-        <div className={`mid${showCentre || open ? "" : " nocen"}`}>
+        <div className={`mid${centreOn ? "" : " nocen"}`}>
           {open ? null : <div className="mdl">{dateWords(r)}</div>}
-          {/* The centre (and place) shows only where nothing above the row says which centre it is (showCentre), and on the open request's
-              header. In a list scoped by the centre filter or under a centre heading the program is the row's title. */}
-          {showCentre || open ? (() => { const t = centreLabel(r); return t || open ? <div className="cen">{t}{open ? <HeadExpected r={r} staff={staff} /> : null}</div> : null; })() : null}
-          <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
+          {centreOn ? (() => { const t = centreLabel(r); return t || open ? <div className="cen">{t}{open ? <HeadExpected r={r} staff={staff} /> : null}</div> : null; })() : null}
+          <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}{open && !centreOn ? <HeadExpected r={r} staff={staff} /> : null}</div>
           {showCwho && <div className="cwho"><Ic n="person" /><span className="rl">{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} </span><b>{r.teachers!.name}</b>{rowIcons}</div>}
           {showNeed ? <div className="mneedl"><Ic n="person" />Not assigned yet{rowIcons}</div> : null}
           {visNode}

@@ -485,7 +485,9 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         <p className="csub">The centre and the person raising this program.</p>
         <div className="f">
           <div className="f two" style={{ gridColumn: "1 / -1" }}>
-            <Field label="Centre" req>
+            {/* A centre coordinator's request is for the centre in the menu bar, so the form does not name it again. Only a program
+                held elsewhere (its own centre in Program setup, such as an Ashram visit) says where. */}
+            <Field label="Centre" req hide={fixedCentre && (!s.cityId || s.cityId === pickedCentre)}>
               {fixedCentre ? <div className="ccfix" aria-live="polite">{cities.find((c) => c.id === s.cityId)?.name ?? "Loading…"}</div> : <select value={s.cityId} onChange={(e) => setS((p) => ({ ...p, cityId: e.target.value, place: "" }))}>
                 <option value="">Select the centre</option>
                 <CityOptions cities={chosen?.default_city_id && !staff ? visCities : myCities} districts={districts} />
@@ -807,7 +809,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       )}
       {error && <div className="err" role="alert">{error}</div>}
       <div className="subbar">
-        <span className="sub">{[base, cities.find((c) => c.id === s.cityId)?.name].filter(Boolean).join(" · ") || "Fill in the details above"}</span>
+        <span className="sub">{[base, fixedCentre ? "" : cities.find((c) => c.id === s.cityId)?.name].filter(Boolean).join(" · ") || "Fill in the details above"}</span>
         <button className="btn go" disabled={saving}>{saving ? "Saving…" : initial ? "Save changes" : "Submit request"}</button>
       </div>
     </form>

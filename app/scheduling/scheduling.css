@@ -191,6 +191,8 @@
 .sch.cco .card.rql.ccv{background:transparent;border:0;box-shadow:none;padding:0}
 .sch.cco .ccv .rqlist .rq.cmp,.sch.cco .ccv .rqlist .rq.cmp.sel{margin:8px 0 0;border:.5px solid var(--line);border-radius:14px;padding:12px 16px}
 .sch.cco .ccv .rqlist .rq.cmp:first-child{margin-top:0}
+/* The open request on a phone: the program is the header (no centre line for this role), as large as the centre line was. */
+@media(max-width:719px){.sch.cco .rqlist .rq.cmp.sel>.top .mid.nocen>.prog .pb{font-size:18px;font-weight:700!important;line-height:1.25}}
 /* "3 creatives ready": a quiet accent line under the status text. The status itself is unchanged. */
 .sch .ccrdy{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--ac);white-space:nowrap;flex-basis:100%}
 .sch .ccrdy .ic{width:13px;height:13px}

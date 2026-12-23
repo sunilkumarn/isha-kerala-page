@@ -838,7 +838,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   return (
     <div className={`rq pdp ${PKEY[baseName(r.program_name)] ?? "IE"}`}>
       <div className="pdh">
-        <div className="pdt"><b>{progTitle(prog, r as never)} · {creative ? creativeCentre(r) : centreLabel(r)}</b>
+        {/* The centre follows the program, except for a centre coordinator: their centre picker already says it. */}
+        <div className="pdt"><b>{progTitle(prog, r as never)}{cco && !creative ? "" : ` · ${creative ? creativeCentre(r) : centreLabel(r)}`}</b>
           <div className="pdr">
             {creative && status !== "Central" ? <button type="button" className="cpall" onClick={copyAll} aria-label="Copy details for WhatsApp" title="Copy all details as a WhatsApp message"><Ic n={copied ? "check" : "copy"} />{copied ? "Copied" : "Copy details"}</button> : null}
             {(() => {

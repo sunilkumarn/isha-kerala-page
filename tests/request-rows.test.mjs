@@ -11,8 +11,9 @@ const css = src("app/scheduling/sheets.css");
 
 test("one shared row with a single showCentre prop, off unless asked for", () => {
   assert.match(card, /showCentre = false, children \}/);
-  assert.match(card, /\{showCentre \|\| open \? \(\(\) => \{ const t = centreLabel\(r\);/);
-  assert.match(card, /className=\{`mid\$\{showCentre \|\| open \? "" : " nocen"\}`\}/);
+  assert.match(card, /const centreOn = showsCentreLine\(showCentre, open, plain\);/);
+  assert.match(card, /\{centreOn \? \(\(\) => \{ const t = centreLabel\(r\);/);
+  assert.match(card, /className=\{`mid\$\{centreOn \? "" : " nocen"\}`\}/);
 });
 
 test("centre coordinator: no centre name on rows and no centre headings (the picker names the centre)", () => {
@@ -26,8 +27,8 @@ test("flat lists (Scheduling's Home, not under a centre heading) still show the 
   assert.equal(centreLabel({ cities: { name: "Thrissur" }, details: { place: "Chalakudy" } }), "Thrissur · Chalakudy");
 });
 
-test("the open request keeps the centre in its header; the phone row puts the program beside the date", () => {
-  assert.match(card, /showCentre \|\| open/);
+test("the open request keeps the centre in its header (not for a centre coordinator); the phone row puts the program beside the date", () => {
+  assert.match(card, /showsCentreLine\(showCentre, open, plain\)/);
   assert.match(css, /\.mid\.nocen>\.prog\{grid-column:1;grid-row:1;font-size:16px/);
   assert.match(css, /\.mid\.nocen>\.prog \.pb\{font-weight:700!important\}/);
 });
