@@ -99,5 +99,5 @@ test("forms are for the chosen centre; the toggle and menu use the soft tint; Ne
 test("the pages ask only for columns that exist: venues and requests as before, contacts through CONTACT_COLS (sql/178)", () => {
   assert.match(venues, /const VENUE_COLS = "id, city_id, name, address, pincode, name_ml, address_ml, google_maps_url";/);
   assert.match(choice, /from\("cities"\)\.select\("id, name, slug"\)/);
-  assert.match(contacts, /\.select\(CONTACT_COLS\)/);
+  assert.match(contacts, /\.select\(`\$\{CONTACT_COLS\}, whatsapp`\)/);   // contacts.whatsapp is a real column
 });

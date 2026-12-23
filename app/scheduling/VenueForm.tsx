@@ -16,9 +16,9 @@ export const looksBoarding = (n: string) => /bus\s*(stand|stop|terminal)|ksrtc|r
 const slugOf = (n: string) => `${n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50)}-${Date.now().toString(36)}`;
 
 /** The add and edit venue form, with its rules: a centre and a name; a new venue needs its name and address in Malayalam too.
- *  Used by Settings, Venues and by a centre coordinator's Venues page. centre: the coordinator's chosen centre, named in the header,
- *  with no Centre choice (the venue is for that centre). */
-export default function VenueForm({ init, cities, centre, districts, onDone }: { init: VenueDraft; cities: { id: string; name: string }[]; centre?: string; districts: Record<string, string>; onDone: (saved: boolean) => void }) {
+ *  Used by Settings, Venues and by a centre coordinator's Venues page. fixedCentre: the coordinator's chosen centre (init.city_id),
+ *  with no Centre choice and no centre name (the picker in the menu bar says it). */
+export default function VenueForm({ init, cities, fixedCentre = false, districts, onDone }: { init: VenueDraft; cities: { id: string; name: string }[]; fixedCentre?: boolean; districts: Record<string, string>; onDone: (saved: boolean) => void }) {
   const [form, setForm] = useState<VenueDraft>(init);
   const [msg, setMsg] = useState<string | null>(null);
   const cco = isCentreOnly(useMe());   // a centre coordinator: say what the Malayalam is for, not which team uses it
@@ -48,10 +48,10 @@ export default function VenueForm({ init, cities, centre, districts, onDone }: {
 
   return (
     <div className="card">
-      <h2>{form.id ? "Edit venue" : "Add venue"}{centre ? ` · ${centre}` : ""}</h2>
-      <div className="sub">{centre ? "These appear as venue choices on this centre's request form." : "These appear as choices on the request form for that centre."} Pincode and map link fill in automatically when a venue is picked.</div>
+      <h2>{form.id ? "Edit venue" : "Add venue"}</h2>
+      <div className="sub">{fixedCentre ? "These appear as venue choices on your request form." : "These appear as choices on the request form for that centre."} Pincode and map link fill in automatically when a venue is picked.</div>
       <div className="vfm">
-        {centre ? null : <div className="vfc"><label htmlFor="v_c">Centre</label>
+        {fixedCentre ? null : <div className="vfc"><label htmlFor="v_c">Centre</label>
           <select id="v_c" value={form.city_id} onChange={(e) => setForm({ ...form, city_id: e.target.value })}>
             {cities.length === 1 && form.city_id ? null : <option value="">Choose centre</option>}<CityOptions cities={cities} districts={districts} />
           </select></div>}

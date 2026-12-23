@@ -219,19 +219,27 @@
 .sch .ccl{margin-bottom:12px}
 .sch .ccli{display:flex;flex-direction:column;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 .sch .ccli:first-of-type{border-top:0}
-/* Venues and Contacts: the same rounded rows, Edit at the end of each row. */
+/* Venues and Contacts: cards in a grid, 2 equal columns from 720px, 1 below. Only Edit is a link; the card is not. */
 .sch .ccadd{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;font-weight:500;flex:none}
 .sch .ccadd .ic{width:15px;height:15px}
-.sch .cclist{display:flex;flex-direction:column;gap:8px}
-.sch .ccrow{display:flex;align-items:center;gap:10px;padding:12px 16px;border:.5px solid var(--line);border-radius:14px;background:var(--card);min-width:0}
-.sch .ccmain{flex:1;min-width:0;display:flex;flex-direction:column}
-.sch .ccmain b{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sch .ccmain small{font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sch .ccpin{flex:none;font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
-.sch .ccph{max-width:46%;overflow-wrap:anywhere}
-.sch .ccedit{flex:none;min-height:36px;min-width:52px;padding:0 12px;font-size:13px;border-radius:999px}
-@media(max-width:719px){.sch .ccrow{padding:10px 12px}}
+.sch .cclist{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
+@media(min-width:720px){.sch .cclist{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sch .cclist>.ccempty{grid-column:1/-1;text-align:center}
+.sch .cccard{min-width:0;display:flex;flex-direction:column;gap:4px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);transition:border-color .15s}
+.sch .cccard:hover{border-color:color-mix(in srgb,var(--ac) 30%,var(--line))}
+.sch .cccard.dflt{border-style:dashed}
+.sch .cccardh{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0}
+.sch .cccardh b{flex:1;min-width:0;font-size:14px;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
+.sch .ccplace{font-weight:400;color:var(--mut)}
+.sch .ccmut{min-width:0;font-size:13px;line-height:1.4;color:var(--mut);overflow-wrap:anywhere}
+.sch .ccnums{display:flex;flex-wrap:wrap;gap:2px 14px;font-variant-numeric:tabular-nums}
+.sch .cccardh button.cclink{flex:none;min-height:0;min-width:0;padding:2px 4px;margin:-2px -4px 0 0;border:0;border-radius:6px;background:none;color:var(--ac);font-size:13px;font-weight:500;line-height:1.35;cursor:pointer}
+.sch .cccardh button.cclink:hover{text-decoration:underline;text-underline-offset:3px}
+.sch .cccardh button.cclink:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+@media(max-width:719px){.sch .cccard{padding:11px 14px}}
 /* In the wide layout the list is a grid: Show more stays in the list's column. */
 .sch.mdp .rql .ccmore{grid-column:1}
-/* Venues and Contacts keep their title and Add button on phones (the stage lists hide theirs): one row, no description. */
-@media(max-width:719px){.sch .pghd.pgrow.cchd{display:flex;flex-wrap:nowrap;align-items:center;margin-bottom:8px}.sch .pghd.pgrow.cchd .pgt{flex:1 1 auto}.sch .pghd.pgrow.cchd .sub{display:none}.sch .pghd.pgrow.cchd h1{font-size:20px}}
+/* Venues and Contacts keep their title and Add button on phones (the stage lists hide theirs). */
+/* Venues and Contacts: title and one-line subtitle on the left, the Add button on the right; on a phone the button wraps under them. */
+.sch .pghd.pgrow.cchd{align-items:center}
+@media(max-width:719px){.sch .pghd.pgrow.cchd{display:flex;flex-wrap:wrap;align-items:center;margin-bottom:10px}.sch .pghd.pgrow.cchd .pgt{flex:1 1 100%}.sch .pghd.pgrow.cchd h1{font-size:20px}}

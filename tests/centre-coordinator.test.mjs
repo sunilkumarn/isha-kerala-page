@@ -75,14 +75,14 @@ test("lists: only the chosen centre, filtered in the query; no centre headings a
   assert.match(list, /\.eq\("city_id", cid\)\s*\.not\("status", "in", "\(Archived,Central\)"\)/);
   assert.match(list, /\.eq\("city_id", cid\)\.eq\("details->>kind", "custom"\)/);
   assert.match(venues, /\.from\("venues"\)\.select\(VENUE_COLS\)\.eq\("city_id", cid\)/);
-  assert.match(contacts, /\.from\("contacts"\)\.select\(CONTACT_COLS\)\.eq\("city_id", cid\)/);
+  assert.match(contacts, /\.from\("contacts"\)\.select\(`\$\{CONTACT_COLS\}, whatsapp`\)\.eq\("city_id", cid\)/);
   for (const s of [list, venues, contacts]) {
     assert.doesNotMatch(s, /CentreHead|groupedByCentre|centreIds|\.in\("city_id"/);
     assert.doesNotMatch(s, /\.filter\(\([a-z]\) => [a-z]\.city_id ===/);   // never filtered on the client
   }
   assert.doesNotMatch(list, /showCentre|cities\?\.name/);
   assert.match(card, /showCentre = false/);
-  assert.match(contacts, /\/\/ Rows never repeat the centre/);
+  assert.match(contacts, /never the centre \(the picker in the menu bar says it\)/);
 });
 
 test("requests: one list, no Overview, stage tabs or counters; 30 a page per centre, cached; same card and detail", () => {
@@ -100,8 +100,8 @@ test("requests: one list, no Overview, stage tabs or counters; 30 a page per cen
 
 test("forms: New request, Add venue and Add contact use the chosen centre, with no Centre choice", () => {
   assert.match(venues, /emptyVenue\(sel\)/);
-  assert.match(venues, /<VenueForm [^>]*centre=\{/);
-  assert.match(vform, /\{centre \? null : <div className="vfc"><label htmlFor="v_c">Centre<\/label>/);
+  assert.match(venues, /<VenueForm [^>]*fixedCentre /);
+  assert.match(vform, /\{fixedCentre \? null : <div className="vfc"><label htmlFor="v_c">Centre<\/label>/);
   assert.match(vform, /if \(!form\.city_id \|\| !form\.name\.trim\(\)\) return setMsg\("Choose a centre and give the venue a name\."\);/);
   assert.match(contacts, /setEd\(\{ \.\.\.contactEdit\(sel, ""\), types: missing \}\)/);
   assert.doesNotMatch(dialog, /id="ct_c"|centres\b/);
@@ -179,9 +179,8 @@ test("database: another centre's request, venue, contact, creative or a forged c
   assert.match(del, /if \(!\(await mayDelete\(supabase\)\)\) \{\s*return NextResponse\.json\(\{ error: "You are not allowed to delete this" \}, \{ status: 403 \}\);/);
 });
 
-test("phone first: compact rows, 36px targets, no sideways page scroll", () => {
-  assert.match(css, /\.sch \.ccedit\{flex:none;min-height:36px/);
+test("phone first: compact cards, 36px targets, no sideways page scroll", () => {
   assert.match(css, /\.sch \.ccxb\{[^}]*min-height:36px/);
   assert.match(css, /\.sch \.ccadd\{[^}]*min-height:36px/);
-  assert.match(css, /\.sch \.ccrow\{display:flex;align-items:center;gap:10px;padding:12px 16px;border:\.5px solid var\(--line\);border-radius:14px/);
+  assert.match(css, /\.sch \.cccard\{min-width:0;[^}]*border-radius:14px/);
 });

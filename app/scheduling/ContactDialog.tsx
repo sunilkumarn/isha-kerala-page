@@ -13,7 +13,7 @@ export function contactEdit(cid: string, type: string, c?: ContactRow | null): C
 
 /** The add or change number dialog. It saves through save_type_contact, which checks the centre is the person's own
  *  and keeps one number per centre and type. types: for a new number, the types it may be added for (the ones still missing). */
-/** The centre is always given (a centre coordinator's is the one chosen in the menu bar) and named in the header; there is no Centre choice. */
+/** There is no Centre choice. centre names it in the header; a centre coordinator's page passes "" (the picker in the menu bar says it). */
 export default function ContactDialog({ init, centre, place, types, onDone }: { init: ContactEdit; centre: string; place?: string | null; types?: string[]; onDone: (saved: boolean) => void }) {
   const [ed, setEd] = useState<ContactEdit>(init);
   const [msg, setMsg] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export default function ContactDialog({ init, centre, place, types, onDone }: { 
   return (
     <div className="slx-ov" role="dialog" aria-modal="true" aria-label="Contact" onClick={() => onDone(false)}>
       <div className="slx-dg" onClick={(e) => e.stopPropagation()}>
-        <h2>{ed.id ? centre : `Add contact · ${centre}`}</h2>
+        <h2>{ed.id ? centre || "Edit number" : centre ? `Add contact · ${centre}` : "Add contact"}</h2>
         {types && !ed.id ? (
           <>
             <label htmlFor="ct_t">Program type</label>

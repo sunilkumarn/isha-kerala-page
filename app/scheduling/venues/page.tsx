@@ -70,15 +70,18 @@ function Venues() {
 
   if (!(me?.centre_ids ?? []).length) return <div className="card"><div className="sub">Your login has no centre yet. Ask for your centre to be added to your login.</div></div>;
   if (gone) return <NotAvailable what="venue" back="Back to Venues" go={() => { setGone(false); router.replace(`${pathname}${sel ? `?centre=${encodeURIComponent(sel)}` : ""}`); }} />;
-  const centre = mine.find((m) => m.id === sel)?.name ?? "";
   const saved = () => { lists.delete(key); void load(true); };
-  const row = (v: V) => {
-    const area = venueAddr(v.name, v.address);
+  // One card per venue: the name and Edit, then the address (and pincode) as plain text.
+  const card = (v: V) => {
+    const line = [venueAddr(v.name, v.address), v.pincode ?? ""].filter(Boolean).join(" · ");
     return (
-      <div className="ccrow" key={v.id}>
-        <span className="ccmain"><b>{v.name}</b><small>{area || "Address not added"}</small></span>
-        <span className="ccpin">{v.pincode || <span className="sub">No pincode</span>}</span>
-        <button type="button" className="o ccedit" aria-label={`Edit ${v.name}`} onClick={() => edit(v)}>Edit</button>
+      <div className="cccard" key={v.id}>
+        <div className="cccardh">
+          <b>{v.name}</b>
+          {/* "sm" keeps the global desktop button size off this text link */}
+          <button type="button" className="sm cclink" aria-label={`Edit ${v.name}`} onClick={() => edit(v)}>Edit</button>
+        </div>
+        <div className="ccmut">{line || "Address not added"}</div>
       </div>
     );
   };
@@ -86,13 +89,13 @@ function Venues() {
   return (
     <>
       <div className="pghd pgrow cchd"><div className="pgt"><h1>Venues</h1>
-        <div className="sub">Where {centre || "your centre"} holds programs. They are the venue choices on the request form.</div></div>
+        <div className="sub">Where your programs are held. These are the venue choices on the request form.</div></div>
         {!form && sel && <button type="button" className="ccadd" onClick={() => { setForm(emptyVenue(sel)); window.scrollTo(0, 0); }}><Ic n="plus" />Add venue</button>}
       </div>
-      {form && <VenueForm key={form.id ?? "new"} init={form} cities={mine} centre={mine.find((m) => m.id === form.city_id)?.name ?? centre} districts={districts} onDone={(ok) => { setForm(null); if (ok) saved(); }} />}
+      {form && <VenueForm key={form.id ?? "new"} init={form} cities={mine} fixedCentre districts={districts} onDone={(ok) => { setForm(null); if (ok) saved(); }} />}
       {msg && <div className="card"><div className="sub" role="alert">{msg}</div></div>}
       <div className="cclist" aria-label="Venues">
-        {(rows ?? []).map(row)}
+        {(rows ?? []).map(card)}
         {!rows?.length && <div className="sub ccempty">{rows ? "No venues yet. Use Add venue to add the first one." : "Loading…"}</div>}
       </div>
     </>
