@@ -53,26 +53,47 @@ test("number to words, and the duration in words", () => {
   assert.equal(durationWords(4, "English"), "four days");
 });
 
-test("date ranges always carry the month and year: all four cases in both languages, and the pasted range style", () => {
+test("Dates, one day: the date with its weekday, for every weekday, in both languages", () => {
+  const days = [
+    ["2027-01-03", "2027 ജനുവരി 3, ഞായറാഴ്ച", "Sunday, 3 January 2027"],
+    ["2027-01-04", "2027 ജനുവരി 4, തിങ്കളാഴ്ച", "Monday, 4 January 2027"],
+    ["2027-01-05", "2027 ജനുവരി 5, ചൊവ്വാഴ്ച", "Tuesday, 5 January 2027"],
+    ["2027-01-06", "2027 ജനുവരി 6, ബുധനാഴ്ച", "Wednesday, 6 January 2027"],
+    ["2027-01-07", "2027 ജനുവരി 7, വ്യാഴാഴ്ച", "Thursday, 7 January 2027"],
+    ["2027-01-08", "2027 ജനുവരി 8, വെള്ളിയാഴ്ച", "Friday, 8 January 2027"],
+    ["2027-01-09", "2027 ജനുവരി 9, ശനിയാഴ്ച", "Saturday, 9 January 2027"],
+  ];
+  for (const [d, ml, en] of days) {
+    assert.equal(dateRange(d, d, "Malayalam"), ml);
+    assert.equal(dateRange(d, d, "English"), en);
+    assert.equal(dateRange(d, null, "Malayalam"), ml);   // a start date only is one day
+  }
+  assert.equal(fillMessage("{dates}", ctx({ start: "2027-01-03", end: null }), "English").text, "Sunday, 3 January 2027");
+  assert.equal(dateRange("2028-02-29", "2028-02-29", "English"), "Tuesday, 29 February 2028");   // a leap day
+  assert.equal(dateRange("2028-02-29", null, "Malayalam"), "2028 ഫെബ്രുവരി 29, ചൊവ്വാഴ്ച");
+});
+
+test("Dates, more than one day: a range with month and year and no weekday", () => {
   const ml = (a, b) => dateRange(a, b, "Malayalam"), en = (a, b) => dateRange(a, b, "English");
-  assert.equal(ml("2027-02-03", "2027-02-09"), "2027 ഫെബ്രുവരി 3 മുതൽ 9 വരെ");
+  assert.equal(ml("2027-02-03", "2027-02-09"), "2027 ഫെബ്രുവരി 3 മുതൽ 9 വരെ");   // the Kozhikode example
   assert.equal(ml("2027-01-28", "2027-02-03"), "2027 ജനുവരി 28 മുതൽ ഫെബ്രുവരി 3 വരെ");
   assert.equal(ml("2026-12-28", "2027-01-03"), "2026 ഡിസംബർ 28 മുതൽ 2027 ജനുവരി 3 വരെ");
-  assert.equal(ml("2027-02-03", "2027-02-03"), "2027 ഫെബ്രുവരി 3");
   assert.equal(en("2027-02-03", "2027-02-09"), "3 to 9 February 2027");
   assert.equal(en("2027-01-28", "2027-02-03"), "28 January to 3 February 2027");
   assert.equal(en("2026-12-28", "2027-01-03"), "28 December 2026 to 3 January 2027");
-  assert.equal(en("2027-02-03", "2027-02-03"), "3 February 2027");
-  // a leap year: 29 February exists in 2028
-  assert.equal(ml("2028-02-26", "2028-03-03"), "2028 ഫെബ്രുവരി 26 മുതൽ മാർച്ച് 3 വരെ");
-  assert.equal(en("2028-02-29", "2028-02-29"), "29 February 2028");
-  assert.equal(fillMessage("{duration}", ctx({ start: "2028-02-26", end: "2028-03-03" }), "English").text, "seven days");
-  // the pasted message's own style is unchanged
+  assert.equal(ml("2028-02-26", "2028-03-03"), "2028 ഫെബ്രുവരി 26 മുതൽ മാർച്ച് 3 വരെ");   // across a leap day
+  assert.equal(en("2028-02-28", "2028-03-01"), "28 February to 1 March 2028");
+  // the form of a pasted message stays as it was pasted
   assert.equal(dateRange("2027-01-20", "2027-01-26", "Malayalam", "range"), "ജനുവരി 20 – 26, 2027");
   assert.equal(dateRange("2026-12-30", "2027-01-02", "English", "range"), "30 December 2026 – 2 January 2027");
+  // no weekday inside a range, and the old "Wed, 3 Feb 2027 to Tue, 9 Feb 2027" is gone
+  const WD = /Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\b|ാഴ്ച/;
+  for (const st of ["words", "range"]) for (const l of ["Malayalam", "English"]) for (const [a, b] of [["2027-02-03", "2027-02-09"], ["2027-01-28", "2027-02-03"], ["2026-12-28", "2027-01-03"]])
+    assert.doesNotMatch(dateRange(a, b, l, st), WD);
+  assert.doesNotMatch(src("app/scheduling/communication/page.tsx"), /fmtLong/);
 });
 
-test("the Date range tag never renders without a month and a year", () => {
+test("Dates never renders without a month and a year; it is labelled Dates; date and date range load as Dates", () => {
   const MONTH = /January|February|March|April|May|June|July|August|September|October|November|December|ജനുവരി|ഫെബ്രുവരി|മാർച്ച്|ഏപ്രിൽ|മേയ്|ജൂൺ|ജൂലൈ|ഓഗസ്റ്റ്|സെപ്റ്റംബർ|ഒക്ടോബർ|നവംബർ|ഡിസംബർ/;
   const pairs = [["2027-02-03", "2027-02-09"], ["2027-01-28", "2027-02-03"], ["2026-12-28", "2027-01-03"], ["2027-02-03", "2027-02-03"], ["2027-02-03", null], ["2028-02-29", "2028-03-01"]];
   for (const lang of ["Malayalam", "English"]) for (const p of ["", ":range"]) for (const [a, b] of pairs) {
@@ -80,7 +101,16 @@ test("the Date range tag never renders without a month and a year", () => {
     assert.match(t, MONTH, `${lang} ${p} ${a} ${b}: ${t}`);
     assert.match(t, /\b20\d\d\b/, `${lang} ${p} ${a} ${b}: ${t}`);
   }
-  assert.match(src("lib/messageTags.ts"), /export const DATE_PHRASES: Record<Lang, \{ single: string; sameMonth: string; sameYear: string; otherYear: string \}> = \{/);
+  assert.equal(TAGS.dates.label, "Dates");
+  assert.ok(TAG_CHOICES.some((c) => c.type === "dates" && c.label === "Dates"));
+  for (const a of ["{date}", "{date_range}", "{daterange}"]) {
+    assert.equal(normalizeBody(a), "{dates}");
+    assert.deepEqual(tagsInUse(a).map((t) => TAGS[t].label), ["Dates"]);
+  }
+  assert.equal(fillMessage("{date}", ctx({ start: "2027-02-03", end: "2027-02-09" }), "Malayalam").text, "2027 ഫെബ്രുവരി 3 മുതൽ 9 വരെ");
+  // typed text is never touched
+  assert.equal(fillMessage("ഞായറാഴ്ച 6 AM - 5 PM", SAMPLE, "Malayalam").text, "ഞായറാഴ്ച 6 AM - 5 PM");
+  assert.match(src("lib/messageTags.ts"), /export const DATE_PHRASES: Record<"words" \| "pasted", Record<Lang, \{ single: string; sameMonth: string; sameYear: string; otherYear: string \}>> = \{/);
 });
 
 test("an optional line is left out when its tag is empty and shown when it has a value", () => {
@@ -225,7 +255,7 @@ test("each earlier placeholder name reads as today's tag", () => {
 test("the earlier Malayalam Inner Engineering message loads with no problem and no old wording", () => {
   assert.deepEqual(problems(OLD_ML), []);
   const labels = tagsInUse(OLD_ML).map((t) => TAGS[t].label);
-  assert.deepEqual(labels, ["Centre name", "Date range", "Time slots", "Venue", "Map link", "Contacts", "Link"]);
+  assert.deepEqual(labels, ["Centre name", "Dates", "Time slots", "Venue", "Map link", "Contacts", "Link"]);
   for (const l of [...labels, ...TAG_CHOICES.map((c) => c.label)]) assert.doesNotMatch(l, /old|legacy/i);
   const f = fillMessage(OLD_ML, OLD_CTX, "Malayalam");
   assert.equal(f.ready, true);

@@ -37,7 +37,6 @@ const s = (v: unknown) => (v == null ? "" : String(v).trim());
 const ymd = (d: string) => d.split("-").map(Number);
 const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]; };
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const fmtLong = (d: string) => { const [y, m, dd] = ymd(d); return `${wd(d)}, ${dd} ${MON[m - 1]} ${y}`; };
 const monthLbl = (ym: string) => `${MONTH[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const isCentral = (r: Row) => r.status === "Central" && r.details?.kind !== "custom";   // a custom creative request from a centre is not a central creative
 const liveLinks = (r: Row) => (isoAddDays(r.end_date ?? r.start_date ?? todayIso(), 1) >= todayIso() ? r.creative_links ?? [] : []);

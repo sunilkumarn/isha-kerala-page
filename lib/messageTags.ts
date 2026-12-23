@@ -53,36 +53,40 @@ const ymd = (d: string) => d.split("-").map(Number) as [number, number, number];
 const dayCount = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
 const DASH = " – ";
 
-/**
- * How the Date range tag reads, in one place: change a phrase's order here and every message follows. Always the month and year, no weekday.
- * {d1} {M1} {y1} = the first day, its month and year; {d2} {M2} {y2} = the last day.
- */
-export const DATE_PHRASES: Record<Lang, { single: string; sameMonth: string; sameYear: string; otherYear: string }> = {
-  Malayalam: { single: "{y1} {M1} {d1}", sameMonth: "{y1} {M1} {d1} മുതൽ {d2} വരെ", sameYear: "{y1} {M1} {d1} മുതൽ {M2} {d2} വരെ", otherYear: "{y1} {M1} {d1} മുതൽ {y2} {M2} {d2} വരെ" },
-  English: { single: "{d1} {M1} {y1}", sameMonth: "{d1} to {d2} {M1} {y1}", sameYear: "{d1} {M1} to {d2} {M2} {y1}", otherYear: "{d1} {M1} {y1} to {d2} {M2} {y2}" },
+const WEEKDAYS: Record<Lang, string[]> = {
+  English: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  Malayalam: ["ഞായറാഴ്ച", "തിങ്കളാഴ്ച", "ചൊവ്വാഴ്ച", "ബുധനാഴ്ച", "വ്യാഴാഴ്ച", "വെള്ളിയാഴ്ച", "ശനിയാഴ്ച"],
 };
 
-/** A date range. "words" (the tag's default): DATE_PHRASES. "range", as in a pasted message: ജനുവരി 20 – 26, 2027 / 20 – 26 January 2027. */
-export function dateRange(start: string | null, end: string | null, lang: Lang, style: "range" | "words" = "words"): string {
+/**
+ * How the Dates tag reads, in one place: change a phrase's order here and every message follows.
+ * {d1} {M1} {y1} = the first day, its month and year; {d2} {M2} {y2} = the last day; {W1} = the weekday (one-day programs only).
+ * Always the month and year; a weekday only for a single day, never inside a range.
+ * "words" is the tag's own form; "pasted" keeps the form of a pasted message such as "ജനുവരി 20 – 26, 2027".
+ */
+export const DATE_PHRASES: Record<"words" | "pasted", Record<Lang, { single: string; sameMonth: string; sameYear: string; otherYear: string }>> = {
+  words: {
+    Malayalam: { single: "{y1} {M1} {d1}, {W1}", sameMonth: "{y1} {M1} {d1} മുതൽ {d2} വരെ", sameYear: "{y1} {M1} {d1} മുതൽ {M2} {d2} വരെ", otherYear: "{y1} {M1} {d1} മുതൽ {y2} {M2} {d2} വരെ" },
+    English: { single: "{W1}, {d1} {M1} {y1}", sameMonth: "{d1} to {d2} {M1} {y1}", sameYear: "{d1} {M1} to {d2} {M2} {y1}", otherYear: "{d1} {M1} {y1} to {d2} {M2} {y2}" },
+  },
+  pasted: {
+    Malayalam: { single: "{y1} {M1} {d1}, {W1}", sameMonth: "{M1} {d1} – {d2}, {y1}", sameYear: "{M1} {d1} – {M2} {d2}, {y1}", otherYear: "{M1} {d1}, {y1} – {M2} {d2}, {y2}" },
+    English: { single: "{W1}, {d1} {M1} {y1}", sameMonth: "{d1} – {d2} {M1} {y1}", sameYear: "{d1} {M1} – {d2} {M2} {y1}", otherYear: "{d1} {M1} {y1} – {d2} {M2} {y2}" },
+  },
+};
+
+/** The program's dates as the Dates tag says them (DATE_PHRASES). No end date, or the same day, is a single day. */
+export function dateRange(start: string | null, end: string | null, lang: Lang, style: "words" | "range" = "words"): string {
   if (!start) return "";
   const [y1, m1, d1] = ymd(start);
   const [y2, m2, d2] = ymd(end && end >= start ? end : start);
-  const M1 = monthName(m1, lang), M2 = monthName(m2, lang);
+  const p = DATE_PHRASES[style === "range" ? "pasted" : "words"][lang];
   const single = y1 === y2 && m1 === m2 && d1 === d2;
-  const sameMonth = y1 === y2 && m1 === m2;
-  if (style === "words") {
-    const p = DATE_PHRASES[lang];
-    const v: Record<string, string> = { d1: String(d1), M1, y1: String(y1), d2: String(d2), M2, y2: String(y2) };
-    return (single ? p.single : sameMonth ? p.sameMonth : y1 === y2 ? p.sameYear : p.otherYear).replace(/\{(\w+)\}/g, (_m, k: string) => v[k]);
-  }
-  if (lang === "Malayalam") {
-    if (single) return `${M1} ${d1}, ${y1}`;
-    if (sameMonth) return `${M1} ${d1}${DASH}${d2}, ${y1}`;
-    return y1 === y2 ? `${M1} ${d1}${DASH}${M2} ${d2}, ${y1}` : `${M1} ${d1}, ${y1}${DASH}${M2} ${d2}, ${y2}`;
-  }
-  if (single) return `${d1} ${M1} ${y1}`;
-  if (sameMonth) return `${d1}${DASH}${d2} ${M1} ${y1}`;
-  return y1 === y2 ? `${d1} ${M1}${DASH}${d2} ${M2} ${y1}` : `${d1} ${M1} ${y1}${DASH}${d2} ${M2} ${y2}`;
+  const v: Record<string, string> = {
+    d1: String(d1), M1: monthName(m1, lang), y1: String(y1), d2: String(d2), M2: monthName(m2, lang), y2: String(y2),
+    W1: WEEKDAYS[lang][new Date(Date.UTC(y1, m1 - 1, d1)).getUTCDay()],
+  };
+  return (single ? p.single : y1 === y2 && m1 === m2 ? p.sameMonth : y1 === y2 ? p.sameYear : p.otherYear).replace(/\{(\w+)\}/g, (_m, k: string) => v[k]);
 }
 
 /** Minutes after midnight from "6:00 am", "6 pm" or "18:00". */
@@ -164,7 +168,7 @@ export type TagType = {
 export const TAGS: Record<string, TagType> = {
   month: { label: "Batch month", render: (c, l) => (c.start ? monthName(ymd(c.start)[1], l) : "") },
   centre_name: { label: "Centre name", render: (c, l) => (l === "Malayalam" ? c.centreMl : c.centre) },
-  dates: { label: "Date range", render: (c, l, p) => dateRange(c.start, c.end, l, p === "range" ? "range" : "words"), params: () => ["range", undefined] },
+  dates: { label: "Dates", render: (c, l, p) => dateRange(c.start, c.end, l, p === "range" ? "range" : "words"), params: () => ["range", undefined] },
   duration: { label: "Duration in words", render: (c, l) => (c.start ? durationWords(dayCount(c.start, c.end && c.end >= c.start ? c.end : c.start), l) : "") },
   times: { label: "Time slots", render: (c, l, p) => timeSlots(c, l, p ? Number(p) : undefined), params: (t) => { const n = slotLength(t); return n ? [String(n), undefined] : [undefined]; } },
   sunday: { label: "Sunday in the dates", render: (c, l) => sundayIn(c.start, c.end, l), optional: true },
@@ -184,7 +188,7 @@ export const TAG_CHOICES = Object.entries(TAGS).map(([k, t]) => ({ type: k, labe
 
 /** Placeholder names of the earlier templates, read as today's tags. "" = a placeholder that never had a value: left out. */
 export const ALIASES: Record<string, string> = {
-  centre: "centre_name", date: "dates", contact: "contacts", url: "link", time: "times", programs: "", schedule: "",
+  centre: "centre_name", date: "dates", date_range: "dates", daterange: "dates", contact: "contacts", url: "link", time: "times", programs: "", schedule: "",
 };
 
 export type Token = { type: string; param?: string; optional: boolean; raw: string; text?: string };
