@@ -95,7 +95,7 @@ test("requests: one list, no Overview, stage tabs or counters; 30 a page per cen
   assert.match(list, /<RowCard key=\{r\.id\} r=\{r\} staff=\{false\}/);
   assert.match(list, /<RequestPanel r=\{r\} onChanged=/);
   assert.match(home, /import RowCard, \{ MON, ago, ymd, type Row \} from "\.\/RowCard";/);
-  assert.match(css, /\.sch\.cco \.ccv \.rqlist \.rq\.cmp,\.sch\.cco \.ccv \.rqlist \.rq\.cmp\.sel\{margin:8px 0 0;border:\.5px solid var\(--line\);border-radius:14px;padding:12px 16px\}/);
+  assert.match(css, /\.sch\.cco \.ccv \.rqlist \.rq\.cmp,\.sch\.cco \.ccv \.rqlist \.rq\.cmp\.sel\{margin:8px 0 0;border:1px solid var\(--line\);border-radius:14px;padding:12px 16px\}/);
 });
 
 test("forms: New request, Add venue and Add contact use the chosen centre, with no Centre choice", () => {

@@ -188,8 +188,11 @@
 .sch .ccna{max-width:560px}
 .sch .ccempty{padding:8px 2px}
 /* Requests: each request its own soft rounded row instead of one table. The card's content is unchanged. */
-.sch.cco .card.rql.ccv{background:transparent;border:0;box-shadow:none;padding:0}
-.sch.cco .ccv .rqlist .rq.cmp,.sch.cco .ccv .rqlist .rq.cmp.sel{margin:8px 0 0;border:.5px solid var(--line);border-radius:14px;padding:12px 16px}
+/* the list card is not a scroll box (the shared .card has overflow-x:auto, which clipped the first card's top edge);
+   the list has no hairline of its own above the first card, and 4px of room above and below so no card touches an edge */
+.sch.cco .card.rql.ccv{background:transparent;border:0;box-shadow:none;padding:0;overflow:visible}
+.sch.cco .ccv .rqlist{border-top:0;padding:4px 0}
+.sch.cco .ccv .rqlist .rq.cmp,.sch.cco .ccv .rqlist .rq.cmp.sel{margin:8px 0 0;border:1px solid var(--line);border-radius:14px;padding:12px 16px}
 .sch.cco .ccv .rqlist .rq.cmp:first-child{margin-top:0}
 /* The open request on a phone: the program is the header (no centre line for this role), as large as the centre line was. */
 @media(max-width:719px){.sch.cco .rqlist .rq.cmp.sel>.top .mid.nocen>.prog .pb{font-size:18px;font-weight:700!important;line-height:1.25}}
@@ -210,9 +213,27 @@
 /* Show more: quiet, under the list. */
 .sch .ccmore{display:flex;justify-content:center;padding:8px 0 2px}
 /* Home (the requests list): the greeting alone, then the subtitle with the "Upcoming and recent" | "Past" toggle at its right end; on a phone the toggle wraps under it */
-.sch .ccrt{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-top:2px}
-.sch .ccrt .sub{flex:1 1 240px;min-width:0;margin:0}
-.sch .ccrh h1{margin:0;min-width:0;overflow-wrap:anywhere}
+/* Home header: greeting and subtitle on the left, the view toggle on the right of the same line, centred on it */
+.sch.cco .pghd.ccrh{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin:0}
+.sch .ccrt{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sch .ccrt .sub{margin:0;font-size:13px;line-height:1.35;color:var(--mut)}
+.sch .ccrh h1{margin:0;min-width:0;line-height:1.2;overflow-wrap:anywhere}
+/* desktop: the toggle (42px) is centred on the greeting line (28.8px), not on greeting + subtitle */
+@media(min-width:720px){.sch.cco .pghd.ccrh{align-items:flex-start}.sch .ccrh .ccvt{margin-top:-7px}}
+/* Home page: 12px above the header and below it (8px above on phones) */
+.sch.cco .w:has(>.ccrh){padding-top:12px;gap:12px}
+@media(max-width:719px){.sch.cco .w:has(>.ccrh){padding-top:8px}}
+/* Home, wide: list and detail side by side from 1024px, both starting on the first grid row, so their tops line up */
+.sch.cco.mdp .card.rql.ccv{row-gap:0}
+.sch.cco.mdp .card.rql.ccv>.rqlist,.sch.cco.mdp .card.rql.ccv>#dtl{grid-row:1}
+.sch.cco.mdp .card.rql.ccv>#dtl{padding-top:4px}
+@media(min-width:1024px) and (max-width:1279px){
+  .sch.cco.mdp .card.rql.ccv{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);column-gap:16px;align-items:start}
+  .sch.cco.mdp .card.rql.ccv>.rqlist{grid-column:1}
+  .sch.cco.mdp .card.rql.ccv>#dtl{display:block;grid-column:2;position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow-y:auto;border:0;background:transparent;padding:4px 0 0;min-height:0}
+  .sch.cco.mdp .card.rql.ccv>#dtl.empty{display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:14px;min-height:320px}
+  .sch.cco.mdp #dtl .rq{margin-top:0}
+}
 .sch .ccvt{display:inline-flex;flex:none;border-radius:999px;padding:3px;background:color-mix(in srgb,var(--ink) 7%,var(--bg))}
 .sch .ccvt button{min-height:32px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--mut);font:inherit;font-size:12.5px;white-space:nowrap;cursor:pointer}
 .sch .ccvt button.on{background:#fff;color:var(--ac);font-weight:500;box-shadow:0 1px 2px rgba(11,36,71,.12)}

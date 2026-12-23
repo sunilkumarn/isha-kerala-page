@@ -123,7 +123,7 @@ export default function CentreRequests() {
   }, [ready, openId, cid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const f = () => setWide(window.innerWidth >= 1280);
+    const f = () => setWide(window.innerWidth >= 1024);
     f(); window.addEventListener("resize", f);
     return () => window.removeEventListener("resize", f);
   }, []);
@@ -153,16 +153,17 @@ export default function CentreRequests() {
   if (gone) return <NotAvailable what="request" back="Back to Home" go={() => { setGone(false); router.replace(`${pathname}${cid ? `?centre=${encodeURIComponent(cid)}` : ""}`); }} />;
   return (
     <>
-      {/* Home: the greeting alone on the heading line; the subtitle and the view toggle share the line under it. */}
+      {/* Home: greeting with the subtitle under it on the left, the view toggle on the right of the same line (it wraps under the subtitle on a narrow phone). */}
       <div className="pghd ccrh">
-        <h1>{greeting(me?.full_name)}</h1>
         <div className="ccrt">
+          <h1>{greeting(me?.full_name)}</h1>
           <div className="sub">{past ? `Programs that ended more than ${RECENT_DAYS} days ago` : "Every request from your centre, newest first."}</div>
-          <div className="ccvt" role="group" aria-label="Which requests">
-            <button type="button" className={past ? "" : "on"} aria-pressed={!past} onClick={() => setView("current")}>Upcoming and recent</button>
-            <button type="button" className={past ? "on" : ""} aria-pressed={past} onClick={() => setView("past")}>Past</button>
-          </div>
-        </div></div>
+        </div>
+        <div className="ccvt" role="group" aria-label="Which requests">
+          <button type="button" className={past ? "" : "on"} aria-pressed={!past} onClick={() => setView("current")}>Upcoming and recent</button>
+          <button type="button" className={past ? "on" : ""} aria-pressed={past} onClick={() => setView("past")}>Past</button>
+        </div>
+      </div>
       {error && <div className="card"><div className="why"><div>{error}</div></div></div>}
       {custom.length > 0 && (
         <div className="card ccl">
