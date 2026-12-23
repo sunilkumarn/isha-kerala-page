@@ -130,13 +130,13 @@
 .sch .tbar .inr + .inr .tb{min-height:40px;font-size:13px}
 
 /* ==== Centre coordinator (requester only): every rule below is scoped to .sch.cco, so other roles look exactly as before ==== */
-/* Main menu: the navy bar stays; items are pills, the active one a soft translucent white pill, New request a white pill.
+/* Main menu: the navy bar stays; items are pills, the active one a soft accent tint (no solid fill, no border), New request the one solid (white) pill.
    It stays on one row and scrolls sideways inside itself on a narrow phone; the page never scrolls sideways. */
 .sch.cco .tools{flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;gap:6px;align-items:center}
 .sch.cco .tools::-webkit-scrollbar{display:none}
 .sch.cco .tools button{flex:0 0 auto;white-space:nowrap;border:0;border-radius:999px;padding:6px 12px;min-height:36px;font-weight:400;color:rgba(255,255,255,.82);background:transparent}
 .sch.cco .tools button:hover{background:rgba(255,255,255,.1)}
-.sch.cco .tools button.on{background:rgba(255,255,255,.16);color:#fff;font-weight:500;border:0}
+.sch.cco .tools button.on{background:rgba(110,168,255,.18);color:#9CC3FF;font-weight:500;border:0}
 .sch.cco .tools button.on::after{display:none}
 .sch.cco .tools button:not(.tcta) .ic{display:none}
 .sch.cco .tools button.tcta,.sch.cco .tools button.tcta.on{background:#fff;color:#0B2447;font-weight:500;border-radius:999px;padding:6px 14px;margin-left:auto;min-height:36px}
@@ -144,30 +144,53 @@
 .sch.cco .tools .tsp{display:none}
 @media(max-width:719px){.sch.cco .bar .tools{padding:0 12px 10px}.sch.cco .bar .tools button{min-height:36px}}
 @media(max-width:400px){.sch.cco .bar .tools{gap:2px}.sch.cco .bar .tools button{padding:6px 10px;font-size:13px}.sch.cco .bar .tools button.tcta{padding:6px 12px}}
-/* The centre chips: directly under the menu, above the page. Only for a person with more than one centre. */
-.sch .ccbar{background:var(--bg);border-bottom:.5px solid var(--line)}
-.sch .ccbar .inr{max-width:calc(var(--wmax) + 40px);margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-.sch .ccbar .inr::-webkit-scrollbar{display:none}
-.sch .ccchip{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:6px 14px;min-height:36px;font-size:13px;font-weight:500;white-space:nowrap;background:var(--chip);color:var(--mut);cursor:pointer}
-.sch .ccchip i{font-style:normal;font-size:12px;opacity:.75}
-.sch .ccchip.on{background:var(--ink);color:var(--card)}
-.sch .ccchip.ccsel{padding:0 6px 0 14px}
-.sch .ccchip.ccsel select{border:0;background:transparent;color:inherit;font:inherit;min-height:36px;padding:0 8px 0 0;cursor:pointer}
-.sch .ccchip.ccsel select option{color:var(--ink);background:var(--card)}
+/* The centre picker: a pill at the end of the menu bar (in the brand row on a phone), a popover list of the person's centres.
+   One centre: the same pill as a plain label. The current row a soft accent tint with a tick. */
+.sch.cco .rtc{display:flex;align-items:center;gap:8px;min-width:0}
+.sch.cco .bar>.inr{min-width:0;flex-wrap:nowrap}
+.sch.cco .bar .brand{flex:1 1 auto}
+.sch.cco .rtc{flex:0 1 auto;justify-content:flex-end}
+.sch.cco .brand{min-width:0}
+.sch.cco .brand>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sch .ccp,.sch.cco .tools button.ccp{flex:0 1 auto;display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:220px;min-height:36px;padding:4px 10px 4px 4px;border:0;border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer}
+.sch.cco .tools button.ccp:hover,.sch .ccp:hover{background:rgba(255,255,255,.16)}
+.sch .ccp.one{cursor:default;padding-right:14px}
+.sch .ccp.one:hover{background:rgba(255,255,255,.1)}
+.sch .ccp .ccpn{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sch .ccp .ic,.sch.cco .tools button.ccp .ic{display:inline-block;width:16px;height:16px;flex:none;opacity:.8}
+.sch .ccp[aria-expanded=true] .ic{transform:rotate(180deg)}
+.sch .ccp:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.sch .ccpb{flex:none;width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px;font-weight:700;background:rgba(110,168,255,.22);color:#CFE0FF}
+.sch.cco .tools .ccp-d{margin-left:auto}
+.sch.cco .bar .tools button.ccp-d{margin-left:auto;border-radius:999px!important;padding:4px 10px 4px 4px}   /* !important: the desktop rule ".sch.sch button:not(…)" sets 8px on every button */
+.sch.cco .bar .tools .ccp-d ~ button.tcta{margin-left:0}
+.sch .ccp-m{display:none}
+.sch .ccpl{position:fixed;z-index:40;margin:0;padding:6px;list-style:none;min-width:220px;max-width:min(320px,calc(100vw - 16px));max-height:min(60vh,420px);overflow-y:auto;background:var(--card);color:var(--ink);border:.5px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(11,36,71,.16),0 2px 6px rgba(11,36,71,.08)}
+.sch .ccpl li{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 10px 6px 6px;border-radius:10px;font-size:14px;cursor:pointer;white-space:nowrap}
+.sch .ccpl li .ccpn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sch .ccpl li .ccpb{background:var(--chip);color:var(--mut)}
+.sch .ccpl li.act{background:color-mix(in srgb,var(--ink) 5%,var(--card))}
+.sch .ccpl li.on{background:color-mix(in srgb,var(--ac) 12%,var(--card));color:var(--ac);font-weight:500}
+.sch .ccpl li.on .ccpb{background:color-mix(in srgb,var(--ac) 18%,var(--card));color:var(--ac)}
+.sch .ccpl li.on.act{background:color-mix(in srgb,var(--ac) 18%,var(--card))}
+.sch .ccpt{flex:none;display:inline-flex;color:var(--ac)}
+.sch .ccpt .ic{width:16px;height:16px}
 .sch .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media(max-width:719px){.sch .ccbar .inr{padding:8px 12px}}
-/* A centre's heading in a grouped list. */
-.sch .ccgh{display:flex;align-items:center;gap:8px;margin:16px 2px 2px;font-size:13px}
-.sch .ccgh:first-child{margin-top:4px}
-.sch .ccgh b{font-weight:500;color:var(--ink)}
-.sch .ccgb{width:22px;height:22px;border-radius:50%;background:var(--chip);color:var(--mut);display:inline-grid;place-items:center;font-size:11px;font-weight:600;flex:none}
-.sch .ccgn{color:var(--mut)}
+@media(max-width:719px){
+  .sch.cco .tools .ccp-d,.sch.cco .tools button.ccp-d{display:none}
+  .sch.cco .tools button.tcta{margin-left:auto}
+  .sch .ccp-m{display:inline-flex}
+  .sch .ccp{max-width:46vw;min-height:34px;font-size:13px;padding:3px 8px 3px 3px;gap:6px}
+  .sch .ccp .ccpb{width:26px;height:26px}
+}
+/* The form's centre, when it comes from the picker: plain text, not a choice. */
+.sch .ccfix{min-height:44px;display:flex;align-items:center;font-weight:600}
+.sch .ccna{max-width:560px}
 .sch .ccempty{padding:8px 2px}
 /* Requests: each request its own soft rounded row instead of one table. The card's content is unchanged. */
 .sch.cco .card.rql.ccv{background:transparent;border:0;box-shadow:none;padding:0}
 .sch.cco .ccv .rqlist .rq.cmp,.sch.cco .ccv .rqlist .rq.cmp.sel{margin:8px 0 0;border:.5px solid var(--line);border-radius:14px;padding:12px 16px}
 .sch.cco .ccv .rqlist .rq.cmp:first-child{margin-top:0}
-.sch.cco .ccv .rqlist .ccgh + .rq.cmp{margin-top:6px}
 /* "3 creatives ready": a quiet accent line under the status text. The status itself is unchanged. */
 .sch .ccrdy{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--ac);white-space:nowrap;flex-basis:100%}
 .sch .ccrdy .ic{width:13px;height:13px}
@@ -182,14 +205,15 @@
 .sch .ccxn small{font-size:12px;color:var(--mut)}
 .sch .ccxb{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--ac);background:var(--card);color:var(--ac);font-weight:500;font-size:13px;text-decoration:none;cursor:pointer}
 .sch .ccxb .ic{width:15px;height:15px}
-/* Show more: quiet, under the list (or under each centre). */
+/* Show more: quiet, under the list. */
 .sch .ccmore{display:flex;justify-content:center;padding:8px 0 2px}
 /* Requests: "Upcoming and recent" | "Past", a small pill toggle on the heading's row (one row on a 360px phone) */
 .sch .ccrt{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
 .sch .ccrt h1{margin:0;white-space:nowrap;min-width:0}
-.sch .ccvt{display:inline-flex;flex:none;border-radius:999px;background:var(--chip)}
-.sch .ccvt button{min-height:36px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--mut);font:inherit;font-size:12.5px;white-space:nowrap;cursor:pointer}
-.sch .ccvt button.on{background:var(--ink);color:var(--card);font-weight:500}
+.sch .ccvt{display:inline-flex;flex:none;border-radius:999px;padding:3px;background:color-mix(in srgb,var(--ink) 7%,var(--bg))}
+.sch .ccvt button{min-height:32px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--mut);font:inherit;font-size:12.5px;white-space:nowrap;cursor:pointer}
+.sch .ccvt button.on{background:#fff;color:var(--ac);font-weight:500;box-shadow:0 1px 2px rgba(11,36,71,.12)}
+@media(prefers-color-scheme:dark){.sch .ccvt button.on{background:color-mix(in srgb,var(--ac) 22%,var(--card))}}
 @media (max-width:380px){.sch .ccvt button{padding:0 9px;font-size:12px}}
 .sch .ccmore .o{min-height:36px;padding:0 16px;border:0;background:transparent;color:var(--ac);font-weight:500}
 .sch .ccl{margin-bottom:12px}
@@ -199,7 +223,6 @@
 .sch .ccadd{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;font-weight:500;flex:none}
 .sch .ccadd .ic{width:15px;height:15px}
 .sch .cclist{display:flex;flex-direction:column;gap:8px}
-.sch .cclist .ccgh{margin-bottom:-2px}
 .sch .ccrow{display:flex;align-items:center;gap:10px;padding:12px 16px;border:.5px solid var(--line);border-radius:14px;background:var(--card);min-width:0}
 .sch .ccmain{flex:1;min-width:0;display:flex;flex-direction:column}
 .sch .ccmain b{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

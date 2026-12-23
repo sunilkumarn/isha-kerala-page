@@ -95,20 +95,19 @@ test("another centre's requests are never returned, and the rows are filtered in
   assert.match(list, /\.eq\("city_id", cid\)\s*\.not\("status", "in", "\(Archived,Central\)"\)\s*\.or\(`and\(or\(\$\{viewFilter\(view, todayIst\(\)\)\}\)/);
   assert.match(list, /\.order\("start_date", \{ ascending: false, nullsFirst: true \}\)\.order\("id", \{ ascending: false \}\)\s*\.limit\(n\)/);
   assert.doesNotMatch(list, /\.range\(|\.offset\(/);
-  assert.match(choice, /\.or\(viewFilter\("current", todayIst\(\)\)\)/);
 });
 
 test("the toggle: in the address only, Past read only when opened, each view cached, empty states", () => {
   assert.match(list, /const view: ListView = sp\.get\("view"\) === "past" \? "past" : "current";/);
   assert.match(list, /u\.searchParams\.set\("view", "past"\); else u\.searchParams\.delete\("view"\)/);
   assert.doesNotMatch(list, /localStorage|sessionStorage/);
-  assert.match(list, /const k = \(cid: string\) => `\$\{who\}\|\$\{view\}\|\$\{cid\}`;/);
-  assert.match(list, /\}, \[ready, idKey, who, view, fetchFirst\]\);/);
+  assert.match(list, /const k = \(c: string\) => `\$\{who\}\|\$\{view\}\|\$\{c\}`;/);
+  assert.match(list, /\}, \[ready, cid, who, view, fetchFirst\]\);/);
   assert.match(list, />Upcoming and recent<\/button>/);
   assert.match(list, />Past<\/button>/);
   assert.match(list, /past \? "No past requests\." : "No upcoming requests\. Use “New request” to raise one\."/);
-  // The centre filter keeps ?view (it rewrites only ?centre on the current address), so switching centre while on Past stays on Past.
-  assert.match(choice, /if \(p\) u\.searchParams\.set\("centre", p\); else u\.searchParams\.delete\("centre"\);/);
+  // The picker keeps ?view (it rewrites only ?centre on the current address), so switching centre while on Past stays on Past.
+  assert.match(choice, /if \(id\) u\.searchParams\.set\("centre", id\); else u\.searchParams\.delete\("centre"\);/);
   assert.match(css, /\.sch \.ccrt\{[^}]*flex-wrap:nowrap/);
-  assert.match(css, /\.sch \.ccvt button\{min-height:36px/);
+  assert.match(css, /\.sch \.ccvt button\{min-height:32px/);
 });

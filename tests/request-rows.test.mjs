@@ -15,10 +15,10 @@ test("one shared row with a single showCentre prop, off unless asked for", () =>
   assert.match(card, /className=\{`mid\$\{showCentre \|\| open \? "" : " nocen"\}`\}/);
 });
 
-test("centre coordinator: no centre name on rows, with one centre chosen or under All my centres (headings stay)", () => {
+test("centre coordinator: no centre name on rows and no centre headings (the picker names the centre)", () => {
   assert.match(list, /<RowCard key=\{r\.id\} r=\{r\} staff=\{false\} sel=/);
   assert.doesNotMatch(list, /showCentre|noCentre/);
-  assert.match(list, /\{grouped && c \? <CentreHead name=\{c\.name\}/);
+  assert.doesNotMatch(list, /CentreHead|grouped/);
 });
 
 test("flat lists (Scheduling's Home, not under a centre heading) still show the centre", () => {

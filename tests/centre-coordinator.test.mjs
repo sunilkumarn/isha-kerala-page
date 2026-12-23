@@ -1,11 +1,11 @@
-// The centre coordinator's pages: menu, centre filter, one request list, Venues, Contacts, creatives ready, and the database rules in sql/176.
+// The centre coordinator's pages: menu, centre picker, one request list, Venues, Contacts, creatives ready, and the database rules in sql/176.
 // The pure rules are tested directly; the wiring is checked in the source, as the other tests here do (no browser in the repo).
 // Run with: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  centreIds, centreParam, contactCells, countByCentre, groupedByCentre, isCentreOnly, missingContactTypes, readyCreatives, resolveCentre,
+  contactCells, isCentreOnly, missingContactTypes, pickCentre, readyCreatives,
 } from "../lib/scheduling.ts";
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -50,57 +50,39 @@ test("menu: a centre coordinator alone gets Requests, Venues and Contacts; every
   const block = css.slice(css.indexOf("/* ==== Centre coordinator"));
   for (const rule of block.match(/^(@media[^{]*\{)?\.sch[^{]*\{/gm)) assert.match(rule, /\.sch\.cco|\.sch \.cc|\.sch \.sr\{|\.sch\.mdp \.rql \.ccmore|\.sch \.pghd\.pgrow\.cchd/, rule);
   assert.match(css, /\.sch\.cco \.tools button\{[^}]*border-radius:999px;padding:6px 12px/);
-  assert.match(css, /\.sch\.cco \.tools button\.on\{background:rgba\(255,255,255,\.16\);color:#fff;font-weight:500/);
+  assert.match(css, /\.sch\.cco \.tools button\.on\{background:rgba\(110,168,255,\.18\);color:#9CC3FF;font-weight:500;border:0\}/);
   assert.match(css, /\.sch\.cco \.tools button\.tcta,\.sch\.cco \.tools button\.tcta\.on\{background:#fff/);
   assert.match(css, /\.sch\.cco \.tools\{flex-wrap:nowrap!important;overflow-x:auto/);
 });
 
-test("centre filter: shown only with several centres; chips or one dropdown above six", () => {
-  assert.match(choice, /if \(!tab \|\| mine\.length < 2\) return null;/);
-  assert.match(choice, /mine\.length > 6 \? \(/);
-  assert.match(choice, /\["all", "All my centres", total\]/);
-  assert.match(layout, /\{centreOnly && <CentreChips pathname=\{pathname\} \/>\}/);
-  assert.match(css, /\.sch \.ccchip\{[^}]*border-radius:999px;padding:6px 14px;min-height:36px;font-size:13px/);
-  assert.match(css, /\.sch \.ccchip\.on\{background:var\(--ink\);color:var\(--card\)\}/);
-  assert.match(css, /\.sch \.ccbar \.inr\{[^}]*overflow-x:auto/);
-});
-
-test("centre filter: the address, then this browser's last choice; anything not theirs falls back to all", () => {
-  assert.equal(resolveCentre("thrissur", MINE), "c2");
-  assert.equal(resolveCentre("c3", MINE), "c3");
-  assert.equal(resolveCentre("KOLLAM", MINE), "c1");
-  for (const bad of ["", null, undefined, "all", "kochi", "c9", "00000000-0000-0000-0000-000000000000", "' or 1=1"]) assert.equal(resolveCentre(bad, MINE), "all", String(bad));
-  assert.equal(centreParam("c2", MINE), "thrissur");
-  assert.equal(centreParam("c3", MINE), "c3");
-  assert.equal(centreParam("all", MINE), "");
-  assert.equal(centreParam("c9", MINE), "");
-  // The lists ask the database for exactly these centres; a forged choice never widens it.
-  assert.deepEqual(centreIds("all", MINE), ["c1", "c2", "c3"]);
-  assert.deepEqual(centreIds("c2", MINE), ["c2"]);
-  assert.deepEqual(centreIds("c9", MINE), ["c1", "c2", "c3"]);
+test("centre picker: one centre, never all; the address, then this browser's last choice, else the first by name", () => {
+  assert.equal(pickCentre(["thrissur"], MINE), "c2");
+  assert.equal(pickCentre(["c3"], MINE), "c3");
+  assert.equal(pickCentre(["KOLLAM"], MINE), "c1");
+  assert.equal(pickCentre(["", "c2"], MINE), "c2");          // nothing in the address: what this browser chose last
+  assert.equal(pickCentre(["kochi", "c2"], MINE), "c2");     // a value not theirs is skipped
+  for (const bad of ["", null, undefined, "all", "kochi", "c9", "00000000-0000-0000-0000-000000000000", "' or 1=1"]) assert.equal(pickCentre([bad, bad], MINE), "c3", String(bad));   // Kannur, first by name
+  assert.equal(pickCentre(["c1"], []), "");
   // Kept in the address and in this browser, shared by the three pages (one provider around the whole layout).
-  assert.match(choice, /setSelState\(resolveCentre\(fromUrl \?\? readStored\(\), m\)\)/);
+  assert.match(choice, /pickCentre\(\[new URLSearchParams\(window\.location\.search\)\.get\("centre"\), readStored\(\)\], m\)/);
   assert.match(choice, /try \{ if \(v\) localStorage\.setItem\(STORE, v\); else localStorage\.removeItem\(STORE\); \} catch/);
-  assert.match(choice, /u\.searchParams\.set\("centre", p\)/);
-  assert.match(choice, /path === "\/scheduling" \? "requests" : path\.startsWith\("\/scheduling\/venues"\) \? "venues" : path\.startsWith\("\/scheduling\/contacts"\) \? "contacts"/);
+  assert.match(choice, /if \(id\) u\.searchParams\.set\("centre", id\); else u\.searchParams\.delete\("centre"\);/);
   assert.match(layout, /const Wrap = centreOnly \? CentreChoiceProvider : PassThrough;/);
+  assert.doesNotMatch(choice, /"all"|All my centres|readCounts|CentreChips/);
 });
 
-test("centre filter: grouped under All with several centres, no headings with one; counts from one read per tab, kept for the session", () => {
-  assert.equal(groupedByCentre("all", MINE), true);
-  assert.equal(groupedByCentre("c1", MINE), false);
-  assert.equal(groupedByCentre("all", MINE.slice(0, 1)), false);
-  assert.deepEqual(countByCentre([{ city_id: "c1" }, { city_id: "c2" }, { city_id: "c1" }]), { c1: 2, c2: 1 });
-  assert.match(choice, /cached\(`cc-count-\$\{t\}-\$\{t === "requests" \? todayIst\(\) \+ "-" : ""\}\$\{list\.join\(","\)\}`, \(\) => readCounts\(t, list\), 30 \* 60 \* 1000\)/);
-  assert.match(choice, /from\("requests"\)\.select\("city_id"\)\.in\("city_id", ids\)/);
-  for (const [s, unit] of [[list, "request"], [venues, "venue"], [contacts, "number"]]) {
-    assert.match(s, new RegExp(`<CentreHead name=\\{[^}]+\\} n=\\{[^}]*\\} unit="${unit}" />`));
-    assert.match(s, /const grouped = groupedByCentre\(sel, mine\);/);
+test("lists: only the chosen centre, filtered in the query; no centre headings and no centre on rows", () => {
+  assert.match(list, /\.eq\("city_id", cid\)\s*\.not\("status", "in", "\(Archived,Central\)"\)/);
+  assert.match(list, /\.eq\("city_id", cid\)\.eq\("details->>kind", "custom"\)/);
+  assert.match(venues, /\.from\("venues"\)\.select\(VENUE_COLS\)\.eq\("city_id", cid\)/);
+  assert.match(contacts, /\.from\("contacts"\)\.select\(CONTACT_COLS\)\.eq\("city_id", cid\)/);
+  for (const s of [list, venues, contacts]) {
+    assert.doesNotMatch(s, /CentreHead|groupedByCentre|centreIds|\.in\("city_id"/);
+    assert.doesNotMatch(s, /\.filter\(\([a-z]\) => [a-z]\.city_id ===/);   // never filtered on the client
   }
-  // Rows under a heading leave the centre out.
-  assert.doesNotMatch(list, /showCentre/);   // rows never repeat the centre: the filter or the heading says it
+  assert.doesNotMatch(list, /showCentre|cities\?\.name/);
   assert.match(card, /showCentre = false/);
-  assert.match(contacts, /if \(!grouped\) return c\.name;/);
+  assert.match(contacts, /\/\/ Rows never repeat the centre/);
 });
 
 test("requests: one list, no Overview, stage tabs or counters; 30 a page per centre, cached; same card and detail", () => {
@@ -108,7 +90,7 @@ test("requests: one list, no Overview, stage tabs or counters; 30 a page per cen
   assert.doesNotMatch(list, /role="tablist"|createPortal|className="kpi|STG/);
   assert.match(list, /export const CENTRE_PAGE = 30;/);
   assert.match(list, /\.eq\("city_id", cid\)\s*\.not\("status", "in", "\(Archived,Central\)"\)/);
-  assert.match(list, /const todo = list\.filter\(\(c\) => !pages\.has\(`\$\{who\}\|\$\{view\}\|\$\{c\}`\)\);/);
+  assert.match(list, /pages\.has\(`\$\{who\}\|\$\{view\}\|\$\{cid\}`\) \? \[\] : \[fetchFirst\(cid, view\)\]/);
   assert.match(list, /readPage\(cid, view, CENTRE_PAGE, pg\.rows\[pg\.rows\.length - 1\]\)/);
   assert.match(list, /<RowCard key=\{r\.id\} r=\{r\} staff=\{false\}/);
   assert.match(list, /<RequestPanel r=\{r\} onChanged=/);
@@ -116,16 +98,19 @@ test("requests: one list, no Overview, stage tabs or counters; 30 a page per cen
   assert.match(css, /\.sch\.cco \.ccv \.rqlist \.rq\.cmp,\.sch\.cco \.ccv \.rqlist \.rq\.cmp\.sel\{margin:8px 0 0;border:\.5px solid var\(--line\);border-radius:14px;padding:12px 16px\}/);
 });
 
-test("add forms preselect the chosen centre, or require one with all of several", () => {
-  assert.match(venues, /emptyVenue\(sel !== "all" \? sel : one\)/);
-  assert.match(venues, /<VenueForm [^>]*cities=\{mine\}/);
+test("forms: New request, Add venue and Add contact use the chosen centre, with no Centre choice", () => {
+  assert.match(venues, /emptyVenue\(sel\)/);
+  assert.match(venues, /<VenueForm [^>]*centre=\{/);
+  assert.match(vform, /\{centre \? null : <div className="vfc"><label htmlFor="v_c">Centre<\/label>/);
   assert.match(vform, /if \(!form\.city_id \|\| !form\.name\.trim\(\)\) return setMsg\("Choose a centre and give the venue a name\."\);/);
-  assert.match(contacts, /const target = sel !== "all" \? sel : mine\.length === 1 \? mine\[0\]\.id : "";/);
-  assert.match(dialog, /if \(!ed\.cid\) return setMsg\("Choose the centre\."\);/);
-  assert.match(dialog, /<select id="ct_c" required value=\{ed\.cid\}/);
-  // New request: the chip's centre goes along, and the form takes it only if it is one of the person's own centres.
+  assert.match(contacts, /setEd\(\{ \.\.\.contactEdit\(sel, ""\), types: missing \}\)/);
+  assert.doesNotMatch(dialog, /id="ct_c"|centres\b/);
+  assert.match(dialog, /rpc\("save_type_contact", \{ p_city: ed\.cid/);
+  // New request: the picker's centre goes along, and the form is for it (an edit keeps the request's own centre).
   assert.match(choice, /`\?centre=\$\{encodeURIComponent\(sel\)\}`/);
-  assert.match(form, /if \(c && myCities\.some\(\(x\) => x\.id === c\)\) set\("cityId", c\);/);
+  assert.match(form, /const fixedCentre = cco && !open;/);
+  assert.match(form, /if \(!fixedCentre \|\| initial\) return;\s*const c = chosen\?\.default_city_id \|\| pickedCentre;/);
+  assert.match(form, /\{fixedCentre \? <div className="ccfix"/);
 });
 
 test("creatives ready: only approved or delivered links, never drafts, review, cancelled or after the program", () => {
@@ -149,7 +134,7 @@ test("creatives ready: only approved or delivered links, never drafts, review, c
 });
 
 test("venues: own centres only, Add and Edit with the shared form, no delete", () => {
-  assert.match(venues, /\.from\("venues"\)\.select\([^)]*\)\.in\("city_id", list\)/);
+  assert.match(venues, /\.from\("venues"\)\.select\([^)]*\)\.eq\("city_id", cid\)/);
   assert.match(venues, /<VenueForm /);
   assert.doesNotMatch(venues, /\.from\("venues"\)[^;]*\.delete\(|active: false|>Delete</);
   assert.match(src("app/scheduling/settings/venues/page.tsx"), /<VenueForm /);
@@ -167,7 +152,7 @@ test("contacts: own centres, plain phone text, one number per type on screen and
   assert.deepEqual(unused.map((x) => x.id), ["1"]);
   const miss = missingContactTypes(cell, "c1", ["Inner Engineering", "Satsang"]);
   assert.ok(!miss.includes("Satsang") && !miss.includes("Centre default") && miss.includes("Inner Engineering"));
-  assert.match(contacts, /\.from\("contacts"\)\.select\([^)]*\)\.in\("city_id", list\)/);
+  assert.match(contacts, /\.from\("contacts"\)\.select\([^)]*\)\.eq\("city_id", cid\)/);
   assert.doesNotMatch(contacts, /tel:|CallBtns|wa\.me/);
   assert.match(dialog, /rpc\("save_type_contact"/);
   assert.match(src("app/scheduling/settings/contacts/page.tsx"), /<ContactDialog /);

@@ -414,28 +414,18 @@ export function missingContactTypes(cell: Record<string, ContactRow>, cityId: st
 
 // ---- The centre coordinator's centre filter: one choice shared by Requests, Venues and Contacts ----
 export type MyCentre = { id: string; name: string; slug?: string | null };
-/** The centre a ?centre= value (a slug or an id) stands for, among the person's own centres. Anything else, empty or forged, is "all". */
-export function resolveCentre(v: string | null | undefined, mine: MyCentre[]): string {
-  const x = (v ?? "").trim().toLowerCase();
-  if (!x || x === "all") return "all";
-  const c = mine.find((m) => m.id.toLowerCase() === x || (m.slug ?? "").toLowerCase() === x);
-  return c ? c.id : "all";
+/** The one centre a centre coordinator works in: the first of the given values (a ?centre= id or slug, then what this browser chose
+ *  last) that is one of their own centres; anything else, empty or forged, falls back to their first centre by name. "" with no centre. */
+export function pickCentre(tries: (string | null | undefined)[], mine: MyCentre[]): string {
+  for (const v of tries) {
+    const x = (v ?? "").trim().toLowerCase();
+    if (!x) continue;
+    const c = mine.find((m) => m.id.toLowerCase() === x || (m.slug ?? "").toLowerCase() === x);
+    if (c) return c.id;
+  }
+  return [...mine].sort((p, q) => p.name.localeCompare(q.name))[0]?.id ?? "";
 }
-/** What goes in the address for a choice: the centre's slug (its id when it has none), nothing for all. */
-export function centreParam(sel: string, mine: MyCentre[]): string {
-  if (sel === "all") return "";
-  const c = mine.find((m) => m.id === sel);
-  return c ? c.slug || c.id : "";
-}
-/** The centre ids a list asks the database for: the chosen one, or all of the person's centres. */
-export function centreIds(sel: string, mine: MyCentre[]): string[] {
-  return sel === "all" ? mine.map((m) => m.id) : mine.some((m) => m.id === sel) ? [sel] : mine.map((m) => m.id);
-}
-/** Grouped under a heading per centre only when "All my centres" is chosen and there is more than one. */
-export const groupedByCentre = (sel: string, mine: MyCentre[]) => sel === "all" && mine.length > 1;
-/** Counts per centre from one read of the rows' centre ids. */
-export function countByCentre(rows: { city_id: string }[]): Record<string, number> {
-  const n: Record<string, number> = {};
-  for (const r of rows) n[r.city_id] = (n[r.city_id] ?? 0) + 1;
-  return n;
-}
+/** Whether a centre id is one of the person's own centres (a deep link to another centre is "Not available"). */
+export const ownsCentre = (id: string | null | undefined, mine: MyCentre[]) => !!id && mine.some((m) => m.id === id);
+/** The round badge's letter for a centre. */
+export const centreInitial = (name: string) => name.trim().charAt(0).toUpperCase() || "?";

@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { CONTACT_COLS, contactGroupForProgram, contactRowOf, isCentreOnly, type ContactGroupSource, type ContactRow, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
 import { loadContactSetups } from "./contactGroups";
 import { useMe } from "./MeContext";
+import { useCentreChoice } from "./CentreChoice";
 
 type City = { id: string; name: string };
 type InstRow = { id: string; city_id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
@@ -133,6 +134,9 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   // open = the public link: no login, the person types their own name and number, the data comes through open_form_data.
   const me = useMe();
   const cco = isCentreOnly(me);   // a centre coordinator: hints say what happens, not which team does it
+  // A centre coordinator's request is for the centre chosen in the menu bar: no Centre choice on the form.
+  const { sel: pickedCentre } = useCentreChoice();
+  const fixedCentre = cco && !open;
   const router = useRouter();
   const staff = isStaff(me);
   const who = staff || open;   // name and contact are typed, not taken from a profile
@@ -293,12 +297,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
   useEffect(() => { if (chosen?.default_city_id && !initial) set("cityId", chosen.default_city_id); }, [chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!s.cityId && myCities.length === 1) set("cityId", myCities[0].id); }, [myCities, s.cityId]);
-  // A centre coordinator who chose a centre (?centre=<id> from New request) starts with it, if it is one of their own. With all of their centres, they choose.
+  // A centre coordinator's new request follows the menu bar's centre (a program with its own centre, such as an Ashram visit, keeps that one).
+  // An edit keeps the request's own centre.
   useEffect(() => {
-    if (initial || s.cityId || typeof window === "undefined") return;
-    const c = new URLSearchParams(window.location.search).get("centre");
-    if (c && myCities.some((x) => x.id === c)) set("cityId", c);
-  }, [myCities]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!fixedCentre || initial) return;
+    const c = chosen?.default_city_id || pickedCentre;
+    if (c) setS((p) => (p.cityId === c ? p : { ...p, cityId: c, place: "", venueId: "" }));
+  }, [fixedCentre, pickedCentre, chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
   // A centre coordinator never types their own name and number: both come from the profile, and they are also the creative contact.
   useEffect(() => {
     if (who || !me) return;
@@ -481,10 +486,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         <div className="f">
           <div className="f two" style={{ gridColumn: "1 / -1" }}>
             <Field label="Centre" req>
-              <select value={s.cityId} onChange={(e) => setS((p) => ({ ...p, cityId: e.target.value, place: "" }))}>
+              {fixedCentre ? <div className="ccfix" aria-live="polite">{cities.find((c) => c.id === s.cityId)?.name ?? "Loading…"}</div> : <select value={s.cityId} onChange={(e) => setS((p) => ({ ...p, cityId: e.target.value, place: "" }))}>
                 <option value="">Select the centre</option>
                 <CityOptions cities={chosen?.default_city_id && !staff ? visCities : myCities} districts={districts} />
-              </select>
+              </select>}
             </Field>
             <Field label="Place (optional)" hint="Fill this only if you want this place to be shown prominently instead of the centre in creatives.">
               <input list="place-list" maxLength={60} disabled={!s.cityId} placeholder={s.cityId ? "Pick or type a place" : "Choose a centre first"} value={s.place} onChange={(e) => set("place", e.target.value)} autoComplete="off" />

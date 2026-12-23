@@ -11,7 +11,7 @@ import { MeContext } from "./MeContext";
 import { Ic } from "./Icons";
 import { Logo } from "./Logo";
 import Bell from "./Bell";
-import { CentreChips, CentreChoiceProvider, CentreNewRequest } from "./CentreChoice";
+import { CentreChoiceProvider, CentreNewRequest, CentrePicker } from "./CentreChoice";
 
 const hanken = Hanken_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-hanken", display: "swap" });
 
@@ -167,7 +167,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   };
   const tmList = tm ? (tm.k === "cal" ? cal : more) : [];
 
-  // A centre coordinator's pages share one centre choice (the chips under the menu), so it wraps the whole page.
+  // A centre coordinator's pages share one centre choice (the picker in the menu bar), so it wraps the whole page.
   const Wrap = centreOnly ? CentreChoiceProvider : PassThrough;
   return (
     <MeContext.Provider value={me}>
@@ -177,6 +177,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
           <div className="inr">
             <div className="brand"><Logo /><span>Kerala Programs</span></div>
             <div className="rtc">
+            {centreOnly && <CentrePicker className="ccp-m" />}
             {(isStaff(me) || me.roles.includes("communication") || isCreativeCoordinator(me)) && <Bell email={me.email} seenAt={me.bell_seen_at} startedOnly={!isStaff(me) && !me.roles.includes("communication")} teams={me.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling") ? "all" : [...(me.roles.includes("web_update") ? ["web"] : []), ...(me.roles.includes("creative_coordinator") ? ["creative"] : []), ...(me.roles.includes("communication") ? ["comm"] : [])]} to={isStaff(me) ? "/scheduling?open=" : me.roles.includes("communication") ? "/scheduling/communication" : "/scheduling/creatives"} />}
             <div className="acct" ref={menuRef}>
               <button id="who" type="button" aria-haspopup="menu" aria-expanded={menu} aria-label="Account menu" title={me.full_name ?? me.email} onClick={() => setMenu(!menu)}>{(me.full_name ?? me.email).slice(0, 1).toUpperCase()}</button>
@@ -208,12 +209,12 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
             {more.length > 0 && menuBtn("more", "", "More", more)}
             <span className="tsp" aria-hidden="true" />
             {gear && <button className={gear[3] ? "on" : ""} aria-current={gear[3] ? "page" : undefined} onClick={() => router.push(gear[2])}><Ic n={gear[0]} />{gear[1]}</button>}
+            {centreOnly && <CentrePicker className="ccp-d" />}
             {newReq && (centreOnly
               ? <CentreNewRequest on={newReq[3]} go={(h) => router.push(h)} />
               : <button className={`tcta${newReq[3] ? " on" : ""}`} onClick={() => router.push(newReq[2])}><Ic n={newReq[0]} />{newReq[1]}</button>)}
           </div>
         </header>
-        {centreOnly && <CentreChips pathname={pathname} />}
         {tm && tmList.length > 0 && (
           <div className="tmenu" role="menu" style={{ left: Math.max(8, Math.min(tm.x, (typeof window !== "undefined" ? window.innerWidth : 1200) - 250)), top: tm.y + 4 }}>
             {tmList.map(([icon, label, href, on]) => (

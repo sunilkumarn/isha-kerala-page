@@ -13,8 +13,8 @@ export function contactEdit(cid: string, type: string, c?: ContactRow | null): C
 
 /** The add or change number dialog. It saves through save_type_contact, which checks the centre is the person's own
  *  and keeps one number per centre and type. types: for a new number, the types it may be added for (the ones still missing). */
-/** centres: for a new number with "All my centres" chosen, the person's own centres with the types each still lacks; the centre is then required. */
-export default function ContactDialog({ init, centre, place, types, centres, onDone }: { init: ContactEdit; centre: string; place?: string | null; types?: string[]; centres?: { id: string; name: string; missing: string[] }[]; onDone: (saved: boolean) => void }) {
+/** The centre is always given (a centre coordinator's is the one chosen in the menu bar) and named in the header; there is no Centre choice. */
+export default function ContactDialog({ init, centre, place, types, onDone }: { init: ContactEdit; centre: string; place?: string | null; types?: string[]; onDone: (saved: boolean) => void }) {
   const [ed, setEd] = useState<ContactEdit>(init);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -38,22 +38,13 @@ export default function ContactDialog({ init, centre, place, types, centres, onD
   return (
     <div className="slx-ov" role="dialog" aria-modal="true" aria-label="Contact" onClick={() => onDone(false)}>
       <div className="slx-dg" onClick={(e) => e.stopPropagation()}>
-        {centres && !ed.id ? <h2>Add contact</h2> : <h2>{centre}</h2>}
-        {centres && !ed.id ? (
-          <>
-            <label htmlFor="ct_c">Centre</label>
-            <select id="ct_c" required value={ed.cid} onChange={(e) => setEd({ ...ed, cid: e.target.value, type: "" })}>
-              <option value="">Choose…</option>
-              {centres.filter((c) => c.missing.length).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </>
-        ) : null}
-        {(types || centres) && !ed.id ? (
+        <h2>{ed.id ? centre : `Add contact · ${centre}`}</h2>
+        {types && !ed.id ? (
           <>
             <label htmlFor="ct_t">Program type</label>
-            <select id="ct_t" value={ed.type} disabled={!!centres && !ed.cid} onChange={(e) => setEd({ ...ed, type: e.target.value })}>
+            <select id="ct_t" value={ed.type} onChange={(e) => setEd({ ...ed, type: e.target.value })}>
               <option value="">Choose…</option>
-              {(centres ? centres.find((c) => c.id === ed.cid)?.missing ?? [] : types ?? []).map((t) => <option key={t}>{t}</option>)}
+              {types.map((t) => <option key={t}>{t}</option>)}
             </select>
           </>
         ) : <div className="sub">{ed.type}{place ? ` · ${place}` : ""}{ed.id ? "" : " · new number"}</div>}

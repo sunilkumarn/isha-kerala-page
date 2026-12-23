@@ -1,145 +1,162 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { cached, invalidate } from "@/lib/refcache";
+import { cached } from "@/lib/refcache";
 import { Ic } from "./Icons";
-import { CONTACT_COLS, CONTACT_DEFAULT, centreParam, contactCells, contactGroups, countByCentre, resolveCentre, viewFilter, type ContactRow, type MyCentre } from "@/lib/scheduling";
-import { loadContactSetups } from "./contactGroups";
+import { centreInitial, pickCentre, type MyCentre } from "@/lib/scheduling";
 
-const todayIst = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
-
-/** Which list a count is for. */
-export type CentreTab = "requests" | "venues" | "contacts";
 type Ctx = {
   mine: MyCentre[];          // the person's own centres, by name
-  sel: string;               // a centre id, or "all"
-  setSel: (v: string) => void;
-  counts: Partial<Record<CentreTab, Record<string, number>>>;
-  recount: (tab: CentreTab) => void;
+  sel: string;               // the one centre every page of this role shows; there is no all-centres choice
+  setSel: (id: string) => void;
   ready: boolean;            // the person's centres and the choice are known; lists wait for it so they read once
 };
-const CentreCtx = createContext<Ctx>({ mine: [], sel: "all", setSel: () => {}, counts: {}, recount: () => {}, ready: false });
+const CentreCtx = createContext<Ctx>({ mine: [], sel: "", setSel: () => {}, ready: false });
 export const useCentreChoice = () => useContext(CentreCtx);
 
 const STORE = "sch.centre";
 const readStored = () => { try { return localStorage.getItem(STORE) ?? ""; } catch { return ""; } };
 const writeStored = (v: string) => { try { if (v) localStorage.setItem(STORE, v); else localStorage.removeItem(STORE); } catch { /* the address still carries it */ } };
-export const tabOf = (path: string): CentreTab | null => (path === "/scheduling" ? "requests" : path.startsWith("/scheduling/venues") ? "venues" : path.startsWith("/scheduling/contacts") ? "contacts" : null);
-
-/** One read per list of the rows' centre ids (the database limits it to the person's centres), counted here; kept for the session. */
-async function readCounts(tab: CentreTab, ids: string[]): Promise<Record<string, number>> {
-  if (!ids.length) return {};
-  if (tab === "requests") {
-    // Counted for the default view (upcoming and recent), the one the person sees first; filtered in the query like the list.
-    const r = await supabase.from("requests").select("city_id").in("city_id", ids).not("status", "in", "(Archived,Central)").or(viewFilter("current", todayIst())).limit(5000);
-    if (r.error) throw new Error(r.error.message);
-    return countByCentre((r.data ?? []) as { city_id: string }[]);
-  }
-  if (tab === "venues") {
-    const r = await supabase.from("venues").select("city_id").in("city_id", ids).or("active.is.null,active.eq.true").limit(5000);
-    if (r.error) throw new Error(r.error.message);
-    return countByCentre((r.data ?? []) as { city_id: string }[]);
-  }
-  // Contacts: as many as the page lists (one number per contact row some program uses, the default, plus numbers for a place).
-  const [r, setups] = await Promise.all([supabase.from("contacts").select(CONTACT_COLS).in("city_id", ids).limit(3000), loadContactSetups()]);
-  if (r.error) throw new Error(r.error.message);
-  const shown = new Set([...contactGroups(setups), CONTACT_DEFAULT]);
-  const { cell, placed } = contactCells((r.data ?? []) as ContactRow[]);
-  const n: Record<string, number> = {};
-  Object.entries(cell).forEach(([k, c]) => { if (shown.has(k.slice(k.indexOf("|") + 1))) n[c.city_id] = (n[c.city_id] ?? 0) + 1; });
-  Object.entries(placed).forEach(([k, v]) => { n[k] = (n[k] ?? 0) + v.length; });
-  return n;
+/** Puts ?centre=<id> in the address without a reload or a new history entry; the other parameters stay. */
+function writeUrl(id: string) {
+  try {
+    const u = new URL(window.location.href);
+    if (id) u.searchParams.set("centre", id); else u.searchParams.delete("centre");
+    if (u.href !== window.location.href) window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+  } catch { /* the stored choice is enough */ }
 }
 
-/** Holds the centre choice for a centre coordinator. The address (?centre=<slug or id>) wins, then what this browser chose last;
- *  a value that is not one of the person's centres falls back to all. The choice goes back into the address on every page change. */
+/** Holds a centre coordinator's one centre. The address (?centre=<id>) wins, then what this browser chose last; a value that is not
+ *  one of the person's centres falls back to their first centre by name. Changing it writes the address and this browser only
+ *  (nothing on the server); each page reads its own list again for the new centre. */
 export function CentreChoiceProvider({ ids, pathname, children }: { ids: string[]; pathname: string; children: React.ReactNode }) {
   const key = ids.join(",");
   const [mine, setMine] = useState<MyCentre[]>([]);
-  const [sel, setSelState] = useState("all");
+  const [sel, setSelState] = useState("");
   const [ready, setReady] = useState(false);
-  const [counts, setCounts] = useState<Ctx["counts"]>({});
 
   useEffect(() => {
     let on = true;
     const list = key ? key.split(",") : [];
     if (!list.length) { setReady(true); return; }
+    const use = (m: MyCentre[]) => {
+      if (!on) return;
+      const s = pickCentre([new URLSearchParams(window.location.search).get("centre"), readStored()], m);
+      setMine(m); setSelState(s); writeStored(s); writeUrl(s); setReady(true);
+    };
     cached(`my-centres-${key}`, async () => {
       const r = await supabase.from("cities").select("id, name, slug").in("id", list).order("name");
       if (r.error) throw new Error(r.error.message);
       return (r.data ?? []) as MyCentre[];
-    }).then((m) => {
-      if (!on) return;
-      setMine(m);
-      const fromUrl = new URLSearchParams(window.location.search).get("centre");
-      setSelState(resolveCentre(fromUrl ?? readStored(), m));
-      setReady(true);
-    }, () => { if (on) setReady(true); });
+    }).then(use, () => use(list.map((id) => ({ id, name: "Your centre" }))));
     return () => { on = false; };
   }, [key]);
 
-  // The address always shows the choice, on each of the three pages.
+  const setSel = useCallback((id: string) => {
+    if (!mine.some((m) => m.id === id)) return;
+    writeUrl(id); writeStored(id); setSelState(id);
+  }, [mine]);
+
+  // On every page change the address shows the choice; a page opened with another of the person's centres in it switches to that one.
   useEffect(() => {
-    if (!ready || !tabOf(pathname)) return;
-    try {
-      const u = new URL(window.location.href);
-      const p = centreParam(sel, mine);
-      if (p) u.searchParams.set("centre", p); else u.searchParams.delete("centre");
-      if (u.href !== window.location.href) window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
-    } catch { /* the stored choice is enough */ }
+    if (!ready || !sel) return;
+    const p = new URLSearchParams(window.location.search).get("centre");
+    const c = p ? pickCentre([p], mine) : "";
+    if (c && c !== sel && mine.some((m) => m.id === p || (m.slug ?? "") === p)) { writeStored(c); setSelState(c); writeUrl(c); return; }
+    writeUrl(sel);
   }, [ready, sel, mine, pathname]);
 
-  const setSel = useCallback((v: string) => {
-    const s = resolveCentre(v, mine);
-    setSelState(s);
-    writeStored(centreParam(s, mine));
-  }, [mine]);
-
-  const tab = tabOf(pathname);
-  const load = useCallback((t: CentreTab) => {
-    if (mine.length < 2) return;
-    const list = mine.map((m) => m.id);
-    cached(`cc-count-${t}-${t === "requests" ? todayIst() + "-" : ""}${list.join(",")}`, () => readCounts(t, list), 30 * 60 * 1000)
-      .then((c) => setCounts((o) => ({ ...o, [t]: c })), () => { /* the chips show without counts */ });
-  }, [mine]);
-  useEffect(() => { if (tab) load(tab); }, [tab, load]);
-  const recount = useCallback((t: CentreTab) => { invalidate(`cc-count-${t}-`); load(t); }, [load]);
-
-  const value = useMemo(() => ({ mine, sel, setSel, counts, recount, ready }), [mine, sel, setSel, counts, recount, ready]);
+  const value = useMemo(() => ({ mine, sel, setSel, ready }), [mine, sel, setSel, ready]);
   return <CentreCtx.Provider value={value}>{children}</CentreCtx.Provider>;
 }
 
-/** The centre chips under the main menu: only for a person with more than one centre. More than six centres: one dropdown, styled the same. */
-export function CentreChips({ pathname }: { pathname: string }) {
-  const { mine, sel, setSel, counts } = useCentreChoice();
-  const tab = tabOf(pathname);
-  if (!tab || mine.length < 2) return null;
-  const c = counts[tab];
-  const total = c ? Object.values(c).reduce((a, b) => a + b, 0) : null;
-  const opts: [string, string, number | null | undefined][] = [["all", "All my centres", total], ...mine.map((m) => [m.id, m.name, c ? c[m.id] ?? 0 : null] as [string, string, number | null])];
+/** The centre picker at the end of the main menu (in the brand row on a phone): a pill with the centre's initial, its name and a
+ *  chevron, opening a list of the person's centres. With one centre it is a plain label. There is no "All". */
+export function CentrePicker({ className = "" }: { className?: string }) {
+  const { mine, sel, setSel, ready } = useCentreChoice();
+  const [open, setOpen] = useState(false);
+  const [act, setAct] = useState(0);
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLUListElement>(null);
+  const uid = `ccp${useId().replace(/[^\w-]/g, "")}`;
+  const cur = mine.find((m) => m.id === sel);
+
+  const show = useCallback(() => {
+    const r = btn.current?.getBoundingClientRect();
+    if (!r) return;
+    setPos({ top: r.bottom + 6, right: Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - 228)) });   // the list (220px wide at least) stays on screen
+    setAct(Math.max(0, mine.findIndex((m) => m.id === sel)));
+    setOpen(true);
+  }, [mine, sel]);
+  const close = useCallback(() => { setOpen(false); btn.current?.focus(); }, []);
+  const choose = (id: string) => { setSel(id); close(); };
+
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => { const t = e.target as Node; if (!pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false); };
+    const away = () => setOpen(false);
+    document.addEventListener("mousedown", down);
+    window.addEventListener("resize", away);
+    window.addEventListener("scroll", away, true);
+    return () => { document.removeEventListener("mousedown", down); window.removeEventListener("resize", away); window.removeEventListener("scroll", away, true); };
+  }, [open]);
+  useEffect(() => { if (open) document.getElementById(`${uid}-o${act}`)?.scrollIntoView({ block: "nearest" }); }, [open, act, uid]);
+
+  if (!ready || !cur) return null;
+  const badge = <span className="ccpb" aria-hidden="true">{centreInitial(cur.name)}</span>;
+  if (mine.length < 2) return <span className={`ccp one ${className}`} aria-label={`Centre: ${cur.name}`}>{badge}<span className="ccpn">{cur.name}</span></span>;
+
+  const key = (e: React.KeyboardEvent) => {
+    const n = mine.length;
+    if (!open) {
+      if (["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key)) { e.preventDefault(); show(); }
+      return;
+    }
+    if (e.key === "ArrowDown") { e.preventDefault(); setAct((a) => (a + 1) % n); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setAct((a) => (a - 1 + n) % n); }
+    else if (e.key === "Home") { e.preventDefault(); setAct(0); }
+    else if (e.key === "End") { e.preventDefault(); setAct(n - 1); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(mine[act].id); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === "Tab") setOpen(false);
+  };
   return (
-    <div className="ccbar" role="group" aria-label="Centre">
-      <div className="inr">
-        {mine.length > 6 ? (
-          <label className="ccchip on ccsel"><span className="sr">Centre</span>
-            <select value={sel} onChange={(e) => setSel(e.target.value)} aria-label="Centre">
-              {opts.map(([id, name, n]) => <option key={id} value={id}>{name}{typeof n === "number" ? ` (${n})` : ""}</option>)}
-            </select>
-          </label>
-        ) : opts.map(([id, name, n]) => (
-          <button key={id} type="button" className={`ccchip${sel === id ? " on" : ""}`} aria-pressed={sel === id} onClick={() => setSel(id)}>
-            {name}{typeof n === "number" ? <i>{n}</i> : null}
-          </button>
-        ))}
-      </div>
-    </div>
+    <>
+      <button ref={btn} type="button" className={`ccp ${className}`} role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls={`${uid}-l`}
+        aria-label={`Centre: ${cur.name}`} aria-activedescendant={open ? `${uid}-o${act}` : undefined}
+        onClick={() => (open ? close() : show())} onKeyDown={key}>
+        {badge}<span className="ccpn">{cur.name}</span><Ic n="down" />
+      </button>
+      {open && pos && (
+        <ul ref={pop} id={`${uid}-l`} className="ccpl" role="listbox" aria-label="Centre" style={{ top: pos.top, right: pos.right }}>
+          {mine.map((m, i) => (
+            <li key={m.id} id={`${uid}-o${i}`} role="option" aria-selected={m.id === sel} className={`${m.id === sel ? "on" : ""}${i === act ? " act" : ""}`}
+              onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setAct(i)} onClick={() => choose(m.id)}>
+              <span className="ccpb" aria-hidden="true">{centreInitial(m.name)}</span><span className="ccpn">{m.name}</span>
+              {m.id === sel ? <span className="ccpt" aria-hidden="true"><Ic n="check" /></span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
-/** The New request button for a centre coordinator: it carries the chosen centre, so the form starts with it. */
+/** The New request button for a centre coordinator: it carries the chosen centre, so the form is for that centre. */
 export function CentreNewRequest({ on, go }: { on: boolean; go: (href: string) => void }) {
-  const { sel, mine } = useCentreChoice();
-  const p = sel !== "all" && mine.some((m) => m.id === sel) ? `?centre=${encodeURIComponent(sel)}` : "";
-  return <button className={`tcta${on ? " on" : ""}`} onClick={() => go(`/scheduling/new${p}`)}><Ic n="plus" />New request</button>;
+  const { sel } = useCentreChoice();
+  return <button className={`tcta${on ? " on" : ""}`} onClick={() => go(`/scheduling/new${sel ? `?centre=${encodeURIComponent(sel)}` : ""}`)}><Ic n="plus" />New request</button>;
+}
+
+/** What a centre coordinator sees for a link to a request or venue that is not one of their centres' (or no longer exists). */
+export function NotAvailable({ what, back, go }: { what: string; back: string; go: () => void }) {
+  return (
+    <div className="card ccna" role="alert">
+      <h2>Not available</h2>
+      <div className="sub">This {what} is not one of your centres&apos;, or it no longer exists. Ask for the centre to be added to your login if you need it.</div>
+      <div className="acts"><button type="button" className="o" onClick={go}>{back}</button></div>
+    </div>
+  );
 }
