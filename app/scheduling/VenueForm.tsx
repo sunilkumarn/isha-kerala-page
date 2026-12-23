@@ -4,6 +4,8 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { suggestForNewVenue, googleTranslateUrl } from "@/lib/venueMl";
 import { CityOptions } from "./CityOptions";
+import { useMe } from "./MeContext";
+import { isCentreOnly } from "@/lib/scheduling";
 
 /** The venue's fields as the form edits them. id is null for a new venue. */
 export type VenueDraft = { id: string | null; city_id: string; name: string; addr: string; pin: string; map: string; nml: string; aml: string };
@@ -18,11 +20,12 @@ const slugOf = (n: string) => `${n.toLowerCase().replace(/[^a-z0-9]+/g, "-").rep
 export default function VenueForm({ init, cities, districts, onDone }: { init: VenueDraft; cities: { id: string; name: string }[]; districts: Record<string, string>; onDone: (saved: boolean) => void }) {
   const [form, setForm] = useState<VenueDraft>(init);
   const [msg, setMsg] = useState<string | null>(null);
+  const cco = isCentreOnly(useMe());   // a centre coordinator: say what the Malayalam is for, not which team uses it
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
     if (!form.city_id || !form.name.trim()) return setMsg("Choose a centre and give the venue a name.");
-    if (!form.id && (!form.nml.trim() || !form.aml.trim())) return setMsg("Add the venue name and the address in Malayalam as well. The creative team puts them on posters.");
+    if (!form.id && (!form.nml.trim() || !form.aml.trim())) return setMsg(cco ? "Add the venue name and the address in Malayalam as well. They go on the posters." : "Add the venue name and the address in Malayalam as well. The creative team puts them on posters.");
     const body = { city_id: form.city_id, name: form.name.trim(), address: form.addr.trim() || null, pincode: form.pin || null, google_maps_url: form.map || null, name_ml: form.nml.trim() || null, address_ml: form.aml.trim() || null, ml_source: form.nml.trim() || form.aml.trim() ? "manual" : null };
     setBusy(true);
     if (form.id) {
@@ -62,7 +65,7 @@ export default function VenueForm({ init, cities, districts, onDone }: { init: V
             </div>
           </div>
           <div className="vfcol">
-            <div className="sub">Malayalam, for the creative team&apos;s posters</div>
+            <div className="sub">{cco ? "Malayalam, for the posters" : "Malayalam, for the creative team's posters"}</div>
             <div><label htmlFor="v_nm">Venue name in Malayalam</label><input id="v_nm" lang="ml" maxLength={200} value={form.nml} onChange={(e) => setForm({ ...form, nml: e.target.value })} />
               {form.name.trim() ? <div className="sub"><a href={googleTranslateUrl(form.name.trim())} target="_blank" rel="noopener noreferrer">Open the English text in Google Translate</a></div> : null}</div>
             <div><label htmlFor="v_am">Address in Malayalam</label><textarea id="v_am" lang="ml" rows={3} maxLength={400} value={form.aml} onChange={(e) => setForm({ ...form, aml: e.target.value })} /></div>

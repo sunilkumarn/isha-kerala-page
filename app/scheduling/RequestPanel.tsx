@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { centreHistoryLine, isCentreOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { busyOnRequests, crewErrorText, saveCrew, type CrewDb } from "@/lib/requestCrew";
@@ -111,6 +111,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const id = r.id;
   const d = (r.details ?? {}) as Record<string, unknown>;
   const [hist, setHist] = useState<Hist[]>([]);
+  // A centre coordinator sees outcomes only: the history in plain words (internal steps left out) and no "who confirms" line.
+  const cco = isCentreOnly(me);
+  const shownHist = cco
+    ? hist.map((h) => ({ ...h, action: centreHistoryLine(h.action) })).filter((h) => !!h.action).filter((h, i, all) => !(i > 0 && all[i - 1].action === h.action))
+    : hist;
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
   const [busyReq, setBusyReq] = useState<Busy[]>([]);
@@ -1010,7 +1015,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         </div></div></div>
       )}
       {!staff && !creative && (() => {
-        const c = creativeForCentre(r);
+        const c = creativeForCentre(r, cco);
         if (!c) return null;
         return (
           <div className="info">
@@ -1213,11 +1218,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           )}
           {!creative && (
             <span className="mhid" style={{ marginLeft: "auto", display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" className="o" style={{ border: 0, background: "transparent", color: "var(--mut)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setShowHist(!showHist)}><Ic n="clock" />{showHist ? "Hide history" : `History (${hist.length})`}</button>
+              <button type="button" className="o" style={{ border: 0, background: "transparent", color: "var(--mut)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setShowHist(!showHist)}><Ic n="clock" />{showHist ? "Hide history" : `History (${shownHist.length})`}</button>
               {canStop && <button className="o dg" style={{ border: 0, background: "transparent", color: "var(--no)", display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setCxOpen(true)}><Ic n="xc" />Cancel program</button>}
             </span>
           )}
-          {(!staff || (!sched && status === "Submitted")) && <span className="sub">The scheduling team will confirm this request.</span>}
+          {!cco && (!staff || (!sched && status === "Submitted")) && <span className="sub">The scheduling team will confirm this request.</span>}
           {!creative && staff && (
             <button type="button" className="o mmore" aria-label="More actions" aria-haspopup="dialog" onClick={() => setMmOpen(true)}>More</button>
           )}
@@ -1232,7 +1237,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
             {status === "Awaiting Web Update" && webSub && <button type="button" className="mmr" disabled={busy} onClick={() => { setMmOpen(false); void undoSubmitted(); }}>Not submitted yet</button>}
             {status === "Web updated" && <button type="button" className="mmr" disabled={busy} onClick={() => { setMmOpen(false); void change({ status: "Archived" }, "Status: Web updated → Archived"); }}>Archive</button>}
             {status === "Postponed" && nextOk.some((n) => n.to === "Submitted") && <button type="button" className="mmr" disabled={busy} onClick={() => { setMmOpen(false); void change({ status: "Submitted" }, `Status: ${status} → Submitted`); }}>Move back to Requests</button>}
-            <button type="button" className="mmr" onClick={() => { setMmOpen(false); setShowHist(!showHist); }}><Ic n="clock" />{showHist ? "Hide history" : `History (${hist.length})`}</button>
+            <button type="button" className="mmr" onClick={() => { setMmOpen(false); setShowHist(!showHist); }}><Ic n="clock" />{showHist ? "Hide history" : `History (${shownHist.length})`}</button>
             {sched && status === "Submitted" && d.origin === "Public form" && !delAsk && <button type="button" className="mmr dg" onClick={() => { setMmOpen(false); setDelAsk(true); }}>Delete as spam</button>}
             {canStop && <button type="button" className="mmr dg" onClick={() => { setMmOpen(false); setCxOpen(true); }}><Ic n="xc" />Cancel program</button>}
           </div>
@@ -1245,10 +1250,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       <div className="rb xg">
         {showHist && (
           <div style={{ marginTop: 8 }}>
-            {hist.map((h) => (
+            {shownHist.map((h) => (
               <div className="actr" key={h.id}><span className="when">{new Date(h.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span><span>{h.action} <span className="sub">— {h.by_name || plainName(h.by_email)}</span></span></div>
             ))}
-            {hist.length === 0 && <div className="sub">No history yet.</div>}
+            {shownHist.length === 0 && <div className="sub">No history yet.</div>}
           </div>
         )}
       </div>

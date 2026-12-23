@@ -47,7 +47,7 @@ export default function CentreContactsPage() {
   useEffect(() => { if (ready) void load(); }, [ready, load]);
 
   const { cell, placed } = useMemo(() => contactCells(data?.contacts ?? [], data?.uses ?? {}), [data]);
-  if (!(me?.centre_ids ?? []).length) return <div className="card"><div className="sub">Your login has no centre yet. Ask the scheduling team to add your centre.</div></div>;
+  if (!(me?.centre_ids ?? []).length) return <div className="card"><div className="sub">Your login has no centre yet. Ask for your centre to be added to your login.</div></div>;
   const name = (cid: string) => mine.find((m) => m.id === cid)?.name ?? "";
   const rowsOf = (cid: string) => [
     ...TYPES.flatMap((t) => (cell[`${cid}|${t}`] ? [{ c: cell[`${cid}|${t}`], type: t, place: null as string | null }] : [])),

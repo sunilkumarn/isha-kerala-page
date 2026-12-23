@@ -133,7 +133,7 @@ export default function CentreRequests() {
     const d = (r.details ?? {}) as { creativeName?: string };
     if (r.status === "Cancelled") return "Cancelled";
     if (r.creative_state === "Shared") return d.creativeName ? `Delivered to ${d.creativeName}` : "Delivered";
-    return r.creative_state ? "With the creative team" : "Requested";
+    return r.creative_state ? "In progress" : "Requested";
   };
   const many = (me?.centre_ids ?? []).length > 1;
 
@@ -146,7 +146,7 @@ export default function CentreRequests() {
             <button type="button" className={past ? "on" : ""} aria-pressed={past} onClick={() => setView("past")}>Past</button>
           </div>
         </div>
-        <div className="sub">{past ? `Programs that ended more than ${RECENT_DAYS} days ago` : <>Every request from your {many ? "centres" : "centre"}, newest first. Scheduling assigns and confirms them.</>}</div></div>
+        <div className="sub">{past ? `Programs that ended more than ${RECENT_DAYS} days ago` : `Every request from your ${many ? "centres" : "centre"}, newest first.`}</div></div>
       {error && <div className="card"><div className="why"><div>{error}</div></div></div>}
       {custom.length > 0 && (
         <div className="card ccl">

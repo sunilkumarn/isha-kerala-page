@@ -39,7 +39,7 @@ export default function CentreVenuesPage() {
   }, [key]);
   useEffect(() => { if (ready) void load(); }, [ready, load]);
 
-  if (!(me?.centre_ids ?? []).length) return <div className="card"><div className="sub">Your login has no centre yet. Ask the scheduling team to add your centre.</div></div>;
+  if (!(me?.centre_ids ?? []).length) return <div className="card"><div className="sub">Your login has no centre yet. Ask for your centre to be added to your login.</div></div>;
   const one = mine.length === 1 ? mine[0].id : "";
   const edit = (v: V) => { setForm({ id: v.id, city_id: v.city_id, name: v.name, addr: v.address ?? "", pin: v.pincode ?? "", map: v.google_maps_url ?? "", nml: v.name_ml ?? "", aml: v.address_ml ?? "" }); window.scrollTo(0, 0); };
   const saved = () => { for (const k of Array.from(lists.keys())) if (k.startsWith(`${me?.email ?? ""}|`)) lists.delete(k); recount("venues"); void load(true); };

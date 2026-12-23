@@ -2,7 +2,8 @@
 
 // One request in a list: the card the scheduling team and the centre coordinators both see. Moved here unchanged from the Home page
 // so the centre coordinator's single list (CentreRequests.tsx) shows exactly the same card.
-import { baseName, centreLabel, creativeForCentre, progTitle, readyCreatives, reqChip, venueChangeOf, webSubmitted, type RequestRow } from "@/lib/scheduling";
+import { baseName, centreLabel, creativeForCentre, isCentreOnly, progTitle, readyCreatives, reqChip, venueChangeOf, webSubmitted, type RequestRow } from "@/lib/scheduling";
+import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import { HeadExpected, HeadTop } from "./headBits";
 
@@ -43,6 +44,7 @@ export function dateWords(r: Row) {
 }
 export default function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, noFull, noCentre, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; noFull?: boolean; noCentre?: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
+  const plain = isCentreOnly(useMe());   // a centre coordinator sees outcomes, not which team a step waits on
   const d = (r.details ?? {}) as Record<string, unknown>;
   const private_ = /Private institution/i.test(r.program_name);
   const setupFee = (fees ?? {})[prog] ?? "";
@@ -103,7 +105,7 @@ export default function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ip
           {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
         {open ? <HeadTop r={r} staff={staff} /> : null}
-        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} cls={staff ? "" : "lhide"} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{!staff && (() => { const n = readyCreatives(r, new Date(Date.now() + 19800000).toISOString().slice(0, 10)).length; return n ? <span className="ccrdy" role="note"><Ic n="download" />{n} {n === 1 ? "creative" : "creatives"} ready</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}${fs.dup ? " dup" : ""}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
+        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} cls={staff ? "" : "lhide"} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r, plain); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{!staff && (() => { const n = readyCreatives(r, new Date(Date.now() + 19800000).toISOString().slice(0, 10)).length; return n ? <span className="ccrdy" role="note"><Ic n="download" />{n} {n === 1 ? "creative" : "creatives"} ready</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}${fs.dup ? " dup" : ""}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
       </div>
       {children}
     </div>

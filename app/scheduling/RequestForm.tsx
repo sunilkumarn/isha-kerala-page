@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cached } from "@/lib/refcache";
 import { supabase } from "@/lib/supabase";
-import { contactTypeForProgram, contactTypeOf, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { contactTypeForProgram, contactTypeOf, isCentreOnly, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 
 type City = { id: string; name: string };
@@ -131,6 +131,7 @@ async function cachedList(key: string, read: () => PromiseLike<{ data: unknown; 
 export default function RequestForm({ initial, open = false }: { initial?: RequestRow; open?: boolean }) {
   // open = the public link: no login, the person types their own name and number, the data comes through open_form_data.
   const me = useMe();
+  const cco = isCentreOnly(me);   // a centre coordinator: hints say what happens, not which team does it
   const router = useRouter();
   const staff = isStaff(me);
   const who = staff || open;   // name and contact are typed, not taken from a profile
@@ -467,7 +468,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       <style>{FORM_CSS}</style>
       <div className="pghd">
         <h1>{initial ? "Edit request" : "Kerala Program Request"}</h1>
-        <div className="sub">Fill this in once with everything about the program. The scheduler takes it from here.</div>
+        <div className="sub">{cco ? "Fill this in once with everything about the program." : "Fill this in once with everything about the program. The scheduler takes it from here."}</div>
       </div>
 
       <section className="card">
@@ -495,7 +496,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             </div>
           ) : (
             <div className="hint" style={{ gridColumn: "1 / -1" }}>
-              {s.sender && s.sphone ? <>Raised by <b>{s.sender}</b> · {s.sphone}. This comes from your profile.</> : "Your name and mobile number are not in your profile yet. Ask the admin to add them under People."}
+              {s.sender && s.sphone ? <>Raised by <b>{s.sender}</b> · {s.sphone}. This comes from your profile.</> : cco ? "Your name and mobile number are not in your profile yet. Ask for them to be added to your profile." : "Your name and mobile number are not in your profile yet. Ask the admin to add them under People."}
             </div>
           )}
         </div>
@@ -593,7 +594,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       {(canChoose || canSayVol) && (
         <section className="card">
           <h2>How this program runs</h2>
-          <p className="csub">The scheduler can change these when confirming.</p>
+          <p className="csub">{cco ? "These may change when the request is confirmed." : "The scheduler can change these when confirming."}</p>
           <div className="stack">
             {canChoose && (
               <Field label="Registration" hint="Centre program: your centre takes the registrations. Foundation program: registration is on the Foundation portal.">
@@ -659,7 +660,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <span>The program is held at this institution<span className="sub" style={{ display: "block", fontWeight: 400 }}>Untick it if the program is at a different place. You will then choose that venue below.</span></span>
             </label>
             {instSame && <>
-            <Field label="Institution name in Malayalam" req hint="The creative team puts this on the poster."><input lang="ml" maxLength={200} value={s.inst.inml ?? ""} onChange={(e) => setIn("inst", "inml", e.target.value)} />
+            <Field label="Institution name in Malayalam" req hint={cco ? "This goes on the poster." : "The creative team puts this on the poster."}><input lang="ml" maxLength={200} value={s.inst.inml ?? ""} onChange={(e) => setIn("inst", "inml", e.target.value)} />
               {s.inst.in?.trim() ? <a className="lk" href={googleTranslateUrl(s.inst.in.trim())} target="_blank" rel="noopener noreferrer">Open the English name in Google Translate, then copy the Malayalam here</a> : null}</Field>
             <Field label="Institution address in Malayalam" req><input lang="ml" maxLength={400} value={s.inst.iaml ?? ""} onChange={(e) => setIn("inst", "iaml", e.target.value)} />
               {s.inst.ia?.trim() ? <a className="lk" href={googleTranslateUrl(s.inst.ia.trim())} target="_blank" rel="noopener noreferrer">Open the English address in Google Translate, then copy the Malayalam here</a> : null}</Field>
@@ -714,7 +715,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
           <h2>{meeting ? "Venue (optional)" : "Venue and hall"}</h2>
           <p className="csub">Where it will be held.</p>
           <div className="stack">
-            {!meeting && <><Field label="Hall booked" req hint="If not booked yet, choose No. The scheduler will follow up with the centre coordinator.">
+            {!meeting && <><Field label="Hall booked" req hint={cco ? "If not booked yet, choose No." : "If not booked yet, choose No. The scheduler will follow up with the centre coordinator."}>
               <Seg name="hall" list={YN} value={s.hall} onChange={(v) => set("hall", v)} />
             </Field>
             <div className="f two">
@@ -776,8 +777,8 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         <section className="card">
           <h2>Creative delivery</h2>
           <div className="stack">
-            <div className="hint">The creative team sends the poster and videos for this program to this person.</div>
-            {!who ? <div className="hint">The creative team will send it to <b>{s.sender || "you"}</b>{s.sphone ? ` · ${s.sphone}` : ""}, from your profile.</div> : <label className="hrow">
+            <div className="hint">{cco ? "The poster and videos for this program are sent to this person." : "The creative team sends the poster and videos for this program to this person."}</div>
+            {!who ? <div className="hint">{cco ? "They will be sent to " : "The creative team will send it to "}<b>{s.sender || "you"}</b>{s.sphone ? ` · ${s.sphone}` : ""}, from your profile.</div> : <label className="hrow">
               <input type="checkbox" checked={s.csame} onChange={(e) => setS((p) => ({ ...p, csame: e.target.checked, cn: e.target.checked ? p.sender : "", cp: e.target.checked ? p.sphone : "" }))} />
               <span>Send the creatives to the requester{s.sender.trim() ? <> <b>({s.sender.trim()}{s.sphone.trim() ? `, ${s.sphone.trim()}` : ""})</b></> : " (the name and number entered above)"}</span>
             </label>}
@@ -785,7 +786,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="Contact name"><input maxLength={60} readOnly={s.csame} value={s.cn} onChange={(e) => set("cn", e.target.value)} /></Field>
               <Field label="Contact phone"><input inputMode="numeric" maxLength={10} readOnly={s.csame} value={s.cp} onChange={(e) => set("cp", e.target.value)} /></Field>
             </div>}
-            <Field label="Note for the scheduler (optional)"><textarea rows={3} value={s.note} onChange={(e) => set("note", e.target.value)} /></Field>
+            <Field label={cco ? "Note (optional)" : "Note for the scheduler (optional)"}><textarea rows={3} value={s.note} onChange={(e) => set("note", e.target.value)} /></Field>
           </div>
         </section>
       )}

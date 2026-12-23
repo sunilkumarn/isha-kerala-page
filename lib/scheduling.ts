@@ -132,7 +132,8 @@ export type RequestRow = {
 
 /** What a centre coordinator sees about the creative. Internal steps (assigned, under review, confirmed) read "in progress".
  *  Inner Engineering and Monthly Satsang go on to the communication team, so once confirmed they read "pending communication" until its message is delivered. */
-export function creativeForCentre(r: { program_name: string; status: string; creative_state?: string | null; message_delivered_at?: string | null }): { label: string; tone: "wa" | "in" | "ok"; icon: string } | null {
+/** plain: for a centre coordinator, who sees the outcome ("Creative ready"), not which team the creative waits on. */
+export function creativeForCentre(r: { program_name: string; status: string; creative_state?: string | null; message_delivered_at?: string | null }, plain = false): { label: string; tone: "wa" | "in" | "ok"; icon: string } | null {
   if (r.status !== "Awaiting Web Update" && r.status !== "Web updated") return null;
   // Creative work can start as soon as the programme is confirmed, so progress shows from then; "Creative pending" (nothing started) only once web updated.
   if (r.status === "Awaiting Web Update" && !r.creative_state) return null;
@@ -140,7 +141,7 @@ export function creativeForCentre(r: { program_name: string; status: string; cre
   const s = r.creative_state ?? null;
   if (!s) return { label: "Creative pending", tone: "wa", icon: "hourglass" };
   // Inner Engineering and Satsang go to the communication team as soon as the creative is confirmed, so the centre waits on communication.
-  if (viaComm && (s === "Ready" || s === "Shared") && !r.message_delivered_at) return { label: "Pending communication", tone: "wa", icon: "chat" };
+  if (viaComm && (s === "Ready" || s === "Shared") && !r.message_delivered_at) return plain ? { label: "Creative ready", tone: "in", icon: "image" } : { label: "Pending communication", tone: "wa", icon: "chat" };
   if (s === "Shared" || (viaComm && r.message_delivered_at)) return { label: "Creative delivered", tone: "ok", icon: "checkc" };
   return { label: "Creative in progress", tone: "in", icon: "edit" };
 }
@@ -356,6 +357,26 @@ export function afterFilter(last: { start_date: string | null; id: string }): st
   return last.start_date
     ? `start_date.lt.${last.start_date},and(start_date.eq.${last.start_date},id.lt.${last.id})`
     : `start_date.not.is.null,and(start_date.is.null,id.lt.${last.id})`;
+}
+
+/** A request's history as a centre coordinator sees it: only what happened to their request, in plain words ("Requested", "Confirmed",
+ *  "Cancelled"), never the internal steps or who did them in which team. A line that is only internal (teacher changes, web update
+ *  steps, registration links, messages, calendar sync) returns null and is not shown. */
+export function centreHistoryLine(action: string | null | undefined): string | null {
+  const a = (action ?? "").trim();
+  const st = /^Status:.*→\s*([^.]+)/.exec(a);
+  if (st) {
+    const to = st[1].trim();
+    return to === "Awaiting Web Update" ? "Confirmed" : to === "Web updated" ? "Web updated" : to === "Cancelled" ? "Cancelled" : to === "Postponed" ? "Postponed" : to === "Submitted" ? "Requested again" : null;
+  }
+  if (/^Created\b/i.test(a)) return "Requested";
+  if (/^Edited\b/i.test(a)) return "Request edited";
+  if (/^Confirmed\b/i.test(a)) return "Confirmed";
+  if (/^Cancel/i.test(a)) return "Cancelled";
+  if (/^Postpone/i.test(a)) return "Postponed";
+  if (/\bvenue\b/i.test(a) && !/\bml\b|malayalam/i.test(a)) return "Venue changed";
+  if (/\b(contact|phone|enquiry)\b/i.test(a)) return "Contact number changed";
+  return null;
 }
 
 /** A contact as the Contacts pages read it. */
