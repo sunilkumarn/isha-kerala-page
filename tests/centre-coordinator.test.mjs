@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  centreIds, centreParam, contactCells, contactTypeOf, countByCentre, groupedByCentre, isCentreOnly, missingContactTypes, readyCreatives, resolveCentre,
+  centreIds, centreParam, contactCells, countByCentre, groupedByCentre, isCentreOnly, missingContactTypes, readyCreatives, resolveCentre,
 } from "../lib/scheduling.ts";
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -158,17 +158,14 @@ test("venues: own centres only, Add and Edit with the shared form, no delete", (
 
 test("contacts: own centres, plain phone text, one number per type on screen and in the database", () => {
   const cs = [
-    { id: "1", name: "Kollam - Satsang", phone: "9876543210", city_id: "c1", is_center_specific: false, place: null },
-    { id: "2", name: "Kollam Satsang", phone: "9000000000", city_id: "c1", is_center_specific: false, place: null },
+    { id: "1", name: "Kollam - Satsang", phone: "9876543210", city_id: "c1", is_center_specific: false, place: null, contact_group: "Satsang" },
+    { id: "2", name: "Kollam Satsang", phone: "9000000000", city_id: "c1", is_center_specific: false, place: null, contact_group: "Satsang" },
     { id: "3", name: "Kollam", phone: "9111111111", city_id: "c1", is_center_specific: true, place: null },
   ];
   const { cell, unused } = contactCells(cs, { 2: 3 });
   assert.equal(cell["c1|Satsang"].id, "2");
   assert.deepEqual(unused.map((x) => x.id), ["1"]);
-  assert.equal(contactTypeOf("Kollam - Inner Engineering"), "Inner Engineering");
-  assert.equal(contactTypeOf("Thrissur - IE"), "Inner Engineering");
-  assert.equal(contactTypeOf("Kollam - Free Inner Engineering Intro"), null);
-  const miss = missingContactTypes(cell, "c1");
+  const miss = missingContactTypes(cell, "c1", ["Inner Engineering", "Satsang"]);
   assert.ok(!miss.includes("Satsang") && !miss.includes("Centre default") && miss.includes("Inner Engineering"));
   assert.match(contacts, /\.from\("contacts"\)\.select\([^)]*\)\.in\("city_id", list\)/);
   assert.doesNotMatch(contacts, /tel:|CallBtns|wa\.me/);

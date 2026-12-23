@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Pager, { usePageSize } from "../../Pager";
 import { supabase } from "@/lib/supabase";
-import { CONTACT_DEFAULT, CONTACT_TYPES, contactCells, contactTypeOf, isStaff, type ContactRow } from "@/lib/scheduling";
+import { CONTACT_COLS, CONTACT_DEFAULT, contactCells, contactRowOf, isStaff, type ContactRow } from "@/lib/scheduling";
+import { useContactGroups } from "../../contactGroups";
 import ContactDialog, { contactEdit, type ContactEdit } from "../../ContactDialog";
 import { useMe } from "../../MeContext";
 import { SetPage } from "../../SetPage";
@@ -14,12 +15,12 @@ type Contact = ContactRow;
 type City = { id: string; name: string; district: string };
 type Edit = ContactEdit;
 const DEFAULT = CONTACT_DEFAULT;
-const TYPES = [...CONTACT_TYPES, DEFAULT] as string[];
 
-/** Public contact numbers by centre and program type. The website shows the number on a request; these are used to pre-fill requests, and when a request has none. */
+/** Public contact numbers by centre and contact row (the rows come from Settings > Program setup). The website shows the number on a request; these are used to pre-fill requests, and when a request has none. */
 export default function ContactsPage() {
   const me = useMe();
   const staff = isStaff(me);
+  const TYPES = [...(useContactGroups() ?? []), DEFAULT];
   const [cities, setCities] = useState<City[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [uses, setUses] = useState<Record<string, number>>({});
@@ -37,7 +38,7 @@ export default function ContactsPage() {
     const [c, s, k, u] = await Promise.all([
       supabase.from("cities").select("id, name").order("name").limit(1000),
       supabase.from("centre_settings").select("city_id, district").limit(1000),
-      supabase.from("contacts").select("id, name, phone, city_id, is_center_specific, place").limit(3000),
+      supabase.from("contacts").select(CONTACT_COLS).limit(3000),
       supabase.from("sessions").select("contact_id").not("contact_id", "is", null).limit(5000),
     ]);
     const err = c.error ?? k.error;
@@ -140,8 +141,8 @@ export default function ContactsPage() {
                   <span className="slx-pn">Places</span>
                   <div className="slx-links">
                     {placed[c.id].map((p) => (
-                      <button key={p.id} className="slx-pill" onClick={() => open(c.id, contactTypeOf(p.name) ?? DEFAULT, p)} title={p.name}>
-                        <span>{p.place}: {contactTypeOf(p.name) ?? "Contact"} {p.phone}</span>
+                      <button key={p.id} className="slx-pill" onClick={() => open(c.id, contactRowOf(p) ?? DEFAULT, p)} title={p.name}>
+                        <span>{p.place}: {contactRowOf(p) ?? "Contact"} {p.phone}</span>
                       </button>
                     ))}
                   </div>

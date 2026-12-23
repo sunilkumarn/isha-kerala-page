@@ -2,7 +2,8 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { CONTACT_DEFAULT, CONTACT_TYPES, centreIds, contactCells, contactTypeOf, groupedByCentre, missingContactTypes, type ContactRow } from "@/lib/scheduling";
+import { CONTACT_COLS, CONTACT_DEFAULT, centreIds, contactCells, contactRowOf, groupedByCentre, missingContactTypes, type ContactRow } from "@/lib/scheduling";
+import { useContactGroups } from "../contactGroups";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { useCentreChoice } from "../CentreChoice";
@@ -12,9 +13,8 @@ import ContactDialog, { contactEdit, type ContactEdit } from "../ContactDialog";
 type Loaded = { contacts: ContactRow[]; uses: Record<string, number> };
 // Each choice's numbers stay in memory for the visit, so switching back to it reads nothing again.
 const lists = new Map<string, Loaded>();
-const TYPES = [...CONTACT_TYPES, CONTACT_DEFAULT] as string[];
 
-/** The enquiry numbers of a centre coordinator's centres, by program type: one row per number, the phone as plain text (never a call
+/** The enquiry numbers of a centre coordinator's centres, by contact row (from Settings > Program setup): one row per number, the phone as plain text (never a call
  *  button), Edit on each. Add contact offers only the types still missing, and saving goes through save_type_contact, which allows
  *  only their own centres and refuses a second number for a type. */
 export default function CentreContactsPage() {
@@ -26,13 +26,15 @@ export default function CentreContactsPage() {
   const [data, setData] = useState<Loaded | null>(lists.get(key) ?? null);
   const [ed, setEd] = useState<(ContactEdit & { types?: string[]; all?: boolean }) | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const groups = useContactGroups() ?? [];
+  const TYPES = [...groups, CONTACT_DEFAULT];
 
   const load = useCallback(async (force = false) => {
     if (!force && lists.has(key)) { setData(lists.get(key)!); return; }
     const list = key.split("|")[1] ? key.split("|")[1].split(",") : [];
     if (!list.length) { setData({ contacts: [], uses: {} }); return; }
     setData(null);
-    const k = await supabase.from("contacts").select("id, name, phone, city_id, is_center_specific, place").in("city_id", list).limit(1000);
+    const k = await supabase.from("contacts").select(CONTACT_COLS).in("city_id", list).limit(1000);
     if (k.error) { setMsg(k.error.message); return; }
     const contacts = (k.data ?? []) as ContactRow[];
     // The same tie-break as Settings, Contacts: with two numbers for one type, the one on most website listings is the one shown.
@@ -51,7 +53,7 @@ export default function CentreContactsPage() {
   const name = (cid: string) => mine.find((m) => m.id === cid)?.name ?? "";
   const rowsOf = (cid: string) => [
     ...TYPES.flatMap((t) => (cell[`${cid}|${t}`] ? [{ c: cell[`${cid}|${t}`], type: t, place: null as string | null }] : [])),
-    ...(placed[cid] ?? []).map((c) => ({ c, type: contactTypeOf(c.name) ?? CONTACT_DEFAULT, place: c.place })),
+    ...(placed[cid] ?? []).map((c) => ({ c, type: contactRowOf(c) ?? CONTACT_DEFAULT, place: c.place })),
   ];
   // Under a centre heading the centre is not repeated: "Thrissur - IE" reads "IE".
   const sub = (c: ContactRow, place: string | null) => {
@@ -72,8 +74,8 @@ export default function CentreContactsPage() {
   };
   // The chosen centre (or the only one) is preselected; with all of several centres the dialog asks which one.
   const target = sel !== "all" ? sel : mine.length === 1 ? mine[0].id : "";
-  const canAdd = target ? missingContactTypes(cell, target).length > 0 : ids.some((cid) => missingContactTypes(cell, cid).length > 0);
-  const add = () => { setMsg(null); setEd(target ? { ...contactEdit(target, ""), types: missingContactTypes(cell, target) } : { ...contactEdit("", ""), all: true }); };
+  const canAdd = target ? missingContactTypes(cell, target, groups).length > 0 : ids.some((cid) => missingContactTypes(cell, cid, groups).length > 0);
+  const add = () => { setMsg(null); setEd(target ? { ...contactEdit(target, ""), types: missingContactTypes(cell, target, groups) } : { ...contactEdit("", ""), all: true }); };
   const saved = () => { for (const k of Array.from(lists.keys())) if (k.startsWith(`${me?.email ?? ""}|`)) lists.delete(k); recount("contacts"); void load(true); };
 
   return (
@@ -89,7 +91,7 @@ export default function CentreContactsPage() {
           : (() => { const rs = ids.flatMap(rowsOf); return rs.length ? rs.map(row) : <div className="sub ccempty">No numbers yet. Use Add contact to add the first one.</div>; })()}
       </div>
       {ed && <ContactDialog init={ed} centre={name(ed.cid)} place={data?.contacts.find((x) => x.id === ed.id)?.place} types={ed.types}
-        centres={ed.all ? ids.map((cid) => ({ id: cid, name: name(cid), missing: missingContactTypes(cell, cid) })) : undefined}
+        centres={ed.all ? ids.map((cid) => ({ id: cid, name: name(cid), missing: missingContactTypes(cell, cid, groups) })) : undefined}
         onDone={(ok) => { setEd(null); if (ok) saved(); }} />}
     </>
   );

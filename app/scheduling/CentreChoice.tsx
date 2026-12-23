@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { supabase } from "@/lib/supabase";
 import { cached, invalidate } from "@/lib/refcache";
 import { Ic } from "./Icons";
-import { centreParam, contactCells, countByCentre, resolveCentre, viewFilter, type ContactRow, type MyCentre } from "@/lib/scheduling";
+import { CONTACT_COLS, CONTACT_DEFAULT, centreParam, contactCells, contactGroups, countByCentre, resolveCentre, viewFilter, type ContactRow, type MyCentre } from "@/lib/scheduling";
+import { loadContactSetups } from "./contactGroups";
 
 const todayIst = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
 
@@ -40,12 +41,13 @@ async function readCounts(tab: CentreTab, ids: string[]): Promise<Record<string,
     if (r.error) throw new Error(r.error.message);
     return countByCentre((r.data ?? []) as { city_id: string }[]);
   }
-  // Contacts: as many as the page lists (one number per program type, plus numbers for a place).
-  const r = await supabase.from("contacts").select("id, name, phone, city_id, is_center_specific, place").in("city_id", ids).limit(3000);
+  // Contacts: as many as the page lists (one number per contact row some program uses, the default, plus numbers for a place).
+  const [r, setups] = await Promise.all([supabase.from("contacts").select(CONTACT_COLS).in("city_id", ids).limit(3000), loadContactSetups()]);
   if (r.error) throw new Error(r.error.message);
+  const shown = new Set([...contactGroups(setups), CONTACT_DEFAULT]);
   const { cell, placed } = contactCells((r.data ?? []) as ContactRow[]);
   const n: Record<string, number> = {};
-  Object.values(cell).forEach((c) => { n[c.city_id] = (n[c.city_id] ?? 0) + 1; });
+  Object.entries(cell).forEach(([k, c]) => { if (shown.has(k.slice(k.indexOf("|") + 1))) n[c.city_id] = (n[c.city_id] ?? 0) + 1; });
   Object.entries(placed).forEach(([k, v]) => { n[k] = (n[k] ?? 0) + v.length; });
   return n;
 }

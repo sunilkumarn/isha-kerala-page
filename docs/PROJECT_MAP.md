@@ -208,7 +208,7 @@ primary key is shown as "id (inferred)" when the code uses `id`.
   - Edited in Venues and the old admin.
 - **`temples`**: temples for temple offerings. Columns: `id`, `city_id`, `name`, `address`, `pincode`, `google_maps_url`, `name_ml`, `address_ml`, `active`.
 - **`institutions`**: private institutions. Columns: `id`, `city_id`, `name`, `address`, `pincode`, `map_url`, `name_ml`, `address_ml`, `contact_name`, `contact_phone`, `active`.
-- **`contacts`**: phone numbers. Columns: `id`, `name` (for example "Kollam - Satsang"; the type is read from the name by `contactTypeOf`), `phone`, `email`, `city_id`, `is_center_specific`, `place`.
+- **`contacts`**: phone numbers. Columns: `id`, `name` (for example "Kollam - Satsang"), `contact_group` (its contact row, sql/178; empty for a centre default number), `phone`, `email`, `city_id`, `is_center_specific`, `place`.
 - **`city_images`**, **`city_whatsapp_links`**: public site only (columns unclear).
 
 ### Public site content
@@ -345,7 +345,7 @@ How the Ishanga calendar sync works:
 | `share_links.kind` | `upcoming` |
 | `message_templates.status` | `Draft` · `Approved` |
 | `venues.ml_source` | `pending`; other values unclear |
-| contact types (`CONTACT_TYPES`) | `Inner Engineering` · `Satsang` · `Hatha Yoga` · `Ashram Visit` · `Free Yoga` · `Guru Pooja and Poornima` · `Isha Sangamam` |
+| contact rows (`program_setup.contact_group`, sql/178) | set per program in Settings › Program setup; a program with none uses the centre default number. Since 178: `Inner Engineering` · `Satsang` · `Hatha Yoga` · `Ashram Visit` · `Free Yoga` · `Guru Pooja` · `Isha Sangamam` |
 
 ---
 
@@ -451,7 +451,7 @@ From the dashboard, `?nrq=1&prog=…` highlights the ○ chips of those programs
 7. **Hardcoded program names:**
    - The dashboard (`SEP`, `PGTYPE`, `PK`, `CLS`).
    - `creativeForCentre` (Inner Engineering and Monthly Satsang go through communication).
-   - `shortLinkKind`, `contactTypeForProgram`, `contactTypeOf`.
+   - `shortLinkKind`, `contactGroups`, `contactGroupForProgram`, `contactRowOf`.
    - The Plan labels page (Days only for Inner Engineering; Language also for Free Inner Engineering Intro).
    - `PLAN_GROUPS` and `CAPS`.
    - `onCalendar` (full-time / 90 day / IE / Guru Pooja).

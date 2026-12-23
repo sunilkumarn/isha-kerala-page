@@ -12,7 +12,7 @@ import { SetPage } from "../../../SetPage";
 
 type Setup = {
   name: string; active: boolean; conducted_by: string; fee: string; audience?: string | null; assignment: string; capabilities: string[]; internal_portal: boolean;
-  centre_requestable: boolean; note: string; form_group: string | null; ask_language: string; program_id: string | number | null;
+  centre_requestable: boolean; note: string; form_group: string | null; contact_group: string | null; ask_language: string; program_id: string | number | null;
   regional_ok: boolean; venue_optional: boolean; show_reg_link: boolean; centre_can_choose: boolean; centre_can_say_assigned: boolean; scheduled_in_app: boolean; custom_creatives: boolean; custom_items: string[]; custom_languages: Record<string, string[]>;
 };
 type Pub = { id: string | number; name: string; sub_text: string | null; parent_id: string | number | null; image_url: string | null; colour: string | null; details_external: boolean | null; external_link: string | null };
@@ -22,7 +22,7 @@ const CAPL = ["IE", "90 day", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const NEWG = "__new";
 const TABS = ["Request form", "Public website", "Fee and assignment", "Creatives"] as const;
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
-const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, ask_language: "optional", program_id: null, regional_ok: false, venue_optional: false, show_reg_link: true, centre_can_choose: false, centre_can_say_assigned: false, scheduled_in_app: false, custom_creatives: false, custom_items: [], custom_languages: {} };
+const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, contact_group: null, ask_language: "optional", program_id: null, regional_ok: false, venue_optional: false, show_reg_link: true, centre_can_choose: false, centre_can_say_assigned: false, scheduled_in_app: false, custom_creatives: false, custom_items: [], custom_languages: {} };
 const toPubForm = (p: Pub | undefined, name: string): PubForm => ({ name: p?.name ?? name, sub: p?.sub_text ?? "", parent: p?.parent_id != null ? String(p.parent_id) : "", details_external: !!p?.details_external, link: p?.external_link ?? "", colour: p?.colour ?? "", image_url: p?.image_url ?? null, file: null });
 
 /** A labelled control with its explanation on a quiet line underneath. */
@@ -61,6 +61,8 @@ export default function ProgramEditPage() {
   const [s, setS] = useState<Setup>(EMPTY);
   const [groups, setGroups] = useState<string[]>([]);
   const [newGroup, setNewGroup] = useState("");
+  const [cgroups, setCgroups] = useState<string[]>([]);   // the contact rows other programs already use
+  const [newCg, setNewCg] = useState("");
   const [pubs, setPubs] = useState<Pub[]>([]);
   const [link, setLink] = useState<string>("");          // "" not linked, "__new" create a public program, otherwise the id of the linked one
   const [pf, setPf] = useState<PubForm>(toPubForm(undefined, ""));
@@ -86,6 +88,7 @@ export default function ProgramEditPage() {
       const pl = (b.data ?? []) as Pub[];
       setPubs(pl);
       setGroups(Array.from(new Set(all.map((r) => r.form_group).filter((g): g is string => !!g))).sort());
+      setCgroups(Array.from(new Set(all.map((r) => (r.contact_group ?? "").trim()).filter((g) => !!g))).sort());
       if (n) {
         const r = all.find((x) => x.name === n);
         if (!r) setMsg("This program was not found.");
@@ -111,6 +114,7 @@ export default function ProgramEditPage() {
   const validate = (): string | null => {
     if (!s.name.trim()) return "Give the program a name.";
     if (s.form_group === NEWG && !newGroup.trim()) return "Type the name of the new group.";
+    if (s.contact_group === NEWG && !newCg.trim()) return "Type the name of the new contact row.";
     if (link && !pf.name.trim()) return "The public program needs a name.";
     if (link && pf.details_external && !pf.link.trim()) return "Enter the details link, or untick the external details page.";
     if (link === "" && s.internal_portal) return "A program that is published on the website needs a public program. Choose one on the Public website tab, or untick publishing.";
@@ -158,9 +162,10 @@ export default function ProgramEditPage() {
         }
       }
       const group = s.form_group === NEWG ? newGroup.trim() : s.form_group || null;
+      const cgroup = s.contact_group === NEWG ? newCg.trim() : (s.contact_group ?? "").trim() || null;
       const row = {
         active: s.active, conducted_by: s.conducted_by, audience: (s.audience ?? "").trim() || null, assignment: s.assignment, capabilities: s.capabilities, internal_portal: s.internal_portal,
-        centre_requestable: s.centre_requestable, note: s.note.trim() || null, form_group: group, ask_language: s.ask_language, program_id: programId, regional_ok: s.regional_ok, venue_optional: s.venue_optional, show_reg_link: s.show_reg_link, centre_can_choose: s.centre_can_choose, centre_can_say_assigned: s.assignment !== "None" && s.centre_can_say_assigned, scheduled_in_app: s.scheduled_in_app,
+        centre_requestable: s.centre_requestable, note: s.note.trim() || null, form_group: group, contact_group: cgroup, ask_language: s.ask_language, program_id: programId, regional_ok: s.regional_ok, venue_optional: s.venue_optional, show_reg_link: s.show_reg_link, centre_can_choose: s.centre_can_choose, centre_can_say_assigned: s.assignment !== "None" && s.centre_can_say_assigned, scheduled_in_app: s.scheduled_in_app,
       };
       const save = (rw: Record<string, unknown>) => orig
         ? supabase.from("program_setup").update(rw).eq("name", orig).select("name")
@@ -168,6 +173,8 @@ export default function ProgramEditPage() {
       let r = await save(row);
       // Until the audience or scheduled_in_app column exists in the database, save everything else rather than fail.
       if (r.error && /scheduled_in_app/i.test(r.error.message)) { const { scheduled_in_app: _s, ...rest } = row; void _s; r = await save(rest); }
+      // Until sql/178 adds contact_group, save everything else rather than fail.
+      if (r.error && /contact_group/i.test(r.error.message)) { const { contact_group: _c, ...rest } = row; void _c; r = await save(rest); }
       if (r.error && /audience/i.test(r.error.message)) { const { audience: _a, scheduled_in_app: _s, ...rest } = row; void _a; void _s; r = await save(rest); }
       if (r.error) throw new Error(r.error.code === "23505" ? "A program with this name already exists." : r.error.message);
       if (orig && !(r.data as unknown[] | null)?.length) throw new Error("Nothing was saved. Your account may not be allowed to change program setup, or this program no longer exists.");   // an update that matches no row gives no error of its own
@@ -204,6 +211,14 @@ export default function ProgramEditPage() {
                     <option value={NEWG}>A new group…</option>
                   </select>
                   {s.form_group === NEWG && <input style={{ marginTop: 6 }} value={newGroup} placeholder="Name of the new group" disabled={dis} onChange={(e) => setNewGroup(e.target.value)} />}
+                </L>
+                <L t="Contact row" help="The enquiry number this program uses, per centre, on the Contacts page, in new requests and on the website. Programs that name the same row share one number. None: the centre's default number.">
+                  <select value={s.contact_group === NEWG ? NEWG : s.contact_group ?? ""} disabled={dis} onChange={(e) => set({ contact_group: e.target.value === "" ? null : e.target.value })}>
+                    <option value="">None (the centre default number)</option>
+                    {cgroups.map((g) => <option key={g}>{g}</option>)}
+                    <option value={NEWG}>A new contact row…</option>
+                  </select>
+                  {s.contact_group === NEWG && <input style={{ marginTop: 6 }} value={newCg} maxLength={60} placeholder="Name of the new contact row" disabled={dis} onChange={(e) => setNewCg(e.target.value)} />}
                 </L>
                 <L t="Note shown on the form (optional)"><input value={s.note} disabled={dis} maxLength={300} onChange={(e) => set({ note: e.target.value })} /></L>
               </Sec>

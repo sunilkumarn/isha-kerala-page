@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cached } from "@/lib/refcache";
 import { supabase } from "@/lib/supabase";
-import { contactTypeForProgram, contactTypeOf, isCentreOnly, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { CONTACT_COLS, contactGroupForProgram, contactRowOf, isCentreOnly, type ContactGroupSource, type ContactRow, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { loadContactSetups } from "./contactGroups";
 import { useMe } from "./MeContext";
 
 type City = { id: string; name: string };
@@ -215,7 +216,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const program = base && s.aud === "Private institution" && canPrivate ? privName : base;
   const chosen = programs.find((p) => p.name === program);
   // The inquiry numbers start as the saved number for this centre and program type (for example "Kollam - Satsang"), and can be changed for this request.
-  const [ctcs, setCtcs] = useState<{ id: string; name: string; phone: string | null; city_id: string; place: string | null }[]>([]);
+  const [ctcs, setCtcs] = useState<ContactRow[]>([]);
+  // Each program's contact row, read on its own so the public form (whose program list has fixed columns) has it too.
+  const [csetups, setCsetups] = useState<ContactGroupSource[]>([]);
+  useEffect(() => { loadContactSetups().then(setCsetups, () => setCsetups([])); }, []);
   const [towns, setTowns] = useState<{ city_id: string; name: string }[]>([]);
   const [uses, setUses] = useState<Record<string, number>>({});
   const pickTemple = (v: string) => {
@@ -224,7 +228,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   };
   const [temples, setTemples] = useState<{ city_id: string; name: string; address: string | null; pincode: string | null; google_maps_url: string | null }[]>([]);
   useEffect(() => {
-    supabase.from("contacts").select("id, name, phone, city_id, place").limit(3000).then(({ data }) => setCtcs((data ?? []) as typeof ctcs));
+    supabase.from("contacts").select(CONTACT_COLS).limit(3000).then(({ data }) => setCtcs((data ?? []) as typeof ctcs));
     supabase.from("centre_towns").select("city_id, name").order("sort").limit(5000).then(({ data }) => setTowns((data ?? []) as typeof towns));
     supabase.from("temples").select("city_id, name, address, pincode, google_maps_url").or("active.is.null,active.eq.true").order("name").limit(3000).then(({ data }) => setTemples((data ?? []) as typeof temples));
     supabase.from("sessions").select("contact_id").not("contact_id", "is", null).limit(5000).then(({ data }) => {
@@ -233,11 +237,11 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       setUses(n);
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const ctype = contactTypeForProgram(base);
+  const ctype = contactGroupForProgram(csetups, base);   // the program's contact row (Settings > Program setup); none: no number is filled in
   const dc = useMemo(() => {
     if (!ctype || !s.cityId) return null;
     const pl = s.place.trim().toLowerCase();
-    const mine = ctcs.filter((c) => c.city_id === s.cityId && contactTypeOf(c.name) === ctype);
+    const mine = ctcs.filter((c) => c.city_id === s.cityId && contactRowOf(c) === ctype);
     const here = pl ? mine.filter((c) => (c.place ?? "").toLowerCase() === pl) : [];
     const pool = here.length ? here : mine.filter((c) => !c.place);
     return pool.sort((a, b) => (uses[b.id] ?? 0) - (uses[a.id] ?? 0))[0] ?? null;

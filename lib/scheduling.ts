@@ -87,6 +87,8 @@ export const NEXT_STATUS: Record<string, { to: Status; label: string }[]> = {
 export type ProgramSetup = {
   name: string;
   active: boolean;
+  /** The contact row (enquiry number by program type) this program uses; empty: the centre default number. Settings > Program setup. */
+  contact_group?: string | null;
   conducted_by: string | null;
   fee: string | null;
   assignment: string | null;
@@ -289,24 +291,25 @@ export function creativeCentre(r: { details?: Record<string, unknown> | null; ci
   return p || (r.cities?.name ?? "");
 }
 
-/** Public contact numbers are kept per centre and program type. A contact is named like "Kollam - Satsang"; this reads the type from the name. */
-export const CONTACT_TYPES = ["Inner Engineering", "Satsang", "Hatha Yoga", "Ashram Visit", "Free Yoga", "Guru Pooja and Poornima", "Isha Sangamam"] as const;
-export function contactTypeOf(name: string): string | null {
-  const n = (name ?? "").trim();
-  if (/free yoga/i.test(n)) return "Free Yoga";
-  if (/guru\s*poo/i.test(n)) return "Guru Pooja and Poornima";
-  if (/sangamam/i.test(n)) return "Isha Sangamam";
-  if (/ashram visit|\bAV$/i.test(n)) return "Ashram Visit";
-  if (/\b(hatha|hata|hatat)|\bHY\b|yogasanas/i.test(n)) return "Hatha Yoga";
-  // "Kollam - IE", and "Kollam - Inner Engineering" as save_type_contact names it.
-  if (/(^|[\s-])(IE|Inner Engineering)$/i.test(n)) return "Inner Engineering";
-  if (/satsang$/i.test(n)) return "Satsang";
-  return null;
+/** Public contact numbers are kept per centre and "contact row" (a program type: one number serves the programs that name that row in
+ *  Settings > Program setup). A program with no row uses the centre default number. No program name is written in code: the rows,
+ *  their order and which programs use them all come from program_setup.contact_group, and each contact stores its row in contacts.contact_group. */
+export type ContactGroupSource = { name: string; contact_group?: string | null; sort_order?: number | null };
+/** The contact rows, in the order of the first program that uses each (Program setup's order). */
+export function contactGroups(setups: ContactGroupSource[]): string[] {
+  const first = new Map<string, number>();
+  for (const s of setups) {
+    const g = (s.contact_group ?? "").trim();
+    if (!g) continue;
+    const o = s.sort_order ?? 1e9;
+    if (!first.has(g) || o < first.get(g)!) first.set(g, o);
+  }
+  return [...first.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([g]) => g);
 }
-/** The contact type a request's program uses. */
-export function contactTypeForProgram(base: string): string | null {
-  const m: Record<string, string> = { "Inner Engineering": "Inner Engineering", "Monthly Satsang": "Satsang", "Hatha Yoga": "Hatha Yoga", "Ashram Visit": "Ashram Visit", "Free Yoga": "Free Yoga", "Guru Pooja": "Guru Pooja and Poornima", "Guru Purnima": "Guru Pooja and Poornima", "Isha Sangamam": "Isha Sangamam" };
-  return m[base] ?? null;
+/** The contact row a request's program uses, or null (the centre default). A request's program may end in " (Private institution)". */
+export function contactGroupForProgram(setups: ContactGroupSource[], programName: string): string | null {
+  const ps = setups.find((x) => x.name === programName) ?? setups.find((x) => x.name === baseName(programName));
+  return (ps?.contact_group ?? "").trim() || null;
 }
 /** Splits a stored number such as "9746729988 & 9207918703" into its numbers, dropping +91 and spaces. A landline keeps its leading 0. */
 export function splitPhones(v: string | null | undefined): string[] {
@@ -380,9 +383,13 @@ export function centreHistoryLine(action: string | null | undefined): string | n
 }
 
 /** A contact as the Contacts pages read it. */
-export type ContactRow = { id: string; name: string; phone: string | null; city_id: string; is_center_specific: boolean | null; place: string | null };
+export type ContactRow = { id: string; name: string; phone: string | null; city_id: string; is_center_specific: boolean | null; place: string | null; contact_group?: string | null };
+/** The columns every contact list reads. */
+export const CONTACT_COLS = "id, name, phone, city_id, is_center_specific, place, contact_group";
+/** A contact's row: its contact_group, else "Centre default" for a centre-wide number, else none. */
+export const contactRowOf = (c: ContactRow): string | null => (c.contact_group ?? "").trim() || (c.is_center_specific ? CONTACT_DEFAULT : null);
 export const CONTACT_DEFAULT = "Centre default";
-/** One number per centre and program type ("Centre default" for a centre-wide number). When a centre has two for the same type, the one used
+/** One number per centre and contact row ("Centre default" for a centre-wide number). When a centre has two for the same type, the one used
  *  on most website listings wins and the other is listed as unused. A contact for a place is kept apart, by centre. */
 export function contactCells(contacts: ContactRow[], uses: Record<string, number> = {}): { cell: Record<string, ContactRow>; unused: ContactRow[]; placed: Record<string, ContactRow[]> } {
   const cell: Record<string, ContactRow> = {};
@@ -391,7 +398,7 @@ export function contactCells(contacts: ContactRow[], uses: Record<string, number
   const sorted = [...contacts].sort((a, b) => (uses[b.id] ?? 0) - (uses[a.id] ?? 0) || a.name.localeCompare(b.name));
   for (const c of sorted) {
     if (c.place) { (placed[c.city_id] ??= []).push(c); continue; }
-    const t = contactTypeOf(c.name) ?? (c.is_center_specific ? CONTACT_DEFAULT : null);
+    const t = contactRowOf(c);
     if (!t) { unused.push(c); continue; }
     const key = `${c.city_id}|${t}`;
     if (cell[key]) unused.push(c); else cell[key] = c;
@@ -399,9 +406,10 @@ export function contactCells(contacts: ContactRow[], uses: Record<string, number
   for (const k of Object.keys(placed)) placed[k].sort((a, b) => (a.place ?? "").localeCompare(b.place ?? "") || a.name.localeCompare(b.name));
   return { cell, unused, placed };
 }
-/** The program types a centre has no number for yet: the only ones "Add contact" offers, so a second number for a type is never added. */
-export function missingContactTypes(cell: Record<string, ContactRow>, cityId: string): string[] {
-  return [...CONTACT_TYPES, CONTACT_DEFAULT].filter((t) => !cell[`${cityId}|${t}`]);
+/** The contact rows a centre has no number for yet: the only ones "Add contact" offers, so a second number for a row is never added,
+ *  and a row no program uses cannot be added. */
+export function missingContactTypes(cell: Record<string, ContactRow>, cityId: string, groups: string[]): string[] {
+  return [...groups, CONTACT_DEFAULT].filter((t) => !cell[`${cityId}|${t}`]);
 }
 
 // ---- The centre coordinator's centre filter: one choice shared by Requests, Venues and Contacts ----
