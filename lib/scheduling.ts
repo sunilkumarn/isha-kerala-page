@@ -139,7 +139,7 @@ export function creativeForCentre(r: { program_name: string; status: string; cre
   if (r.status === "Awaiting Web Update" && !r.creative_state) return null;
   const viaComm = /^(Inner Engineering|Monthly Satsang)/.test(r.program_name);
   const s = r.creative_state ?? null;
-  if (!s) return { label: "Creative pending", tone: "wa", icon: "hourglass" };
+  if (!s) return { label: "Creative pending", tone: "wa", icon: "clock" };
   // Inner Engineering and Satsang go to the communication team as soon as the creative is confirmed, so the centre waits on communication.
   if (viaComm && (s === "Ready" || s === "Shared") && !r.message_delivered_at) return plain ? { label: "Creative ready", tone: "in", icon: "image" } : { label: "Pending communication", tone: "wa", icon: "chat" };
   if (s === "Shared" || (viaComm && r.message_delivered_at)) return { label: "Creative delivered", tone: "ok", icon: "checkc" };
@@ -272,7 +272,7 @@ export function creativeChip(state: string | null | undefined, assignedLabel = "
   if (state === "Ready") return { tone: "ok", icon: "checkc", label: "Approved" };
   if (state === "Review") return { tone: "in", icon: "eye", label: "Under review" };
   if (state === "Assigned") return { tone: "in", icon: "usercheck", label: assignedLabel };
-  return { tone: "wa", icon: "hourglass", label: "To make" };
+  return { tone: "wa", icon: "clock", label: "To make" };
 }
 
 
