@@ -7,20 +7,18 @@ import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { centreLabel, creativeForCentre, isAdmin, isCreative, isStaff, reqChip, venueChangeOf, contactChangeOf, webSubmitted, progTitle, isoAddDays, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
+import { centreLabel, isAdmin, isCentreOnly, isCreative, isStaff, venueChangeOf, contactChangeOf, progTitle, isoAddDays, REQUEST_COLS } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
-import { HeadExpected, HeadTop } from "./headBits";
 import RequestPanel, { baseName } from "./RequestPanel";
+import RowCard, { MON, ago, ymd, type Row } from "./RowCard";
+import CentreRequests from "./CentreRequests";
 import { hathaCheck, ieCheck, loadFeeCtx, type FeeCtx } from "@/lib/feecheck";
 import { cached } from "@/lib/refcache";
 
-type Row = RequestRow & { updated_at: string | null };
 type Act = { id: number; at: string; by_email: string | null; by_name?: string | null; action: string | null };
 type Tab = "dash" | "req" | "conf" | "live" | "cx";
 
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const STG: Record<Exclude<Tab, "dash">, string[]> = { req: ["Submitted"], conf: ["Awaiting Web Update"], live: ["Web updated"], cx: ["Cancelled", "Postponed"] };
 const STL: Record<Exclude<Tab, "dash">, string> = { req: "Requests", conf: "Awaiting web update", live: "Web updated", cx: "Cancelled" };
 const TABI: Record<Tab, string> = { dash: "chart", req: "inbox", conf: "checkc", live: "globe", cx: "xc" };
@@ -32,11 +30,6 @@ const PGTYPE: Record<string, number> = {
   "Free Yoga": 3, "Free Inner Engineering Intro": 3, "Temple offerings": 3, "Ananda Alai Meet": 3, "Practice Correction Session": 3,
   "Ashram Visit": 4, "Temple visit": 4, "Maha Shivaratri at Isha": 4,
 };
-const PK: Record<string, string> = {
-  "Inner Engineering": "IE", "Monthly Satsang": "SA", "Isha Sangamam": "SA", "Guru Pooja": "GP", "Hatha Yoga": "HY", "Free Yoga": "FY", "Ashram Visit": "AV",
-  "Samyama Satsang": "SA", "Bhairavi Sadhana": "SA", "Shivanga Sadhana": "SA", "Guru Purnima": "SA", "Enlightenment Day": "SA", "Sadhguru Satsang": "SA",
-  "Free Inner Engineering Intro": "FY", "Temple offerings": "AV", "Temple visit": "AV", "Maha Shivaratri at Isha": "AV", Other: "FY",
-};
 // Programs added in Program setup carry their own group; those override the built-in table.
 let PGOVR: Record<string, number> = {};
 const pgOf = (n: string) => (PGOVR[baseName(n)] !== undefined ? PGOVR[baseName(n)] : PGTYPE[baseName(n)] !== undefined ? PGTYPE[baseName(n)] : 5);
@@ -45,106 +38,13 @@ const SCH: Record<string, [string, string, string]> = {
   Cancelled: ["mu", "archive", "Cancelled"], Postponed: ["mu", "clock", "Postponed"], Archived: ["mu", "archive", "Archived"],
 };
 
-const ymd = (s: string) => s.split("-").map(Number);
-const wd = (s: string) => { const [y, m, d] = ymd(s); return DAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; };
 const fmt = (s: string) => { const [y, m, d] = ymd(s); return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`; };
 const monthOf = (r: Row) => (r.start_date ?? "").slice(0, 7);
 const monthLbl = (m: string) => `${MON[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
 const waitDays = (r: Row) => { const t = new Date(r.updated_at ?? r.created_at).getTime(); return Number.isNaN(t) ? 0 : Math.floor((Date.now() - t) / 864e5); };
-const ago = (iso: string) => {
-  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 6e4));
-  if (Number.isNaN(m)) return "";
-  return m < 1 ? "Just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} ${Math.round(m / 60) === 1 ? "hour" : "hours"} ago` : m < 2880 ? "Yesterday" : `${Math.round(m / 1440)} days ago`;
-};
 const shortWhen = (s: string | null) => { if (!s) return "Date to be decided"; const [, m, d] = ymd(s); return `${d} ${MON[m - 1]}`; };
 
-function Tile({ r }: { r: Row }) {
-  if (!r.start_date) return <div className="tile"><b>TBD</b><div className="d">–</div><div className="w">&nbsp;</div></div>;
-  const e = r.end_date ?? r.start_date, a = ymd(r.start_date), b = ymd(e), same = r.start_date === e;
-  const mm = a[1] === b[1] ? MON[a[1] - 1] : `${b[2]} ${MON[b[1] - 1]}`;
-  return (
-    <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>
-  );
-}
-function Chip({ s, sub = false, hide = false, cls = "" }: { s: string; staff?: boolean; sub?: boolean; hide?: boolean; cls?: string }) {
-  const c = reqChip(s, sub);   // everyone sees the same word and the same colour
-  return <span className={`stc ${c.tone}${c.icon === "send" ? " sfw" : ""}${hide ? " mhide" : ""}${cls ? ` ${cls}` : ""}`}><Ic n={c.icon} />{c.label}</span>;
-}
-// Phone list card: the date as words ("Sun 3 Jan", "20 to 26 Jan"). Hidden on wider screens, which show the date tile.
-function dateWords(r: Row) {
-  if (!r.start_date) return "Date to be decided";
-  const e = r.end_date ?? r.start_date, a = ymd(r.start_date), b = ymd(e);
-  if (r.start_date === e) return `${wd(r.start_date)} ${a[2]} ${MON[a[1] - 1]}`;
-  return a[1] === b[1] ? `${a[2]} to ${b[2]} ${MON[b[1] - 1]}` : `${a[2]} ${MON[a[1] - 1]} to ${b[2]} ${MON[b[1] - 1]}`;
-}
 
-function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, noFull, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; noFull?: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>; children?: React.ReactNode }) {
-  const prog = baseName(r.program_name);
-  const d = (r.details ?? {}) as Record<string, unknown>;
-  const private_ = /Private institution/i.test(r.program_name);
-  const setupFee = (fees ?? {})[prog] ?? "";
-  const visitFee = d.fee !== undefined && d.fee !== null && String(d.fee).trim() !== "" ? (Number(String(d.fee).replace(/,/g, "")) > 0 ? "Paid" : "Free") : "";
-  const payLbl = d.youth === "Yes" ? "Free" : /^paid$/i.test(setupFee) ? "Paid" : /^free$/i.test(setupFee) ? "Free" : visitFee;
-  // One line for every program: language, paid or free, and who it is for (Youth, Private, or the program's own audience).
-  const audLbl = d.youth === "Yes" ? "Youth" : private_ ? "Private" : (aud ?? {})[prog] ?? "";
-  // On phones the details line uses small icons and codes (rupee, gift, globe, lotus, padlock); the words stay for desktop, the open card header, screen readers and tooltips.
-  const AUD_ICON: Record<string, string> = { Public: "globe", Meditators: "lotus", Private: "lock" };
-  const pmx = (word: string, mark: React.ReactNode) => <span><span className="pmw">{word}</span><span className="pmi" role="img" aria-label={word} title={word}>{mark}</span></span>;
-  const langNode: React.ReactNode = r.language && (ps ?? {})[prog]?.lang !== false ? r.language : null;   // hidden where the program setup does not ask for a language
-  const pmParts: React.ReactNode[] = [
-    payLbl === "Paid" ? pmx("Paid", <Ic n="rupee" />) : payLbl === "Free" ? pmx("Free", <Ic n="gift" />) : payLbl,
-    AUD_ICON[audLbl] ? pmx(audLbl, <Ic n={AUD_ICON[audLbl]} />) : audLbl,
-  ].filter(Boolean);
-  const gone = r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived";
-  // On phone list cards every card has three rows: centre and date, program and language, and a bottom row with the teacher (or "Not assigned yet") on the left and the fee and audience icons on the right.
-  const showCwho = staff && !!r.teachers?.name;
-  // Left side of the bottom row when nobody is named: amber "Not assigned yet" only when a teacher is required, otherwise a quiet grey line that says why there is none. A trip or visit (it has a visit type or boarding point) shows nothing.
-  const setup = (ps ?? {})[prog];
-  const tword = /hatha/i.test(prog) ? "Hatha teacher" : "Ishanga";
-  const hasRole = !d.visitType && !String(d.boarding ?? "").trim();   // a trip or visit has no teacher; every other program can have one
-  const centreSays = !!setup?.say && d.volAssigned === "Yes";
-  let soft = "", needT = false;
-  if (staff && !gone && !r.teachers?.name && hasRole) {
-    if (r.status === "Submitted") { if (centreSays) soft = "Assigned by the centre"; else if (!setup || setup.assign === "Required") needT = true; else soft = `${tword} optional`; }
-    else if (r.status === "Awaiting Web Update" || r.status === "Web updated") soft = centreSays ? "Assigned by the centre" : `No ${tword}`;
-  }
-  const showNeed = needT && !r.teacher_id;
-  const SEP = <span className="sep"> · </span>;
-  const pm = (langNode || pmParts.length) ? <>
-    {langNode ? <span className="plang">{langNode}{pmParts.length ? SEP : null}</span> : null}
-    {pmParts.length ? <span className="prest hr">{pmParts.map((x, i) => <span key={i}>{i ? SEP : null}{x}</span>)}</span> : null}
-  </> : null;
-  const rowIcons = pmParts.length ? <span className="rowicons">{pmParts.map((x, i) => <span key={i}>{x}</span>)}</span> : null;
-  // A trip or visit has no teacher; its bottom row shows the boarding point and how many are expected.
-  const boardTxt = String(d.boarding ?? "").trim(), expTxt = String(d.regExpected ?? "").trim();
-  const visNode = staff && !!(d.visitType || boardTxt) && (boardTxt || expTxt) ? <div className="msoft mvis">{boardTxt ? <span><Ic n="pin" />{boardTxt}</span> : null}{expTxt ? <span><Ic n="users" />{expTxt} expected</span> : null}{rowIcons}</div> : null;
-  const showReady = staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r);
-  return (
-    <div className={`rq ${PK[prog] ?? "IE"}${gone ? " cx" : ""} cmp${sel ? " sel" : ""}`}>
-      <div className="top tg" role="button" tabIndex={0} onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter") onPick(); }} title={open ? "Tap to close" : "Tap for details"}>
-        {open ? <button type="button" className="mback" aria-label="Back to the list" onClick={(e) => { e.stopPropagation(); onPick(); }}>&#8249;</button> : null}
-        <Tile r={r} />
-        <div className="mid">
-          {open ? null : <div className="mdl">{dateWords(r)}</div>}
-          <div className="cen">{centreLabel(r)}{open ? <HeadExpected r={r} staff={staff} /> : null}</div>
-          <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}</div>
-          {showCwho && <div className="cwho"><Ic n="person" /><span className="rl">{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} </span><b>{r.teachers!.name}</b>{rowIcons}</div>}
-          {showNeed ? <div className="mneedl"><Ic n="person" />Not assigned yet{rowIcons}</div> : null}
-          {visNode}
-          {soft ? <div className="msoft"><Ic n="person" />{soft}{rowIcons}</div> : null}
-          {showReady ? <div className="mrdy"><Ic n="send" />Ready to submit for web update{showCwho || showNeed || soft || visNode ? null : rowIcons}</div> : null}
-          {!showCwho && !showNeed && !soft && !visNode && !showReady && (rowIcons || !staff) ? <div className="r3">{!staff ? <Chip s={r.status} sub={webSubmitted(r)} cls="r3c" /> : null}{rowIcons}</div> : null}
-          {staff && noFull ? <div className="msoft mnofull">No Ishanga for the whole program</div> : null}
-          {staff && !gone && (r.status === "Awaiting Web Update" || r.status === "Web updated") && d.schedBy === "Ashram" && (ipub ?? {})[prog] && d.webOff === true ? <div className="mwhere"><Ic n="monitor" />Not on internal website</div> : null}
-          {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
-        </div>
-        {open ? <HeadTop r={r} staff={staff} /> : null}
-        <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} cls={staff ? "" : "lhide"} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}${fs.dup ? " dup" : ""}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
-      </div>
-      {children}
-    </div>
-  );
-}
 
 export default function HomePage() {
   return <Suspense fallback={<p className="sub">Loading…</p>}><Gate /></Suspense>;
@@ -159,6 +59,8 @@ function Gate() {
   const to = me?.roles.includes("communication") ? "/scheduling/communication" : "/scheduling/creatives";
   useEffect(() => { if (team) router.replace(to); }, [team, to, router]);
   if (team) return <p className="sub">Loading…</p>;
+  // A centre coordinator gets one list of their centres' requests: no Overview, no stage tabs, no counters.
+  if (isCentreOnly(me)) return <CentreRequests />;
   return <Home />;
 }
 

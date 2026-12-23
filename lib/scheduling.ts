@@ -297,7 +297,8 @@ export function contactTypeOf(name: string): string | null {
   if (/sangamam/i.test(n)) return "Isha Sangamam";
   if (/ashram visit|\bAV$/i.test(n)) return "Ashram Visit";
   if (/\b(hatha|hata|hatat)|\bHY\b|yogasanas/i.test(n)) return "Hatha Yoga";
-  if (/(^|[\s-])IE$/i.test(n)) return "Inner Engineering";
+  // "Kollam - IE", and "Kollam - Inner Engineering" as save_type_contact names it.
+  if (/(^|[\s-])(IE|Inner Engineering)$/i.test(n)) return "Inner Engineering";
   if (/satsang$/i.test(n)) return "Satsang";
   return null;
 }
@@ -316,3 +317,74 @@ export const venueAddr = (name: string | null | undefined, address: string | nul
   const a = (address ?? "").trim(), n = (name ?? "").trim();
   return a && !(n && a.toLowerCase().startsWith(n.toLowerCase())) ? a : "";
 };
+
+/** A program name without the " (Private institution)" ending. */
+export const baseName = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
+
+/** A centre coordinator and nothing else: they raise and follow their own centres' requests, and keep their venues and contacts.
+ *  Someone who is also staff, on the creative team or communication keeps that role's menus. */
+export function isCentreOnly(me: Me | null): boolean {
+  return !!me && me.roles.includes("requester") && !isStaff(me) && !isCreative(me) && !me.roles.includes("communication");
+}
+
+/** The approved or delivered creative links a centre coordinator can open. Drafts and work under review are never shown,
+ *  nor anything on a cancelled or postponed program. Links stop showing the day after the program ends, as on the Creatives page. */
+export function readyCreatives(r: { status: string; start_date: string | null; end_date: string | null; creative_state?: string | null; creative_links?: { name: string; url: string }[] | null }, today: string): { name: string; url: string }[] {
+  if (r.creative_state !== "Ready" && r.creative_state !== "Shared") return [];
+  if (r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived") return [];
+  if (isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today) return [];
+  return (r.creative_links ?? []).filter((l) => !!l && /^https?:\/\//i.test(String(l.url ?? "")));
+}
+
+/** A contact as the Contacts pages read it. */
+export type ContactRow = { id: string; name: string; phone: string | null; city_id: string; is_center_specific: boolean | null; place: string | null };
+export const CONTACT_DEFAULT = "Centre default";
+/** One number per centre and program type ("Centre default" for a centre-wide number). When a centre has two for the same type, the one used
+ *  on most website listings wins and the other is listed as unused. A contact for a place is kept apart, by centre. */
+export function contactCells(contacts: ContactRow[], uses: Record<string, number> = {}): { cell: Record<string, ContactRow>; unused: ContactRow[]; placed: Record<string, ContactRow[]> } {
+  const cell: Record<string, ContactRow> = {};
+  const unused: ContactRow[] = [];
+  const placed: Record<string, ContactRow[]> = {};
+  const sorted = [...contacts].sort((a, b) => (uses[b.id] ?? 0) - (uses[a.id] ?? 0) || a.name.localeCompare(b.name));
+  for (const c of sorted) {
+    if (c.place) { (placed[c.city_id] ??= []).push(c); continue; }
+    const t = contactTypeOf(c.name) ?? (c.is_center_specific ? CONTACT_DEFAULT : null);
+    if (!t) { unused.push(c); continue; }
+    const key = `${c.city_id}|${t}`;
+    if (cell[key]) unused.push(c); else cell[key] = c;
+  }
+  for (const k of Object.keys(placed)) placed[k].sort((a, b) => (a.place ?? "").localeCompare(b.place ?? "") || a.name.localeCompare(b.name));
+  return { cell, unused, placed };
+}
+/** The program types a centre has no number for yet: the only ones "Add contact" offers, so a second number for a type is never added. */
+export function missingContactTypes(cell: Record<string, ContactRow>, cityId: string): string[] {
+  return [...CONTACT_TYPES, CONTACT_DEFAULT].filter((t) => !cell[`${cityId}|${t}`]);
+}
+
+// ---- The centre coordinator's centre filter: one choice shared by Requests, Venues and Contacts ----
+export type MyCentre = { id: string; name: string; slug?: string | null };
+/** The centre a ?centre= value (a slug or an id) stands for, among the person's own centres. Anything else, empty or forged, is "all". */
+export function resolveCentre(v: string | null | undefined, mine: MyCentre[]): string {
+  const x = (v ?? "").trim().toLowerCase();
+  if (!x || x === "all") return "all";
+  const c = mine.find((m) => m.id.toLowerCase() === x || (m.slug ?? "").toLowerCase() === x);
+  return c ? c.id : "all";
+}
+/** What goes in the address for a choice: the centre's slug (its id when it has none), nothing for all. */
+export function centreParam(sel: string, mine: MyCentre[]): string {
+  if (sel === "all") return "";
+  const c = mine.find((m) => m.id === sel);
+  return c ? c.slug || c.id : "";
+}
+/** The centre ids a list asks the database for: the chosen one, or all of the person's centres. */
+export function centreIds(sel: string, mine: MyCentre[]): string[] {
+  return sel === "all" ? mine.map((m) => m.id) : mine.some((m) => m.id === sel) ? [sel] : mine.map((m) => m.id);
+}
+/** Grouped under a heading per centre only when "All my centres" is chosen and there is more than one. */
+export const groupedByCentre = (sel: string, mine: MyCentre[]) => sel === "all" && mine.length > 1;
+/** Counts per centre from one read of the rows' centre ids. */
+export function countByCentre(rows: { city_id: string }[]): Record<string, number> {
+  const n: Record<string, number> = {};
+  for (const r of rows) n[r.city_id] = (n[r.city_id] ?? 0) + 1;
+  return n;
+}

@@ -3,16 +3,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Pager, { usePageSize } from "../../Pager";
 import { supabase } from "@/lib/supabase";
-import { CONTACT_TYPES, contactTypeOf, isStaff, splitPhones } from "@/lib/scheduling";
+import { CONTACT_DEFAULT, CONTACT_TYPES, contactCells, contactTypeOf, isStaff, type ContactRow } from "@/lib/scheduling";
+import ContactDialog, { contactEdit, type ContactEdit } from "../../ContactDialog";
 import { useMe } from "../../MeContext";
 import { SetPage } from "../../SetPage";
 import { Ic } from "../../Icons";
 import { DORDER } from "../../CityOptions";
 
-type Contact = { id: string; name: string; phone: string | null; city_id: string; is_center_specific: boolean | null; place: string | null };
+type Contact = ContactRow;
 type City = { id: string; name: string; district: string };
-type Edit = { cid: string; type: string; id: string | null; p1: string; p2: string };
-const DEFAULT = "Centre default";
+type Edit = ContactEdit;
+const DEFAULT = CONTACT_DEFAULT;
 const TYPES = [...CONTACT_TYPES, DEFAULT] as string[];
 
 /** Public contact numbers by centre and program type. The website shows the number on a request; these are used to pre-fill requests, and when a request has none. */
@@ -52,29 +53,9 @@ export default function ContactsPage() {
     setUses(n);
   }, [staff, me?.centre_ids]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    if (!ed) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setEd(null); };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [ed]);
 
   // One contact per centre and type. When a centre has two for the same type, the one in use on most listings wins and the other is listed as unused.
-  const { cell, unused, placed } = useMemo(() => {
-    const cell: Record<string, Contact> = {};
-    const unused: Contact[] = [];
-    const placed: Record<string, Contact[]> = {};
-    const sorted = [...contacts].sort((a, b) => (uses[b.id] ?? 0) - (uses[a.id] ?? 0) || a.name.localeCompare(b.name));
-    for (const c of sorted) {
-      if (c.place) { (placed[c.city_id] ??= []).push(c); continue; }
-      const t = contactTypeOf(c.name) ?? (c.is_center_specific ? DEFAULT : null);
-      if (!t) { unused.push(c); continue; }
-      const key = `${c.city_id}|${t}`;
-      if (cell[key]) unused.push(c); else cell[key] = c;
-    }
-    for (const k of Object.keys(placed)) placed[k].sort((a, b) => (a.place ?? "").localeCompare(b.place ?? "") || a.name.localeCompare(b.name));
-    return { cell, unused, placed };
-  }, [contacts, uses]);
+  const { cell, unused, placed } = useMemo(() => contactCells(contacts, uses), [contacts, uses]);
 
   const cols = types.length ? TYPES.filter((k) => types.includes(k)) : TYPES;
   const districts = useMemo(() => DORDER.concat(["Other"]).filter((d) => cities.some((c) => c.district === d)), [cities]);
@@ -99,19 +80,7 @@ export default function ContactsPage() {
   function reset() { setQ(""); setDist(""); setTypes([]); setView("all"); setPg(0); }
   function open(cid: string, type: string, c?: Contact) {
     setMsg(null);
-    const [a = "", b = ""] = splitPhones(c?.phone);
-    setEd({ cid, type, id: c?.id ?? null, p1: a || (c?.phone ?? "").trim(), p2: b });
-  }
-  async function save() {
-    if (!ed) return;
-    const p1 = ed.p1.trim(), p2 = ed.p2.trim();
-    if (p1.replace(/\D/g, "").length < 10) return setMsg("Enter the first phone number, with at least 10 digits.");
-    if (p2 && p2.replace(/\D/g, "").length < 10) return setMsg("The second number needs at least 10 digits, or leave it empty.");
-    setMsg(null);
-    const { error } = await supabase.rpc("save_type_contact", { p_city: ed.cid, p_type: ed.type, p_id: ed.id, p_phone: p2 ? `${p1} & ${p2}` : p1 });
-    if (error) return setMsg(error.message);
-    setEd(null);
-    await load();
+    setEd(contactEdit(cid, type, c));
   }
 
   return (
@@ -203,23 +172,7 @@ export default function ContactsPage() {
         </div>
       )}
 
-      {ed && (
-        <div className="slx-ov" role="dialog" aria-modal="true" aria-label="Contact" onClick={() => setEd(null)}>
-          <div className="slx-dg" onClick={(e) => e.stopPropagation()}>
-            <h2>{cityName(ed.cid)}</h2>
-            <div className="sub">{ed.type}{(() => { const pc = contacts.find((x) => x.id === ed.id)?.place; return pc ? ` · ${pc}` : ""; })()}{ed.id ? "" : " · new number"}</div>
-            <label htmlFor="ct_1">Phone 1</label>
-            <input id="ct_1" autoFocus inputMode="tel" value={ed.p1} onChange={(e) => setEd({ ...ed, p1: e.target.value })} />
-            <label htmlFor="ct_2">Phone 2 (optional)</label>
-            <input id="ct_2" inputMode="tel" value={ed.p2} onChange={(e) => setEd({ ...ed, p2: e.target.value })} />
-            {msg && <div className="sub" role="alert" style={{ color: "#B3261E", fontWeight: 600 }}>{msg}</div>}
-            <div className="acts">
-              <button disabled={!ed.p1.trim()} onClick={save}>Save</button>
-              <button className="o" onClick={() => setEd(null)}>Cancel</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {ed && <ContactDialog init={ed} centre={cityName(ed.cid)} place={contacts.find((x) => x.id === ed.id)?.place} onDone={(saved) => { setEd(null); if (saved) void load(); }} />}
     </SetPage>
   );
 }

@@ -288,6 +288,12 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
   useEffect(() => { if (chosen?.default_city_id && !initial) set("cityId", chosen.default_city_id); }, [chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!s.cityId && myCities.length === 1) set("cityId", myCities[0].id); }, [myCities, s.cityId]);
+  // A centre coordinator who chose a centre (?centre=<id> from New request) starts with it, if it is one of their own. With all of their centres, they choose.
+  useEffect(() => {
+    if (initial || s.cityId || typeof window === "undefined") return;
+    const c = new URLSearchParams(window.location.search).get("centre");
+    if (c && myCities.some((x) => x.id === c)) set("cityId", c);
+  }, [myCities]); // eslint-disable-line react-hooks/exhaustive-deps
   // A centre coordinator never types their own name and number: both come from the profile, and they are also the creative contact.
   useEffect(() => {
     if (who || !me) return;

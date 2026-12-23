@@ -6,14 +6,19 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Hanken_Grotesk } from "next/font/google";
 import { supabase } from "@/lib/supabase";
-import { canTemplates, isAdmin, isCreative, isCreativeCoordinator, isStaff, type Me } from "@/lib/scheduling";
+import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff, type Me } from "@/lib/scheduling";
 import { MeContext } from "./MeContext";
 import { Ic } from "./Icons";
 import { Logo } from "./Logo";
 import Bell from "./Bell";
+import { CentreChips, CentreChoiceProvider, CentreNewRequest } from "./CentreChoice";
 
 const hanken = Hanken_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-hanken", display: "swap" });
 
+
+function PassThrough({ children }: { ids: string[]; pathname: string; children: React.ReactNode }) {
+  return <>{children}</>;
+}
 
 export default function SchedulingLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -109,7 +114,13 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   const creativeOnly = !isStaff(me) && (isCreative(me) || me.roles.includes("communication")) && !me.roles.includes("requester");
   // On the creative or communication team without scheduling: no request pipeline. Someone who also raises requests for a centre keeps a "My requests" link.
   const teamOnly = !isStaff(me) && (isCreative(me) || me.roles.includes("communication"));
-  const items: [string, string, string, boolean][] = teamOnly ? [] : [
+  // A centre coordinator (and nothing else) has three places: their requests, their venues and their contact numbers.
+  const centreOnly = isCentreOnly(me);
+  const items: [string, string, string, boolean][] = teamOnly ? [] : centreOnly ? [
+    ["inbox", "Requests", "/scheduling", pathname === "/scheduling"],
+    ["pin", "Venues", "/scheduling/venues", pathname.startsWith("/scheduling/venues")],
+    ["phone", "Contacts", "/scheduling/contacts", pathname.startsWith("/scheduling/contacts")],
+  ] : [
     ["home", isStaff(me) ? "Home" : "My requests", "/scheduling", pathname === "/scheduling"],
   ];
   const newReq: [string, string, string, boolean] | null = creativeOnly ? null : ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"];
@@ -138,7 +149,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   if (isAdmin(me)) sets.push(["pin", "Temples", "/scheduling/settings/temples", "Places"]);
   if (me.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling")) sets.push(["building", "Private institutions", "/scheduling/settings/institutions", "Places"]);
   if (isStaff(me)) sets.push(["ext", "Short links", "/scheduling/settings/short-links", "Website"]);
-  if (isStaff(me) || (me.roles.includes("requester") && me.centre_ids.length > 0)) sets.push(["phone", "Contacts", "/scheduling/settings/contacts", "Website"]);
+  if (isStaff(me) || (!centreOnly && me.roles.includes("requester") && me.centre_ids.length > 0)) sets.push(["phone", "Contacts", "/scheduling/settings/contacts", "Website"]);
   if (isCreativeCoordinator(me)) sets.push(["folder", "Source files", "/scheduling/settings/source-files", "Website"]);
   const inSettings = pathname.startsWith("/scheduling/settings") || pathname.startsWith("/scheduling/people");
   const groups = Array.from(new Set(sets.map((x) => x[3])));
@@ -156,9 +167,12 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   };
   const tmList = tm ? (tm.k === "cal" ? cal : more) : [];
 
+  // A centre coordinator's pages share one centre choice (the chips under the menu), so it wraps the whole page.
+  const Wrap = centreOnly ? CentreChoiceProvider : PassThrough;
   return (
     <MeContext.Provider value={me}>
-      <div className={`sch ${hanken.variable}`}>
+      <Wrap ids={me.centre_ids ?? []} pathname={pathname}>
+      <div className={`sch ${hanken.variable}${centreOnly ? " cco" : ""}`}>
         <header className="bar">
           <div className="inr">
             <div className="brand"><Logo /><span>Kerala Programs</span></div>
@@ -194,9 +208,12 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
             {more.length > 0 && menuBtn("more", "", "More", more)}
             <span className="tsp" aria-hidden="true" />
             {gear && <button className={gear[3] ? "on" : ""} aria-current={gear[3] ? "page" : undefined} onClick={() => router.push(gear[2])}><Ic n={gear[0]} />{gear[1]}</button>}
-            {newReq && <button className={`tcta${newReq[3] ? " on" : ""}`} onClick={() => router.push(newReq[2])}><Ic n={newReq[0]} />{newReq[1]}</button>}
+            {newReq && (centreOnly
+              ? <CentreNewRequest on={newReq[3]} go={(h) => router.push(h)} />
+              : <button className={`tcta${newReq[3] ? " on" : ""}`} onClick={() => router.push(newReq[2])}><Ic n={newReq[0]} />{newReq[1]}</button>)}
           </div>
         </header>
+        {centreOnly && <CentreChips pathname={pathname} />}
         {tm && tmList.length > 0 && (
           <div className="tmenu" role="menu" style={{ left: Math.max(8, Math.min(tm.x, (typeof window !== "undefined" ? window.innerWidth : 1200) - 250)), top: tm.y + 4 }}>
             {tmList.map(([icon, label, href, on]) => (
@@ -229,6 +246,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
         </div>
         <div className="w">{children}</div>
       </div>
+      </Wrap>
     </MeContext.Provider>
   );
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { busyOnRequests, crewErrorText, saveCrew, type CrewDb } from "@/lib/requestCrew";
@@ -21,6 +21,7 @@ import BoardingMl from "./BoardingMl";
 import VenueChange from "./VenueChange";
 import ContactChange from "./ContactChange";
 import ChangeActs from "./ChangeActs";
+import { CentreDetailSections } from "./CentreExtras";
 import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Hist = { id: number; at: string; by_email: string | null; by_name?: string | null; action: string | null };
@@ -36,7 +37,7 @@ const PKEY: Record<string, string> = {
   "Samyama Satsang": "SA", "Bhairavi Sadhana": "SA", "Shivanga Sadhana": "SA", "Guru Purnima": "SA", "Enlightenment Day": "SA", "Sadhguru Satsang": "SA",
   "Free Inner Engineering Intro": "FY", "Temple offerings": "AV", "Temple visit": "AV", "Maha Shivaratri at Isha": "AV", Other: "FY",
 };
-export const baseName = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
+export { baseName };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -1011,16 +1012,14 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       {!staff && !creative && (() => {
         const c = creativeForCentre(r);
         if (!c) return null;
-        const shown = r.creative_state === "Ready" || r.creative_state === "Shared";
         return (
           <div className="info">
             <div className="ln"><Ic n="image" /><div><span className="xk">Creative:</span> <b>{c.label}</b></div></div>
-            {shown && (r.creative_links ?? []).map((l, i) => (
-              <div className="ln" key={i}><Ic n="image" /><div><a className="lk" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></div></div>
-            ))}
           </div>
         );
       })()}
+      {/* The centre coordinator's own sections (creatives ready to download, and the place for the next ones). */}
+      {!staff && !creative && <CentreDetailSections r={r} />}
 
       {reason && (status === "Cancelled" || status === "Postponed") && (
         <div className="rb"><div className="why"><div>{status}: {reason}</div>

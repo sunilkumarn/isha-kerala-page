@@ -18,6 +18,13 @@ type DeleteRequestBody = {
   id?: string | number;
 };
 
+/** The roles that may delete through this route. has_role counts an admin as every role. */
+const DELETE_ROLES = ["scheduling", "hatha_scheduling", "web_update"] as const;
+async function mayDelete(db: Awaited<ReturnType<typeof createSupabaseServerClient>>): Promise<boolean> {
+  const checks = await Promise.all(DELETE_ROLES.map((r) => db.rpc("has_role", { r })));
+  return checks.some((c) => c.data === true);
+}
+
 function isAllowedTable(value: string): value is AllowedTable {
   return ALLOWED_TABLES.has(value as AllowedTable);
 }
@@ -32,6 +39,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
   
+    // Signed in is not enough: only the scheduling team (has_role is also true for an admin) may delete centres, venues, contacts,
+    // programs or sessions. A centre coordinator or the creative team never can, whatever a page offers.
+    if (!(await mayDelete(supabase))) {
+      return NextResponse.json({ error: "You are not allowed to delete this" }, { status: 403 });
+    }
+
     const body = await request.json();
   
     if (!body?.table || !ALLOWED_TABLES.has(body.table)) {
