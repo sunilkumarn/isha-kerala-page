@@ -129,6 +129,55 @@
 .sch .tbar .inr + .inr{border-top:1px solid var(--line)}
 .sch .tbar .inr + .inr .tb{min-height:40px;font-size:13px}
 
+/* ==== Messages (Settings) and the announcement card on a request ==== */
+.sch .msgsv{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:-4px 0 0}
+.sch .msgg{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+@media(min-width:1024px){.sch .msgg{grid-template-columns:240px minmax(0,1fr) minmax(0,1fr)}}
+.sch .msgl,.sch .msgc,.sch .msgp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
+.sch .msgpk{display:flex;flex-direction:column;gap:4px}
+.sch .msgpk select,.sch .msgsm select,.sch .msgadd select{min-height:44px;width:100%}
+.sch .msgls{display:none}
+@media(min-width:1024px){.sch .msgpk{display:none}.sch .msgls{display:flex;flex-direction:column;gap:10px}}
+.sch .msggh{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:2px 0 4px}
+.sch.sch .msgit{display:flex;justify-content:space-between;gap:8px;width:100%;min-height:40px;padding:6px 10px;border:0;border-radius:10px;background:transparent;color:var(--ink);font-size:14px;text-align:left;cursor:pointer}
+.sch.sch .msgit:hover{background:color-mix(in srgb,var(--ac) 6%,var(--card))}
+.sch.sch .msgit.on{background:rgba(110,168,255,.18);color:var(--ac);font-weight:600}
+.sch .msgst{color:var(--mut);font-size:12.5px;font-weight:400;white-space:nowrap}
+.sch.sch button.msgnew{margin-top:10px;min-height:44px;width:100%}
+.sch .msgadd{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.sch .msgadd label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.sch .msgch{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:8px}
+.sch .msgta{min-height:260px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.6;outline:none}
+.sch .msgta:focus{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 18%,transparent)}
+.sch .mtag{display:inline-block;padding:0 7px;margin:0 1px;border-radius:999px;background:rgba(110,168,255,.18);color:var(--ac);font-size:13px;font-weight:600;line-height:1.6;cursor:pointer;white-space:nowrap;user-select:all}
+.sch .mtag.opt{border:1px dashed color-mix(in srgb,var(--ac) 50%,transparent)}
+.sch .mtag.bad{background:color-mix(in srgb,#E5B94B 26%,var(--card));color:var(--ink)}
+.sch .msgmk{position:fixed;inset:0;z-index:60}
+.sch .msgmenu{position:fixed;z-index:61;display:flex;flex-direction:column;gap:2px;min-width:220px;max-height:60vh;overflow-y:auto;padding:6px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(11,36,71,.16)}
+.sch .msgmt{font-size:12px;color:var(--mut);padding:4px 8px}
+.sch.sch .msgmenu button{justify-content:flex-start;min-height:40px;border:0;background:transparent;color:var(--ink);text-align:left;font-weight:400}
+.sch.sch .msgmenu button.on{background:rgba(110,168,255,.18);color:var(--ac)}
+.sch.sch .msgmenu button.msgrm{color:var(--no)}
+.sch .msghint,.sch .msgiu{margin-top:8px}
+.sch .msgpb{margin:8px 0 0;padding:8px 12px 8px 28px;border-radius:10px;background:color-mix(in srgb,#E5B94B 16%,var(--card));font-size:13px}
+.sch .msgsm{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.sch .msgpv{padding:12px;border-radius:10px;background:var(--bg);font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+.sch .msgln{white-space:pre-wrap;min-height:1.6em}
+.sch .msgval{background:rgba(110,168,255,.12);border-radius:4px}
+.sch .msggap{display:inline-block;min-width:3em;border:1px dashed var(--mut);border-radius:4px;background:transparent}
+.sch.sch .msgsv button{min-height:44px;padding:0 22px}
+@media(max-width:1023px){.sch.sch .msgmenu button,.sch.sch .msgit{min-height:44px}.sch .mtag{line-height:2}}
+.sch .anm{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.sch .anmh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.sch .anmh h3{margin:0;font-size:15px}
+.sch .anml{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:var(--chip)}
+.sch.sch .anml button{min-height:32px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--mut);font-size:13px}
+.sch.sch .anml button.on{background:var(--card);color:var(--ac);font-weight:600}
+.sch .anmt{margin:0;padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:15px;line-height:1.6;max-height:420px;overflow-y:auto;user-select:text}
+.sch.sch .anmc{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px}
+.sch .anme{align-self:flex-start;font-size:13px}
+@media(max-width:719px){.sch.sch .anmc{align-self:stretch;justify-content:center}}
+
 /* ==== Centre coordinator (requester only): every rule below is scoped to .sch.cco, so other roles look exactly as before ==== */
 /* Main menu: the navy bar stays; items are pills, the active one a soft accent tint (no solid fill, no border), New request the one solid (white) pill.
    It stays on one row and scrolls sideways inside itself on a narrow phone; the page never scrolls sideways. */

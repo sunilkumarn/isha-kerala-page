@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { centreHistoryLine, isCentreOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { canTemplates, centreHistoryLine, isCentreOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { busyOnRequests, crewErrorText, saveCrew, type CrewDb } from "@/lib/requestCrew";
@@ -22,6 +22,7 @@ import VenueChange from "./VenueChange";
 import ContactChange from "./ContactChange";
 import ChangeActs from "./ChangeActs";
 import { CentreDetailSections } from "./CentreExtras";
+import AnnouncementCard from "./AnnouncementCard";
 import { hathaCheck, ieCheck, loadFeeCtx, rupees, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
 type Hist = { id: number; at: string; by_email: string | null; by_name?: string | null; action: string | null };
@@ -1025,6 +1026,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         );
       })()}
       {/* The centre coordinator's own sections (creatives ready to download, and the place for the next ones). */}
+      {/* The announcement message with Copy: a centre coordinator, and the communication coordinator or admin (who also get Edit template). */}
+      {!creative && (cco || canTemplates(me)) && <AnnouncementCard key={r.id} id={r.id} />}
       {!staff && !creative && <CentreDetailSections r={r} />}
 
       {reason && (status === "Cancelled" || status === "Postponed") && (

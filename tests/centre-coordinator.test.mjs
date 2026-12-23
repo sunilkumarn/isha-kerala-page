@@ -129,8 +129,8 @@ test("creatives ready: only approved or delivered links, never drafts, review, c
   assert.match(extras, /<h3>Creatives ready to download<\/h3>/);
   assert.doesNotMatch(extras, /Download all/);
   assert.match(panel, /\{!staff && !creative && <CentreDetailSections r=\{r\} \/>\}/);
-  // No message feature in this change: the detail only has the place for it.
-  assert.doesNotMatch(extras + panel, /Announcement|fillTemplate|communication_templates/);
+  // The announcement message comes from the server, filled in (tests/message-variants); the detail never reads a template itself.
+  assert.doesNotMatch(extras + panel, /communication_templates|message_templates/);
 });
 
 test("venues: own centres only, Add and Edit with the shared form, no delete", () => {

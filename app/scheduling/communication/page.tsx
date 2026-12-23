@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { isoAddDays } from "@/lib/scheduling";
+import { fillMessage, messageContext, resolveTemplate, type MsgRequest, type Template, type Variant } from "@/lib/messageTags";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { baseName } from "../RequestPanel";
@@ -50,19 +51,9 @@ function Tile({ r }: { r: Row }) {
   return <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
 }
 
+/** The message for one request, from the one tag engine (lib/messageTags). A value still missing shows as […] to fill in by hand. */
 function fill(r: Row, body: string): string {
-  const d = r.details ?? {};
-  const ml = r.language === "Malayalam";
-  const prog = baseName(r.program_name);
-  const time = prog === "Monthly Satsang" ? "7:30 am to 9:30 am" : Array.isArray(d.batches) ? (d.batches as unknown[]).map(String).join(", ") : s(d.time);
-  const n = r.start_date && r.end_date ? Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1 : 1;
-  const v: Record<string, string> = {
-    centre: centreLabel(r), program: prog, language: r.language ?? "", days: String(n),
-    date: r.start_date ? (r.start_date === (r.end_date ?? r.start_date) ? fmtLong(r.start_date) : `${fmtLong(r.start_date)} to ${fmtLong(r.end_date as string)}`) : "",
-    venue: (ml ? r.venues?.name_ml || s(d.venueMl) : "") || r.venues?.name || s(d.venueText), map: s(d.map) || s(r.venues?.google_maps_url), pincode: s(d.pincode) || s(r.venues?.pincode), contact: s(d.contact1),
-    fee: prog === "Monthly Satsang" ? (ml ? "സൗജന്യം" : "Free") : s(d.fee), time, programs: "", schedule: "",
-  };
-  return body.replace(/\{(\w+)\}/g, (m, k) => (v[k] !== undefined ? v[k] : m));
+  return fillMessage(body, messageContext(r as unknown as MsgRequest), r.language ?? "English", "[…]").text;
 }
 
 function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; busy: boolean; onShared: (id: string) => void }) {
@@ -92,7 +83,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
   const next = msgs.find((m) => !isSent(m.key));
   const copy = (k: string, body: string) => { try { navigator.clipboard.writeText(body).then(() => { setCopied(k); setTimeout(() => setCopied(""), 1500); }, () => {}); } catch { /* ignore */ } };
   const open = (id: string) => { setWho(people.findIndex((x) => x.id === id)); };
-  const left = Array.from(new Set(text.match(/\{\w+\}/g) ?? []));
+  const left = Array.from(new Set(text.match(/\{\w+\}|\[…\]/g) ?? []));
   return (
     <div className="pn shr">
       {!central && (
@@ -106,13 +97,13 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
           <div className="sub">The standard {baseName(r.program_name)} message in {r.language ?? "English"}. The placeholders in braces are filled in for each program.</div>
           {tpl?.body.trim()
             ? <pre className="shu" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", margin: 0, fontFamily: "inherit" }} lang={r.language === "Malayalam" ? "ml" : undefined}>{tpl.body}</pre>
-            : <div className="why"><div>There is no approved message for {baseName(r.program_name)} in {r.language ?? "English"} yet.</div></div>}
-          <div className="acts shf"><Link className="lk2" href="/scheduling/settings/templates">Edit in Settings, Templates</Link></div>
+            : <div className="why"><div>There is no message for {baseName(r.program_name)} in {r.language ?? "English"} yet.</div></div>}
+          <div className="acts shf"><Link className="lk2" href="/scheduling/settings/templates">Edit in Settings, Messages</Link></div>
         </>
       ) : (<>
       {links.length === 0 && <div className="why"><div>The creative links have expired, so only the message is sent.</div></div>}
       {left.length > 0 && <div className="why"><div>The message still has {left.join(" ")} to fill in. Edit it before sending.</div></div>}
-      {!central && !tpl?.body.trim() && <div className="why"><div>There is no approved message for {baseName(r.program_name)} in {r.language ?? "English"} yet. Add or approve one in <Link className="lk2" href="/scheduling/settings/templates">Settings, Templates</Link> and it fills in automatically.</div></div>}
+      {!central && !tpl?.body.trim() && <div className="why"><div>There is no message for {baseName(r.program_name)} in {r.language ?? "English"} yet. Add one in <Link className="lk2" href="/scheduling/settings/templates">Settings, Messages</Link> and it fills in automatically.</div></div>}
 
       <div className="shh"><b>Send to</b>
         {people.length === 0
@@ -155,7 +146,8 @@ export default function CommunicationPage() {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
   const [rows, setRows] = useState<Row[]>([]);
-  const [tpls, setTpls] = useState<Tpl[]>([]);
+  const [tpls, setTpls] = useState<Template[]>([]);
+  const [variants, setVariants] = useState<Variant[]>([]);
   const [series, setSeries] = useState<Series[]>([]);
   const [cities, setCities] = useState<CityRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -174,22 +166,19 @@ export default function CommunicationPage() {
     await supabase.rpc("spawn_central_creatives");
     const [r, t, sr, c, mt] = await Promise.all([
       supabase.from("requests")
-        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, cities(name, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
+        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, cities(name, name_ml, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
         .in("status", ["Awaiting Web Update", "Web updated", "Central", "Cancelled", "Postponed"]).order("start_date", { ascending: true }).limit(1500),
-      supabase.from("communication_templates").select("program, language, body").order("program").order("language"),
+      supabase.from("message_templates").select("program_name, label_id, language, body, active").eq("active", true),
       supabase.from("central_series").select("id, title, program, note, send_to, send_phone, last_month").eq("active", true).order("title"),
       supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name").limit(500),
-      supabase.from("message_templates").select("program_name, language, body, status, approved_at").in("program_name", COMM).order("approved_at", { ascending: false, nullsFirst: false }),
+      supabase.from("plan_labels").select("id, program_name, days, language, label").not("program_name", "is", null),
     ]);
     const e = r.error ?? t.error ?? sr.error ?? c.error ?? mt.error;
     if (e) setErr(e.message);
     setRows(((r.data ?? []) as unknown as Row[]).filter((x) => x.details?.kind !== "custom" && (isCentral(x) || COMM.includes(baseName(x.program_name)))));
-    // One list of messages: the creative sharing messages first, then any approved volunteer message for the same program and language (newest first).
-    const main = (t.data ?? []) as Tpl[];
-    const extra = ((mt.data ?? []) as { program_name: string | null; language: string | null; body: string; status: string }[])
-      .filter((x) => x.status === "Approved" && x.program_name && (x.body ?? "").trim())
-      .map((x) => ({ program: x.program_name as string, language: x.language || "English", body: x.body }));
-    setTpls([...main.filter((x) => x.body.trim()), ...extra]);
+    // One store of messages (Settings, Messages): per program, variant and language.
+    setTpls((t.data ?? []) as Template[]);
+    setVariants((mt.data ?? []) as Variant[]);
     setSeries((sr.data ?? []) as Series[]);
     setCities((c.data ?? []) as CityRow[]);
     setLoading(false);
@@ -198,7 +187,10 @@ export default function CommunicationPage() {
 
   const today = todayIso();
   const cur = today.slice(0, 7);
-  const tplOf = useCallback((r: Row) => tpls.find((t) => t.program === baseName(r.program_name) && t.language === (r.language || "English") && t.body.trim()), [tpls]);
+  const tplOf = useCallback((r: Row): Tpl | undefined => {
+    const t = resolveTemplate(r, r.language || "English", tpls, variants);
+    return t ? { program: baseName(r.program_name), language: r.language || "English", body: t.body } : undefined;
+  }, [tpls, variants]);
   const lists = useMemo(() => {
     const upcoming = (r: Row) => (r.end_date ?? r.start_date ?? today) >= today;
     const live = rows.filter((r) => r.status !== "Cancelled" && r.status !== "Postponed");
