@@ -29,14 +29,14 @@ const me = (roles, centre_ids = ["c1"]) => ({ email: "x@example.org", full_name:
 const MINE = [{ id: "c1", name: "Kollam", slug: "kollam" }, { id: "c2", name: "Thrissur", slug: "thrissur" }, { id: "c3", name: "Kannur", slug: null }];
 const TODAY = "2027-01-10";
 
-test("menu: a centre coordinator alone gets Requests, Venues and Contacts; every other role keeps its menu", () => {
+test("menu: a centre coordinator alone gets Home (their requests), Venues and Contacts; every other role keeps its menu", () => {
   assert.equal(isCentreOnly(me(["requester"])), true);
   assert.equal(isCentreOnly(me(["requester"], ["c1", "c2"])), true);
   for (const r of [["requester", "scheduling"], ["requester", "web_update"], ["requester", "communication"], ["requester", "creative_volunteer"], ["requester", "creative_coordinator"], ["requester", "admin"], ["scheduling"], ["communication"], ["admin"]]) {
     assert.equal(isCentreOnly(me(r)), false, r.join("+"));
   }
   assert.equal(isCentreOnly(null), false);
-  assert.match(layout, /centreOnly \? \[\s*\["inbox", "Requests", "\/scheduling"[^\]]*\],\s*\["pin", "Venues", "\/scheduling\/venues"[^\]]*\],\s*\["phone", "Contacts", "\/scheduling\/contacts"/);
+  assert.match(layout, /centreOnly \? \[\s*\["inbox", "Home", "\/scheduling"[^\]]*\],\s*\["pin", "Venues", "\/scheduling\/venues"[^\]]*\],\s*\["phone", "Contacts", "\/scheduling\/contacts"/);
   // Everybody else: the menu code is as it was.
   assert.match(layout, /\["home", isStaff\(me\) \? "Home" : "My requests", "\/scheduling"/);
   assert.match(layout, /const cal: \[string, string, string, boolean\]\[\] = isStaff\(me\)/);

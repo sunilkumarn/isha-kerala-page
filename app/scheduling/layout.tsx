@@ -114,10 +114,10 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   const creativeOnly = !isStaff(me) && (isCreative(me) || me.roles.includes("communication")) && !me.roles.includes("requester");
   // On the creative or communication team without scheduling: no request pipeline. Someone who also raises requests for a centre keeps a "My requests" link.
   const teamOnly = !isStaff(me) && (isCreative(me) || me.roles.includes("communication"));
-  // A centre coordinator (and nothing else) has three places: their requests, their venues and their contact numbers.
+  // A centre coordinator (and nothing else) has three places: Home (their requests list, same route), their venues and their contact numbers.
   const centreOnly = isCentreOnly(me);
   const items: [string, string, string, boolean][] = teamOnly ? [] : centreOnly ? [
-    ["inbox", "Requests", "/scheduling", pathname === "/scheduling"],
+    ["inbox", "Home", "/scheduling", pathname === "/scheduling"],
     ["pin", "Venues", "/scheduling/venues", pathname.startsWith("/scheduling/venues")],
     ["phone", "Contacts", "/scheduling/contacts", pathname.startsWith("/scheduling/contacts")],
   ] : [

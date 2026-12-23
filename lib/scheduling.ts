@@ -279,6 +279,12 @@ export function creativeChip(state: string | null | undefined, assignedLabel = "
 
 
 /** The centre, with the place chosen on the request added after it. The centre is always shown. */
+/** The centre coordinator's greeting on their Home: "Namaskaram, <name>" with the person's own name, or just "Namaskaram".
+ *  Never the email address: a name that looks like one (it has an @) is left out. */
+export const greeting = (fullName: string | null | undefined) => {
+  const n = String(fullName ?? "").replace(/\s+/g, " ").trim();
+  return n && !n.includes("@") ? `Namaskaram, ${n}` : "Namaskaram";
+};
 /** Whether a request row or header shows its centre: where nothing above says which centre it is (showCentre), and on the open
  *  request's header, except for a centre coordinator, whose centre picker already says it (then never, in any state). */
 export const showsCentreLine = (showCentre: boolean, open: boolean, centreOnly: boolean) => !centreOnly && (showCentre || open);

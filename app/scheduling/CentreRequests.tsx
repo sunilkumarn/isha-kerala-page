@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { RECENT_DAYS, REQUEST_COLS, afterFilter, ownsCentre, progTitle, viewFilter, type ListView } from "@/lib/scheduling";
+import { RECENT_DAYS, REQUEST_COLS, afterFilter, greeting, ownsCentre, progTitle, viewFilter, type ListView } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import RequestPanel from "./RequestPanel";
 import RowCard, { type Row } from "./RowCard";
@@ -150,17 +150,19 @@ export default function CentreRequests() {
     return r.creative_state ? "In progress" : "Requested";
   };
 
-  if (gone) return <NotAvailable what="request" back="Back to Requests" go={() => { setGone(false); router.replace(`${pathname}${cid ? `?centre=${encodeURIComponent(cid)}` : ""}`); }} />;
+  if (gone) return <NotAvailable what="request" back="Back to Home" go={() => { setGone(false); router.replace(`${pathname}${cid ? `?centre=${encodeURIComponent(cid)}` : ""}`); }} />;
   return (
     <>
+      {/* Home: the greeting alone on the heading line; the subtitle and the view toggle share the line under it. */}
       <div className="pghd ccrh">
-        <div className="ccrt"><h1>Requests</h1>
+        <h1>{greeting(me?.full_name)}</h1>
+        <div className="ccrt">
+          <div className="sub">{past ? `Programs that ended more than ${RECENT_DAYS} days ago` : "Every request from your centre, newest first."}</div>
           <div className="ccvt" role="group" aria-label="Which requests">
             <button type="button" className={past ? "" : "on"} aria-pressed={!past} onClick={() => setView("current")}>Upcoming and recent</button>
             <button type="button" className={past ? "on" : ""} aria-pressed={past} onClick={() => setView("past")}>Past</button>
           </div>
-        </div>
-        <div className="sub">{past ? `Programs that ended more than ${RECENT_DAYS} days ago` : "Every request from your centre, newest first."}</div></div>
+        </div></div>
       {error && <div className="card"><div className="why"><div>{error}</div></div></div>}
       {custom.length > 0 && (
         <div className="card ccl">

@@ -209,9 +209,10 @@
 .sch .ccxb .ic{width:15px;height:15px}
 /* Show more: quiet, under the list. */
 .sch .ccmore{display:flex;justify-content:center;padding:8px 0 2px}
-/* Requests: "Upcoming and recent" | "Past", a small pill toggle on the heading's row (one row on a 360px phone) */
-.sch .ccrt{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
-.sch .ccrt h1{margin:0;white-space:nowrap;min-width:0}
+/* Home (the requests list): the greeting alone, then the subtitle with the "Upcoming and recent" | "Past" toggle at its right end; on a phone the toggle wraps under it */
+.sch .ccrt{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-top:2px}
+.sch .ccrt .sub{flex:1 1 240px;min-width:0;margin:0}
+.sch .ccrh h1{margin:0;min-width:0;overflow-wrap:anywhere}
 .sch .ccvt{display:inline-flex;flex:none;border-radius:999px;padding:3px;background:color-mix(in srgb,var(--ink) 7%,var(--bg))}
 .sch .ccvt button{min-height:32px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--mut);font:inherit;font-size:12.5px;white-space:nowrap;cursor:pointer}
 .sch .ccvt button.on{background:#fff;color:var(--ac);font-weight:500;box-shadow:0 1px 2px rgba(11,36,71,.12)}

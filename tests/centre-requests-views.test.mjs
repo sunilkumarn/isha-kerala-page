@@ -108,6 +108,6 @@ test("the toggle: in the address only, Past read only when opened, each view cac
   assert.match(list, /past \? "No past requests\." : "No upcoming requests\. Use “New request” to raise one\."/);
   // The picker keeps ?view (it rewrites only ?centre on the current address), so switching centre while on Past stays on Past.
   assert.match(choice, /if \(id\) u\.searchParams\.set\("centre", id\); else u\.searchParams\.delete\("centre"\);/);
-  assert.match(css, /\.sch \.ccrt\{[^}]*flex-wrap:nowrap/);
+  assert.match(css, /\.sch \.ccrt\{[^}]*flex-wrap:wrap/);   // the toggle sits at the end of the subtitle line, wrapping under it on a phone
   assert.match(css, /\.sch \.ccvt button\{min-height:32px/);
 });
