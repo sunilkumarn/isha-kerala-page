@@ -189,6 +189,8 @@ test("database: another centre's request, venue, contact, creative or a forged c
   assert.match(sql, /create policy venues_centre_update on public\.venues for update to authenticated\s+using \(has_role\('requester'\) and city_id = any \(my_centres\(\)\)\)\s+with check \(has_role\('requester'\) and city_id = any \(my_centres\(\)\)\);/);
   assert.doesNotMatch(sql, /venues for delete|using \(true\)|with check \(true\)|auth\.role\(\) = 'authenticated'/);
   assert.doesNotMatch(sql, /templates/);
+  assert.doesNotMatch(sql, /storage\.objects|_images/);   // images belong to the public website: not touched
+  assert.match(sql, /p\.prosrc ~\* /);   // any function writing these tables with the caller's rights stops the script
   assert.match(sql, /^begin;$/m);
   assert.match(sql, /^commit;$/m);
   assert.match(sql, /not p\.prosecdef/);

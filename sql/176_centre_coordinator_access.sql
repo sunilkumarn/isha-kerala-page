@@ -5,12 +5,14 @@
 --      team, communication) add, change or delete any row. Writes now need the scheduling team (has_role is also true for an admin).
 --      A centre coordinator may add and change (not delete) venues of their own centres only. Contacts still go through
 --      save_type_contact, which already allows a coordinator only their own centres. Reading stays public, as the website needs it.
---   2. storage: anyone signed in could upload, replace or delete the public program and centre images. Now only the scheduling team
---      (and the creative coordinator for program images, as Program setup allows them). Reading stays public.
---   3. save_type_contact: refuses a second number for the same centre and program type (until now only the screen prevented it).
+--   2. save_type_contact: refuses a second number for the same centre and program type (until now only the screen prevented it).
 --
--- Before changing anything it checks that the functions which write these tables run with their own rights (security definer).
--- If one does not, the stricter rules would break it, so the script stops and changes nothing.
+-- Not touched: reading (the public website and the public request form read these tables through "public read ..." policies, which stay),
+-- requests and their history, storage and images, and every other table.
+--
+-- Before changing anything it checks the live database: every function or trigger that writes venues, contacts or cities (for example
+-- the public request form's submit_open_request) must run with its own rights (security definer), so these rules cannot block it.
+-- If any does not, the script stops, names it, and changes nothing.
 
 begin;
 
@@ -20,9 +22,10 @@ begin
   select string_agg(p.proname, ', ' order by p.proname) into bad
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and not p.prosecdef
-    and p.proname in ('set_venue_ml', 'claim_venue_ml', 'save_venue_ml_suggestion', 'change_request_venue', 'change_request_venue_new',
+    and (p.prosrc ~* '(insert\s+into|update|delete\s+from)\s+(public\.)?(venues|contacts|cities)\M'
+     or p.proname in ('set_venue_ml', 'claim_venue_ml', 'save_venue_ml_suggestion', 'change_request_venue', 'change_request_venue_new',
                       'adopt_typed_venue', 'sync_venue_from_request', 'save_type_contact', 'sync_request_phone', 'change_request_contacts',
-                      'save_centre_contacts', 'publish_request', 'my_centres', 'has_role');
+                      'save_centre_contacts', 'publish_request', 'my_centres', 'has_role'));
   if bad is not null then
     raise exception 'Stopped, nothing changed: these functions are not security definer and write venues, contacts or cities: %', bad;
   end if;
@@ -60,22 +63,7 @@ create policy cities_team_write on public.cities for all to authenticated
   using (has_role('scheduling') or has_role('hatha_scheduling') or has_role('web_update'))
   with check (has_role('scheduling') or has_role('hatha_scheduling') or has_role('web_update'));
 
--- 2. storage: public images
-drop policy if exists "auth upload city images" on storage.objects;
-drop policy if exists "auth delete city images" on storage.objects;
-drop policy if exists "auth upload program images" on storage.objects;
-drop policy if exists "auth update program images" on storage.objects;
-drop policy if exists "auth delete program images" on storage.objects;
-drop policy if exists team_city_images_write on storage.objects;
-drop policy if exists team_program_images_write on storage.objects;
-create policy team_city_images_write on storage.objects for all to authenticated
-  using (bucket_id = 'city_images' and (has_role('scheduling') or has_role('hatha_scheduling') or has_role('web_update')))
-  with check (bucket_id = 'city_images' and (has_role('scheduling') or has_role('hatha_scheduling') or has_role('web_update')));
-create policy team_program_images_write on storage.objects for all to authenticated
-  using (bucket_id = 'program_images' and (has_role('scheduling') or has_role('hatha_scheduling') or has_role('web_update') or has_role('creative_coordinator')))
-  with check (bucket_id = 'program_images' and (has_role('scheduling') or has_role('hatha_scheduling') or has_role('web_update') or has_role('creative_coordinator')));
-
--- 3. save_type_contact: as before, plus no second number for the same centre and type
+-- 2. save_type_contact: as before, plus no second number for the same centre and type
 CREATE OR REPLACE FUNCTION public.save_type_contact(p_city uuid, p_type text, p_id uuid, p_phone text)
  RETURNS void
  LANGUAGE plpgsql
