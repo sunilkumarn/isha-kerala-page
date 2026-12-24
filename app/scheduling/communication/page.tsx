@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { useNavBadges } from "../NavBadges";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { isoAddDays } from "@/lib/scheduling";
+import { creativeReworking, isoAddDays } from "@/lib/scheduling";
 import { fillMessage, messageContext, type MsgRequest, type Variant } from "@/lib/messageTags";
 import { commItem, commList, type CardRequest, type CommItem, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
 import WaText from "../WaText";
@@ -26,7 +26,7 @@ type City = { name: string; med_name: string | null; med_phone: string | null; p
 type Row = {
   id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string; creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null;
-  creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; message_delivered_at: string | null; message_delivered_by_name?: string | null; creative_assignee: string | null; message_version_id?: string | null; message_detached?: boolean | null;
+  creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; message_delivered_at: string | null; message_delivered_by_name?: string | null; creative_changes?: { after_delivery?: boolean }[] | null; creative_assignee: string | null; message_version_id?: string | null; message_detached?: boolean | null;
   cities: City | null; venues: { name: string; name_ml: string | null; address: string | null; address_ml: string | null; pincode?: string | null; google_maps_url?: string | null } | null;
 };
 type Series = { id: string; title: string; program: string | null; note: string | null; send_to: string | null; send_phone: string | null; last_month: string | null };
@@ -156,7 +156,7 @@ function CommunicationInner() {
     await supabase.rpc("spawn_central_creatives");
     const [r, t, sr, c, mt, ps] = await Promise.all([
       supabase.from("requests")
-        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, message_version_id, message_detached, message_delivered_by_name, cities(name, name_ml, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
+        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, creative_changes, message_version_id, message_detached, message_delivered_by_name, cities(name, name_ml, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
         .in("status", ["Awaiting Web Update", "Web updated", "Central", "Cancelled", "Postponed"]).order("start_date", { ascending: true }).limit(1500),
       supabase.from("message_templates").select("id, program_name, label_id, language, versioning, active_version, active").eq("active", true),
       supabase.from("central_series").select("id, title, program, note, send_to, send_phone, last_month").eq("active", true).order("title"),
@@ -337,7 +337,9 @@ function CommunicationInner() {
     else if (it?.list === "ready") status.push("Approved");
     else if (it?.list === "past") status.push("Event ended");
     else if (it?.why) status.push({ clock: true, text: it.why });
-    if (r.creative_state === "Shared") status.push("Creative delivered");
+    // a delivered creative sent back for changes is not ready again until it is approved again; the message keeps its own status
+    if (creativeReworking(r)) status.push({ clock: true, text: "Being reworked" });
+    else if (r.creative_state === "Shared") status.push("Creative delivered");
     else if (r.creative_state === "Ready") status.push("Creative ready");
     else if (r.creative_state || track) status.push({ clock: true, text: "Creative pending" });
     if (r.creative_assignee) status.push(r.creative_assignee);

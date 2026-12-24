@@ -16,7 +16,7 @@ import { HeadTop } from "../headBits";
 import RequestPanel, { baseName } from "../RequestPanel";
 
 type Link = { name: string; url: string; by?: string; added?: string };
-type Change = { by: string; note: string; at: string; done: boolean };
+type Change = { by: string; note: string; at: string; done: boolean; after_delivery?: boolean; delivered_at?: string | null; previous_links?: Link[] };
 type Row = {
   id: string; city_id: string; venue_id: string | null; venues: { name: string; address: string | null; pincode?: string | null; google_maps_url?: string | null; name_ml: string | null; address_ml: string | null; ml_source: string | null } | null; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string;
@@ -436,7 +436,12 @@ function CreativesInner() {
     return (
       <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
         {notes.map((c, i) => (
-          <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · <Who email={c.by} /></b>{c.note}</div>
+          <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"}{c.after_delivery ? " after delivery" : ""} · <Who email={c.by} /></b>{c.note}
+            {/* sent back after delivery (sql/182): the previous delivered version, for reference; the new version gets fresh links */}
+            {c.after_delivery && (c.previous_links ?? []).length > 0 && (
+              <span className="sub chgprev">Previous version{c.delivered_at ? `, delivered ${new Date(c.delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}: {(c.previous_links ?? []).map((l, j) => <Fragment key={j}>{j ? ", " : ""}<a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></Fragment>)}</span>
+            )}
+          </div>
         ))}
         {k !== "make" && (
         <div className={editable ? "pn" : ""}>

@@ -136,6 +136,9 @@
 .sch.sch .setsec button{min-height:44px!important;white-space:nowrap}
 .sch .setsec button.on{background:var(--card);color:var(--ac);box-shadow:0 1px 2px rgba(11,36,71,.12)}
 
+/* Creatives: a creative sent back after delivery shows its previous delivered version under the note */
+.sch .chgprev{display:block;margin-top:4px}
+
 /* ==== Communication rows (CommRow): date | centre, program, one quiet status line | actions on the right ==== */
 .sch .cmflt{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .sch .cmflt input:not([type]),.sch .cmflt input[type=text]{flex:1 1 220px;min-width:0;min-height:44px}

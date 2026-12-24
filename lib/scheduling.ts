@@ -436,3 +436,8 @@ export function pickCentre(tries: (string | null | undefined)[], mine: MyCentre[
 export const ownsCentre = (id: string | null | undefined, mine: MyCentre[]) => !!id && mine.some((m) => m.id === id);
 /** The round badge's letter for a centre. */
 export const centreInitial = (name: string) => name.trim().charAt(0).toUpperCase() || "?";
+
+/** A creative that was delivered and then sent back for changes (sql/182): it is being made again until it is ready again. */
+export function creativeReworking(r: { creative_state?: string | null; creative_changes?: { after_delivery?: boolean }[] | null }): boolean {
+  return (r.creative_state === "Assigned" || r.creative_state === "Review") && (r.creative_changes ?? []).some((c) => !!c?.after_delivery);
+}
