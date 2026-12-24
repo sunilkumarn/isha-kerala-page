@@ -5,7 +5,7 @@ import { Who } from "../whoName";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
-import { dateLabel, cancelNoticeOf, centreLabel, creativeCentre, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
+import { dateLabel, creativeReworking, liveCreativeLinks, cancelNoticeOf, centreLabel, creativeCentre, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -207,6 +207,7 @@ function CreativesInner() {
     const end = r.end_date ?? r.start_date ?? today;
     if (k === "cx") return r.creative_state !== null || (r.creative_links ?? []).length > 0;
     if (k === "ready") return end >= isoAddDays(today, -30);
+    if (creativeReworking(r)) return true;   // sent back after delivery: its maker still has to finish it, even when the program is over
     return end >= today;
   }), [rows, today]);
   const counts = useMemo(() => {
@@ -425,8 +426,9 @@ function CreativesInner() {
     const k = keyOf(r);
     const d = r.details ?? {};
     const prog = baseName(r.program_name);
-    const links = r.creative_links ?? [];
-    const expired = isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today;
+    const links = liveCreativeLinks(r, today);
+    // a creative being reworked after delivery always takes new links; the expired ones are only under the note
+    const expired = isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today && !links.length && !creativeReworking(r);
     const editable = canWork(r) && k === "assigned";
     const viaComm = !isCustom(r) && COMM.includes(prog);
     const to = viaComm ? { name: "", phone: s(d.contact1) } : { name: s(d.creativeName), phone: s(d.creativePhone) };
@@ -435,7 +437,7 @@ function CreativesInner() {
       <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
         {notes.map((c, i) => (
           <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"}{c.after_delivery ? " after delivery" : ""} · <Who email={c.by} /></b>{c.note}
-            {/* sent back after delivery (sql/182): the previous delivered version, for reference; the new version gets fresh links */}
+            {/* sent back after delivery (sql/183): the previous delivered version, for reference; the new version gets fresh links */}
             {c.after_delivery && (c.previous_links ?? []).length > 0 && (
               <span className="sub chgprev">Previous version{c.delivered_at ? `, delivered ${new Date(c.delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}: {(c.previous_links ?? []).map((l, j) => <Fragment key={j}>{j ? ", " : ""}<a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></Fragment>)}</span>
             )}

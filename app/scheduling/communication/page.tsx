@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { useNavBadges } from "../NavBadges";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { dateLabel, creativeReworking, isoAddDays } from "@/lib/scheduling";
+import { dateLabel, creativeReworking, isoAddDays, liveCreativeLinks } from "@/lib/scheduling";
 import { fillMessage, messageContext, type MsgRequest, type Variant } from "@/lib/messageTags";
 import { commItem, commList, type CardRequest, type CommItem, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
 import WaText from "../WaText";
@@ -42,7 +42,7 @@ const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const monthLbl = (ym: string) => `${MONTH[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const isCentral = (r: Row) => r.status === "Central" && r.details?.kind !== "custom";   // a custom creative request from a centre is not a central creative
-const liveLinks = (r: Row) => (isoAddDays(r.end_date ?? r.start_date ?? todayIso(), 1) >= todayIso() ? r.creative_links ?? [] : []);
+const liveLinks = (r: Row) => liveCreativeLinks(r, todayIso());
 
 function Tile({ r }: { r: Row }) {
   if (r.start_date && isCentral(r)) { const a = ymd(r.start_date); return <div className="tile"><b>{MON[a[1] - 1]}</b><div className="d"><Ic n="image" /></div><div className="w">{a[0]}</div></div>; }
@@ -342,7 +342,7 @@ function CommunicationInner() {
     else if (it?.list === "past") status.push("Event ended");
     else if (it?.why) status.push({ clock: true, text: it.why });
     // a delivered creative sent back for changes is not ready again until it is approved again; the message keeps its own status
-    if (creativeReworking(r)) status.push({ clock: true, text: "Being reworked" });
+    if (creativeReworking(r)) status.push({ clock: true, text: "Creative not ready yet" }, "Being reworked");
     else if (r.creative_state === "Shared") status.push("Creative delivered");
     else if (r.creative_state === "Ready") status.push("Creative ready");
     else if (r.creative_state || track) status.push({ clock: true, text: "Creative pending" });

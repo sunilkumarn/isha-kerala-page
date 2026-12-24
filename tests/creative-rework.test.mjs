@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { creativeReworking } from "../lib/scheduling.ts";
+import { creativeReworking, liveCreativeLinks, readyCreatives } from "../lib/scheduling.ts";
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const sql = src("sql/183_creative_rework_after_delivery.sql");
@@ -31,7 +31,7 @@ test("Being reworked: only while a creative sent back after delivery is being ma
   assert.equal(creativeReworking({ creative_state: "Ready", creative_changes: after }), false);    // ready again
   assert.equal(creativeReworking({ creative_state: "Assigned", creative_changes: [{}] }), false); // an ordinary send-back
   const comm = src("app/scheduling/communication/page.tsx");
-  assert.match(comm, /if \(creativeReworking\(r\)\) status\.push\(\{ clock: true, text: "Being reworked" \}\);/);
+  assert.match(comm, /if \(creativeReworking\(r\)\) status\.push\(\{ clock: true, text: "Creative not ready yet" \}, "Being reworked"\);/);
 });
 
 test("Creatives: Request changes shows for a delivered creative (the Approved stage holds Ready and delivered); the previous version stays visible", () => {
@@ -45,4 +45,17 @@ test("Creatives: Request changes shows for a delivered creative (the Approved st
 test("sql/183: rebuilt with the live argument list (defaults kept), so it cannot fail on the defaults", () => {
   assert.match(sql, /pg_get_function_arguments\(p\.oid\) as args/);
   assert.match(sql, /execute format\('create or replace function public\.creative_action\(%s\) returns void language plpgsql security definer set search_path = public as %L',\s+f\.args, v_body\);/);
+});
+
+test("a program that already ended: old links stay expired, the reworked version's links are fresh", () => {
+  const link = (added) => ({ name: "Poster", url: "https://example.test/x", added });
+  const r = (added) => ({ status: "Web updated", start_date: "2026-12-10", end_date: "2026-12-16", creative_state: "Ready", creative_links: [link(added)] });
+  assert.equal(liveCreativeLinks(r("2026-12-12T00:00:00Z"), "2026-12-17").length, 1);   // until the day after the program ends
+  assert.equal(liveCreativeLinks(r("2026-12-12T00:00:00Z"), "2026-12-24").length, 0);
+  assert.equal(liveCreativeLinks(r(undefined), "2026-12-24").length, 0);
+  assert.equal(liveCreativeLinks(r("2026-12-20T00:00:00Z"), "2026-12-24").length, 1);
+  assert.equal(readyCreatives(r("2026-12-20T00:00:00Z"), "2026-12-24").length, 1);
+  const cr = src("app/scheduling/creatives/page.tsx");
+  assert.match(cr, /if \(creativeReworking\(r\)\) return true;/);
+  assert.match(cr, /&& !links\.length && !creativeReworking\(r\);/);
 });

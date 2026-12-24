@@ -344,13 +344,22 @@ export function isCentreOnly(me: Me | null): boolean {
   return !!me && me.roles.includes("requester") && !isStaff(me) && !isCreative(me) && !me.roles.includes("communication");
 }
 
+/** A creative's links that still show. They stop the day after the program ends, except a link added after the program's last day: that is
+ *  the new version of a creative reworked after delivery (sql/183 takes the old links off), so it is never expired from the start. */
+export function liveCreativeLinks<L extends { url: string; added?: string | null }>(r: { start_date: string | null; end_date: string | null; creative_links?: L[] | null }, today: string): L[] {
+  const end = r.end_date ?? r.start_date ?? today;
+  const links = r.creative_links ?? [];
+  if (isoAddDays(end, 1) >= today) return links;
+  const addedOn = (l: L) => { const t = Date.parse(l?.added ?? ""); return Number.isNaN(t) ? "" : new Date(t + 19800000).toISOString().slice(0, 10); };   // the day in India
+  return links.filter((l) => addedOn(l) > end);
+}
+
 /** The approved or delivered creative links a centre coordinator can open. Drafts and work under review are never shown,
  *  nor anything on a cancelled or postponed program. Links stop showing the day after the program ends, as on the Creatives page. */
 export function readyCreatives(r: { status: string; start_date: string | null; end_date: string | null; creative_state?: string | null; creative_links?: { name: string; url: string }[] | null }, today: string): { name: string; url: string }[] {
   if (r.creative_state !== "Ready" && r.creative_state !== "Shared") return [];
   if (r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived") return [];
-  if (isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today) return [];
-  return (r.creative_links ?? []).filter((l) => !!l && /^https?:\/\//i.test(String(l.url ?? "")));
+  return liveCreativeLinks(r, today).filter((l) => !!l && /^https?:\/\//i.test(String(l.url ?? "")));
 }
 
 /** The centre coordinator's Requests list has two views. "Upcoming and recent": programs that end today or later, or ended in the last
@@ -443,7 +452,7 @@ export const ownsCentre = (id: string | null | undefined, mine: MyCentre[]) => !
 /** The round badge's letter for a centre. */
 export const centreInitial = (name: string) => name.trim().charAt(0).toUpperCase() || "?";
 
-/** A creative that was delivered and then sent back for changes (sql/182): it is being made again until it is ready again. */
+/** A creative that was delivered and then sent back for changes (sql/183): it is being made again until it is ready again. */
 export function creativeReworking(r: { creative_state?: string | null; creative_changes?: { after_delivery?: boolean }[] | null }): boolean {
   return (r.creative_state === "Assigned" || r.creative_state === "Review") && (r.creative_changes ?? []).some((c) => !!c?.after_delivery);
 }
