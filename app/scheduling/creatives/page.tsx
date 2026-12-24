@@ -73,7 +73,7 @@ const openChanges = (r: Row) => (r.creative_changes ?? []).filter((x) => !x.done
 
 function Tile({ r }: { r: Row }) {
   const l = dateLabel(r.start_date, r.end_date);   // the one date label (lib/scheduling): one day is one date, never "3–3"
-  return <div className="tile"><b>{l.head}</b><div className={`d${l.cross ? " x" : ""}`}>{l.day}</div><div className="w">{l.wday || "\u00a0"}</div></div>;
+  return <div className="tile">{l.head && <b>{l.head}</b>}<div className={`d${l.cross ? " x" : ""}`}>{l.day}</div><div className="w">{l.wday || "\u00a0"}</div></div>;
 }
 
 

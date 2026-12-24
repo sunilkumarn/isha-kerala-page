@@ -463,7 +463,8 @@ const DL_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const DL_DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export type DateLabel = { tbd: boolean; same: boolean; cross: boolean; head: string; day: string; wday: string; dayMon: string; text: string };
 /** A request's dates, the same everywhere. One day (start = end, or no end): "3 Jan" and "Sun", never "3–3 Jan Sun–Sun".
- *  A range: "6–12 Jan" and "Wed–Tue"; across months "30 Dec–5 Jan". head/day/wday are the three lines of the date tile. */
+ *  A range: "6–12 Jan" and "Wed–Tue"; across months "30 Dec–5 Jan". The date tile shows day and head on one line (across months
+ *  day is the whole "30 Dec–5 Jan" and head is empty) and wday below. */
 export function dateLabel(start: string | null | undefined, end?: string | null): DateLabel {
   if (!start) return { tbd: true, same: true, cross: false, head: "TBD", day: "–", wday: "", dayMon: "Date to be decided", text: "Date to be decided" };
   const s = start.slice(0, 10), e0 = (end ?? start).slice(0, 10), e = e0 > s ? e0 : s;
@@ -473,7 +474,7 @@ export function dateLabel(start: string | null | undefined, end?: string | null)
   const cross = m1 !== m2;
   const dayMon = cross ? `${d1} ${DL_MON[m1 - 1]}–${d2} ${DL_MON[m2 - 1]}` : `${d1}–${d2} ${DL_MON[m1 - 1]}`;
   const wday = `${w(s)}–${w(e)}`;
-  return { tbd: false, same: false, cross, head: cross ? `${d2} ${DL_MON[m2 - 1]}` : DL_MON[m1 - 1], day: cross ? `${d1} ${DL_MON[m1 - 1]} –` : `${d1}–${d2}`, wday, dayMon, text: `${dayMon} ${wday}` };
+  return { tbd: false, same: false, cross, head: cross ? "" : DL_MON[m1 - 1], day: cross ? dayMon : `${d1}–${d2}`, wday, dayMon, text: `${dayMon} ${wday}` };
 }
 
 /* ---------- requests that are the same program and dates, at several centres: one row ---------- */

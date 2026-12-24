@@ -47,7 +47,7 @@ const liveLinks = (r: Row) => liveCreativeLinks(r, todayIso());
 function Tile({ r }: { r: Row }) {
   if (r.start_date && isCentral(r)) { const a = ymd(r.start_date); return <div className="tile"><b>{MON[a[1] - 1]}</b><div className="d"><Ic n="image" /></div><div className="w">{a[0]}</div></div>; }
   const l = dateLabel(r.start_date, r.end_date);   // the one date label (lib/scheduling): one day is one date, never "3–3"
-  return <div className="tile"><b>{l.head}</b><div className={`d${l.cross ? " x" : ""}`}>{l.day}</div><div className="w">{l.wday || "\u00a0"}</div></div>;
+  return <div className="tile">{l.head && <b>{l.head}</b>}<div className={`d${l.cross ? " x" : ""}`}>{l.day}</div><div className="w">{l.wday || "\u00a0"}</div></div>;
 }
 
 /** A request's filled message (lib/messageTags), for Copy and the preview. */

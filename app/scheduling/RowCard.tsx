@@ -25,7 +25,7 @@ export const ago = (iso: string) => {
 };
 function Tile({ r }: { r: Row }) {
   const l = dateLabel(r.start_date, r.end_date);   // the one date label (lib/scheduling): one day is one date, never "3–3"
-  return <div className="tile"><b>{l.head}</b><div className={`d${l.cross ? " x" : ""}`}>{l.day}</div><div className="w">{l.wday || "\u00a0"}</div></div>;
+  return <div className="tile">{l.head && <b>{l.head}</b>}<div className={`d${l.cross ? " x" : ""}`}>{l.day}</div><div className="w">{l.wday || "\u00a0"}</div></div>;
 }
 function Chip({ s, sub = false, hide = false, cls = "" }: { s: string; staff?: boolean; sub?: boolean; hide?: boolean; cls?: string }) {
   const c = reqChip(s, sub);   // everyone sees the same word and the same colour

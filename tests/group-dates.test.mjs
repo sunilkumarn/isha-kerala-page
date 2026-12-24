@@ -14,7 +14,9 @@ test("a same-day request prints one date and one weekday; a range prints the ran
   assert.doesNotMatch(one.text, /–/);
   assert.equal(dateLabel("2027-01-06", "2027-01-12").text, "6–12 Jan Wed–Tue");
   const x = dateLabel("2026-12-30", "2027-01-05");
-  assert.deepEqual([x.text, x.head, x.day, x.cross], ["30 Dec–5 Jan Wed–Tue", "5 Jan", "30 Dec –", true]);
+  assert.deepEqual([x.text, x.head, x.day, x.cross], ["30 Dec–5 Jan Wed–Tue", "", "30 Dec–5 Jan", true]);
+  assert.equal(dateLabel("2027-03-01", "2027-03-03").dayMon, "1–3 Mar");
+  for (const d of [x, dateLabel("2027-03-01", "2027-03-03")]) assert.doesNotMatch(d.text + d.day, / [-–]|[-–] /);   // a short dash, no spaces
   assert.equal(dateLabel(null, null).text, "Date to be decided");
 });
 
