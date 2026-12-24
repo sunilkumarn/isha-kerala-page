@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { Who } from "../whoName";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { cancelNoticeOf, centreLabel, creativeCentre, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+import { useNavBadges } from "../NavBadges";
 import { Ic } from "../Icons";
 import { DetailBack, useDetailScreen } from "../useDetailScreen";
 import { HeadTop } from "../headBits";
@@ -139,7 +141,7 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
   );
 }
 
-export default function CreativesPage() {
+function CreativesInner() {
   const me = useMe();
   const coord = !!me?.roles.some((r) => r === "creative_coordinator" || r === "admin");
   const vol = !coord && !!me?.roles.includes("creative_volunteer");
@@ -177,8 +179,9 @@ export default function CreativesPage() {
     return () => window.removeEventListener("resize", f);
   }, []);
   const PAGE = wide ? 8 : 20;
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setSlot(document.getElementById("sch-tabs") ?? document.getElementById("sch-tbar")); }, []);   // the start of the area's sub-bar row when it has one
+  // The stage tabs are the menu's sub-bar (lib/navTree): the address says which one is open (?t=<stage>; none = Dashboard).
+  const sp = useSearchParams();
+  const tParam = sp.get("t") ?? "";   // the start of the area's sub-bar row when it has one
 
   const load = useCallback(async () => {
     await supabase.rpc("spawn_central_creatives");   // a repeating central creative gets this month's request the first time the page opens
@@ -280,11 +283,11 @@ export default function CreativesPage() {
     try {
       const u = new URLSearchParams(window.location.search);
       const put = (k: string, v: string) => { if (v) u.set(k, v); else u.delete(k); };
-      put("q", q); put("c", centreF); put("f", fp.join("|")); put("s", sortBy === "new" ? "new" : ""); put("k", kindF === "all" ? "" : kindF); put("t", filter === "all" ? "" : filter);
+      put("q", q); put("c", centreF); put("f", fp.join("|")); put("s", sortBy === "new" ? "new" : ""); put("k", kindF === "all" ? "" : kindF); put("t", coord && view === "dash" ? "" : filter === "all" ? (coord ? "all" : "") : filter);
       const qs = u.toString();
       window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`);
     } catch { /* the address is only a convenience */ }
-  }, [urlReady, q, centreF, fp, sortBy, kindF, filter]);
+  }, [urlReady, q, centreF, fp, sortBy, kindF, filter, view, coord]);
   // The wide layout is switched on the page root, as the Requests page does.
   useEffect(() => {
     const el = document.querySelector(".sch");
@@ -360,15 +363,13 @@ export default function CreativesPage() {
   }, [want, loading, rows]);
   const goList = (f: "all" | Key) => { setFilter(f); setView("list"); };
 
-  useEffect(() => { if (coord) setView("dash"); }, [coord]);
-  const tabBar = (
-    <div className="inr" role="tablist">
-      <button className={`tb${view === "dash" ? " on" : ""}`} role="tab" aria-selected={view === "dash"} onClick={() => setView("dash")}><Ic n="chart" />Dashboard</button>
-      {(KEYS.map((k) => [k, LABEL[k], counts[k]]) as [string, string, number][]).map(([k, label, n]) => (
-        <button key={k} className={`tb${view === "list" && filter === k ? " on" : ""}`} role="tab" aria-selected={view === "list" && filter === k} onClick={() => { setFilter(k as "all" | Key); setView("list"); }}>{label}{n ? <i>{n}</i> : null}</button>
-      ))}
-    </div>
-  );
+  useEffect(() => {
+    if (!coord) return;
+    if ((KEYS as string[]).includes(tParam)) { setFilter(tParam as Key); setView("list"); }
+    else if (tParam === "all") { setFilter("all"); setView("list"); }
+    else setView("dash");
+  }, [coord, tParam]);
+  useNavBadges(coord ? Object.fromEntries(KEYS.map((k) => [`/scheduling/creatives?t=${k}`, counts[k]])) : {});
 
   if (!coord && !vol && !canDeliver) return <div className="card"><p className="sub">The Creatives page is for the creative and communication teams.</p></div>;
 
@@ -621,8 +622,11 @@ export default function CreativesPage() {
 
   return (
     <>
-      {slot && coord && createPortal(tabBar, slot)}
       {loading && !rows.length ? <p className="sub">Loading…</p> : view === "dash" ? dash : listView}
     </>
   );
+}
+
+export default function CreativesPage() {
+  return <Suspense fallback={null}><CreativesInner /></Suspense>;
 }

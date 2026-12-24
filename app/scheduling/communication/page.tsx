@@ -1,7 +1,9 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+import { useNavBadges } from "../NavBadges";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { isoAddDays } from "@/lib/scheduling";
@@ -120,12 +122,15 @@ function ShareCard({ r, busy, onShared }: { r: Row; busy: boolean; onShared: (id
   );
 }
 
-export default function CommunicationPage() {
+function CommunicationInner() {
   const me = useMe();
   const can = !!me?.roles.some((r) => r === "communication" || r === "admin");
   const [tab, setTab] = useState<Tab>("share");
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setSlot(document.getElementById("sch-tabs") ?? document.getElementById("sch-tbar")); }, []);   // the start of the area's sub-bar row when it has one
+  // Dashboard and Central creatives are the menu's sub-bar (lib/navTree): the address says which one is open (?tab=central).
+  const router = useRouter();
+  const sp = useSearchParams();
+  const centralOpen = sp.get("tab") === "central";
+  useEffect(() => { setTab((t) => (centralOpen ? "central" : t === "central" ? "share" : t)); }, [centralOpen]);   // the start of the area's sub-bar row when it has one
   const [rows, setRows] = useState<Row[]>([]);
   const [tpls, setTpls] = useState<MsgTemplate[]>([]);
   const [mvers, setMvers] = useState<MsgVersion[]>([]);
@@ -197,6 +202,7 @@ export default function CommunicationPage() {
     return { share: of("ready"), wait: of("wait"), delivered: of("delivered").sort((a, b) => (b.message_delivered_at ?? "").localeCompare(a.message_delivered_at ?? "")),
       past: of("past").reverse(), central: live.filter(isCentral) };
   }, [rows, items, tracked]);
+  useNavBadges({ "/scheduling/communication?tab=central": lists.central.filter((r) => !r.message_delivered_at).length });   // the Central creatives tab's count
 
   // What needs the coordinator's eye first: a cancellation or venue change after people were already told, or before the message goes out.
   const attn = useMemo(() => {
@@ -301,7 +307,7 @@ export default function CommunicationPage() {
   if (!can) return <div className="card"><p className="sub">The Communication page is for the communication coordinator.</p></div>;
 
   const kpi = (v: number, t: string, sub: string, to: Tab, icon: string) => (
-    <button key={t} className={`kpi cl${v ? "" : " zero"}${tab === to ? " on" : ""}`} onClick={() => setTab(to)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
+    <button key={t} className={`kpi cl${v ? "" : " zero"}${tab === to ? " on" : ""}`} onClick={() => (to === "central" ? router.push("/scheduling/communication?tab=central") : setTab(to))}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
   );
   const tabs: [Tab, string, number][] = [["share", "To deliver", shareList.length], ["wait", "Not ready yet", lists.wait.length], ["delivered", "Delivered", lists.delivered.length]];
   const inMsgs = tab === "share" || tab === "wait" || tab === "delivered";
@@ -426,11 +432,6 @@ export default function CommunicationPage() {
   return (
     <>
       <div className="pghd"><h1>Communication</h1><div className="sub">Copy each program&apos;s announcement message once it is ready, and the creative links when the creative is ready.</div></div>
-      {slot && createPortal(
-        <div className="inr" role="tablist">
-          <button className={`tb${inMsgs ? " on" : ""}`} role="tab" aria-selected={inMsgs} onClick={() => setTab("share")}><Ic n="chart" />Dashboard</button>
-          <button className={`tb${tab === "central" ? " on" : ""}`} role="tab" aria-selected={tab === "central"} onClick={() => setTab("central")}><Ic n="image" />Central creatives{lists.central.filter((r) => !r.message_delivered_at).length ? <i>{lists.central.filter((r) => !r.message_delivered_at).length}</i> : null}</button>
-        </div>, slot)}
       {inMsgs && (
         <>
           <div className="kpis" style={{ marginBottom: 12 }}>
@@ -465,4 +466,8 @@ export default function CommunicationPage() {
       {tab === "central" && centralView}
     </>
   );
+}
+
+export default function CommunicationPage() {
+  return <Suspense fallback={null}><CommunicationInner /></Suspense>;
 }

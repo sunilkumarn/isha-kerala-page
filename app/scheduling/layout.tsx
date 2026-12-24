@@ -2,8 +2,8 @@
 
 import "./sheets.css";
 import "./scheduling.css";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Hanken_Grotesk } from "next/font/google";
 import { supabase } from "@/lib/supabase";
 import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff, type Me } from "@/lib/scheduling";
@@ -13,6 +13,7 @@ import { Logo } from "./Logo";
 import Bell from "./Bell";
 import { CentreChoiceProvider, CentreNewRequest, CentrePicker } from "./CentreChoice";
 import { navTree, type Area } from "@/lib/navTree";
+import { NavBadgeContext, type Badges } from "./NavBadges";
 
 const hanken = Hanken_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-hanken", display: "swap" });
 
@@ -21,11 +22,21 @@ function PassThrough({ children }: { ids: string[]; pathname: string; children: 
   return <>{children}</>;
 }
 
+/** Hands the address's query up to the layout (useSearchParams needs a Suspense boundary of its own). */
+function SearchWatch({ on }: { on: (q: string) => void }) {
+  const sp = useSearchParams();
+  const q = sp.toString();
+  useEffect(() => { on(q); }, [q, on]);
+  return null;
+}
+
 export default function SchedulingLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [me, setMe] = useState<Me | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "denied">("loading");
+  const [search, setSearch] = useState("");      // the query: some tabs are a query on their page (?t=make, ?tab=central)
+  const [badges, setBadges] = useState<Badges>({});   // counts a page gives its tabs
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -124,7 +135,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   const centreOnly = isCentreOnly(me);
   const newReq: [string, string, string, boolean] | null = creativeOnly ? null : ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"];
   // Two levels only (lib/navTree): the top bar's areas, and one sub-bar with the open area's items. Who sees what is unchanged.
-  const areas = navTree(me, pathname, { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly });
+  const areas = navTree(me, pathname, { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly }, search);
   const openArea = areas.find((a) => a.items.some((x) => x.on)) ?? null;
   const sub = openArea && openArea.items.length > 1 ? openArea : null;
   const subPage = sub?.items.find((x) => x.on)?.pages ?? null;   // Places or Website: their pages are a filter inside the page
@@ -149,6 +160,8 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   const Wrap = centreOnly ? CentreChoiceProvider : PassThrough;
   return (
     <MeContext.Provider value={me}>
+      <NavBadgeContext.Provider value={setBadges}>
+      <Suspense fallback={null}><SearchWatch on={setSearch} /></Suspense>
       <Wrap ids={me.centre_ids ?? []} pathname={pathname}>
       <div className={`sch ${hanken.variable}${centreOnly ? " cco" : ""}`}>
         <header className="bar">
@@ -182,10 +195,10 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
         <div id="sch-tbar" className={`tbar${pathname === "/scheduling" ? " home" : ""}`}>
           {sub && (
             <div className="inr" role="tablist" aria-label={sub.label}>
-              {sub.items.map((x, i) => (sub.slot && i === 0 && x.on
-                // the area's own page (Creatives, Communication) draws its tabs here, at the start of the same row
-                ? <span key={x.href} id="sch-tabs" className="tbslot" />
-                : <button key={x.href} className={`tb ${x.on ? "on" : ""}`} role="tab" aria-selected={x.on} onClick={() => go(x.href)}><Ic n={x.icon} />{x.label}</button>))}
+              {/* every tab comes from the one menu definition (lib/navTree); pages only add counts (NavBadges) */}
+              {sub.items.map((x) => (
+                <button key={x.href} className={`tb ${x.on ? "on" : ""}`} role="tab" aria-selected={x.on} onClick={() => go(x.href)}>{x.icon ? <Ic n={x.icon} /> : null}{x.label}{badges[x.href] ? <i>{badges[x.href]}</i> : null}</button>
+              ))}
             </div>
           )}
         </div>
@@ -199,6 +212,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
         </div>
       </div>
       </Wrap>
+      </NavBadgeContext.Provider>
     </MeContext.Provider>
   );
 }

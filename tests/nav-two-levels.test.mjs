@@ -48,22 +48,22 @@ test("the new grouping: Calendars, Creatives, Communication and Settings hold wh
   const a = Object.fromEntries(navTree(me(["admin"]), "/scheduling", H).map((x) => [x.label, x.items.map((i) => i.label)]));
   assert.deepEqual(Object.keys(a), ["Home", "Calendars", "Creatives", "Communication", "Settings"]);
   assert.deepEqual(a.Calendars, ["Ishanga Calendar", "Satsang Ishanga Calendar", "Ishanga calendar sync", "Share upcoming programs"]);
-  assert.deepEqual(a.Creatives, ["Creatives", "Custom creatives"]);
-  assert.deepEqual(a.Communication, ["Communication", "Messages"]);
+  assert.deepEqual(a.Creatives, ["Dashboard", "To make", "Assigned", "Under review", "Approved", "Cancelled", "Custom creatives"]);
+  assert.deepEqual(a.Communication, ["Dashboard", "Central creatives", "Messages"]);
   assert.deepEqual(a.Settings, ["Team", "Program setup", "Plan labels", "Fees", "Places", "Website"]);
   assert.ok(!Object.values(a).flat().includes("Programs"));
 });
 
 test("an area shows only with an item in it; with one item it is a plain link (no sub-bar)", () => {
   const t = navTree(me(["communication"]), "/scheduling/creatives", H);
-  assert.deepEqual(t.map((x) => [x.label, x.items.length]), [["Creatives", 1], ["Communication", 2], ["Settings", 1]]);
+  assert.deepEqual(t.map((x) => [x.label, x.items.length]), [["Creatives", 1], ["Communication", 3], ["Settings", 1]]);
   const v = navTree(me(["creative_volunteer"]), "/scheduling", H);
   assert.deepEqual(v.map((x) => x.label), ["Creatives"]);
   assert.match(layout, /const sub = openArea && openArea\.items\.length > 1 \? openArea : null;/);
 });
 
 test("the open area and item are highlighted, deep links and detail pages included", () => {
-  const open = (p, roles = ["admin"]) => { const t = navTree(me(roles), p, H); const a = t.find((x) => x.items.some((i) => i.on)); return [a?.label, a?.items.find((i) => i.on)?.label]; };
+  const open = (p, roles = ["admin"]) => { const [path, q = ""] = p.split("?"); const t = navTree(me(roles), path, H, q); const a = t.find((x) => x.items.some((i) => i.on)); return [a?.label, a?.items.filter((i) => i.on).map((i) => i.label).join("+")]; };
   assert.deepEqual(open("/scheduling/settings/templates"), ["Communication", "Messages"]);
   assert.deepEqual(open("/scheduling/settings/ishanga-sync"), ["Calendars", "Ishanga calendar sync"]);
   assert.deepEqual(open("/scheduling/settings/custom-creatives"), ["Creatives", "Custom creatives"]);
@@ -72,7 +72,11 @@ test("the open area and item are highlighted, deep links and detail pages includ
   assert.deepEqual(open("/scheduling/settings/temples"), ["Settings", "Places"]);
   assert.deepEqual(open("/scheduling/settings/source-files"), ["Settings", "Website"]);
   assert.deepEqual(open("/scheduling/ishangas"), ["Calendars", "Ishanga Calendar"]);
-  assert.deepEqual(open("/scheduling/communication"), ["Communication", "Communication"]);
+  assert.deepEqual(open("/scheduling/communication"), ["Communication", "Dashboard"]);
+  assert.deepEqual(open("/scheduling/communication?tab=central"), ["Communication", "Central creatives"]);
+  assert.deepEqual(open("/scheduling/creatives"), ["Creatives", "Dashboard"]);
+  assert.deepEqual(open("/scheduling/creatives?t=review&q=Kollam"), ["Creatives", "Under review"]);   // other filters in the address do not matter
+  assert.deepEqual(open("/scheduling/creatives", ["creative_volunteer"]), ["Creatives", "Creatives"]);
   assert.deepEqual(open("/scheduling"), ["Home", "Home"]);
   assert.deepEqual(open("/scheduling/settings/venues"), ["Settings", "Places"]);           // not the centre coordinator's Venues
   assert.deepEqual(open("/scheduling/venues", ["requester"]), ["Venues", "Venues"]);
@@ -82,12 +86,42 @@ test("never more than two levels: no dropdown menus; Places and Website pages ar
   assert.doesNotMatch(layout, /tmenu|tmbtn|aria-haspopup="menu" aria-expanded=\{tm/);
   assert.equal((layout.match(/role="tablist"/g) ?? []).length, 1);
   assert.match(layout, /<div className="seg setsec" role="group"/);
-  assert.match(layout, /<span key=\{x\.href\} id="sch-tabs" className="tbslot" \/>/);
-  for (const f of ["app/scheduling/communication/page.tsx", "app/scheduling/creatives/page.tsx", "app/scheduling/page.tsx"])
-    assert.match(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), /document\.getElementById\("sch-tabs"\) \?\? document\.getElementById\("sch-tbar"\)/);
+  // every tab of an area comes from the one menu definition; the area pages draw no tab strip of their own
+  for (const f of ["app/scheduling/communication/page.tsx", "app/scheduling/creatives/page.tsx"]) {
+    const src2 = readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+    assert.doesNotMatch(src2, /getElementById\("sch-t|createPortal\(/, f);
+    assert.match(src2, /useNavBadges\(/, f);
+  }
+  assert.match(layout, /\{sub\.items\.map\(\(x\) => \(\s*<button key=\{x\.href\} className=\{`tb \$\{x\.on \? "on" : ""\}`\}/);
+  // the moved pages have no "Back to home" row
+  const sp = readFileSync(new URL("../app/scheduling/SetPage.tsx", import.meta.url), "utf8");
+  assert.match(sp, /back = false \}/);                                   // no "Back to home" row on a page in the menu
+  assert.match(readFileSync(new URL("../app/scheduling/account/page.tsx", import.meta.url), "utf8"), /<SetPage back title="Change password"/);   // outside the menu: kept
+  assert.doesNotMatch(readFileSync(new URL("../app/scheduling/settings/templates/page.tsx", import.meta.url), "utf8"), /Back to home|SetPage/);
 });
 
 test("the centre coordinator's menu is untouched: Home, Venues, Contacts and the centre picker", () => {
   assert.deepEqual(navTree(me(["requester"], ["c1", "c2"]), "/scheduling", H).map((a) => a.label), ["Home", "Venues", "Contacts"]);
   assert.match(layout, /\{centreOnly && <CentrePicker className="ccp-d" \/>\}/);
+});
+
+test("route → area > item, for the pages that moved and every Settings page", () => {
+  const map = (p) => { const [path, q = ""] = p.split("?"); const t = navTree(me(["admin"]), path, H, q); const a = t.find((x) => x.items.some((i) => i.on)); return `${a?.label} > ${a?.items.find((i) => i.on)?.label}`; };
+  const want = {
+    "/scheduling/settings/templates": "Communication > Messages",
+    "/scheduling/settings/custom-creatives": "Creatives > Custom creatives",
+    "/scheduling/settings/ishanga-sync": "Calendars > Ishanga calendar sync",
+    "/scheduling/share": "Calendars > Share upcoming programs",
+    "/scheduling/people": "Settings > Team",
+    "/scheduling/settings/program-setup": "Settings > Program setup",
+    "/scheduling/settings/program-setup/edit": "Settings > Program setup",
+    "/scheduling/settings/plan-labels": "Settings > Plan labels",
+    "/scheduling/settings/fees": "Settings > Fees",
+    "/scheduling/settings/centres": "Settings > Places",
+    "/scheduling/settings/institutions": "Settings > Places",
+    "/scheduling/settings/short-links": "Settings > Website",
+    "/scheduling/settings/contacts": "Settings > Website",
+    "/scheduling/settings/source-files": "Settings > Website",
+  };
+  for (const [p, w] of Object.entries(want)) assert.equal(map(p), w, p);
 });

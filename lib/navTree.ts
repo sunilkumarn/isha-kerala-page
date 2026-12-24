@@ -10,14 +10,25 @@ export type Helpers = {
   isCreativeCoordinator: (m: Me | null) => boolean; canTemplates: (m: Me | null) => boolean; isCentreOnly: (m: Me | null) => boolean;
 };
 export type NavItem = { icon: string; label: string; href: string; on: boolean; pages?: NavItem[] };
-/** slot: the area's own page draws its tabs at the start of the sub-bar (Creatives, Communication). */
-export type Area = { key: string; icon: string; label: string; items: NavItem[]; slot?: boolean; right?: boolean };
+export type Area = { key: string; icon: string; label: string; items: NavItem[]; right?: boolean };
+/** The creative stages, the Creatives page's tabs (?t=<key>). */
+export const CREATIVE_STAGES: [string, string][] = [["make", "To make"], ["assigned", "Assigned"], ["review", "Under review"], ["ready", "Approved"], ["cx", "Cancelled"]];
 
 const starts = (p: string, h: string) => p === h || p.startsWith(`${h}/`) || p.startsWith(`${h}?`);
 
-export function navTree(me: Me, pathname: string, h: Helpers): Area[] {
+/** The one place that says which area and item a page belongs to. A query in an item's href (?t=make) must match the address too;
+ *  "param=" with no value means the address must NOT have it (the area's first tab). */
+export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area[] {
+  const qs = new URLSearchParams(search);
+  const matches = (href: string) => {
+    const [path, q] = href.split("?");
+    if (!starts(pathname, path)) return false;
+    if (!q) return true;
+    if (pathname !== path) return false;
+    return [...new URLSearchParams(q)].every(([k, v]) => (v ? qs.get(k) === v : !qs.get(k)));
+  };
   const it = (icon: string, label: string, href: string, pages?: NavItem[]): NavItem =>
-    ({ icon, label, href: pages?.[0]?.href ?? href, on: pages ? pages.some((x) => x.on) : starts(pathname, href), pages });
+    ({ icon, label, href: (pages?.[0]?.href ?? href).replace(/[?&][a-z]+=(?=&|$)/g, ""), on: pages ? pages.some((x) => x.on) : matches(href), pages });
   const r = (x: string) => me.roles.includes(x as Me["roles"][number]);
   const areas: Area[] = [];
   const centreOnly = h.isCentreOnly(me);
@@ -39,15 +50,19 @@ export function navTree(me: Me, pathname: string, h: Helpers): Area[] {
   }
   if (cal.length) areas.push({ key: "cal", icon: "calendar", label: "Calendars", items: cal });
 
+  // Creatives: the creative coordinator (and admin) works the page by stage, so each stage is a tab; others have the one page.
   const cr: NavItem[] = [];
-  if (h.isCreative(me) || r("communication")) cr.push(it("image", "Creatives", "/scheduling/creatives"));
-  if (h.isCreativeCoordinator(me)) cr.push(it("image", "Custom creatives", "/scheduling/settings/custom-creatives"));
-  if (cr.length) areas.push({ key: "cr", icon: "image", label: "Creatives", items: cr, slot: cr[0].href === "/scheduling/creatives" });
+  if (h.isCreativeCoordinator(me)) {
+    cr.push(it("chart", "Dashboard", "/scheduling/creatives?t="));
+    for (const [k, l] of CREATIVE_STAGES) cr.push(it("", l, `/scheduling/creatives?t=${k}`));
+    cr.push(it("image", "Custom creatives", "/scheduling/settings/custom-creatives"));
+  } else if (h.isCreative(me) || r("communication")) cr.push(it("image", "Creatives", "/scheduling/creatives"));
+  if (cr.length) areas.push({ key: "cr", icon: "image", label: "Creatives", items: cr });
 
   const cm: NavItem[] = [];
-  if (r("communication") || h.isAdmin(me)) cm.push(it("chat", "Communication", "/scheduling/communication"));
+  if (r("communication") || h.isAdmin(me)) cm.push(it("chart", "Dashboard", "/scheduling/communication?tab="), it("image", "Central creatives", "/scheduling/communication?tab=central"));
   if (h.canTemplates(me)) cm.push(it("mail", "Messages", "/scheduling/settings/templates"));
-  if (cm.length) areas.push({ key: "cm", icon: "chat", label: "Communication", items: cm, slot: cm[0].href === "/scheduling/communication" });
+  if (cm.length) areas.push({ key: "cm", icon: "chat", label: "Communication", items: cm });
 
   if (teamOnly && r("requester")) areas.push({ key: "mine", icon: "home", label: "My requests", items: [{ icon: "home", label: "My requests", href: "/scheduling", on: pathname === "/scheduling" }] });
 
@@ -69,4 +84,4 @@ export function navTree(me: Me, pathname: string, h: Helpers): Area[] {
 }
 
 /** Every page a person can reach from the menu (an item's own pages included), for the before/after check. */
-export const reachable = (areas: Area[]) => areas.flatMap((a) => a.items.flatMap((i) => (i.pages ? i.pages.map((p) => p.href) : [i.href]))).filter((x, i, all) => all.indexOf(x) === i).sort();
+export const reachable = (areas: Area[]) => areas.flatMap((a) => a.items.flatMap((i) => (i.pages ? i.pages.map((p) => p.href) : [i.href]))).map((x) => x.split("?")[0]).filter((x, i, all) => all.indexOf(x) === i).sort();
