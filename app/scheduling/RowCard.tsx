@@ -35,7 +35,7 @@ function Chip({ s, sub = false, hide = false, cls = "" }: { s: string; staff?: b
 export function dateWords(r: Row) {
   return dateLabel(r.start_date, r.end_date).text;
 }
-export default function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, noFull, showCentre = false, group, onPickId, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; group?: Row[]; onPickId?: (id: string) => void; noFull?: boolean; showCentre?: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>; children?: React.ReactNode }) {
+export default function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ipub, ps, noFull, showCentre = false, children }: { r: Row; sel: boolean; open: boolean; onPick: () => void; staff: boolean; noFull?: boolean; showCentre?: boolean; fs?: { ok: boolean; text: string; dup?: boolean } | null; fees?: Record<string, string>; aud?: Record<string, string>; ipub?: Record<string, boolean>; ps?: Record<string, { assign: string; need: boolean; say: boolean; lang?: boolean }>; children?: React.ReactNode }) {
   const prog = baseName(r.program_name);
   const plain = isCentreOnly(useMe());   // a centre coordinator sees outcomes, not which team a step waits on
   // The centre (and place) line; never for a centre coordinator (the picker says it): the program is then the title in every state.
@@ -79,14 +79,6 @@ export default function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ip
   const boardTxt = String(d.boarding ?? "").trim(), expTxt = String(d.regExpected ?? "").trim();
   const visNode = staff && !!(d.visitType || boardTxt) && (boardTxt || expTxt) ? <div className="msoft mvis">{boardTxt ? <span><Ic n="pin" />{boardTxt}</span> : null}{expTxt ? <span><Ic n="users" />{expTxt} expected</span> : null}{rowIcons}</div> : null;
   const showReady = staff && !gone && r.status === "Awaiting Web Update" && !webSubmitted(r);
-  // The same program and dates at several centres is one row: its centres, each opening its own request. Until one is opened the row
-  // shows only what they share (dates, program, status), so lines that differ per request are left out and the row keeps its height.
-  const many = (group?.length ?? 0) > 1 && !open;
-  const centres = many ? [...group!].sort((a, b) => centreLabel(a).localeCompare(centreLabel(b))) : [];
-  // the "Requested … ago" line stays (from the group's first request), so a grouped row is as tall as any other
-  // "Not assigned yet" / "Ishanga optional" is shared when none of the centres has an Ishanga yet (same program and status)
-  const noneNamed = many && group!.every((x) => !x.teachers?.name && !x.teacher_id);
-  const asked = many ? group!.map((x) => x.created_at).filter(Boolean).sort()[0] ?? r.created_at : r.created_at;
   return (
     <div className={`rq ${PK[prog] ?? "IE"}${gone ? " cx" : ""} cmp${sel ? " sel" : ""}`}>
       <div className="top tg" role="button" tabIndex={0} onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter") onPick(); }} title={open ? "Tap to close" : "Tap for details"}>
@@ -94,21 +86,17 @@ export default function RowCard({ r, sel, open, onPick, staff, fs, fees, aud, ip
         <Tile r={r} />
         <div className={`mid${centreOn ? "" : " nocen"}`}>
           {open ? null : <div className="mdl">{dateWords(r)}</div>}
-          {centreOn && many ? (
-            <div className="cen cenm">{centres.map((x, i) => (
-              <span key={x.id}>{i ? ", " : ""}<button type="button" className="cenb" onClick={(e) => { e.stopPropagation(); (onPickId ?? (() => onPick()))(x.id); }}>{centreLabel(x)}</button></span>
-            ))}</div>
-          ) : centreOn ? (() => { const t = centreLabel(r); return t || open ? <div className="cen">{t}{open ? <HeadExpected r={r} staff={staff} /> : null}</div> : null; })() : null}
+          {centreOn ? (() => { const t = centreLabel(r); return t || open ? <div className="cen">{t}{open ? <HeadExpected r={r} staff={staff} /> : null}</div> : null; })() : null}
           <div className="prog"><span className="pb"><i />{progTitle(prog, r as never)}</span>{pm && <span className="pm">{pm}</span>}{open && !centreOn ? <HeadExpected r={r} staff={staff} /> : null}</div>
-          {!many && showCwho && <div className="cwho"><Ic n="person" /><span className="rl">{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} </span><b>{r.teachers!.name}</b>{rowIcons}</div>}
-          {(!many || noneNamed) && showNeed ? <div className="mneedl"><Ic n="person" />Not assigned yet{rowIcons}</div> : null}
-          {many ? null : visNode}
-          {(!many || noneNamed) && soft ? <div className="msoft"><Ic n="person" />{soft}{rowIcons}</div> : null}
-          {!many && showReady ? <div className="mrdy"><Ic n="send" />Ready to submit for web update{showCwho || showNeed || soft || visNode ? null : rowIcons}</div> : null}
-          {((many && !noneNamed) || (!showCwho && !showNeed && !soft && !visNode && !showReady)) && (rowIcons || !staff) ? <div className="r3">{!staff ? <Chip s={r.status} sub={webSubmitted(r)} cls="r3c" /> : null}{rowIcons}</div> : null}
-          {!many && staff && noFull ? <div className="msoft mnofull">No Ishanga for the whole program</div> : null}
-          {!many && staff && !gone && (r.status === "Awaiting Web Update" || r.status === "Web updated") && d.schedBy === "Ashram" && (ipub ?? {})[prog] && d.webOff === true ? <div className="mwhere"><Ic n="monitor" />Not on internal website</div> : null}
-          {!gone && asked ? <div className="snc rqs">{(() => { const a = ago(asked); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
+          {showCwho && <div className="cwho"><Ic n="person" /><span className="rl">{prog === "Hatha Yoga" ? "Hatha teacher" : "Ishanga"} </span><b>{r.teachers!.name}</b>{rowIcons}</div>}
+          {showNeed ? <div className="mneedl"><Ic n="person" />Not assigned yet{rowIcons}</div> : null}
+          {visNode}
+          {soft ? <div className="msoft"><Ic n="person" />{soft}{rowIcons}</div> : null}
+          {showReady ? <div className="mrdy"><Ic n="send" />Ready to submit for web update{showCwho || showNeed || soft || visNode ? null : rowIcons}</div> : null}
+          {!showCwho && !showNeed && !soft && !visNode && !showReady && (rowIcons || !staff) ? <div className="r3">{!staff ? <Chip s={r.status} sub={webSubmitted(r)} cls="r3c" /> : null}{rowIcons}</div> : null}
+          {staff && noFull ? <div className="msoft mnofull">No Ishanga for the whole program</div> : null}
+          {staff && !gone && (r.status === "Awaiting Web Update" || r.status === "Web updated") && d.schedBy === "Ashram" && (ipub ?? {})[prog] && d.webOff === true ? <div className="mwhere"><Ic n="monitor" />Not on internal website</div> : null}
+          {!gone && r.created_at ? <div className="snc rqs">{(() => { const a = ago(r.created_at); return a ? `Requested ${a.charAt(0).toLowerCase()}${a.slice(1)}` : ""; })()}</div> : null}
         </div>
         {open ? <HeadTop r={r} staff={staff} /> : null}
         <div className="rt2"><Chip s={r.status} staff={staff} sub={webSubmitted(r)} cls={staff ? "" : "lhide"} hide={staff && (r.status === "Submitted" || r.status === "Web updated" || (r.status === "Awaiting Web Update" && !webSubmitted(r)))} />{!staff && !gone && (() => { const c = creativeForCentre(r, plain); return c ? <span className={`stc ${c.tone}`}><Ic n={c.icon} />{c.label}</span> : null; })()}{!staff && (() => { const n = readyCreatives(r, new Date(Date.now() + 19800000).toISOString().slice(0, 10)).length; return n ? <span className="ccrdy" role="note"><Ic n="download" />{n} {n === 1 ? "creative" : "creatives"} ready</span> : null; })()}{venueChangeOf(r) ? <div className="vcn"><Ic n="alert" />Venue changed</div> : null}{fs && <div className={`fsm ${fs.ok ? "y" : "n"}${fs.dup ? " dup" : ""}`}><Ic n={fs.ok ? "check" : "alert"} />{fs.text}</div>}</div>
