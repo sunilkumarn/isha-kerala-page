@@ -130,43 +130,102 @@
 .sch .tbar .inr + .inr .tb{min-height:40px;font-size:13px}
 
 /* ==== Messages (Settings) and the announcement card on a request ==== */
-.sch .msgsv{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:-4px 0 0}
-.sch .msgg{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
-@media(min-width:1024px){.sch .msgg{grid-template-columns:240px minmax(0,1fr) minmax(0,1fr)}}
-.sch .msgl,.sch .msgc,.sch .msgp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
-.sch .msgpk{display:flex;flex-direction:column;gap:4px}
-.sch .msgpk select,.sch .msgsm select,.sch .msgadd select{min-height:44px;width:100%}
-.sch .msgls{display:none}
-@media(min-width:1024px){.sch .msgpk{display:none}.sch .msgls{display:flex;flex-direction:column;gap:10px}}
-.sch .msggh{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:2px 0 4px}
-.sch.sch .msgit{display:flex;justify-content:space-between;gap:8px;width:100%;min-height:40px;padding:6px 10px;border:0;border-radius:10px;background:transparent;color:var(--ink);font-size:14px;text-align:left;cursor:pointer}
-.sch.sch .msgit:hover{background:color-mix(in srgb,var(--ac) 6%,var(--card))}
-.sch.sch .msgit.on{background:rgba(110,168,255,.18);color:var(--ac);font-weight:600}
-.sch .msgst{color:var(--mut);font-size:12.5px;font-weight:400;white-space:nowrap}
-.sch.sch button.msgnew{margin-top:10px;min-height:44px;width:100%}
-.sch .msgadd{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-.sch .msgadd label{display:flex;flex-direction:column;gap:4px;font-size:13px}
-.sch .msgch{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:8px}
-.sch .msgta{min-height:260px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.6;outline:none}
-.sch .msgta:focus{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 18%,transparent)}
-.sch .mtag{display:inline-block;padding:0 7px;margin:0 1px;border-radius:999px;background:rgba(110,168,255,.18);color:var(--ac);font-size:13px;font-weight:600;line-height:1.6;cursor:pointer;white-space:nowrap;user-select:all}
-.sch .mtag.opt{border:1px dashed color-mix(in srgb,var(--ac) 50%,transparent)}
-.sch .mtag.bad{background:color-mix(in srgb,#E5B94B 26%,var(--card));color:var(--ink)}
+.sch .msgs{padding-bottom:84px}
+.sch .msgtop{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.sch .msgtop h1{margin:0;font-size:24px}
+.sch .msgpills{display:flex;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
+.sch.sch button.msgpill{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:100%;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer}
+.sch.sch button.msgpill:hover{border-color:var(--ac)}
+.sch .msgpl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sch .msgps{color:var(--mut);font-size:12.5px;font-weight:400;white-space:nowrap}
+.sch .msgsl{margin-top:4px}
+.sch .msgnote{margin-top:6px;color:var(--ink)}
 .sch .msgmk{position:fixed;inset:0;z-index:60}
-.sch .msgmenu{position:fixed;z-index:61;display:flex;flex-direction:column;gap:2px;min-width:220px;max-height:60vh;overflow-y:auto;padding:6px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(11,36,71,.16)}
+.sch .msgpk,.sch .msgvm{position:fixed;z-index:61;right:max(16px,calc((100vw - var(--wmax) - 40px) / 2 + 20px));top:150px;width:380px;max-width:calc(100vw - 32px);max-height:min(70vh,560px);display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(11,36,71,.16),0 2px 6px rgba(11,36,71,.08)}
+.sch .msgvm{width:300px;gap:2px}
+.sch .msgpk input[type=search]{min-height:44px;width:100%}
+.sch .msgtabs{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--chip);overflow-x:auto;scrollbar-width:none}
+.sch.sch .msgtabs button{flex:1 0 auto;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--mut);font-size:13px;white-space:nowrap}
+.sch.sch .msgtabs button.on{background:var(--card);color:var(--ac);font-weight:600;box-shadow:0 1px 2px rgba(11,36,71,.12)}
+.sch .msgrows{overflow-y:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.sch .msggh{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:8px 8px 2px}
+.sch.sch button.msgrow,.sch .msgvr>button:first-child{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 10px;border:0;border-radius:10px;background:transparent;color:var(--ink);font-size:14px;font-weight:400;text-align:left;cursor:pointer}
+.sch.sch button.msgrow:hover,.sch .msgvr>button:first-child:hover{background:color-mix(in srgb,var(--ac) 6%,var(--card))}
+.sch.sch button.msgrow.on,.sch .msgvr.on>button:first-child{background:rgba(110,168,255,.18);color:var(--ac);font-weight:600}
+.sch .msgst{display:inline-flex;align-items:center;gap:5px;color:var(--mut);font-size:12.5px;font-weight:400;white-space:nowrap}
+.sch .msgst .ic,.sch .msgchk .ic,.sch .anmw .ic{width:14px;height:14px}
+.sch .msgempty{padding:12px}
+.sch .msgpkf,.sch .msgaddb{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:8px}
+.sch .msgpkf button,.sch .msgaddb button{min-height:44px;width:100%}
+.sch .msgadd{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:8px;overflow-y:auto}
+.sch .msgadd label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.sch .msgadd select,.sch .msgadd input{min-height:44px;width:100%}
+.sch .msgvr{display:flex;align-items:center;gap:6px}
+.sch .msgvr>button:first-child{flex:1}
+.sch .msgvr>button:first-child .sub{font-weight:400}
+.sch.sch .msgma{min-height:44px;border:0;background:transparent;padding:0 8px;font-size:13px;white-space:nowrap}
+@media(max-width:719px){
+  .sch .msgpk,.sch .msgvm{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:82vh;border-radius:16px 16px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))}
+}
+.sch .msgbody{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px;align-items:start}
+@media(min-width:1024px){.sch .msgbody{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.sch .msgcard{gap:8px;overflow:visible}
+.sch .msgeh{display:flex;justify-content:space-between;align-items:center;gap:6px 10px;flex-wrap:wrap}
+.sch .msgeh .sub{flex:1 1 220px}
+.sch.sch button.msgins{min-height:44px}
+.sch .msgta{min-height:280px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.7;outline:none}
+.sch .msgta:focus{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 18%,transparent)}
+.sch .msgta.ro{cursor:default;background:var(--sel)}
+.sch .mtag{display:inline-block;padding:0 8px;margin:0 1px;border-radius:999px;background:rgba(110,168,255,.18);color:var(--ac);font-size:13px;font-weight:600;line-height:1.7;cursor:pointer;white-space:nowrap;user-select:all}
+.sch .mtag.bad{background:transparent;color:var(--warn);border:1px dashed var(--warn)}
+.sch .msgbar{position:fixed;z-index:62;display:flex;align-items:center;gap:4px;max-width:min(320px,calc(100vw - 16px));overflow-x:auto;scrollbar-width:none;padding:4px 6px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(11,36,71,.16)}
+.sch.sch .msgbar button{flex:none;min-height:36px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--ac);font-size:13px;white-space:nowrap}
+.sch.sch .msgbar button:hover{background:rgba(110,168,255,.18)}
+.sch .msgmenu{position:fixed;z-index:61;display:flex;flex-direction:column;gap:2px;width:240px;overflow-y:auto;padding:6px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(11,36,71,.16)}
 .sch .msgmt{font-size:12px;color:var(--mut);padding:4px 8px}
-.sch.sch .msgmenu button{justify-content:flex-start;min-height:40px;border:0;background:transparent;color:var(--ink);text-align:left;font-weight:400}
+.sch.sch .msgmenu button{flex:none;justify-content:flex-start;min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left;font-weight:400}
+.sch.sch .msgmenu button:hover{background:color-mix(in srgb,var(--ac) 6%,var(--card))}
 .sch.sch .msgmenu button.on{background:rgba(110,168,255,.18);color:var(--ac)}
-.sch.sch .msgmenu button.msgrm{color:var(--no)}
-.sch .msghint,.sch .msgiu{margin-top:8px}
-.sch .msgpb{margin:8px 0 0;padding:8px 12px 8px 28px;border-radius:10px;background:color-mix(in srgb,#E5B94B 16%,var(--card));font-size:13px}
-.sch .msgsm{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-.sch .msgpv{padding:12px;border-radius:10px;background:var(--bg);font-size:15px;line-height:1.6;overflow-wrap:anywhere}
-.sch .msgln{white-space:pre-wrap;min-height:1.6em}
-.sch .msgval{background:rgba(110,168,255,.12);border-radius:4px}
-.sch .msggap{display:inline-block;min-width:3em;border:1px dashed var(--mut);border-radius:4px;background:transparent}
-.sch.sch .msgsv button{min-height:44px;padding:0 22px}
-@media(max-width:1023px){.sch.sch .msgmenu button,.sch.sch .msgit{min-height:44px}.sch .mtag{line-height:2}}
+.sch.sch .msgmenu button.msgrm{color:var(--warn)}
+.sch .msgchk{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
+.sch .msgchk span{display:inline-flex;align-items:center;gap:5px}
+.sch .msgsm{display:flex;align-items:center;gap:10px}
+.sch .msgsm select{flex:1;min-width:0;min-height:44px}
+/* WhatsApp-style preview: the chat colours only inside this frame */
+.sch .wa{border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.sch .wah{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#075E54;color:#fff}
+.sch .wah b{display:block;font-size:15px}
+.sch .wah span{font-size:12px;opacity:.8}
+.sch .waav{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.22);font-weight:700}
+.sch .wabg{padding:14px 12px;background:#ECE5DD;min-height:200px}
+@media(prefers-color-scheme:dark){.sch .wabg{background:#0B141A}}
+.sch .wab{max-width:92%;padding:8px 10px 6px;border-radius:0 10px 10px 10px;background:#fff;color:#111B21;font-size:14.5px;line-height:1.45;overflow-wrap:anywhere;box-shadow:0 1px 1px rgba(0,0,0,.12)}
+@media(prefers-color-scheme:dark){.sch .wab{background:#202C33;color:#E9EDEF}}
+.sch .wal{white-space:pre-wrap;min-height:1.45em}
+.sch .waq{margin:2px 0;padding:2px 0 2px 8px;border-left:3px solid #25D366;color:inherit;opacity:.85;white-space:pre-wrap}
+.sch .wagap{display:inline-block;padding:0 6px;border:1px dashed var(--warn);border-radius:4px;color:var(--warn);font-size:12px;font-weight:600}
+.sch .wat{text-align:right;font-size:11px;color:#667781;margin-top:2px}
+.sch .wat span{color:#53BDEB;margin-left:3px}
+/* the action bar: at the bottom of the screen on phones */
+.sch .msgact{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-top:12px;padding:10px 0}
+.sch .msgab{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.sch.sch .msgab button{min-height:44px}
+@media(max-width:719px){
+  .sch .msgact{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 16px rgba(8,20,40,.08)}
+  .sch .msgab{flex:1 1 100%}
+  .sch .msgab button{flex:1 1 auto}
+  .sch .msgtop h1{font-size:20px}
+  .sch .msgpills,.sch.sch button.msgpill{width:100%}
+  .sch.sch button.msgpill{justify-content:space-between}
+}
+.sch .anmv{display:flex;flex-direction:column;gap:6px}
+.sch .anmw{display:flex;align-items:center;gap:6px}
+.sch.sch .anmlk{min-height:0;padding:0;border:0;background:transparent;font-size:13px}
+.sch .anmp{display:flex;flex-direction:column;gap:4px}
+.sch.sch .anmpv{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;text-align:left}
+.sch.sch .anmpv.on{background:rgba(110,168,255,.18);color:var(--ac);border-color:transparent}
+.sch .anmpv .sub{flex:1}
+.sch .anmh2{margin:4px 0 0;padding-left:18px}
 .sch .anm{margin-top:12px;display:flex;flex-direction:column;gap:10px}
 .sch .anmh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .sch .anmh h3{margin:0;font-size:15px}
@@ -175,7 +234,6 @@
 .sch.sch .anml button.on{background:var(--card);color:var(--ac);font-weight:600}
 .sch .anmt{margin:0;padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:15px;line-height:1.6;max-height:420px;overflow-y:auto;user-select:text}
 .sch.sch .anmc{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px}
-.sch .anme{align-self:flex-start;font-size:13px}
 @media(max-width:719px){.sch.sch .anmc{align-self:stretch;justify-content:center}}
 
 /* ==== Centre coordinator (requester only): every rule below is scoped to .sch.cco, so other roles look exactly as before ==== */

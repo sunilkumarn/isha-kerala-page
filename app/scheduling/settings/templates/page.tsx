@@ -1,312 +1,297 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { canTemplates } from "@/lib/scheduling";
-import {
-  LANGS, SAMPLE, TAGS, TAG_CHOICES, dateRange, fillMessage, fromMarked, langOf, messageContext, normalizeBody, pieces, problems, programKey, tagsInUse, tokenOf,
-  variantFor, type MsgCtx, type MsgRequest, type Variant,
-} from "@/lib/messageTags";
+import { LANGS, SAMPLE, fillMessage, langOf, messageContext, monthName, normalizeBody, problems, programKey, dateRange, type MsgCtx, type MsgRequest, type Variant } from "@/lib/messageTags";
+import { nextPeriod, type MsgTemplate, type MsgVersion, type Versioning } from "@/lib/messageVersions";
 import { useMe } from "../../MeContext";
-import { SetPage } from "../../SetPage";
+import { Ic } from "../../Icons";
+import MessageEditor from "./MessageEditor";
+import WaPreview from "./WaPreview";
 
-/* Messages: one announcement message per program variant and language. One store (message_templates, sql/177); Save writes once. */
+/* Messages: one screen for every announcement message. Pick a message (program · variant · language) and, for a rolling message, a
+   version; edit a draft with tags; see it as WhatsApp shows it; approve it. Edits stay here until Save draft or Approve (one write). */
 
-type Row = { id: string; program_name: string; label_id: string | null; language: string; body: string; updated_by_name: string | null; updated_at: string | null };
-type Item = { key: string; id: string | null; program: string; label: string | null; language: string; body: string; by: string | null; at: string | null };
-const keyOf = (program: string, label: string | null, language: string) => `${program}|${label ?? ""}|${language}`;
+type Ver = MsgVersion & { approved_by_name: string | null; approved_at: string | null };
+type Row = { key: string; tpl: MsgTemplate; ver: Ver | null; group: string; label: string; lang: string; state: string; draft: boolean; approved: boolean };
 const REQ_COLS = "id, program_name, language, start_date, end_date, details, cities(name, name_ml), venues(name, name_ml, address, address_ml, pincode, google_maps_url)";
-
-/* ---------- the editor: text with tag chips ---------- */
-
-const chipHtml = (raw: string, type: string, text?: string) => {
-  const def = TAGS[type];
-  const label = type === "unknown" ? `? ${text ?? ""}` : def ? def.label : `{${type}}`;
-  const cls = `mtag${type === "unknown" || !def ? " bad" : ""}${raw.endsWith("?}") ? " opt" : ""}`;
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-  return `<span class="${cls}" contenteditable="false" data-tok="${esc(raw)}" role="button" tabindex="0">${esc(label)}</span>`;
-};
-const toHtml = (body: string) => body.split("\n").map((line) => pieces(line).map((p) => ("t" in p ? p.t.replace(/&/g, "&amp;").replace(/</g, "&lt;") : chipHtml(p.tok.raw, p.tok.type, p.tok.text))).join("")).join("\n");
-function serialize(el: Node): string {
-  let out = "";
-  el.childNodes.forEach((n) => {
-    if (n.nodeType === 3) out += n.textContent ?? "";
-    else if (n instanceof HTMLElement) {
-      if (n.dataset.tok) out += n.dataset.tok;
-      else if (n.tagName === "BR") out += "\n";
-      else if (n.tagName === "DIV" || n.tagName === "P") out += (out && !out.endsWith("\n") ? "\n" : "") + serialize(n);
-      else out += serialize(n);
-    }
-  });
-  return out;
-}
-
-function Editor({ body, lang, samples, onChange }: { body: string; lang: string; samples: MsgCtx[]; onChange: (b: string) => void }) {
-  const el = useRef<HTMLDivElement>(null);
-  const last = useRef<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; chip: HTMLElement | null; range: Range | null } | null>(null);
-  // Re-draw only when the body changed from outside (another variant, a converted paste, a chip changed), so the caret stays put while typing.
-  useEffect(() => {
-    if (!el.current || last.current === body) return;
-    el.current.innerHTML = toHtml(body);
-    last.current = body;
-  }, [body]);
-  const commit = (b: string, redraw: boolean) => {
-    if (redraw && el.current) {
-      el.current.innerHTML = toHtml(b);
-      const r = document.createRange(); r.selectNodeContents(el.current); r.collapse(false);
-      const s = window.getSelection(); s?.removeAllRanges(); s?.addRange(r);
-    }
-    last.current = b; onChange(b);
-  };
-  const onInput = () => {
-    if (!el.current) return;
-    const b = serialize(el.current);
-    if (/#[^#\n]+#/.test(b)) commit(fromMarked(b, samples, lang), true);   // text between # marks turns into a tag
-    else commit(b, false);
-  };
-  const onPaste = (e: React.ClipboardEvent) => {
-    e.preventDefault();
-    const t = e.clipboardData.getData("text/plain");
-    document.execCommand("insertText", false, t);
-  };
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
-    if (e.key === "Escape") setMenu(null);
-  };
-  const onUp = () => {
-    const s = window.getSelection();
-    if (!s || s.isCollapsed || !el.current || !s.rangeCount) return;
-    const r = s.getRangeAt(0);
-    if (!el.current.contains(r.commonAncestorContainer) || !r.toString().trim() || r.toString().includes("\n")) return;
-    const b = r.getBoundingClientRect();
-    setMenu({ x: Math.min(b.left, window.innerWidth - 240), y: b.bottom + 6, chip: null, range: r.cloneRange() });
-  };
-  const onClick = (e: React.MouseEvent) => {
-    const chip = (e.target as HTMLElement).closest?.(".mtag") as HTMLElement | null;
-    if (!chip) return;
-    const b = chip.getBoundingClientRect();
-    setMenu({ x: Math.min(b.left, window.innerWidth - 240), y: b.bottom + 6, chip, range: null });
-  };
-  const pick = (type: string) => {
-    if (!menu || !el.current) return;
-    const def = TAGS[type];
-    if (menu.range) {
-      const text = menu.range.toString();
-      const lng = langOf(lang);
-      const param = (def.params ? def.params(text) : [undefined]).find((p) => samples.some((c) => def.render(c, lng, p).trim() === text.trim())) ?? (def.params ? def.params(text)[0] : undefined);
-      const span = document.createElement("span");
-      span.dataset.tok = tokenOf(type, param, !!def.optional);
-      menu.range.deleteContents(); menu.range.insertNode(span);
-    } else if (menu.chip) {
-      const prev = menu.chip.dataset.tok ?? "";
-      const text = /^\{unknown:/.test(prev) ? decodeURIComponent(prev.slice(9, -1)) : "";
-      const param = def.params && text ? def.params(text)[0] : undefined;
-      menu.chip.dataset.tok = tokenOf(type, param, prev.endsWith("?}") || !!def.optional);
-    }
-    setMenu(null); commit(serialize(el.current), true);
-  };
-  const toggleOpt = () => {
-    if (!menu?.chip || !el.current) return;
-    const t = menu.chip.dataset.tok ?? "";
-    menu.chip.dataset.tok = t.endsWith("?}") ? `${t.slice(0, -2)}}` : `${t.slice(0, -1)}?}`;
-    setMenu(null); commit(serialize(el.current), true);
-  };
-  const remove = () => {
-    if (!menu?.chip || !el.current) return;
-    menu.chip.remove(); setMenu(null); commit(serialize(el.current), true);
-  };
-  const chipTok = menu?.chip?.dataset.tok ?? "";
-  return (
-    <div className="msged">
-      <div ref={el} className="msgta" contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Message"
-        lang={lang === "Malayalam" ? "ml" : undefined} spellCheck={false}
-        onInput={onInput} onPaste={onPaste} onKeyDown={onKey} onMouseUp={onUp} onKeyUp={(e) => { if (e.shiftKey) onUp(); }} onClick={onClick} />
-      {menu && (
-        <>
-          <div className="msgmk" onClick={() => setMenu(null)} />
-          <div className="msgmenu" role="menu" style={{ left: menu.x, top: menu.y }}>
-            <div className="msgmt">{menu.chip ? "Tag type" : "Make this a tag"}</div>
-            {TAG_CHOICES.map((c) => <button key={c.type} type="button" role="menuitem" className={`sm${chipTok.startsWith(`{${c.type}`) ? " on" : ""}`} onClick={() => pick(c.type)}>{c.label}</button>)}
-            {menu.chip && <>
-              <button type="button" role="menuitemcheckbox" aria-checked={chipTok.endsWith("?}")} className="sm" onClick={toggleOpt}>{chipTok.endsWith("?}") ? "✓ " : ""}Hide the line when empty</button>
-              <button type="button" role="menuitem" className="sm msgrm" onClick={remove}>Remove tag</button>
-            </>}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-/* ---------- the page ---------- */
+const day = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
+const monthLabel = (p: string | null) => (p ? `${monthName(Number(p.slice(5, 7)), "English")} ${p.slice(0, 4)}` : "");
+const NO_ML: MsgCtx = { ...SAMPLE, centreMl: "" };
 
 function MessagesInner() {
   const me = useMe();
   const canEd = canTemplates(me);
-  const sp = useSearchParams();
-  const [rows, setRows] = useState<Row[]>([]);
-  const [programs, setPrograms] = useState<string[]>([]);
+  const [tpls, setTpls] = useState<MsgTemplate[]>([]);
+  const [vers, setVers] = useState<Ver[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
-  const [extra, setExtra] = useState<Item[]>([]);      // variants added here, not saved yet
+  const [programs, setPrograms] = useState<string[]>([]);
+  const [sel, setSel] = useState<{ tpl: string; ver: string | null } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [sel, setSel] = useState("");
-  const [adding, setAdding] = useState<{ program: string; label: string; language: string } | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [q, setQ] = useState("");
+  const [tab, setTab] = useState<"all" | "draft" | "approved">("all");
+  const [verMenu, setVerMenu] = useState(false);
+  const [adding, setAdding] = useState<{ program: string; label: string; language: string; versioning: Versioning; period: string } | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reqs, setReqs] = useState<(MsgRequest & { id: string })[]>([]);
-  const [sampleId, setSampleId] = useState("");
-  const [converted, setConverted] = useState(0);
+  const [sample, setSample] = useState("");
 
-  const load = useCallback(async () => {
-    const [t, p, v] = await Promise.all([
-      supabase.from("message_templates").select("id, program_name, label_id, language, body, updated_by_name, updated_at").eq("active", true).order("program_name"),
+  const load = useCallback(async (select?: { tpl: string; ver: string | null }) => {
+    const [t, p, l] = await Promise.all([
+      supabase.from("message_templates").select("id, program_name, label_id, language, versioning, active_version, active").eq("active", true).order("program_name"),
       supabase.from("program_setup").select("name").eq("active", true).order("name"),
       supabase.from("plan_labels").select("id, program_name, days, language, label").not("program_name", "is", null).order("label"),
     ]);
-    const err = t.error ?? p.error ?? v.error;
-    if (err) setMsg(err.message);
-    const got = (t.data ?? []) as Row[];
-    setRows(got);
-    // Messages written with the earlier placeholder names ({url}, {centre}, {date}, ...) open with today's tags; Save keeps them.
-    const conv: Record<string, string> = {};
-    got.forEach((r) => { const b = normalizeBody(r.body ?? ""); if (b !== (r.body ?? "")) conv[keyOf(r.program_name, r.label_id, langOf(r.language))] = b; });
-    setConverted(Object.keys(conv).length);
-    setDrafts((d) => ({ ...conv, ...d }));
+    const ts = (t.data ?? []) as MsgTemplate[];
+    const v = ts.length ? await supabase.from("message_versions").select("id, template_id, version, period, body, status, approved_by_name, approved_at, created_at, updated_at").in("template_id", ts.map((x) => x.id)).order("version", { ascending: false }) : { data: [], error: null };
+    const err = t.error ?? p.error ?? l.error ?? v.error;
+    if (err) setNote(err.message);
+    setTpls(ts); setVers((v.data ?? []) as Ver[]);
     setPrograms(((p.data ?? []) as { name: string }[]).map((x) => x.name));
-    setVariants((v.data ?? []) as Variant[]);
+    setVariants((l.data ?? []) as Variant[]);
+    // a new message: its variant is found from the new version
+    if (select) setSel(select.tpl ? select : { tpl: ((v.data ?? []) as Ver[]).find((x) => x.id === select.ver)?.template_id ?? "", ver: select.ver });
   }, []);
   useEffect(() => { if (canEd) void load(); }, [canEd, load]);
 
   const vName = useCallback((id: string | null) => (id ? variants.find((v) => v.id === id)?.label ?? "Variant" : "Whole program"), [variants]);
-  const items: Item[] = useMemo(() => {
-    const saved = rows.map((r) => ({ key: keyOf(r.program_name, r.label_id, langOf(r.language)), id: r.id, program: r.program_name, label: r.label_id, language: langOf(r.language), body: r.body ?? "", by: r.updated_by_name, at: r.updated_at }));
-    return [...saved, ...extra.filter((e) => !saved.some((s) => s.key === e.key))]
-      .sort((a, b) => a.program.localeCompare(b.program) || Number(!!a.label) - Number(!!b.label) || vName(a.label).localeCompare(vName(b.label)) || a.language.localeCompare(b.language));
-  }, [rows, extra, vName]);
-  const groups = useMemo(() => { const g = new Map<string, Item[]>(); items.forEach((i) => g.set(i.program, [...(g.get(i.program) ?? []), i])); return [...g]; }, [items]);
-  const bodyOf = (i: Item) => drafts[i.key] ?? i.body;
-  const dirty = items.filter((i) => drafts[i.key] !== undefined && drafts[i.key] !== i.body);
+  const versOf = useCallback((tplId: string) => vers.filter((v) => v.template_id === tplId).sort((a, b) => b.version - a.version), [vers]);
 
-  // A link from a request's card (?program=&variant=&lang=) opens that message; otherwise the first one.
-  useEffect(() => {
-    if (sel || !items.length) return;
-    const k = keyOf(sp.get("program") ?? "", sp.get("variant") || null, langOf(sp.get("lang")));
-    setSel(items.some((i) => i.key === k) ? k : items[0].key);
-  }, [items, sel, sp]);
-  const cur = items.find((i) => i.key === sel) ?? null;
+  // One picker row per rolling message, one per month of a monthly message.
+  const rows: Row[] = useMemo(() => {
+    const out: Row[] = [];
+    for (const t of tpls) {
+      const vs = versOf(t.id), lang = langOf(t.language);
+      if (t.versioning === "monthly") {
+        for (const v of vs.filter((x) => x.period).sort((a, b) => (b.period ?? "").localeCompare(a.period ?? ""))) {
+          out.push({ key: v.id, tpl: t, ver: v, group: `${t.program_name} · ${lang}`, label: `${monthLabel(v.period)}${t.label_id ? ` · ${vName(t.label_id)}` : ""}`, lang: "", state: v.status === "approved" ? "Approved" : "Draft", draft: v.status === "draft", approved: v.status === "approved" });
+        }
+        if (!vs.length) out.push({ key: t.id, tpl: t, ver: null, group: `${t.program_name} · ${lang}`, label: vName(t.label_id), lang: "", state: "Empty", draft: false, approved: false });
+        continue;
+      }
+      const act = vs.find((v) => v.id === t.active_version);
+      const draft = vs.some((v) => v.status === "draft");
+      const appr = vs.some((v) => v.status === "approved");
+      out.push({ key: t.id, tpl: t, ver: null, group: t.program_name, label: vName(t.label_id), lang, draft, approved: appr,
+        state: act ? `v${act.version} active${draft ? " · draft" : ""}` : appr ? "Approved" : vs.length ? "Draft" : "Empty" });
+    }
+    return out.sort((a, b) => a.group.localeCompare(b.group));
+  }, [tpls, versOf, vName]);
+  const needs = rows.filter((r) => r.draft).length;
 
-  // Sample requests for the preview: recent real requests of this variant, else the built-in sample.
+  const pickRow = useCallback((r: Row) => {
+    if (r.ver) return setSel({ tpl: r.tpl.id, ver: r.ver.id });
+    const vs = versOf(r.tpl.id);
+    const v = vs.find((x) => x.status === "draft") ?? vs.find((x) => x.id === r.tpl.active_version) ?? vs[0] ?? null;
+    setSel({ tpl: r.tpl.id, ver: v?.id ?? null });
+  }, [versOf]);
+  useEffect(() => { if (!sel && rows.length) pickRow(rows.find((r) => r.draft) ?? rows[0]); }, [rows, sel, pickRow]);
+
+  const tpl = tpls.find((t) => t.id === sel?.tpl) ?? null;
+  const ver = vers.find((v) => v.id === sel?.ver) ?? null;
+  const rolling = tpl?.versioning === "rolling";
+  const readOnly = !ver || ver.status === "approved";
+  const body = ver ? drafts[ver.id] ?? normalizeBody(ver.body) : "";
+  const dirty = !!ver && drafts[ver.id] !== undefined && drafts[ver.id] !== ver.body;
+  const active = tpl ? vers.find((v) => v.id === tpl.active_version) ?? null : null;
+  const lang = langOf(tpl?.language);
+
+  // Samples for the preview: recent real requests of the program, the built-in sample, and one without a Malayalam centre name.
   useEffect(() => {
-    if (!cur) return;
+    if (!tpl) return;
     let live = true;
-    void supabase.from("requests").select(REQ_COLS).in("program_name", [cur.program, `${cur.program} (Private institution)`])
-      .not("status", "in", "(Cancelled,Archived)").order("start_date", { ascending: false, nullsFirst: false }).limit(25)
-      .then(({ data }) => {
-        if (!live) return;
-        const all = ((data ?? []) as unknown as (MsgRequest & { id: string })[]).filter((r) => !!r.start_date && ((variantFor(r, variants)?.id ?? null) === cur.label || !cur.label));
-        setReqs(all.slice(0, 10)); setSampleId("");
-      });
+    void supabase.from("requests").select(REQ_COLS).in("program_name", [tpl.program_name, `${tpl.program_name} (Private institution)`])
+      .not("status", "in", "(Cancelled,Archived)").not("start_date", "is", null).order("start_date", { ascending: false }).limit(8)
+      .then(({ data }) => { if (live) { setReqs((data ?? []) as unknown as (MsgRequest & { id: string })[]); setSample(""); } });
     return () => { live = false; };
-  }, [cur?.program, cur?.label, variants]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sampleCtx: MsgCtx = useMemo(() => {
-    const r = reqs.find((x) => x.id === sampleId) ?? (sampleId === "builtin" ? null : reqs[0]);
+  }, [tpl?.program_name]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx: MsgCtx = useMemo(() => {
+    if (sample === "builtin") return SAMPLE;
+    if (sample === "noml") return NO_ML;
+    const r = reqs.find((x) => x.id === sample) ?? reqs[0];
     return r ? messageContext(r) : SAMPLE;
-  }, [reqs, sampleId]);
-  const samples = useMemo(() => [sampleCtx, SAMPLE, ...reqs.slice(0, 5).map(messageContext)], [sampleCtx, reqs]);
+  }, [reqs, sample]);
+  const samples = useMemo(() => [ctx, SAMPLE, ...reqs.slice(0, 5).map(messageContext)], [ctx, reqs]);
+  const filled = fillMessage(body, ctx, lang, "");
+  const unknown = problems(body).length;
+  const missing = [...new Set(filled.missing.filter((m) => !m.startsWith("Unknown tag")))];
 
-  if (!canEd) return <SetPage title="Messages" sub="One message per program variant and language."><div className="card"><div className="sub">Messages are managed by the communication coordinator.</div></div></SetPage>;
+  if (!canEd) return <div className="spg"><div className="pghd"><h1>Messages</h1></div><div className="card"><div className="sub">Messages are managed by the communication coordinator.</div></div></div>;
 
-  const body = cur ? bodyOf(cur) : "";
-  const filled = cur ? fillMessage(body, sampleCtx, cur.language, "\u2003\u2003") : null;
-  const probs = cur ? problems(body) : [];
-  const allProbs = dirty.flatMap((i) => problems(bodyOf(i)).map((p) => `${i.program} · ${vName(i.label)} · ${i.language}: ${p}`));
-
-  const save = async () => {
-    if (!dirty.length) return;
-    if (allProbs.length) return setMsg(`Fix these before saving: ${allProbs.join(" ")}`);
-    setBusy(true); setMsg(null);
-    const { error } = await supabase.rpc("save_message_variants", { p_items: dirty.map((i) => ({ id: i.id, program_name: i.program, label_id: i.label, language: i.language, body: bodyOf(i), active: true })) });
-    setBusy(false);
-    if (error) return setMsg(error.message);
-    setDrafts({}); setExtra([]); setConverted(0); setMsg("Saved."); void load();
+  const run = async (fn: string, args: Record<string, unknown>, after?: (data: unknown) => { tpl: string; ver: string | null } | void, done?: string | ((data: unknown) => string)) => {
+    setBusy(true); setNote(null);
+    const { data, error } = await supabase.rpc(fn, args);
+    setBusy(false); setConfirm(false);
+    if (error) { setNote(error.message); return; }
+    if (ver) setDrafts((d) => { const n = { ...d }; delete n[ver.id]; return n; });
+    if (done) setNote(typeof done === "string" ? done : done(data));
+    await load(after ? after(data) ?? undefined : undefined);
   };
-  const add = () => {
+  const save = () => ver && run("save_message_draft", { p_version: ver.id, p_body: body }, undefined, "Draft saved.");
+  const doApprove = (makeActive: boolean) => ver && run("approve_message_version", { p_version: ver.id, p_body: body, p_make_active: makeActive }, undefined,
+    !rolling ? `Approved. Cards for ${monthLabel(ver.period)} show it.` : makeActive || !tpl?.active_version ? `v${ver.version} is approved and active: new cards use it.` : `v${ver.version} is approved. New cards still use v${active?.version}.`);
+  const unapprove = () => ver && run("unapprove_message_version", { p_version: ver.id }, undefined, (n) =>
+    !rolling ? `${monthLabel(ver.period)} is a draft again. Cards for that month show nothing.`
+      : tpl?.active_version === ver.id ? (n ? `v${ver.version} is a draft again. v${n} is now the active version.` : `v${ver.version} is a draft again. No approved version is left: new cards get no message.`)
+        : `v${ver.version} is a draft again. It no longer shows on any card.`);
+  const makeActiveV = (v: Ver) => run("make_active_message_version", { p_version: v.id }, () => ({ tpl: v.template_id, ver: v.id }), `v${v.version} is now active: new cards use it.`);
+  const newVersion = () => ver && run("new_message_version", { p_from: ver.id }, (id) => ({ tpl: ver.template_id, ver: String(id) }), "New draft started from this version.");
+  const newMonth = () => {
+    if (!tpl) return;
+    const vs = versOf(tpl.id);
+    const latest = [...vs].sort((a, b) => (b.period ?? "").localeCompare(a.period ?? ""))[0];
+    const period = nextPeriod(vs.map((v) => v.period));
+    setPicker(false);
+    void run("create_message", { p_program: tpl.program_name, p_label: tpl.label_id, p_language: lang, p_versioning: "monthly", p_body: latest?.body ?? "", p_period: period },
+      (id) => ({ tpl: tpl.id, ver: String(id) }), `${monthLabel(period)} started as a draft copy of ${latest ? monthLabel(latest.period) : "an empty message"}.`);
+  };
+  const create = () => {
     if (!adding?.program) return;
-    const it: Item = { key: keyOf(adding.program, adding.label || null, adding.language), id: null, program: adding.program, label: adding.label || null, language: adding.language, body: "", by: null, at: null };
-    if (!items.some((i) => i.key === it.key)) setExtra((x) => [...x, it]);
-    setSel(it.key); setAdding(null);
+    const a = adding;
+    setAdding(null); setPicker(false);
+    void run("create_message", { p_program: a.program, p_label: a.label || null, p_language: a.language, p_versioning: a.versioning, p_body: "", p_period: a.versioning === "monthly" ? a.period : null },
+      (id) => ({ tpl: "", ver: String(id) }), "New message started as a draft.");
   };
-  const sampleLabel = (c: MsgCtx) => [c.centre || "Sample", dateRange(c.start, c.end, "English", "words")].filter(Boolean).join(" · ");
-  const status = (i: Item) => (bodyOf(i).trim() ? "Ready" : "Empty");
+
+  const subline = !ver ? "Empty. Start with + New message or + New month." : ver.status === "draft"
+    ? "Draft. Not shown on any card yet."
+    : !rolling ? `Approved${ver.approved_by_name ? ` by ${ver.approved_by_name}` : ""}${ver.approved_at ? ` on ${day(ver.approved_at)}` : ""}. Cards for ${monthLabel(ver.period)} show it.`
+      : tpl?.active_version === ver.id ? `Approved${ver.approved_by_name ? ` by ${ver.approved_by_name}` : ""}${ver.approved_at ? ` on ${day(ver.approved_at)}` : ""}. New cards use this version.`
+        : active ? `Not the active version: new cards use v${active.version}.` : "No active version: new cards get no message.";
+  const pillState = (r: Row | undefined) => r?.state ?? "";
+  const curRow = rows.find((r) => (r.ver ? r.ver.id === sel?.ver : r.tpl.id === sel?.tpl));
+  const shown = rows.filter((r) => (tab === "all" || (tab === "draft" ? r.draft : r.approved)) && `${r.group} ${r.label} ${r.lang}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const groups = [...new Set(shown.map((r) => r.group))];
+  const status = dirty ? "Unsaved changes" : readOnly && ver ? "Approved versions can't be edited." : "Saved";
 
   return (
-    <SetPage title="Messages" sub="One message per program variant and language.">
-      <div className="msgsv">
-        {dirty.length > 0 && <span className="sub">Unsaved changes</span>}
-        <button type="button" disabled={busy || !dirty.length} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+    <div className="spg msgs">
+      <div className="msgtop">
+        <h1>Messages</h1>
+        <div className="msgpills">
+          <button type="button" className="msgpill" aria-haspopup="dialog" aria-expanded={picker} onClick={() => { setPicker(!picker); setVerMenu(false); }}>
+            <span className="msgpl">{tpl ? `${tpl.program_name} · ${vName(tpl.label_id)} · ${lang}` : "Choose a message"}{tpl && !rolling && ver ? ` · ${monthLabel(ver.period)}` : ""}</span>
+            <span className="msgps">{pillState(curRow)}</span><span aria-hidden="true">▾</span>
+          </button>
+          {rolling && ver && (
+            <button type="button" className="msgpill msgvp" aria-haspopup="menu" aria-expanded={verMenu} onClick={() => { setVerMenu(!verMenu); setPicker(false); }}>
+              v{ver.version} · {ver.id === tpl?.active_version ? "Active" : ver.status === "approved" ? "Approved" : "Draft"} <span aria-hidden="true">▾</span>
+            </button>
+          )}
+        </div>
       </div>
-      {msg && <div className="sub" role="status">{msg}</div>}
-      {converted > 0 && dirty.length > 0 && <div className="sub" role="note">{converted === 1 ? "One message was" : `${converted} messages were`} updated to the current tag names. Save to keep the change.</div>}
-      <div className="msgg">
-        <nav className="msgl" aria-label="Messages">
-          <label className="msgpk"><span className="sub">Message</span>
-            <select value={sel} onChange={(e) => setSel(e.target.value)}>
-              {groups.map(([p, l]) => <optgroup key={p} label={p}>{l.map((i) => <option key={i.key} value={i.key}>{vName(i.label)} · {i.language} — {status(i)}</option>)}</optgroup>)}
-            </select>
-          </label>
-          <div className="msgls">
-            {groups.map(([p, l]) => (
-              <div key={p} className="msggp">
-                <div className="msggh">{p}</div>
-                {l.map((i) => (
-                  <button key={i.key} type="button" className={`msgit${i.key === sel ? " on" : ""}`} aria-current={i.key === sel ? "true" : undefined} onClick={() => setSel(i.key)}>
-                    <span>{vName(i.label)} · {i.language}</span><span className="msgst">{status(i)}{drafts[i.key] !== undefined && drafts[i.key] !== i.body ? " · edited" : ""}</span>
-                  </button>
-                ))}
+      <div className="sub msgsl">{subline}{needs ? ` · ${needs} ${needs === 1 ? "message has" : "messages have"} a draft` : ""}</div>
+      {note && <div className="sub msgnote" role="status">{note}</div>}
+
+      {(picker || verMenu) && <div className="msgmk" onClick={() => { setPicker(false); setVerMenu(false); }} />}
+      {picker && (
+        <div className="msgpk" role="dialog" aria-label="Choose a message">
+          <input type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search messages" />
+          <div className="msgtabs" role="tablist">
+            {([["all", "All"], ["draft", `Needs approval · ${needs}`], ["approved", "Approved"]] as const).map(([k, t]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{t}</button>
+            ))}
+          </div>
+          <div className="msgrows">
+            {groups.map((g) => (
+              <div key={g}>
+                <div className="msggh">{g}</div>
+                {shown.filter((r) => r.group === g).map((r) => {
+                  const on = curRow?.key === r.key;
+                  return (
+                    <button key={r.key} type="button" className={`msgrow${on ? " on" : ""}`} aria-current={on ? "true" : undefined} onClick={() => { pickRow(r); setPicker(false); setConfirm(false); }}>
+                      <span>{r.label}{r.lang ? <span className="sub"> · {r.lang}</span> : null}</span>
+                      <span className="msgst">{r.draft ? <Ic n="clock" /> : null}{r.state}{on ? <Ic n="check" /> : null}</span>
+                    </button>
+                  );
+                })}
               </div>
             ))}
-            {!items.length && <div className="sub">No messages yet.</div>}
+            {!shown.length && <div className="sub msgempty">Nothing here.</div>}
           </div>
           {adding ? (
             <div className="msgadd">
               <label>Program<select value={adding.program} onChange={(e) => setAdding({ ...adding, program: e.target.value, label: "" })}><option value="">Choose…</option>{programs.map((p) => <option key={p}>{p}</option>)}</select></label>
               <label>Variant<select value={adding.label} onChange={(e) => setAdding({ ...adding, label: e.target.value })}><option value="">Whole program</option>{variants.filter((v) => programKey(v.program_name) === adding.program).map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
-              <label>Language<select value={adding.language} onChange={(e) => setAdding({ ...adding, language: e.target.value })}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select></label>
-              <div className="acts"><button type="button" className="sm" disabled={!adding.program} onClick={add}>Add</button><button type="button" className="sm o" onClick={() => setAdding(null)}>Cancel</button></div>
+              <label>Language<select value={adding.language} onChange={(e) => setAdding({ ...adding, language: e.target.value })}>{LANGS.map((x) => <option key={x}>{x}</option>)}</select></label>
+              <label>Versions<select value={adding.versioning} onChange={(e) => setAdding({ ...adding, versioning: e.target.value as Versioning })}><option value="rolling">Rolling: one message, new versions over time</option><option value="monthly">Monthly: one message per month</option></select></label>
+              {adding.versioning === "monthly" && <label>First month<input type="month" value={adding.period} onChange={(e) => setAdding({ ...adding, period: e.target.value })} /></label>}
+              <div className="msgaddb"><button type="button" disabled={!adding.program || busy} onClick={create}>Create</button><button type="button" className="o" onClick={() => setAdding(null)}>Cancel</button></div>
             </div>
-          ) : <button type="button" className="sm o msgnew" onClick={() => setAdding({ program: cur?.program ?? "", label: "", language: "Malayalam" })}>+ Add variant</button>}
-        </nav>
+          ) : (
+            <div className="msgpkf">
+              {tpl && !rolling && <button type="button" className="o" onClick={newMonth}>+ New month for {tpl.program_name} · {lang}</button>}
+              <button type="button" className="o" onClick={() => setAdding({ program: tpl?.program_name ?? "", label: "", language: "Malayalam", versioning: "rolling", period: nextPeriod([]) })}>+ New message</button>
+            </div>
+          )}
+        </div>
+      )}
+      {verMenu && tpl && (
+        <div className="msgvm" role="menu" aria-label="Versions">
+          {versOf(tpl.id).map((v) => (
+            <div key={v.id} className={`msgvr${v.id === ver?.id ? " on" : ""}`}>
+              <button type="button" role="menuitem" onClick={() => { setSel({ tpl: tpl.id, ver: v.id }); setVerMenu(false); setConfirm(false); }}>
+                <b>v{v.version}</b><span className="sub">{v.id === tpl.active_version ? "Active" : v.status === "approved" ? `approved · ${day(v.approved_at)}` : "draft"}</span>
+              </button>
+              {v.status === "approved" && v.id !== tpl.active_version && <button type="button" className="lk2 msgma" disabled={busy} onClick={() => { setVerMenu(false); void makeActiveV(v); }}>Make active</button>}
+            </div>
+          ))}
+        </div>
+      )}
 
-        {cur ? (
-          <>
-            <section className="msgc" aria-label="Editor">
-              <div className="msgch"><b>{cur.program}</b><span className="sub">{vName(cur.label)} · {cur.language}</span></div>
-              <Editor body={body} lang={cur.language} samples={samples} onChange={(b) => setDrafts((d) => ({ ...d, [cur.key]: b }))} />
-              <div className="sub msghint">Paste the message with each detail between # marks (for example #January#): it becomes a tag. Or select text and choose “Make this a tag”.</div>
-              <div className="sub msgiu">Tags in use: {tagsInUse(body).length ? tagsInUse(body).map((t) => <span key={t} className={`mtag${TAGS[t] ? "" : " bad"}`}>{TAGS[t]?.label ?? `{${t}}`}</span>) : "none"}</div>
-              {probs.length > 0 && <ul className="msgpb" role="alert">{probs.map((p) => <li key={p}>{p}</li>)}</ul>}
-              {cur.by && <div className="sub">Last saved by {cur.by}{cur.at ? ` · ${new Date(cur.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}</div>}
-            </section>
-            <section className="msgp" aria-label="Preview">
-              <label className="msgsm"><span className="sub">Using</span>
-                <select value={sampleId || (reqs[0]?.id ?? "builtin")} onChange={(e) => setSampleId(e.target.value)}>
-                  {reqs.map((r) => <option key={r.id} value={r.id}>{sampleLabel(messageContext(r))}</option>)}
-                  <option value="builtin">{sampleLabel(SAMPLE)} (sample)</option>
-                </select>
-              </label>
-              <div className="msgpv" lang={cur.language === "Malayalam" ? "ml" : undefined}>
-                {filled && filled.lines.map((l, i) => (
-                  <div key={i} className="msgln">{l.length ? l.map((s, j) => ("t" in s ? <span key={j}>{s.t}</span> : <span key={j} className={s.missing ? "msggap" : "msgval"} title={s.missing ? `${s.label}: no value yet` : s.label}>{s.value}</span>)) : "\u00a0"}</div>
-                ))}
-              </div>
-              {filled && !filled.ready && <div className="sub">Not shown on requests until every tag has a value. Empty here: {[...new Set(filled.missing)].join(", ")}.</div>}
-            </section>
-          </>
-        ) : <section className="msgc"><div className="sub">Choose a message, or add a variant.</div></section>}
-      </div>
-    </SetPage>
+      {ver ? (
+        <div className="msgbody">
+          <section className="card msgcard" aria-label="Editor">
+            <MessageEditor key={ver.id} body={body} lang={lang} samples={samples} readOnly={readOnly}
+              onChange={(b) => setDrafts((d) => ({ ...d, [ver.id]: b }))}
+              onLocked={() => setNote(rolling ? "Approved versions can't be edited. Start a new version to change the text." : "Approved messages can't be edited. Unapprove it to change the text.")} />
+            <div className="sub msgchk">
+              <span>{unknown ? <><Ic n="clock" />{unknown} {unknown === 1 ? "marker still needs" : "markers still need"} a tag</> : "All tags recognised"}</span>
+              <span>{missing.length ? `Missing for this request: ${missing.join(", ")}` : "Complete for this request"}</span>
+            </div>
+          </section>
+          <section className="card msgcard" aria-label="Preview">
+            <div className="msgsm">
+              <select aria-label="Sample request" value={sample || (reqs[0]?.id ?? "builtin")} onChange={(e) => setSample(e.target.value)}>
+                {reqs.map((r) => { const c = messageContext(r); return <option key={r.id} value={r.id}>{c.centre || "Request"} · {dateRange(c.start, c.end, "English")}</option>; })}
+                <option value="builtin">Sample: {SAMPLE.centre} · {dateRange(SAMPLE.start, SAMPLE.end, "English")}</option>
+                <option value="noml">Sample without a Malayalam centre name</option>
+              </select>
+              <span className="sub">{lang}</span>
+            </div>
+            <WaPreview lines={filled.lines} title={(lang === "Malayalam" ? ctx.centreMl : ctx.centre) || ctx.centre || "Centre"} lang={lang} />
+          </section>
+        </div>
+      ) : <div className="card"><div className="sub">No version yet.</div></div>}
+
+      {ver && (
+        <div className="msgact">
+          <span className="sub">{status}</span>
+          <div className="msgab">
+            {confirm ? (
+              rolling && tpl?.active_version ? <>
+                <button type="button" disabled={busy} onClick={() => void doApprove(true)}>Approve and make active</button>
+                <button type="button" className="o" disabled={busy} onClick={() => void doApprove(false)}>Approve only</button>
+                <button type="button" className="o" onClick={() => setConfirm(false)}>Cancel</button>
+              </> : <>
+                <button type="button" disabled={busy} onClick={() => void doApprove(true)}>Approve</button>
+                <button type="button" className="o" onClick={() => setConfirm(false)}>Cancel</button>
+              </>
+            ) : ver.status === "draft" ? <>
+              <button type="button" className="o" disabled={busy || !dirty} onClick={() => void save()}>Save draft</button>
+              <button type="button" disabled={busy || unknown > 0} title={unknown ? "Give every marker a tag first" : undefined} onClick={() => setConfirm(true)}>Approve</button>
+            </> : rolling ? <>
+              <button type="button" disabled={busy} onClick={() => void newVersion()}>New version</button>
+              <button type="button" className="o" disabled={busy} onClick={() => void unapprove()}>Unapprove</button>
+            </> : <button type="button" className="o" disabled={busy} onClick={() => void unapprove()}>Unapprove</button>}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

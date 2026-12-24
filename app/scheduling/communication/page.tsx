@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { isoAddDays } from "@/lib/scheduling";
-import { fillMessage, messageContext, resolveTemplate, type MsgRequest, type Template, type Variant } from "@/lib/messageTags";
+import { fillMessage, messageContext, type MsgRequest, type Variant } from "@/lib/messageTags";
+import { periodOf, variantOf, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { baseName } from "../RequestPanel";
@@ -21,7 +22,7 @@ type City = { name: string; med_name: string | null; med_phone: string | null; p
 type Row = {
   id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string; creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null;
-  creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; message_delivered_at: string | null; creative_assignee: string | null;
+  creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; message_delivered_at: string | null; creative_assignee: string | null; message_version_id?: string | null; message_detached?: boolean | null;
   cities: City | null; venues: { name: string; name_ml: string | null; address: string | null; address_ml: string | null; pincode?: string | null; google_maps_url?: string | null } | null;
 };
 type Tpl = { program: string; language: string; body: string };
@@ -145,7 +146,8 @@ export default function CommunicationPage() {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
   const [rows, setRows] = useState<Row[]>([]);
-  const [tpls, setTpls] = useState<Template[]>([]);
+  const [tpls, setTpls] = useState<MsgTemplate[]>([]);
+  const [mvers, setMvers] = useState<MsgVersion[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
   const [series, setSeries] = useState<Series[]>([]);
   const [cities, setCities] = useState<CityRow[]>([]);
@@ -165,9 +167,9 @@ export default function CommunicationPage() {
     await supabase.rpc("spawn_central_creatives");
     const [r, t, sr, c, mt] = await Promise.all([
       supabase.from("requests")
-        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, cities(name, name_ml, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
+        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, message_version_id, message_detached, cities(name, name_ml, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
         .in("status", ["Awaiting Web Update", "Web updated", "Central", "Cancelled", "Postponed"]).order("start_date", { ascending: true }).limit(1500),
-      supabase.from("message_templates").select("program_name, label_id, language, body, active").eq("active", true),
+      supabase.from("message_templates").select("id, program_name, label_id, language, versioning, active_version, active").eq("active", true),
       supabase.from("central_series").select("id, title, program, note, send_to, send_phone, last_month").eq("active", true).order("title"),
       supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name").limit(500),
       supabase.from("plan_labels").select("id, program_name, days, language, label").not("program_name", "is", null),
@@ -176,7 +178,11 @@ export default function CommunicationPage() {
     if (e) setErr(e.message);
     setRows(((r.data ?? []) as unknown as Row[]).filter((x) => x.details?.kind !== "custom" && (isCentral(x) || COMM.includes(baseName(x.program_name)))));
     // One store of messages (Settings, Messages): per program, variant and language.
-    setTpls((t.data ?? []) as Template[]);
+    const ts = (t.data ?? []) as MsgTemplate[];
+    setTpls(ts);
+    // Only approved versions are ever used.
+    const mv = ts.length ? await supabase.from("message_versions").select("id, template_id, version, period, body, status").in("template_id", ts.map((x) => x.id)).eq("status", "approved") : { data: [] };
+    setMvers((mv.data ?? []) as MsgVersion[]);
     setVariants((mt.data ?? []) as Variant[]);
     setSeries((sr.data ?? []) as Series[]);
     setCities((c.data ?? []) as CityRow[]);
@@ -187,9 +193,14 @@ export default function CommunicationPage() {
   const today = todayIso();
   const cur = today.slice(0, 7);
   const tplOf = useCallback((r: Row): Tpl | undefined => {
-    const t = resolveTemplate(r, r.language || "English", tpls, variants);
-    return t ? { program: baseName(r.program_name), language: r.language || "English", body: t.body } : undefined;
-  }, [tpls, variants]);
+    // The approved text this request uses: rolling, its own attached version (else the active one); monthly, the program's month.
+    const t = variantOf(r, r.language || "English", tpls, variants);
+    if (!t || r.message_detached) return undefined;
+    const v = t.versioning === "monthly"
+      ? mvers.find((x) => x.template_id === t.id && x.period === periodOf(r.start_date))
+      : mvers.find((x) => x.id === r.message_version_id) ?? mvers.find((x) => x.id === t.active_version);
+    return v ? { program: baseName(r.program_name), language: r.language || "English", body: v.body } : undefined;
+  }, [tpls, mvers, variants]);
   const lists = useMemo(() => {
     const upcoming = (r: Row) => (r.end_date ?? r.start_date ?? today) >= today;
     const live = rows.filter((r) => r.status !== "Cancelled" && r.status !== "Postponed");

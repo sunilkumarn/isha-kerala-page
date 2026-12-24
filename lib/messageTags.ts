@@ -135,20 +135,6 @@ export function slotLength(text: string): number | null {
   return len;
 }
 
-/** The Sunday within the program's dates (more than one day): ഞായർ (ജനുവരി 24) / Sunday (24 January). */
-export function sundayIn(start: string | null, end: string | null, lang: Lang): string {
-  if (!start || !end || end <= start) return "";
-  for (let i = 0; i < dayCount(start, end); i++) {
-    const t = Date.parse(start) + i * 864e5;
-    const d = new Date(t);
-    if (d.getUTCDay() === 0) {
-      const M = monthName(d.getUTCMonth() + 1, lang), n = d.getUTCDate();
-      return lang === "Malayalam" ? `ഞായർ (${M} ${n})` : `Sunday (${n} ${M})`;
-    }
-  }
-  return "";
-}
-
 const stripUrl = (u: string) => u.trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 /** The venue in the message's language: its name and address (the address alone when it already starts with the name). */
@@ -162,6 +148,7 @@ export type TagType = {
   render: (ctx: MsgCtx, lang: Lang, param?: string) => string;
   params?: (text: string) => (string | undefined)[]; // the parameter choices to try when a pasted text is recognised
   optional?: boolean;                              // new tags of this type hide their line when empty
+  marker?: boolean;                                // shows nothing; changes how its line behaves (Optional line)
 };
 
 /** Every tag type. A new type is one entry here. */
@@ -171,24 +158,24 @@ export const TAGS: Record<string, TagType> = {
   dates: { label: "Dates", render: (c, l, p) => dateRange(c.start, c.end, l, p === "range" ? "range" : "words"), params: () => ["range", undefined] },
   duration: { label: "Duration in words", render: (c, l) => (c.start ? durationWords(dayCount(c.start, c.end && c.end >= c.start ? c.end : c.start), l) : "") },
   times: { label: "Time slots", render: (c, l, p) => timeSlots(c, l, p ? Number(p) : undefined), params: (t) => { const n = slotLength(t); return n ? [String(n), undefined] : [undefined]; } },
-  sunday: { label: "Sunday in the dates", render: (c, l) => sundayIn(c.start, c.end, l), optional: true },
-  address: { label: "Venue address", render: (c, l) => (l === "Malayalam" ? c.addressMl : c.address) },
+  address: { label: "Venue address", render: (c, l) => venueLine(c, l) },
   link: { label: "Link", render: (c) => (c.link ? stripUrl(c.link) : "") },
   contacts: { label: "Contacts", render: (c) => c.contacts.filter(Boolean).join(", ") },
-  venue: { label: "Venue", render: (c, l) => venueLine(c, l) },
   map: { label: "Map link", render: (c) => c.map },
   program: { label: "Program", render: (c) => c.program },
   language: { label: "Program language", render: (c) => c.language },
   days: { label: "Number of days", render: (c) => (c.start ? String(dayCount(c.start, c.end && c.end >= c.start ? c.end : c.start)) : "") },
   pincode: { label: "Pincode", render: (c) => c.pincode },
   fee: { label: "Fee", render: (c) => c.fee },
+  // Marks its line: the whole line disappears when any other tag on it has no value. It shows nothing itself.
+  optional: { label: "Optional line", render: () => "", marker: true },
 };
-/** The types offered when making a tag. */
-export const TAG_CHOICES = Object.entries(TAGS).map(([k, t]) => ({ type: k, label: t.label }));
+/** The types offered in Insert tag and Make this a tag. The other types stay readable in earlier messages. */
+export const TAG_CHOICES = ["month", "centre_name", "dates", "duration", "times", "address", "map", "link", "contacts", "optional"].map((k) => ({ type: k, label: TAGS[k].label }));
 
 /** Placeholder names of the earlier templates, read as today's tags. "" = a placeholder that never had a value: left out. */
 export const ALIASES: Record<string, string> = {
-  centre: "centre_name", date: "dates", date_range: "dates", daterange: "dates", contact: "contacts", url: "link", time: "times", programs: "", schedule: "",
+  centre: "centre_name", venue: "address", date: "dates", date_range: "dates", daterange: "dates", contact: "contacts", url: "link", time: "times", programs: "", schedule: "",
 };
 
 export type Token = { type: string; param?: string; optional: boolean; raw: string; text?: string };
@@ -229,17 +216,21 @@ export function fillMessage(body: string, ctx: MsgCtx, language: string, gap = "
   const lines: Seg[][] = [];
   for (const line of normalizeBody(body).replace(/\r\n/g, "\n").split("\n")) {
     const segs: Seg[] = [];
+    const ps = pieces(line);
+    const optLine = ps.some((p) => "tok" in p && TAGS[p.tok.type]?.marker);
     let drop = false;
-    for (const p of pieces(line)) {
+    const lineMissing: string[] = [];
+    for (const p of ps) {
       if ("t" in p) { segs.push({ t: p.t }); continue; }
       const def = TAGS[p.tok.type];
+      if (def?.marker) continue;
       const value = def ? def.render(ctx, lang, p.tok.param).trim() : "";
-      if (!value && p.tok.optional) { drop = true; break; }
+      if (!value && def && (p.tok.optional || optLine)) { drop = true; break; }
       const empty = !value;
-      if (empty) missing.push(def ? def.label : p.tok.type === "unknown" ? `Unknown tag: ${p.tok.text}` : `Unknown tag: ${p.tok.type}`);
-      segs.push({ tag: p.tok.type, label: def?.label ?? "Unknown tag", value: empty ? gap : value, missing: empty, optional: p.tok.optional });
+      if (empty) lineMissing.push(def ? def.label : p.tok.type === "unknown" ? `Unknown tag: ${p.tok.text}` : `Unknown tag: ${p.tok.type}`);
+      segs.push({ tag: p.tok.type, label: def?.label ?? "Unknown tag", value: empty ? gap : value, missing: empty, optional: p.tok.optional || optLine });
     }
-    if (!drop) lines.push(segs);
+    if (!drop) { lines.push(segs); missing.push(...lineMissing); }
   }
   const text = lines.map((l) => l.map((s) => ("t" in s ? s.t : s.value)).join("")).join("\n");
   return { text, ready: missing.length === 0, missing, lines };
@@ -266,12 +257,15 @@ const HAS_MONTH = new RegExp(`(${[...MONTHS.English, ...MONTHS.Malayalam].join("
 /** When no sample request has this value: the type its shape says (a month, a date range, numbers, a link, times, days). */
 function guess(text: string): string | null {
   const t = text.trim();
+  // only when the whole marked text has that shape; anything with other words in it stays an unknown chip
+  const slot = "(?:(?:രാവിലെ|ഉച്ചയ്ക്ക്|വൈകിട്ട്|രാത്രി|morning|evening)\\s*)?\\d{1,2}[.:]\\d{2}(?:\\s*[ap]m)?(?:\\s*[–-]\\s*(?:(?:രാവിലെ|ഉച്ചയ്ക്ക്|വൈകിട്ട്|രാത്രി)\\s*)?\\d{1,2}[.:]\\d{2}(?:\\s*[ap]m)?)?";
+  const M = `(?:${[...MONTHS.English, ...MONTHS.Malayalam].join("|")})`;
   if (ANY_MONTH.test(t)) return tokenOf("month");
-  if (/(\d{1,2}[.:]\d{2})/.test(t) && (t.includes(OR) || /രാവിലെ|വൈകിട്ട്|\b[ap]m\b/i.test(t))) { const n = slotLength(t); return tokenOf("times", n ? String(n) : undefined); }
-  if (HAS_MONTH.test(t) && /\d/.test(t)) return tokenOf("dates", / to |മുതൽ/.test(t) ? undefined : "range");
+  if (new RegExp(`^${slot}(?:\\s*-or-\\s*${slot})*$`, "i").test(t)) { const n = slotLength(t); return tokenOf("times", n ? String(n) : undefined); }
+  if (new RegExp(`^(?:[\\d\\s,–-]|${M}|to|മുതൽ|വരെ)+$`, "i").test(t) && HAS_MONTH.test(t) && /\d/.test(t)) return tokenOf("dates", / to |മുതൽ/.test(t) ? undefined : "range");
   if (/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(t)) return tokenOf("link");
   if (/^[+\d][\d\s,/-]{8,}$/.test(t)) return tokenOf("contacts");
-  if (/ദിവസം$|\bdays?$/i.test(t)) return tokenOf("duration");
+  if (/^\S+\s+(ദിവസം|days?)$/i.test(t)) return tokenOf("duration");
   return null;
 }
 
