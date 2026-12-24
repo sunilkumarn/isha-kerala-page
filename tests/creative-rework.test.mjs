@@ -41,3 +41,13 @@ test("Creatives: Request changes shows for a delivered creative (the Approved st
   assert.match(cr, /\{c\.after_delivery \? " after delivery" : ""\}/);
   assert.match(cr, /Previous version\{c\.delivered_at \?/);
 });
+
+test("sql/183: the same change, rebuilt with the live argument list (defaults kept), so it cannot fail on the defaults", () => {
+  const q = src("sql/183_creative_rework_after_delivery.sql");
+  assert.match(q, /pg_get_function_arguments\(p\.oid\) as args/);
+  assert.match(q, /execute format\('create or replace function public\.creative_action\(%s\) returns void language plpgsql security definer set search_path = public as %L',\s+f\.args, v_body\);/);
+  // the body is 182's, unchanged
+  const body = (t) => t.slice(t.indexOf("declare r requests%rowtype;"), t.indexOf("raise exception 'Unknown action';"));
+  assert.equal(body(q).replace(/\r\n/g, "\n"), body(sql).replace(/\r\n/g, "\n"));
+  assert.match(q, /Do NOT run 182; run this one\./);
+});
