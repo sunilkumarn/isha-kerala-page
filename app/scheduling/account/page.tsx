@@ -40,7 +40,7 @@ export default function AccountPage() {
 
   if (!me) return null;
   return (
-    <SetPage title="Change password" sub={`Signed in as ${me.full_name ? me.full_name + " · " : ""}${me.email}`}>
+    <SetPage back title="Change password" sub={`Signed in as ${me.full_name ? me.full_name + " · " : ""}${me.email}`}>
       <form className="card" onSubmit={save} style={{ maxWidth: 480 }}>
         <div className="f" style={{ gridTemplateColumns: "1fr" }}>
           <div><label htmlFor="pw_c">Current password</label><input id="pw_c" type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} required /></div>

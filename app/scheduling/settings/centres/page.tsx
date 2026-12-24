@@ -10,10 +10,10 @@ import { Ic } from "../../Icons";
 import { CallBtns, namesOf, persons } from "../../Contact";
 import { invalidate } from "@/lib/refcache";
 
-type Row = { city_id: string; tier: number | null; group_email: string | null; active: boolean; district: string | null; cities: { name: string } | null };
+type Row = { city_id: string; tier: number | null; group_email: string | null; active: boolean; district: string | null; cities: { name: string; short_name?: string | null; name_ml?: string | null } | null };
 type Person = { id: string; city_id: string; kind: string; name: string | null; phone: string | null };
 type Over = { scope: string; name: string };
-type Form = { id: string | null; name: string; district: string; email: string; coord: string; phone: string; med: string; medPh: string; pot: string; potPh: string; tier: string };
+type Form = { id: string | null; name: string; district: string; email: string; coord: string; phone: string; med: string; medPh: string; pot: string; potPh: string; tier: string; short: string; short0: string; ml: string; ml0: string };
 
 const KINDS: [string, string, string][] = [["coordinator", "coord", "phone"], ["meditators", "med", "medPh"], ["potential_meditators", "pot", "potPh"]];
 const slugOf = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -31,7 +31,8 @@ export default function CentresPage() {
   const load = useCallback(async () => {
     invalidate("fee-ctx", "cities");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
     const [c, p, o] = await Promise.all([
-      supabase.from("centre_settings").select("city_id, tier, group_email, active, district, cities(name)"),
+      // The optional short name (SQL 172); before it exists, names only.
+      supabase.from("centre_settings").select("city_id, tier, group_email, active, district, cities(name, short_name, name_ml)").then(async (x) => (x.error ? await supabase.from("centre_settings").select("city_id, tier, group_email, active, district, cities(name, short_name)") : x)).then(async (x) => (x.error ? await supabase.from("centre_settings").select("city_id, tier, group_email, active, district, cities(name)") : x)),
       supabase.from("centre_people").select("id, city_id, kind, name, phone").order("id"),
       supabase.from("fee_overrides").select("scope, name"),
     ]);
@@ -68,7 +69,7 @@ export default function CentresPage() {
 
   const edit = (r: Row) => {
     const c = ppl(r.city_id, "coordinator"), m = ppl(r.city_id, "meditators"), p = ppl(r.city_id, "potential_meditators");
-    setForm({ id: r.city_id, name: r.cities?.name ?? "", district: r.district ?? "", email: r.group_email ?? "", coord: c.name, phone: c.phone, med: m.name, medPh: m.phone, pot: p.name, potPh: p.phone, tier: r.tier ? String(r.tier) : "" });
+    setForm({ id: r.city_id, name: r.cities?.name ?? "", district: r.district ?? "", email: r.group_email ?? "", coord: c.name, phone: c.phone, med: m.name, medPh: m.phone, pot: p.name, potPh: p.phone, tier: r.tier ? String(r.tier) : "", ml: r.cities?.name_ml ?? "", ml0: r.cities?.name_ml ?? "", short: r.cities?.short_name ?? "", short0: r.cities?.short_name ?? "" });
     window.scrollTo(0, 0);
   };
 
@@ -81,7 +82,18 @@ export default function CentresPage() {
       id = (data as { id: string }).id;
       const ins = await supabase.from("centre_settings").insert({ city_id: id, tier: form.tier ? Number(form.tier) : 3, group_email: form.email || null, district: form.district || null });
       if (ins.error) return setMsg(ins.error.message);
-    } else {
+    }
+    // Short name: written only when it changed; empty means none (the full name is shown).
+    // Name in Malayalam (SQL 177), for Malayalam announcement messages: written only when it changed.
+    if (form.ml.trim() !== form.ml0.trim()) {
+      const ml = await supabase.from("cities").update({ name_ml: form.ml.trim() || null }).eq("id", id);
+      if (ml.error) return setMsg(ml.error.message);
+    }
+    if (form.short.trim() !== form.short0.trim()) {
+      const sn = await supabase.from("cities").update({ short_name: form.short.trim() || null }).eq("id", id);
+      if (sn.error) return setMsg(sn.error.message);
+    }
+    if (form.id) {
       const up = await supabase.from("centre_settings").update({ tier: form.tier ? Number(form.tier) : null, group_email: form.email || null, district: form.district || null }).eq("city_id", id);
       if (up.error) return setMsg(up.error.message);
     }
@@ -159,6 +171,8 @@ export default function CentresPage() {
           <h2>{form.id ? `Edit ${form.name}` : "Add a centre"}</h2>
           <div className="f">
             {form.id ? null : field("name", "Centre name")}
+            {field("short", "Short name (optional, for the Ishanga Calendar)", { max: 24 })}
+            {field("ml", "Name in Malayalam (for Malayalam messages)", { max: 60 })}
             <div><label htmlFor="c_district">District</label>
               <select id="c_district" value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })}>
                 <option value="">Other</option>{DORDER.map((d) => <option key={d}>{d}</option>)}
@@ -181,7 +195,7 @@ export default function CentresPage() {
       <div className="cq">
         <input id="cq" type="search" aria-label="Search centres" placeholder="Search centre, district, email or coordinator" value={q} onChange={(e) => setQ(e.target.value)} />
         {q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear filters</a> : null}
-        {ed && !form && <button onClick={() => setForm({ id: null, name: "", district: "", email: "", coord: "", phone: "", med: "", medPh: "", pot: "", potPh: "", tier: "3" })}>Add centre</button>}
+        {ed && !form && <button onClick={() => setForm({ id: null, name: "", district: "", email: "", coord: "", phone: "", med: "", medPh: "", pot: "", potPh: "", tier: "3", short: "", short0: "", ml: "", ml0: "" })}>Add centre</button>}
       </div>
       {msg && <div className="sub" role="status">{msg}</div>}
       {groups.length === 0 ? <div className="card"><div className="sub">No centres match.</div></div> : groups.map(([d, list]) => (

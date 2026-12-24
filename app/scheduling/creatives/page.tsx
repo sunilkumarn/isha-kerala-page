@@ -3,18 +3,20 @@
 import Link from "next/link";
 import { Who } from "../whoName";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
-import { cancelNoticeOf, centreLabel, creativeCentre, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
+import { dateLabel, creativeReworking, liveCreativeLinks, cancelNoticeOf, centreLabel, creativeCentre, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+import { useNavBadges } from "../NavBadges";
 import { Ic } from "../Icons";
 import { DetailBack, useDetailScreen } from "../useDetailScreen";
 import { HeadTop } from "../headBits";
 import RequestPanel, { baseName } from "../RequestPanel";
 
 type Link = { name: string; url: string; by?: string; added?: string };
-type Change = { by: string; note: string; at: string; done: boolean };
+type Change = { by: string; note: string; at: string; done: boolean; after_delivery?: boolean; delivered_at?: string | null; previous_links?: Link[] };
 type Row = {
   id: string; city_id: string; venue_id: string | null; venues: { name: string; address: string | null; pincode?: string | null; google_maps_url?: string | null; name_ml: string | null; address_ml: string | null; ml_source: string | null } | null; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string;
@@ -70,10 +72,8 @@ function sinceText(r: Row) {
 const openChanges = (r: Row) => (r.creative_changes ?? []).filter((x) => !x.done);
 
 function Tile({ r }: { r: Row }) {
-  if (!r.start_date) return <div className="tile"><b>TBD</b><div className="d">–</div><div className="w">&nbsp;</div></div>;
-  const e = r.end_date ?? r.start_date, a = ymd(r.start_date), b = ymd(e), same = r.start_date === e;
-  const mm = a[1] === b[1] ? MON[a[1] - 1] : `${b[2]} ${MON[b[1] - 1]}`;
-  return <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
+  const l = dateLabel(r.start_date, r.end_date);   // the one date label (lib/scheduling): one day is one date, never "3–3"
+  return <div className="tile">{l.head && <b>{l.head}</b>}<div className={`d${l.cross ? " x" : ""}`}>{l.day}</div><div className="w">{l.wday || "\u00a0"}</div></div>;
 }
 
 
@@ -139,7 +139,7 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
   );
 }
 
-export default function CreativesPage() {
+function CreativesInner() {
   const me = useMe();
   const coord = !!me?.roles.some((r) => r === "creative_coordinator" || r === "admin");
   const vol = !coord && !!me?.roles.includes("creative_volunteer");
@@ -177,8 +177,9 @@ export default function CreativesPage() {
     return () => window.removeEventListener("resize", f);
   }, []);
   const PAGE = wide ? 8 : 20;
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
+  // The stage tabs are the menu's sub-bar (lib/navTree): the address says which one is open (?t=<stage>; none = Dashboard).
+  const sp = useSearchParams();
+  const tParam = sp.get("t") ?? "";   // the start of the area's sub-bar row when it has one
 
   const load = useCallback(async () => {
     await supabase.rpc("spawn_central_creatives");   // a repeating central creative gets this month's request the first time the page opens
@@ -206,6 +207,7 @@ export default function CreativesPage() {
     const end = r.end_date ?? r.start_date ?? today;
     if (k === "cx") return r.creative_state !== null || (r.creative_links ?? []).length > 0;
     if (k === "ready") return end >= isoAddDays(today, -30);
+    if (creativeReworking(r)) return true;   // sent back after delivery: its maker still has to finish it, even when the program is over
     return end >= today;
   }), [rows, today]);
   const counts = useMemo(() => {
@@ -280,11 +282,11 @@ export default function CreativesPage() {
     try {
       const u = new URLSearchParams(window.location.search);
       const put = (k: string, v: string) => { if (v) u.set(k, v); else u.delete(k); };
-      put("q", q); put("c", centreF); put("f", fp.join("|")); put("s", sortBy === "new" ? "new" : ""); put("k", kindF === "all" ? "" : kindF); put("t", filter === "all" ? "" : filter);
+      put("q", q); put("c", centreF); put("f", fp.join("|")); put("s", sortBy === "new" ? "new" : ""); put("k", kindF === "all" ? "" : kindF); put("t", coord && view === "dash" ? "" : filter === "all" ? (coord ? "all" : "") : filter);
       const qs = u.toString();
       window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`);
     } catch { /* the address is only a convenience */ }
-  }, [urlReady, q, centreF, fp, sortBy, kindF, filter]);
+  }, [urlReady, q, centreF, fp, sortBy, kindF, filter, view, coord]);
   // The wide layout is switched on the page root, as the Requests page does.
   useEffect(() => {
     const el = document.querySelector(".sch");
@@ -360,15 +362,13 @@ export default function CreativesPage() {
   }, [want, loading, rows]);
   const goList = (f: "all" | Key) => { setFilter(f); setView("list"); };
 
-  useEffect(() => { if (coord) setView("dash"); }, [coord]);
-  const tabBar = (
-    <div className="inr" role="tablist">
-      <button className={`tb${view === "dash" ? " on" : ""}`} role="tab" aria-selected={view === "dash"} onClick={() => setView("dash")}><Ic n="chart" />Dashboard</button>
-      {(KEYS.map((k) => [k, LABEL[k], counts[k]]) as [string, string, number][]).map(([k, label, n]) => (
-        <button key={k} className={`tb${view === "list" && filter === k ? " on" : ""}`} role="tab" aria-selected={view === "list" && filter === k} onClick={() => { setFilter(k as "all" | Key); setView("list"); }}>{label}{n ? <i>{n}</i> : null}</button>
-      ))}
-    </div>
-  );
+  useEffect(() => {
+    if (!coord) return;
+    if ((KEYS as string[]).includes(tParam)) { setFilter(tParam as Key); setView("list"); }
+    else if (tParam === "all") { setFilter("all"); setView("list"); }
+    else setView("dash");
+  }, [coord, tParam]);
+  useNavBadges(coord ? Object.fromEntries(KEYS.map((k) => [`/scheduling/creatives?t=${k}`, counts[k]])) : {});
 
   if (!coord && !vol && !canDeliver) return <div className="card"><p className="sub">The Creatives page is for the creative and communication teams.</p></div>;
 
@@ -426,8 +426,9 @@ export default function CreativesPage() {
     const k = keyOf(r);
     const d = r.details ?? {};
     const prog = baseName(r.program_name);
-    const links = r.creative_links ?? [];
-    const expired = isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today;
+    const links = liveCreativeLinks(r, today);
+    // a creative being reworked after delivery always takes new links; the expired ones are only under the note
+    const expired = isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today && !links.length && !creativeReworking(r);
     const editable = canWork(r) && k === "assigned";
     const viaComm = !isCustom(r) && COMM.includes(prog);
     const to = viaComm ? { name: "", phone: s(d.contact1) } : { name: s(d.creativeName), phone: s(d.creativePhone) };
@@ -435,7 +436,12 @@ export default function CreativesPage() {
     return (
       <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
         {notes.map((c, i) => (
-          <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"} · <Who email={c.by} /></b>{c.note}</div>
+          <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"}{c.after_delivery ? " after delivery" : ""} · <Who email={c.by} /></b>{c.note}
+            {/* sent back after delivery (sql/183): the previous delivered version, for reference; the new version gets fresh links */}
+            {c.after_delivery && (c.previous_links ?? []).length > 0 && (
+              <span className="sub chgprev">Previous version{c.delivered_at ? `, delivered ${new Date(c.delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}: {(c.previous_links ?? []).map((l, j) => <Fragment key={j}>{j ? ", " : ""}<a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></Fragment>)}</span>
+            )}
+          </div>
         ))}
         {k !== "make" && (
         <div className={editable ? "pn" : ""}>
@@ -621,8 +627,11 @@ export default function CreativesPage() {
 
   return (
     <>
-      {slot && coord && createPortal(tabBar, slot)}
       {loading && !rows.length ? <p className="sub">Loading…</p> : view === "dash" ? dash : listView}
     </>
   );
+}
+
+export default function CreativesPage() {
+  return <Suspense fallback={null}><CreativesInner /></Suspense>;
 }

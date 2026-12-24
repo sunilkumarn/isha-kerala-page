@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cached } from "@/lib/refcache";
 import { supabase } from "@/lib/supabase";
-import { contactTypeForProgram, contactTypeOf, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { CONTACT_COLS, contactGroupForProgram, contactRowOf, isCentreOnly, type ContactGroupSource, type ContactRow, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { loadContactSetups } from "./contactGroups";
 import { useMe } from "./MeContext";
+import { useCentreChoice } from "./CentreChoice";
 
 type City = { id: string; name: string };
 type InstRow = { id: string; city_id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
@@ -131,6 +133,10 @@ async function cachedList(key: string, read: () => PromiseLike<{ data: unknown; 
 export default function RequestForm({ initial, open = false }: { initial?: RequestRow; open?: boolean }) {
   // open = the public link: no login, the person types their own name and number, the data comes through open_form_data.
   const me = useMe();
+  const cco = isCentreOnly(me);   // a centre coordinator: hints say what happens, not which team does it
+  // A centre coordinator's request is for the centre chosen in the menu bar: no Centre choice on the form.
+  const { sel: pickedCentre } = useCentreChoice();
+  const fixedCentre = cco && !open;
   const router = useRouter();
   const staff = isStaff(me);
   const who = staff || open;   // name and contact are typed, not taken from a profile
@@ -214,7 +220,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const program = base && s.aud === "Private institution" && canPrivate ? privName : base;
   const chosen = programs.find((p) => p.name === program);
   // The inquiry numbers start as the saved number for this centre and program type (for example "Kollam - Satsang"), and can be changed for this request.
-  const [ctcs, setCtcs] = useState<{ id: string; name: string; phone: string | null; city_id: string; place: string | null }[]>([]);
+  const [ctcs, setCtcs] = useState<ContactRow[]>([]);
+  // Each program's contact row, read on its own so the public form (whose program list has fixed columns) has it too.
+  const [csetups, setCsetups] = useState<ContactGroupSource[]>([]);
+  useEffect(() => { loadContactSetups().then(setCsetups, () => setCsetups([])); }, []);
   const [towns, setTowns] = useState<{ city_id: string; name: string }[]>([]);
   const [uses, setUses] = useState<Record<string, number>>({});
   const pickTemple = (v: string) => {
@@ -223,7 +232,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   };
   const [temples, setTemples] = useState<{ city_id: string; name: string; address: string | null; pincode: string | null; google_maps_url: string | null }[]>([]);
   useEffect(() => {
-    supabase.from("contacts").select("id, name, phone, city_id, place").limit(3000).then(({ data }) => setCtcs((data ?? []) as typeof ctcs));
+    supabase.from("contacts").select(CONTACT_COLS).limit(3000).then(({ data }) => setCtcs((data ?? []) as typeof ctcs));
     supabase.from("centre_towns").select("city_id, name").order("sort").limit(5000).then(({ data }) => setTowns((data ?? []) as typeof towns));
     supabase.from("temples").select("city_id, name, address, pincode, google_maps_url").or("active.is.null,active.eq.true").order("name").limit(3000).then(({ data }) => setTemples((data ?? []) as typeof temples));
     supabase.from("sessions").select("contact_id").not("contact_id", "is", null).limit(5000).then(({ data }) => {
@@ -232,11 +241,11 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       setUses(n);
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const ctype = contactTypeForProgram(base);
+  const ctype = contactGroupForProgram(csetups, base);   // the program's contact row (Settings > Program setup); none: no number is filled in
   const dc = useMemo(() => {
     if (!ctype || !s.cityId) return null;
     const pl = s.place.trim().toLowerCase();
-    const mine = ctcs.filter((c) => c.city_id === s.cityId && contactTypeOf(c.name) === ctype);
+    const mine = ctcs.filter((c) => c.city_id === s.cityId && contactRowOf(c) === ctype);
     const here = pl ? mine.filter((c) => (c.place ?? "").toLowerCase() === pl) : [];
     const pool = here.length ? here : mine.filter((c) => !c.place);
     return pool.sort((a, b) => (uses[b.id] ?? 0) - (uses[a.id] ?? 0))[0] ?? null;
@@ -288,6 +297,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
   useEffect(() => { if (chosen?.default_city_id && !initial) set("cityId", chosen.default_city_id); }, [chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!s.cityId && myCities.length === 1) set("cityId", myCities[0].id); }, [myCities, s.cityId]);
+  // A centre coordinator's new request follows the menu bar's centre (a program with its own centre, such as an Ashram visit, keeps that one).
+  // An edit keeps the request's own centre.
+  useEffect(() => {
+    if (!fixedCentre || initial) return;
+    const c = chosen?.default_city_id || pickedCentre;
+    if (c) setS((p) => (p.cityId === c ? p : { ...p, cityId: c, place: "", venueId: "" }));
+  }, [fixedCentre, pickedCentre, chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
   // A centre coordinator never types their own name and number: both come from the profile, and they are also the creative contact.
   useEffect(() => {
     if (who || !me) return;
@@ -461,7 +477,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       <style>{FORM_CSS}</style>
       <div className="pghd">
         <h1>{initial ? "Edit request" : "Kerala Program Request"}</h1>
-        <div className="sub">Fill this in once with everything about the program. The scheduler takes it from here.</div>
+        <div className="sub">{cco ? "Fill this in once with everything about the program." : "Fill this in once with everything about the program. The scheduler takes it from here."}</div>
       </div>
 
       <section className="card">
@@ -469,11 +485,13 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         <p className="csub">The centre and the person raising this program.</p>
         <div className="f">
           <div className="f two" style={{ gridColumn: "1 / -1" }}>
-            <Field label="Centre" req>
-              <select value={s.cityId} onChange={(e) => setS((p) => ({ ...p, cityId: e.target.value, place: "" }))}>
+            {/* A centre coordinator's request is for the centre in the menu bar, so the form does not name it again. Only a program
+                held elsewhere (its own centre in Program setup, such as an Ashram visit) says where. */}
+            <Field label="Centre" req hide={fixedCentre && (!s.cityId || s.cityId === pickedCentre)}>
+              {fixedCentre ? <div className="ccfix" aria-live="polite">{cities.find((c) => c.id === s.cityId)?.name ?? "Loading…"}</div> : <select value={s.cityId} onChange={(e) => setS((p) => ({ ...p, cityId: e.target.value, place: "" }))}>
                 <option value="">Select the centre</option>
                 <CityOptions cities={chosen?.default_city_id && !staff ? visCities : myCities} districts={districts} />
-              </select>
+              </select>}
             </Field>
             <Field label="Place (optional)" hint="Fill this only if you want this place to be shown prominently instead of the centre in creatives.">
               <input list="place-list" maxLength={60} disabled={!s.cityId} placeholder={s.cityId ? "Pick or type a place" : "Choose a centre first"} value={s.place} onChange={(e) => set("place", e.target.value)} autoComplete="off" />
@@ -489,7 +507,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             </div>
           ) : (
             <div className="hint" style={{ gridColumn: "1 / -1" }}>
-              {s.sender && s.sphone ? <>Raised by <b>{s.sender}</b> · {s.sphone}. This comes from your profile.</> : "Your name and mobile number are not in your profile yet. Ask the admin to add them under People."}
+              {s.sender && s.sphone ? <>Raised by <b>{s.sender}</b> · {s.sphone}. This comes from your profile.</> : cco ? "Your name and mobile number are not in your profile yet. Ask for them to be added to your profile." : "Your name and mobile number are not in your profile yet. Ask the admin to add them under People."}
             </div>
           )}
         </div>
@@ -587,7 +605,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       {(canChoose || canSayVol) && (
         <section className="card">
           <h2>How this program runs</h2>
-          <p className="csub">The scheduler can change these when confirming.</p>
+          <p className="csub">{cco ? "These may change when the request is confirmed." : "The scheduler can change these when confirming."}</p>
           <div className="stack">
             {canChoose && (
               <Field label="Registration" hint="Centre program: your centre takes the registrations. Foundation program: registration is on the Foundation portal.">
@@ -653,7 +671,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <span>The program is held at this institution<span className="sub" style={{ display: "block", fontWeight: 400 }}>Untick it if the program is at a different place. You will then choose that venue below.</span></span>
             </label>
             {instSame && <>
-            <Field label="Institution name in Malayalam" req hint="The creative team puts this on the poster."><input lang="ml" maxLength={200} value={s.inst.inml ?? ""} onChange={(e) => setIn("inst", "inml", e.target.value)} />
+            <Field label="Institution name in Malayalam" req hint={cco ? "This goes on the poster." : "The creative team puts this on the poster."}><input lang="ml" maxLength={200} value={s.inst.inml ?? ""} onChange={(e) => setIn("inst", "inml", e.target.value)} />
               {s.inst.in?.trim() ? <a className="lk" href={googleTranslateUrl(s.inst.in.trim())} target="_blank" rel="noopener noreferrer">Open the English name in Google Translate, then copy the Malayalam here</a> : null}</Field>
             <Field label="Institution address in Malayalam" req><input lang="ml" maxLength={400} value={s.inst.iaml ?? ""} onChange={(e) => setIn("inst", "iaml", e.target.value)} />
               {s.inst.ia?.trim() ? <a className="lk" href={googleTranslateUrl(s.inst.ia.trim())} target="_blank" rel="noopener noreferrer">Open the English address in Google Translate, then copy the Malayalam here</a> : null}</Field>
@@ -708,7 +726,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
           <h2>{meeting ? "Venue (optional)" : "Venue and hall"}</h2>
           <p className="csub">Where it will be held.</p>
           <div className="stack">
-            {!meeting && <><Field label="Hall booked" req hint="If not booked yet, choose No. The scheduler will follow up with the centre coordinator.">
+            {!meeting && <><Field label="Hall booked" req hint={cco ? "If not booked yet, choose No." : "If not booked yet, choose No. The scheduler will follow up with the centre coordinator."}>
               <Seg name="hall" list={YN} value={s.hall} onChange={(v) => set("hall", v)} />
             </Field>
             <div className="f two">
@@ -770,8 +788,8 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         <section className="card">
           <h2>Creative delivery</h2>
           <div className="stack">
-            <div className="hint">The creative team sends the poster and videos for this program to this person.</div>
-            {!who ? <div className="hint">The creative team will send it to <b>{s.sender || "you"}</b>{s.sphone ? ` · ${s.sphone}` : ""}, from your profile.</div> : <label className="hrow">
+            <div className="hint">{cco ? "The poster and videos for this program are sent to this person." : "The creative team sends the poster and videos for this program to this person."}</div>
+            {!who ? <div className="hint">{cco ? "They will be sent to " : "The creative team will send it to "}<b>{s.sender || "you"}</b>{s.sphone ? ` · ${s.sphone}` : ""}, from your profile.</div> : <label className="hrow">
               <input type="checkbox" checked={s.csame} onChange={(e) => setS((p) => ({ ...p, csame: e.target.checked, cn: e.target.checked ? p.sender : "", cp: e.target.checked ? p.sphone : "" }))} />
               <span>Send the creatives to the requester{s.sender.trim() ? <> <b>({s.sender.trim()}{s.sphone.trim() ? `, ${s.sphone.trim()}` : ""})</b></> : " (the name and number entered above)"}</span>
             </label>}
@@ -779,7 +797,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="Contact name"><input maxLength={60} readOnly={s.csame} value={s.cn} onChange={(e) => set("cn", e.target.value)} /></Field>
               <Field label="Contact phone"><input inputMode="numeric" maxLength={10} readOnly={s.csame} value={s.cp} onChange={(e) => set("cp", e.target.value)} /></Field>
             </div>}
-            <Field label="Note for the scheduler (optional)"><textarea rows={3} value={s.note} onChange={(e) => set("note", e.target.value)} /></Field>
+            <Field label={cco ? "Note (optional)" : "Note for the scheduler (optional)"}><textarea rows={3} value={s.note} onChange={(e) => set("note", e.target.value)} /></Field>
           </div>
         </section>
       )}
@@ -791,7 +809,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       )}
       {error && <div className="err" role="alert">{error}</div>}
       <div className="subbar">
-        <span className="sub">{[base, cities.find((c) => c.id === s.cityId)?.name].filter(Boolean).join(" · ") || "Fill in the details above"}</span>
+        <span className="sub">{[base, fixedCentre ? "" : cities.find((c) => c.id === s.cityId)?.name].filter(Boolean).join(" · ") || "Fill in the details above"}</span>
         <button className="btn go" disabled={saving}>{saving ? "Saving…" : initial ? "Save changes" : "Submit request"}</button>
       </div>
     </form>

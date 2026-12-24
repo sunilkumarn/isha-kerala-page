@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { formatDateRange, isStaff } from "@/lib/scheduling";
+import { formatDateRange, isCentreOnly, isStaff } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
+import { useCentreChoice } from "./CentreChoice";
 import { CityOptions, useDistricts } from "./CityOptions";
 
 type Prog = { name: string; custom_items: string[]; languages?: Record<string, string[]> | null };
@@ -17,6 +18,9 @@ const digits = (v: string) => v.replace(/\D/g, "").slice(-10);
 export default function CustomCreativeForm({ open = false }: { open?: boolean }) {
   const me = useMe();
   const staff = isStaff(me);
+  // A centre coordinator's custom creative is for the centre chosen in the menu bar: its requests only, read by centre, and no Centre choice.
+  const cco = isCentreOnly(me) && !open;
+  const { sel: pickedCentre } = useCentreChoice();   // the centre is the one in the menu bar, not named again here
   const [progs, setProgs] = useState<Prog[]>([]);
   const [items, setItems] = useState<string[]>([]);
   const [reqs, setReqs] = useState<Req[]>([]);
@@ -55,27 +59,40 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
         setReady(true);
         return;
       }
-      const [p, i, c, r] = await Promise.all([
+      const [p, i, c] = await Promise.all([
         supabase.from("program_setup").select("name, custom_items, custom_languages").eq("custom_creatives", true),
         supabase.from("custom_creative_items").select("name").eq("active", true).order("sort_order"),
         supabase.from("cities").select("id, name").order("name"),
-        supabase.from("requests").select("id, program_name, city_id, start_date, end_date, language, status, cities(name)").in("status", ["Submitted", "Awaiting Web Update", "Web updated"]).order("start_date", { ascending: true }).limit(1500),
       ]);
-      const err = p.error ?? i.error ?? c.error ?? r.error;
+      const err = p.error ?? i.error ?? c.error;
       if (err) setMsg(err.message);
       setProgs(((p.data ?? []) as { name: string; custom_items: string[]; custom_languages: Record<string, string[]> | null }[]).map((x) => ({ name: x.name, custom_items: x.custom_items, languages: x.custom_languages })));
       setItems(((i.data ?? []) as { name: string }[]).map((x) => x.name));
       setCities(((c.data ?? []) as City[]).filter((x) => x.name !== "All Kerala"));
-      setReqs((r.data ?? []) as unknown as Req[]);
       setReady(true);
     })();
   }, [open]);
+  // The requests a custom creative can be for: one read, by the chosen centre for a centre coordinator.
+  const reqCentre = cco ? pickedCentre : "";
+  useEffect(() => {
+    if (open || (cco && !reqCentre)) return;
+    let live = true;
+    let q = supabase.from("requests").select("id, program_name, city_id, start_date, end_date, language, status, cities(name)").in("status", ["Submitted", "Awaiting Web Update", "Web updated"]);
+    if (reqCentre) q = q.eq("city_id", reqCentre);
+    void q.order("start_date", { ascending: true }).limit(1500).then((r) => {
+      if (!live) return;
+      if (r.error) setMsg(r.error.message);
+      setReqs((r.data ?? []) as unknown as Req[]);
+    });
+    if (reqCentre) { setCityId(reqCentre); setPlace(""); setForId((f) => (f && !reqs.some((x) => x.id === f && x.city_id === reqCentre) ? "" : f)); }
+    return () => { live = false; };
+  }, [open, cco, reqCentre]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const allowedNames = useMemo(() => new Set(progs.map((x) => x.name)), [progs]);
   const today = new Date().toISOString().slice(0, 10);
   const options = useMemo(
-    () => reqs.filter((x) => allowedNames.has(x.program_name) && (staff || !!me?.centre_ids.includes(x.city_id)) && (x.end_date ?? x.start_date ?? today) >= today),
-    [reqs, allowedNames, me, staff] // eslint-disable-line react-hooks/exhaustive-deps
+    () => reqs.filter((x) => allowedNames.has(x.program_name) && (staff || cco || !!me?.centre_ids.includes(x.city_id)) && (x.end_date ?? x.start_date ?? today) >= today),
+    [reqs, allowedNames, me, staff, cco] // eslint-disable-line react-hooks/exhaustive-deps
   );
   const chosenReq = reqs.find((x) => x.id === forId) ?? null;
   const progName = chosenReq?.program_name ?? program;
@@ -85,7 +102,7 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
   useEffect(() => { if (chosenReq?.language) setLanguage(chosenReq.language); }, [forId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const myCities = useMemo(() => (open || staff ? cities : cities.filter((c) => me?.centre_ids.includes(c.id))), [cities, staff, me, open]);
-  useEffect(() => { if (!cityId && myCities.length === 1) setCityId(myCities[0].id); }, [myCities, cityId]);
+  useEffect(() => { if (!cco && !cityId && myCities.length === 1) setCityId(myCities[0].id); }, [myCities, cityId, cco]);
 
   const sender = open ? name.trim() : (me?.full_name ?? "").trim();
   const senderPhone = open ? digits(phone) : digits(me?.phone ?? "");
@@ -156,7 +173,7 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
                   <label className="lb">For which request (optional)</label>
                   <select value={forId} onChange={(e) => { setForId(e.target.value); if (e.target.value) setProgram(""); }}>
                     <option value="">Not for a request</option>
-                    {options.map((x) => <option key={x.id} value={x.id}>{x.program_name} · {x.cities?.name ?? ""} · {formatDateRange(x.start_date, x.end_date)}</option>)}
+                    {options.map((x) => <option key={x.id} value={x.id}>{x.program_name} · {cco ? "" : `${x.cities?.name ?? ""} · `}{formatDateRange(x.start_date, x.end_date)}</option>)}
                   </select>
                   <div className="hint">Only your centre&apos;s requests are listed. The creative team sees its dates, venue and language.</div>
                 </div>
@@ -170,7 +187,7 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
                   </select>
                 </div>
               )}
-              {!forId && myCities.length !== 1 && (
+              {!forId && !cco && myCities.length !== 1 && (
                 <div>
                   <label className="lb">Centre <span className="req">*</span></label>
                   <select value={cityId} onChange={(e) => { setCityId(e.target.value); setPlace(""); }}>

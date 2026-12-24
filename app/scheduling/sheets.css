@@ -600,16 +600,11 @@
 .sch .igt .dc span{font-size:11.5px;color:var(--mut)}
 .sch .igt .dc em{display:table;margin-top:2px;font-style:normal;font-size:10.5px;font-weight:700;color:#17713A;background:#E3F5E9;border-radius:999px;padding:0 7px}
 .sch .igt .dc em.z{color:var(--mut);background:rgba(120,130,160,.12)}
-.sch .igt tr.we .dc, .sch .igt tr.we td.free{background:#EEF1F7}
-.sch .igt tr.today .dc{background:#FFF1B8;box-shadow:inset 4px 0 0 var(--gold)}
-.sch .igt tr.today td.free{background:#FFF8DB}
+.sch .igt tr.today .dc{box-shadow:inset 4px 0 0 var(--gold)}
 .sch .igt tr.mrow td{position:sticky;left:0;background:#27558F;color:#fff;font-weight:700;font-size:12.5px;padding:4px 10px}
 .sch .igtb{display:inline-block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#8A4A00;background:#FFD79A;border-radius:6px;padding:0 5px;margin-left:5px;font-style:normal}
 .sch .igt td.c{height:50px;padding:3px;text-align:center;vertical-align:middle;cursor:pointer;user-select:none;position:relative;min-width:112px}
-.sch .igt td.free:hover{background:#E6EEFB}
-.sch .igt td.free:hover::after{content:'+';color:var(--ac);font-weight:700;font-size:18px}
 .sch .igt td.dim{opacity:.22}
-.sch .igt td.sel{box-shadow:inset 0 0 0 3px var(--ac)}
 .sch .igt td.c{transition:box-shadow .8s ease,background-color .8s ease}
 .sch .igt td.jmp{box-shadow:inset 0 0 0 3px var(--ac);background:var(--chip)}
 .sch .igt td.flash{animation:igfl 1.6s ease-out 1}
@@ -617,9 +612,6 @@
 .sch .igt .ch{min-height:42px;border-radius:9px;background:var(--c);color:#14233B;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:3px 18px 3px 8px;position:relative;text-align:center}
 .sch .igt .ch b{display:block;font-size:11.5px;line-height:1.15;font-weight:700}
 .sch .igt .ch small{display:block;font-size:10.5px;line-height:1.2;margin-top:1px;opacity:.8}
-.sch .igt .ch .nr{display:block;font-style:normal;font-size:10.5px;font-weight:700;color:#9A4B00;margin-top:2px}
-.sch .igt .ch.pl{background:color-mix(in srgb,var(--c) 45%,#fff);border:1.5px dashed rgba(20,35,59,.45)}
-.sch .igt .ch.nrq{box-shadow:0 0 0 2px #C0392B}
 .sch .igt .ch .ck{position:absolute;top:4px;right:5px;width:12px;height:12px;stroke:#17713A;stroke-width:3.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .sch .igt .ch .pd{position:absolute;top:4px;right:5px;width:8px;height:8px;border-radius:50%;background:#C77700}
 .sch .iglog{display:flex;flex-direction:column;max-width:760px}
@@ -1132,10 +1124,18 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .iggrid{border-radius:14px}
 .sch .igt thead th{background:var(--bar);color:var(--bar-ink)}
 .sch .igt tr.mrow td{background:var(--ac);color:var(--on)}
-.sch .igt tr.we .dc,.sch .igt tr.we td.free{background:color-mix(in srgb,var(--ink) 4%,var(--card))}
-.sch .igt tr.today .dc{background:color-mix(in srgb,var(--gold) 20%,var(--card));box-shadow:inset 4px 0 0 var(--gold)}
-.sch .igt tr.today td.free{background:color-mix(in srgb,var(--gold) 10%,var(--card))}
-.sch .igt td.free:hover{background:color-mix(in srgb,var(--ac) 7%,var(--card))}
+/* Day tint: ONE variable, painted once on the row. Every cell is transparent so
+   the tint is even across all columns (cells with chips, empty cells, first and
+   last column). The sticky date cell must stay opaque while scrolling sideways,
+   so it paints the same variable; --row-tint is always mixed into --card, so it
+   is opaque and the same colour as the row. Chips keep their own fills. */
+.sch .igt tbody tr{--row-tint:var(--card)}
+.sch .igt tr.we{--row-tint:color-mix(in srgb,var(--ink) 4%,var(--card))}
+.sch .igt tr.today{--row-tint:color-mix(in srgb,var(--gold) 10%,var(--card))}
+.sch .igt tbody tr:not(.mrow){background:var(--row-tint)}
+.sch .igt tbody tr:not(.mrow) td.c:not(.jmp){background:transparent}
+.sch .igt tbody tr:not(.mrow) .dc{background:var(--row-tint)}
+.sch .igt tr.today .dc{box-shadow:inset 4px 0 0 var(--gold)}
 .sch .igt .dc em{color:var(--mut);background:var(--chip);font-weight:600}
 .sch .igt .dc em.z{color:var(--mut);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 .sch .igtb{color:var(--warn);background:color-mix(in srgb,var(--gold) 22%,var(--card))}
@@ -1251,14 +1251,14 @@ html:has(.sch){scrollbar-gutter:stable}
 }
 
 /* Date block v4: plain text date, no box. "18–21 Jan" with the weekday underneath */
-.sch .rqlist .rq.cmp .top{grid-template-columns:84px minmax(0,1fr)}
-.sch .rqlist .rq.cmp .tile{width:84px;min-width:84px;height:auto;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:4px;border:0;border-radius:0;background:transparent;overflow:visible;text-align:left;justify-self:start;align-self:start}
+.sch .rqlist .rq.cmp .top{grid-template-columns:108px minmax(0,1fr)}
+.sch .rqlist .rq.cmp .tile{width:108px;min-width:108px;height:auto;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:4px;border:0;border-radius:0;background:transparent;overflow:visible;text-align:left;justify-self:start;align-self:start}
 .sch .rqlist .rq.cmp .tile .d{order:1;flex:0 0 auto;display:block;padding:0;font-size:15px;font-weight:700;line-height:1.3;color:var(--ink)}
 .sch .rqlist .rq.cmp .tile b{order:2;flex:0 0 auto;display:block;background:transparent;color:var(--ink);padding:0;font-size:15px;font-weight:700;letter-spacing:0;line-height:1.3}
 .sch .rqlist .rq.cmp .tile .w{order:3;flex:1 0 100%;display:block;padding:0;font-size:12px;color:var(--mut);line-height:1.3}
-.sch .rqlist .rq.cmp .fsm{margin-left:94px}
+.sch .rqlist .rq.cmp .fsm{margin-left:118px}
 @media (min-width:561px){
-  .sch .rqlist .rq.cmp .top{grid-template-columns:84px minmax(0,1fr) auto}
+  .sch .rqlist .rq.cmp .top{grid-template-columns:108px minmax(0,1fr) auto}
 }
 
 /* Date block fix: lay out as a row that wraps (date and month on one line, weekday below), all left-aligned */
@@ -1318,7 +1318,7 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Narrow list (next to the detail pane): chips drop under the details instead of crowding the text */
 .sch .rqlist{container-type:inline-size}
 @container (max-width:600px){
-  .sch .rqlist .rq.cmp .top{grid-template-columns:84px minmax(0,1fr)}
+  .sch .rqlist .rq.cmp .top{grid-template-columns:108px minmax(0,1fr)}
   .sch .rqlist .rq.cmp .tile{grid-row:1 / span 2}
   .sch .rqlist .rq.cmp .rt2{grid-column:2;grid-row:2;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;text-align:left;margin-top:2px}
 }
@@ -1343,7 +1343,7 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Wide lists: fixed status column so chips and notices line up in one vertical strip */
 @container (min-width:601px){
-  .sch .rqlist .rq.cmp .top{grid-template-columns:84px minmax(0,1fr) 210px}
+  .sch .rqlist .rq.cmp .top{grid-template-columns:108px minmax(0,1fr) 210px}
   .sch .rqlist .rq.cmp .rt2{grid-column:3;grid-row:1 / span 2;max-width:none;width:210px;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:flex-start;align-content:flex-start;gap:6px}
 }
 
@@ -1862,7 +1862,12 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* ===== Ishanga Calendar and Add program: phones (desktop keeps its layout) ===== */
 .sch .igrow{display:block}
-.sch .igaddm,.sch .igkey,.sch .ighint,.sch .igfrom,.sch .tnm,.sch .pgbotw,.sch .igdr .bk{display:none}
+.sch .igaddm,.sch .igkey,.sch .ighint,.sch .tnm,.sch .pgbotw,.sch .igdr .bk{display:none}
+/* "Showing planned, no request yet" / "Showing … from the request": the way back to the full calendar, on desktop too (phones: full width, below) */
+.sch .igfrom{display:inline-flex;align-items:center;gap:12px;margin:0 0 8px;padding:6px 10px 6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--chip);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.sch .igfrom .igfx{display:inline-flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
+@media(hover:hover){.sch .igfrom:hover{border-color:var(--ac)}}
+.sch .igfrom:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .sch .igwrap{position:relative}
 .sch .igt .dc em small{font-size:inherit}
 .sch .igdr .pc.add{border-style:dashed;color:var(--ac);background:transparent;box-shadow:none}
@@ -2135,6 +2140,9 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .rqlist .rq.cmp:not(.sel) .mid>.cen{grid-column:1;grid-row:1;font-size:16px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sch .rqlist .rq.cmp:not(.sel) .mid>.mdl{grid-column:2;grid-row:1;font-size:12.5px;font-weight:600;white-space:nowrap}
   .sch .rqlist .rq.cmp:not(.sel) .mid>.prog{grid-row:2;margin-top:0;font-size:13px}
+  /* No centre line (the list is already one centre's, or under its heading): the program is the bold title beside the date */
+  .sch .rqlist .rq.cmp:not(.sel) .mid.nocen>.prog{grid-column:1;grid-row:1;font-size:16px;line-height:1.3;min-width:0}
+  .sch .rqlist .rq.cmp:not(.sel) .mid.nocen>.prog .pb{font-weight:700!important}
   .sch .rqlist .rq.cmp:not(.sel) .mid>.cwho{grid-row:3;display:flex;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sch .rqlist .rq.cmp:not(.sel) .mid>.mrdy,.sch .rqlist .rq.cmp:not(.sel) .mid>.mneedl{grid-row:3;margin:2px 0 0}
   .sch .rqlist .rq.cmp:not(.sel) .mid>.cwho + .mrdy{display:none}
@@ -2514,3 +2522,472 @@ html:has(.sch){scrollbar-gutter:stable}
 
 /* Registration link row: the copy button shows on phones too, like the centre email row. */
 .sch .pdp .ln.reg .cpi{display:inline-flex!important}
+
+/* Ishanga calendar sync (Settings): compact field grid and one row per column pair or place; stacked tightly on phones. */
+.sch .icsf{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px 12px}
+.sch .icsf label{display:flex;flex-direction:column;gap:3px;margin:0;font-size:12px;font-weight:600;color:var(--mut)}
+.sch .icsf .icsw{grid-column:1/-1}
+.sch .icsr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:2px 12px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.sch .icsr select{min-height:38px;padding:6px 10px}
+.sch .icsr .sub{font-size:12px;margin-top:2px}
+@media(max-width:640px){.sch .icsf{grid-template-columns:1fr 1fr}.sch .icsr{grid-template-columns:1fr;padding:5px 0}}
+.sch .belli.k-ic .belld{background:var(--mut)}
+
+/* Ishanga Calendar: the synced sheet and its markers. No new colours: --text-primary is the page's ink. */
+.sch{--text-primary:var(--ink)}
+/* A sheet entry is drawn as an ordinary plan chip in its label's colour (no tick: only app-confirmed items have one). Read-only. */
+.sch .igt .ch.shc{cursor:default;padding-right:8px}
+.sch .igt .ch b,.sch .igt .ch small{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* A day whose app plan or request differs from the sheet (or is not in it): no bar; the chip's own "≠" (bottom-right) marks it and opens the
+   details, and the date column counts the day ("≠ N"). The wrapper adds no width, so these chips line up with the rest. */
+.sch .igt .igmk{border-left:0;padding-left:0}
+.sch .igt .igmk .ch{min-height:28px;padding-top:2px;padding-bottom:2px}
+.sch .igt .dc .igfc{display:flex;align-items:center;gap:5px;margin-top:2px}
+.sch .igt .dc .igfc em{margin-top:0}
+.sch .igt .dc .igdn{font-size:10.5px;font-weight:600;color:var(--mut);white-space:nowrap}
+
+/* Header: two slim rows. */
+.sch .igpage .ighd{position:relative;margin:0 0 8px}
+.sch .ighd1{display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;min-height:40px}
+.sch .ighd1 h1{margin:0;font-size:22px;line-height:1.2}
+.sch .igsyn{display:inline-flex;align-items:center;gap:4px 10px;flex-wrap:wrap;font-size:13px;color:var(--mut)}
+.sch .igdifb,.sch .iglk{min-height:0;padding:0;border:0;border-radius:0;background:none;color:var(--ink);font-family:inherit;font-weight:600;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.sch .igdifb:active,.sch .iglk:active{transform:none}
+.sch .igsp{flex:1}
+.sch .ighd1 .igadd{min-height:38px}
+.sch .ighd2{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-top:6px}
+.sch .ighd2 .igtabs{margin:0;border-bottom:0}
+.sch .ighd2 .igtabs button{min-height:34px;font-size:13.5px}
+.sch .ighd2 .igtyp{display:flex}
+.sch .igkbtn{position:relative;margin-left:auto;min-height:34px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-family:inherit;font-weight:600;font-size:13.5px;display:inline-flex;align-items:center;gap:6px}
+.sch .igkbtn.on{border-color:var(--ac);background:var(--chip)}
+.sch .igkbtn .igdot{min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--warn)}
+.sch .igkpop{position:absolute;right:0;top:100%;margin-top:4px;z-index:8;width:min(440px,100%);display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(10,25,50,.18);font-size:13px}
+.sch .igkpop .igkln{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+.sch .igkpop .igkl{display:flex;gap:14px;flex-wrap:wrap}
+.sch .igkpop .igkl span{display:inline-flex;align-items:center;gap:6px}
+.sch .igkpop .igkhr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+.sch .igkchips{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow-y:auto}
+.sch .igkchips .igchip i{width:10px;height:10px;border-radius:3px;background:var(--c);border:1px solid rgba(0,0,0,.25)}
+.sch .igkchips .igchip[aria-pressed="true"]{box-shadow:none;border-color:var(--line);background:var(--card)}
+.sch .igkchips .igchip[aria-pressed="false"]{opacity:.5;text-decoration:line-through}
+.sch .igdx{min-height:0;width:26px;height:26px;padding:0;flex:none;border:0;border-radius:8px;background:none;color:var(--mut);font-size:20px;line-height:1;cursor:pointer}
+.sch .igphone{display:none}
+.sch .iggrid{max-height:calc(100vh - 175px)}
+
+/* The details of a marked day: a strip under the grid (desktop), at the bottom of the screen (phones). */
+.sch .igdet{display:flex;gap:10px;align-items:flex-start;margin-top:8px;padding:8px 10px 8px 12px;border:1px solid var(--line);border-left:2px solid var(--text-primary);border-radius:10px;background:var(--card);font-size:13px}
+.sch .igdet .bd{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;margin:0;padding:0;border-radius:0;background:none;font-size:inherit}   /* not the shared .bd badge */
+.sch .igdet a{color:var(--ink);font-weight:600}
+
+@media(max-width:719px){
+  .sch .igdesk{display:none!important}
+  .sch .igphone{display:inline}
+  .sch .ighd1{flex-wrap:wrap;gap:2px 8px;min-height:36px}
+  .sch .ighd1 h1{font-size:20px;order:1}
+  .sch .ighd1 .igsp{order:2}
+  .sch .igmore{order:3;position:relative;display:block}
+  .sch .igsyn{order:4;flex:1 1 100%;font-size:12.5px;gap:2px 8px}
+  .sch .igmore>button{min-height:0;width:40px;height:34px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:18px;font-weight:700;line-height:1}
+  .sch .igmenu{position:absolute;right:0;top:100%;margin-top:4px;z-index:9;min-width:190px;display:flex;flex-direction:column;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(10,25,50,.2)}
+  .sch .igmenu button{min-height:42px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--ink);font-family:inherit;font-weight:600;font-size:14px;text-align:left}
+  .sch .ighd2{margin-top:4px}
+  .sch .ighd2 .igtyp{display:flex;flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:2px;scrollbar-width:none}
+  .sch .ighd2 .igtyp .igchip{min-height:30px;padding:4px 11px}
+  .sch .igkpop{left:0;right:0;width:auto}
+  .sch .iggrid{max-height:calc(100vh - 150px)}
+  .sch .igdet{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:15;margin:0;box-shadow:0 8px 28px rgba(10,25,50,.25)}
+}
+
+
+.sch .igt .ch{padding-right:8px}
+.sch .igt .ch .ck,.sch .igt .ch .pd{display:none}
+
+/* Ishanga Calendar: where a plan can be started, a soft shadowy patch on hover and keyboard focus. No icon, no text; at rest nothing shows.
+   Empty cell (.cp, not .igfl): the patch fills the cell 3px in from its edges; the cell itself is the button.
+   Cell with chips (.igfl): the patch is its own button in the free space under the last chip (--free-top, measured on hover), only when
+   that space is 10px or more (data-room); it never covers a chip. Out of the flow, so no row ever changes height. */
+.sch .igt td.c{position:relative}
+.sch .igt .igpatch{all:unset;box-sizing:border-box;position:absolute;inset:3px;display:block;border-radius:8px;
+  background:color-mix(in srgb,var(--ac) 7%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ac) 14%,transparent),inset 0 1px 6px color-mix(in srgb,var(--ac) 10%,transparent);
+  opacity:0;transition:opacity 120ms ease;pointer-events:none}
+.sch .igt td.igfl .igpatch{top:calc(var(--free-top,100%) + 2px)}
+.sch .igt td.igfl[data-room="1"] .igpatch{pointer-events:auto;cursor:pointer}
+.sch .igt td.igfl:not([data-room="1"]) .igpatch{visibility:hidden}     /* under 10px free (or not measured yet): nothing, not even for Tab */
+@media(hover:hover){
+  .sch .igt td.cp:not(.igfl):hover .igpatch,.sch .igt td.igfl[data-room="1"] .igpatch:hover{opacity:1}
+}
+/* keyboard: the patch shows, with the focus ring on the patch itself */
+.sch .igt td.cp:not(.igfl):focus-visible{outline:none}
+.sch .igt td.cp:not(.igfl):focus-visible .igpatch,.sch .igt .igpatch:focus-visible{opacity:1;outline:2px solid var(--ac);outline-offset:0}
+/* touch: no hover patch; a tap gives a brief pressed tint */
+@media(hover:none){
+  .sch .igt td.cp:not(.igfl):active .igpatch,.sch .igt td.igfl[data-room="1"] .igpatch:active{opacity:1;transition:opacity 150ms ease}
+}
+/* Drag to plan (.igdrag, painted while the pointer moves) and the run the plan editor is open for (.sel): the patch look, a bit stronger,
+   over the whole cell; chips stay on top in their own fills. The run reads as one band: an accent edge on both sides of the column, no line
+   between its days. Shown at once (no fade), so the selection keeps up with the pointer. */
+.sch .igt tbody tr:not(.mrow) td.c:is(.igdrag,.sel){background:color-mix(in srgb,var(--ac) 14%,transparent);
+  box-shadow:inset 2px 0 0 color-mix(in srgb,var(--ac) 55%,transparent),inset -2px 0 0 color-mix(in srgb,var(--ac) 55%,transparent);transition:none}
+/* during a drag nothing in the grid is text-selected, and the pointer stays the hand */
+.sch .iggrid.igdragging,.sch .iggrid.igdragging *{-webkit-user-select:none;user-select:none}
+.sch .iggrid.igdragging .igt td.c{cursor:pointer}
+/* What a press does: a "+" in the middle of the add-plan patch (shown with the patch on hover, focus and touch); it shrinks to fit the free
+   area under chips. Drawn with a mask in the accent colour, so it follows light and dark mode. */
+.sch .igt .igpatch::before{content:"";position:absolute;left:50%;top:50%;height:min(14px,calc(100% - 2px));aspect-ratio:1/1;transform:translate(-50%,-50%);
+  background:var(--ac);opacity:.85;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M7 2v10M2 7h10' stroke='black' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M7 2v10M2 7h10' stroke='black' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+/* while dragging: a label beside the pointer says what is selected ("23 Dec to 25 Dec · 3 days · Ravi", or "· 2 Ishangas") */
+.sch .igdragtip{position:fixed;z-index:60;pointer-events:none;padding:4px 9px;border-radius:8px;background:var(--ink);color:var(--card);
+  font-size:12px;font-weight:600;line-height:1.3;white-space:nowrap;box-shadow:0 4px 14px rgba(10,25,50,.25)}
+
+/* Ishanga Calendar: text inside a chip. Name and place grouped and centred as one block; the height is the content plus padding only.
+   The name may wrap to two lines, the place stays on one; the dot hangs to the right of the centred name and does not move it. */
+.sch .igt .ch{min-height:0;justify-content:center;align-items:center;gap:1px;padding:5px 8px}
+.sch .igt .igmk .ch,.sch .igt .ch.shc{min-height:0;padding:5px 8px}
+.sch .igt .ch b,.sch .igt .ch small{line-height:1.25;margin-top:0}
+.sch .igt .ch .chn{display:block;max-width:100%;min-width:0;font-size:11.5px;line-height:1.25}
+.sch .igt .ch .chn b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow:hidden;overflow-wrap:anywhere;text-overflow:ellipsis}
+@media(max-width:719px){
+  .sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{min-height:0;padding:4px 6px}
+}
+
+/* Ishanga Calendar: "not in the sheet" shows only a "≠" in the chip's right padding, where the dot would be (16px button, glyph centred at right 6px). */
+
+/* Ishanga Calendar: the second line is always there. "Place not set" is quiet: the muted colour at about 55%.
+   Chips stay light in dark mode, so on a chip the muted colour is the light-theme one (as for the accent). */
+/* the same border width on every chip (transparent unless the chip draws one), so a dashed unconfirmed chip is not taller */
+.sch .igt .ch{border:1.5px solid transparent}
+.sch .igt .ch small.nopl{color:var(--mut);opacity:.55;font-style:normal;font-weight:400}
+@media(prefers-color-scheme:dark){.sch .igt .ch{--mut:#56647A}}
+
+/* Dashboard: "Planned, no request yet" (the Ishanga Calendar's ○ items). Flat pale fill with a thin outline; the stage dot is a hollow ring. */
+.sch .ovs.s0 .ovl::before{background:transparent;box-shadow:inset 0 0 0 1.5px #8FA3AB}
+.sch .ovdot.s0{background:#EEF2F4;box-shadow:inset 0 0 0 1px #9AAAB1}
+.sch .ovseg3 .s0{background:#EEF2F4;box-shadow:inset 0 0 0 1px #9AAAB1;margin-right:2px}
+.sch .ovbar .ovseg.s0,.sch .ovbar .ovseg.s0:hover{background:#EEF2F4;box-shadow:inset 0 0 0 1px #9AAAB1;filter:none}
+.sch .ovbar .ovseg.s0 .ovsn{color:#3E4F56;font-weight:500}
+.sch .ovbar .ovseg.s0:hover{background:#E3E9EC}
+.sch .ovnext{margin-top:8px;font-size:12px;color:var(--mut)}
+.sch .ovnext a{color:var(--mut);text-decoration:underline}
+@media(min-width:701px){.sch .ovst.five{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(prefers-color-scheme:dark){
+  .sch .ovs.s0 .ovl::before{box-shadow:inset 0 0 0 1.5px var(--mut)}
+  .sch .ovdot.s0,.sch .ovseg3 .s0,.sch .ovbar .ovseg.s0,.sch .ovbar .ovseg.s0:hover{background:var(--chip);box-shadow:inset 0 0 0 1px var(--mut)}
+  .sch .ovbar .ovseg.s0 .ovsn{color:var(--ink)}
+}
+/* rounded only at the bar's outer ends, so the thin outline follows the curve */
+.sch .ovbar .ovseg.s0:first-child{border-radius:8px 0 0 8px!important}
+.sch .ovbar .ovseg.s0:first-child:last-child{border-radius:8px!important}
+.sch .ovseg3 .s0:first-child{border-radius:99px 0 0 99px}
+.sch .ovseg3 .s0:first-child:last-child{border-radius:99px;margin-right:0}
+
+/* ---------- Ishanga calendar sync: one quiet page, a review dialog (bottom sheet on phones), a sticky confirm bar ---------- */
+.sch .icsc h2{margin:0;font-size:16px}
+.sch .icshd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.sch .icshd>div{min-width:0}
+.sch .icsnow{font-weight:600;font-size:15px}
+.sch .icsgap{margin-top:8px}
+.sch .icserr{color:var(--no);font-weight:600}
+.sch .icsres{margin-top:10px;font-size:14px}
+.sch .icsmail{font-weight:600;overflow-wrap:anywhere}
+.sch .icsconn .sub{line-height:1.9}
+.sch .icsbtns{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sch .icsgap.icsbtns,.sch .icsgap>.icsbtns{margin-top:10px}
+.sch .icsmore{margin-top:8px}
+.sch .icst{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+.sch .icst th{text-align:left;font-size:12px;font-weight:600;color:var(--mut);padding:4px 8px 6px 0}
+.sch .icst td{border-top:1px solid var(--line);padding:6px 8px 6px 0;vertical-align:middle}
+.sch .icst td b{font-weight:600}
+.sch .icst select{min-height:38px;padding:6px 10px;max-width:100%}
+.sch .icst .icsok{width:24px;color:var(--mut);text-align:center}
+.sch .icst tr.icsnew td:first-child{box-shadow:inset 3px 0 0 var(--line);padding-left:8px}
+@media(max-width:640px){
+  .sch .icst thead{display:none}
+  .sch .icst tr{display:grid;grid-template-columns:1fr auto;border-top:1px solid var(--line);padding:6px 0}
+  .sch .icst td{border:0;padding:2px 0}
+  .sch .icst td:first-child{grid-column:1/-1}
+  .sch .icst td[data-l]:not(:first-child)::before{content:attr(data-l);display:block;font-size:11px;color:var(--mut)}
+  .sch .icst td:nth-child(3):not(.icsok){grid-column:1/-1}
+  .sch .icst tr.icsnew td:first-child{box-shadow:none;padding-left:0}
+}
+.sch .icsdet{margin-top:6px;font-size:12px;color:var(--mut)}
+.sch .icsdet summary{cursor:pointer}
+.sch .icsdet pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 inherit;margin:4px 0 0}
+/* Fixed rather than sticky: a scroll container higher up would stop sticky from following the window. The page keeps room for it (.icsroom). */
+.sch .icsbar{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:40;width:min(calc(var(--wmax) - 32px),calc(100% - 24px));display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:0 6px 24px rgba(8,17,31,.16);font-size:14px}
+.sch .icsroom{height:96px}
+@media(max-width:640px){.sch .icsbar{bottom:0;width:100%;border-radius:14px 14px 0 0;padding-bottom:calc(10px + env(safe-area-inset-bottom))}.sch .icsbar .icsbtns{width:100%}.sch .icsbar .icsbtns button{flex:1}.sch .icsroom{height:140px}}
+.sch .icsov{position:fixed;inset:0;z-index:60;background:rgba(8,17,31,.5);display:grid;place-items:center;padding:16px}
+.sch .icsdlg{background:var(--card);color:var(--ink);border-radius:14px;width:min(680px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(8,17,31,.3)}
+.sch .icsdh{padding:18px 20px 12px;border-bottom:1px solid var(--line);flex:none}
+.sch .icsdh h2{margin:0 0 4px;font-size:17px}
+.sch .icsdb{flex:1 1 auto;min-height:0;max-height:60vh;overflow-y:auto;overscroll-behavior:contain;padding:6px 20px 12px}
+.sch .icsdf{padding:12px 20px 16px;border-top:1px solid var(--line);flex:none;display:flex;flex-direction:column;gap:10px}
+.sch .icsdf .icsbtns{justify-content:flex-end}
+.sch .icsg{padding:10px 0;border-bottom:1px solid var(--line)}
+.sch .icsg:last-of-type{border-bottom:0}
+.sch .icsg h3{margin:0 0 6px;font-size:14px;font-weight:600}
+.sch .icsrow{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:4px 0;font-size:14px;align-items:baseline}
+.sch .icsd{color:var(--mut);font-variant-numeric:tabular-nums}
+.sch .icsw2{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.sch .icschip{display:inline-block;background:var(--c);color:#14233B;border-radius:7px;padding:1px 8px;font-size:12.5px;font-weight:600}
+.sch .icsearl{flex-basis:100%;font-size:12.5px}
+.sch .icsreq{margin:6px 0 2px;font-size:13.5px}
+@media(max-width:640px){
+  .sch .icsov{place-items:end stretch;padding:0}
+  .sch .icsdlg{width:100%;max-height:92vh;max-height:92dvh;border-radius:16px 16px 0 0}
+  .sch .icsdb{max-height:none}
+  .sch .icsdh,.sch .icsdb,.sch .icsdf{padding-left:16px;padding-right:16px}
+  .sch .icsdf{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  .sch .icsdf .icsbtns button{flex:1}
+  .sch .icsrow{grid-template-columns:76px minmax(0,1fr)}
+}
+
+/* Ishanga Calendar: the request view. The plan drawer's frame (.igdr) around the dashboard's request panel; its own class, so the plan drawer's
+   rules (.igdr .info, .igdr .lb, …) never reach the panel. Phones: a full screen with ‹ back, as the plan drawer. */
+.sch .igrqd{position:fixed;top:0;right:0;bottom:0;width:clamp(480px,40vw,600px);max-width:100%;background:var(--card);z-index:21;box-shadow:0 10px 40px rgba(10,25,50,.28);display:flex;flex-direction:column;border-radius:14px 0 0 14px}
+.sch .igrqd>.dh{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 22px;border-bottom:1px solid var(--line)}
+.sch .igrqd>.dh h2{margin:0;font-size:18px;font-weight:700}
+.sch .igrqd>.dh .x{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0;min-height:0;flex:none;cursor:pointer}
+.sch .igrqd>.dh .x:hover{background:var(--chip);border-color:var(--ac)}
+.sch .igrqd>.dh .x:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.sch .igrqd>.dh .x .bk{display:none}
+.sch .igrqd>.rb{flex:1;overflow:auto;padding:12px 16px 16px}
+.sch .igrqd>.rb>.rq{margin-top:0}
+.sch .igrqd .igrqfrom{color:var(--mut);font-size:12.5px;line-height:1.45;margin:0 2px 10px}
+.sch .igrqd .igrqfrom .iglk{font-size:12.5px;color:var(--mut)}
+.sch .igrqd .igrqall{display:inline-block;margin:0 2px 10px}
+.sch .igrqd .igrql{display:flex;flex-direction:column;gap:8px}
+.sch .igrqd .igrql button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;min-height:0;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.sch .igrqd .igrql button:hover{border-color:var(--ac);background:var(--chip)}
+.sch .igrqd .igrql button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.sch .igrqd .igrql small{color:var(--mut);font-size:12.5px}
+@media(max-width:719px){
+  .sch .igrqd{left:0;width:100%;border-radius:0;z-index:130}
+  .sch .igrqd>.dh{flex-direction:row-reverse;justify-content:flex-end;gap:6px;padding:8px 10px;background:var(--bar);color:var(--bar-ink)}
+  .sch .igrqd>.dh h2{font-size:16px;color:inherit}
+  .sch .igrqd>.dh .x{width:44px;height:44px;border:0;background:transparent;color:inherit}
+  .sch .igrqd>.dh .x .cx{display:none}
+  .sch .igrqd>.dh .x .bk{display:block}
+  .sch .igrqd>.rb{padding:10px 10px calc(16px + env(safe-area-inset-bottom,0px))}
+}
+
+/* Request panel: the Ishangas section (several Ishangas on one request). Rows with a quiet remove, muted notes, a link-like "+ Add Ishanga". */
+.sch .crew{display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-width:0}
+.sch .asg .asr .crew button{min-width:0;align-self:auto;white-space:normal}
+.sch .asg .asr:has(>.crew){flex-direction:column;align-items:stretch}
+.sch .crew .crr{display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 8px 6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px}
+.sch .crew .crr b{flex:1;min-width:0;font-weight:600}
+.sch .crew .crx{min-height:0;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--mut);font-size:13px;line-height:1;cursor:pointer;flex:none}
+.sch .crew .crx:hover{background:var(--chip);color:var(--ink)}
+.sch .crew .crx:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.sch .crew .crn{margin:3px 2px 0 12px;font-size:12.5px;color:var(--mut)}
+.sch .crew .cra{display:flex;align-items:flex-start;gap:10px}
+.sch .crew .cra .ikp{flex:1;min-width:0}
+.sch .asg .asr .crew .cradd,.sch .asg .asr .crew .crc,.sch .crew .cradd,.sch .crew .crc{align-self:flex-start;width:auto;text-align:left;min-height:32px;padding:0 2px;border:0;background:none;color:var(--ac);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.sch .crew .crc{color:var(--mut);font-weight:500}
+.sch .crew .crq{font-size:12.5px;color:var(--mut);line-height:1.45}
+.sch .pdh .crnf{margin-top:4px;font-size:13px;color:var(--mut)}
+.sch .msoft.mnofull{color:var(--mut)}
+
+/* ---------- Ishanga Calendar chips: filled in the programme colour, the state as one icon. These come last. ----------
+   Every chip is filled in its label colour (--c, set per chip from the real label; a sheet text that matches no label keeps the neutral grey).
+   Its text and icons are --ci, the label's text colour picked in code for at least 4.5:1 on that fill (chipInk), the same in light and dark mode.
+   Layout: a three-column grid (see "chips as a grid" below): the pencil, the name and place, then the ≠ and the state icon. */
+.sch .igt td.c{padding:4px;height:49px;cursor:default}         /* 49px: 4px padding around a two-line chip */
+.sch .igt td.c.ck{cursor:pointer}
+.sch .igt td.c.ck:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+.sch .igt .ch{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;height:auto;min-height:0;padding:6px 8px;
+  line-height:1.25;border:0;border-radius:9px;background:var(--c);color:var(--ci,#14233B);position:relative;cursor:pointer}
+.sch .igt .ch.shc{cursor:pointer;padding:6px 8px}
+.sch .igt .igmk .ch{min-height:0;padding:6px 8px}
+.sch .igt .ch .chn{display:block;max-width:100%;min-width:0;font-size:11.5px;line-height:1.25}
+.sch .igt .ch .chn b{line-height:1.25;-webkit-line-clamp:2;line-clamp:2}
+.sch .igt .ch small{font-size:10.5px;line-height:1.25;margin-top:0;opacity:1;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sch .igt .ch small.nopl{color:var(--mut);opacity:.55;font-style:normal;font-weight:400}
+.sch .igt .ch.dk{--mut:#9AABC4}                                 /* a dark fill (white text): the light muted colour */
+.sch .igt .ch + .ch{margin-top:3px}                            /* stacked chips in one cell */
+.sch .igt .ch .chi{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+/* hover: only on devices with hover, only on what a click acts on; a 1px outline in the chip's text colour, no layout shift */
+@media(hover:hover){
+  .sch .igt td.ck .ch:hover{outline:1px solid currentColor;outline-offset:-1px}
+}
+@media(max-width:719px){
+  .sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{padding:5px 6px}
+  .sch .igt td.c{height:47px}
+  .sch .igt .dc .igdn{margin-left:4px}
+}
+/* the Key: the real icons with words */
+.sch .igkpop .igkl2{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--ink)}
+.sch .igkpop .igkl2>span{display:inline-flex;align-items:center;gap:6px}
+.sch .igki{display:inline-flex;align-items:center;justify-content:center;flex:none;width:15px;height:15px;color:var(--ink)}
+.sch .igki .chi{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.sch .igki.pen .chi{width:11px;height:11px;opacity:.75}
+/* date column: "≠ N" the size of the "free" pill text, 4px apart */
+.sch .igt .dc .igfc{gap:4px}
+.sch .igt .dc .igdn{font-size:10.5px}
+
+
+/* ---------- Ishanga Calendar toolbar: Calendar | Changes | History, the programme chips, Filter, Key ---------- */
+.sch .ighd2{flex-wrap:wrap}
+.sch .ighd2 .igview{display:inline-flex;flex:none;flex-wrap:nowrap}
+.sch .ighd2 .igview button{white-space:nowrap}
+.sch .igfltw{position:relative;display:flex;margin-left:auto}
+.sch .ighd2 .igfltw + .igkbtn{margin-left:0}
+.sch .igfbtn .ic{width:15px;height:15px}
+.sch .igkbtn .igdot.igfn{background:var(--ac);color:var(--on)}
+.sch .igkbtn:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.sch .igt td.c.fo{cursor:default}                      /* a chip hidden by the Filter: inert */
+/* The Filter overlay: the Requests screen's own (.mfs: a bottom sheet on phones); on desktop a popover under the button. */
+.sch .igflt .fsb{justify-content:flex-start;gap:7px;width:100%;min-height:36px;padding:6px 10px 6px 8px;border-radius:8px;font-size:13px}
+.sch .igflt .fsb .igki{color:currentColor}
+.sch .igflt .fsb .igfl1{flex:1;text-align:left}
+.sch .igflt .fsb .fcn{min-width:22px;padding:0 6px;border-radius:999px;background:var(--chip);color:var(--ink);font-size:11.5px;font-weight:600;line-height:18px;text-align:center}
+.sch .igflt .fsb:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.sch .igfltc{flex-direction:column}
+@media(prefers-color-scheme:dark){
+  .sch .igflt .fsb{background:var(--card);border-color:var(--line);color:var(--ink)}
+  .sch .igflt .fsb::before{border-color:var(--mut)}
+  .sch .igflt .fsb.on{background:var(--chip);border-color:var(--ac);color:var(--ink)}
+  .sch .igflt .fsb.on::before{background:var(--ac);border-color:var(--ac);color:var(--on)}
+}
+@media(min-width:720px){
+  .sch .mfs.igflt{display:block;position:absolute;top:calc(100% + 6px);right:0;z-index:20}
+  .sch .igflt .mfsb{position:fixed;inset:0;background:transparent}
+  .sch .igflt .mfsp{position:relative;width:320px;max-height:70vh;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:12px 14px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(10,25,50,.18)}
+  .sch .igflt .mfsh{display:flex;align-items:center;justify-content:space-between;font-size:15px}
+  .sch .igflt .mfsx{min-height:0;width:30px;height:30px;padding:0;border:0;background:transparent;color:var(--mut);font-size:22px;line-height:1;cursor:pointer}
+  .sch .igflt .mfl{display:flex;flex-direction:column;gap:6px}
+  .sch .igflt .mfl>span:first-child{font-size:12px;font-weight:700;color:var(--mut)}
+  .sch .igflt .mfc{display:flex;gap:6px}
+  .sch .igflt .mfc:not(.igfltc){flex-wrap:wrap}
+  .sch .igflt .mfc:not(.igfltc) .fsb{width:auto}
+  .sch .igflt .mfsf{display:flex;gap:8px;justify-content:flex-end}
+  .sch .igflt .mfsf .o{min-height:36px;padding:0 14px}
+  .sch .igflt .mfsf .mfdn{min-height:36px;padding:0 18px;border:0;border-radius:10px;background:var(--ac);color:var(--on);font:inherit;font-weight:700;cursor:pointer}
+}
+
+/* ---------- Ishanga Calendar: History (sync runs, newest first: a quiet day heading over one list card per day, one row per run) ---------- */
+.sch .ighist{display:flex;flex-direction:column;gap:16px;width:100%}
+.sch .ighday{display:flex;flex-direction:column;gap:6px}
+.sch .ighdh{margin:0;padding:0 0 0 2px;color:var(--mut);font-size:12px;font-weight:500;line-height:1.4}
+.sch .ighcard{background:var(--card);border:.5px solid var(--line);border-radius:12px;overflow:hidden}
+.sch .ighnote{padding:20px 16px;text-align:center;font-size:13px;color:var(--mut)}
+.sch .ighrun + .ighrun{border-top:.5px solid var(--line)}
+.sch .ighrow{display:grid;grid-template-columns:64px minmax(0,1fr) auto 16px;grid-template-areas:'t s by ch';column-gap:12px;align-items:center;width:100%;min-height:0;margin:0;padding:12px 16px;border:0;border-radius:0;background:none;color:var(--ink);font:inherit;font-weight:400;line-height:1.4;text-align:left;cursor:pointer}
+.sch .ighrow.ighnone{cursor:default}
+.sch .ighrow:active{transform:none}
+.sch .ighrow:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+.sch .ight{grid-area:t;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sch .ighs{grid-area:s;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sch .ighnone .ighs{color:var(--mut)}
+.sch .ighby{grid-area:by;max-width:220px;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sch .ighch{grid-area:ch;width:16px;height:16px;fill:none;stroke:var(--mut);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.sch .ighrun.open .ighch{transform:rotate(180deg)}
+@media(prefers-reduced-motion:reduce){.sch .ighch{transition:none}}
+@media(hover:hover){.sch button.ighrow:hover{background:var(--sel);filter:none}}
+/* The open run: no box of its own. Only a body taller than 60vh scrolls inside itself; the page scrolls as usual. */
+.sch .ighbody{display:grid;gap:12px;padding:0 16px 14px 76px;max-height:60vh;overflow-y:auto}
+.sch .ighi{display:grid;gap:4px;min-width:0}
+.sch .ighn{font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.sch .ighl{display:grid;grid-template-columns:18px minmax(0,1fr) auto;column-gap:8px;align-items:baseline;font-size:13px;line-height:1.45}
+.sch .ighk{width:14px;height:14px;align-self:start;margin-top:3px;fill:none;stroke:var(--mut);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.sch .ighx{min-width:0;overflow-wrap:anywhere}
+.sch .ighp{color:var(--mut)}
+.sch .ighr{font-size:12px;color:var(--mut);white-space:nowrap}
+.sch .ighmo{font-size:12px;color:var(--mut)}
+.sch .ighrq{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sch .ighrqh{font-size:12px;color:var(--mut);margin-right:2px}
+.sch .ightag{max-width:100%;padding:2px 8px;border-radius:6px;background:var(--bg);color:var(--ink);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.sch .ighopen{justify-self:start;display:inline-flex;align-items:center;gap:4px;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none;color:var(--ac);font:inherit;font-size:13px;font-weight:400;text-decoration:none;cursor:pointer}
+.sch .ighopen:hover{text-decoration:underline;filter:none}
+.sch .ighopen:active,.sch .ighmore:active{transform:none}
+.sch .igha{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.sch .ighmore{align-self:center;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--mut);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.sch .ighmore:hover{color:var(--ink);filter:none}
+.sch .ighnote .ighmore{min-height:0;padding:0;color:var(--ac)}
+.sch .ighsr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:719px){
+  .sch .ighrow{grid-template-columns:56px minmax(0,1fr) 16px;grid-template-areas:'t s ch' '. by ch';row-gap:2px;align-items:start}
+  .sch .ighch{align-self:center}
+  .sch .ighs{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .sch .ighby{max-width:none}
+  .sch .ighbody{padding:0 16px 14px}
+  .sch .ighl{grid-template-columns:18px minmax(0,1fr)}
+  .sch .ighr{grid-column:2}
+}
+
+/* Phones: the view switch on one line, then the programme chips in their own sideways strip with Filter and Key beside it. */
+@media(max-width:719px){
+  .sch .ighd2{display:flex;flex-wrap:wrap;gap:6px}
+  .sch .ighd2 .igview{display:flex;width:100%;margin:0}
+  .sch .ighd2 .igview button{flex:1 1 0;justify-content:center;min-width:0;padding:0 6px;font-size:13px}
+  .sch .ighd2 .igview button .ic{width:15px;height:15px}
+  .sch .ighd2 .igtyp{flex:1 1 0;min-width:0;width:auto;overflow-x:auto}
+  .sch .igfltw{margin-left:0}
+  .sch .ighd2 .igkbtn{flex:none;padding:0 10px}
+}
+
+/* ---------- Ishanga Calendar header: Sync now, and how old the sheet data is ---------- */
+.sch .igsyn{align-items:center}
+.sch .igsyn .igstale{color:var(--text-warning,var(--warn))}   /* "Last synced N days ago" / "Not synced yet": the warning text colour, no pill */
+.sch .igsyn .igsyncb{margin-left:0;min-height:36px;padding:0 12px;gap:6px;font-size:13px;font-weight:600}
+.sch .igsyncb .chi{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover){.sch .igsyn .igsyncb:hover{border-color:var(--ac)}}
+@media(max-width:719px){
+  .sch .igsyn{gap:4px 10px}
+  .sch .igsyn .igsyncb{min-height:36px;padding:0 10px}
+}
+/* The sync screen: "Back to calendar", a neutral primary (ink, not the accent) */
+.sch .icsback{min-height:40px;padding:0 16px;border:0;border-radius:10px;background:var(--ink);color:var(--card);font:inherit;font-weight:700;cursor:pointer}
+.sch .icsback:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+
+/* ---------- Ishanga Calendar chips as a grid: [pencil] [name and place] [≠ and state icon] ----------
+   The side columns are real grid columns (no absolute positioning), so the text can never run under an icon and the icons never overlap.
+   Their width comes from what the chip shows (chipCols, class cw<n>): both sides the same, so the text stays centred. */
+.sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{display:grid;grid-template-columns:var(--chip-left,0px) minmax(0,1fr) var(--chip-right,0px);
+  align-items:center;column-gap:0;padding:6px 6px;text-align:center}
+.sch .igt .ch.cw0{--chip-left:0px;--chip-right:0px}
+.sch .igt .ch.cw16{--chip-left:16px;--chip-right:16px}
+.sch .igt .ch.cw20{--chip-left:20px;--chip-right:20px}
+.sch .igt .ch.cw38{--chip-left:38px;--chip-right:38px}
+.sch .igt .ch>.chm{grid-column:2;grid-row:1;min-width:0;max-width:112px;width:100%;justify-self:center;display:flex;flex-direction:column;align-items:stretch;gap:1px}
+.sch .igt .ch>.chm .chn{display:block;width:100%;max-width:none}
+.sch .igt .ch>.chm .chn b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere;text-overflow:ellipsis}   /* two lines, then … */
+.sch .igt .ch>.chm small{display:block;width:100%;max-width:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}   /* one line, then … */
+/* icons line up with the name (first) line: top-aligned, 1px down */
+.sch .igt .ch>.chp{grid-column:1;grid-row:1;align-self:start;justify-self:start;display:block;width:11px;height:11px;margin-top:1px;opacity:.75;pointer-events:none}
+.sch .igt .ch>.chig{grid-column:3;grid-row:1;align-self:start;display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-end;gap:3px;margin-top:1px;min-width:0}
+.sch .igt .ch>.chig>.chs{display:block;flex:none;width:15px;height:15px;margin:0;pointer-events:none}
+.sch .igt .ch>.chig>.igneqi{all:unset;box-sizing:border-box;display:block;flex:none;width:12px;height:12px;margin-top:1.5px;color:inherit;cursor:pointer;border-radius:3px}
+.sch .igt .ch>.chig>.igneqi .neqi{display:block;width:12px;height:12px}
+.sch .igt .ch>.chig>.igneqi{position:relative}
+.sch .igt .ch>.chig>.igneqi::after{content:"";position:absolute;inset:-5px -3px -5px -5px}   /* a larger tap target, inside the chip */
+.sch .igt .ch>.chig>.igneqi:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+@media(hover:hover){.sch .igt .ch>.chig>.igneqi:hover .neqi path{opacity:1}}
+@media(max-width:719px){
+  .sch .igt .ch,.sch .igt .igmk .ch,.sch .igt .ch.shc{padding:5px 4px}
+  .sch .igt .ch>.chm{max-width:96px}
+}
+/* the ≠ in the Key and the Filter: the same drawn mark */
+.sch .igki .neqi{display:block;width:12px;height:12px}
+/* Each Ishanga day column: wide enough that a chip with both icons keeps at least 52px of text on desktop (36px on phones):
+   text + both 38px side columns + the chip's padding + the cell's 4px padding each side and its 1px border. Wider than the screen,
+   the grid scrolls sideways inside .iggrid (overflow:auto) with the header row and the date column sticky; the page never scrolls sideways. */
+.sch .igt td.c{min-width:calc(52px + 2 * 38px + 2 * 6px + 9px)}
+@media(max-width:719px){.sch .igt td.c{min-width:calc(36px + 2 * 38px + 2 * 4px + 9px)}}
+
+/* ---------- Request-state icons (StateIcon: dashed ring, clock, solid disc with a tick), the same in the chips, the Key and the Filter ----------
+   The tick is cut out in --chip-bg: the surface right behind the icon (the chip's fill, a toggle, the card). */
+.sch{--chip-bg:var(--card)}
+.sch .igt .ch{--chip-bg:var(--c)}
+.sch .fsb{--chip-bg:#fff}
+.sch .fsb.on{--chip-bg:#E3EDFC}
+@media(prefers-color-scheme:dark){
+  .sch .igflt .fsb{--chip-bg:var(--card)}
+  .sch .igflt .fsb.on{--chip-bg:var(--chip)}
+}
+.sch .sti{display:block;flex:none;width:15px;height:15px;overflow:visible}

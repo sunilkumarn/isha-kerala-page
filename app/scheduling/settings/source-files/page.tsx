@@ -110,23 +110,30 @@ export default function SourceFilesPage() {
   );
 
   const side = (v: string, text: string, n: number) => (
-    <button key={v || "all"} type="button" className={`sfp${prog === v ? " on" : ""}`} onClick={() => setProg(v)}><span>{text}</span><i>{n}</i></button>
+    <button key={v || "all"} type="button" className={`sfp${prog === v ? " on" : ""}`} aria-pressed={prog === v} onClick={() => setProg(v)}><span>{text}</span>{n > 0 ? <i>{n}</i> : null}</button>
   );
 
   return (
     <SetPage title="Source files" sub="The files the creative team starts from. This list changes as programs change: add new files and archive old ones.">
       <div className="sfg">
+        {/* phones: the program list is one compact select at the top */}
+        <label className="sfsel"><span className="sub">Program</span>
+          <select value={prog} onChange={(e) => setProg(e.target.value)}>
+            <option value="">All files{nActive > 0 ? ` (${nActive})` : ""}</option>
+            <option value={ALL}>Every program{cnt(ALL) > 0 ? ` (${cnt(ALL)})` : ""}</option>
+            {programs.map((n) => <option key={n} value={n}>{n}{cnt(n) > 0 ? ` (${cnt(n)})` : ""}</option>)}
+          </select>
+        </label>
         <div className="card sfs">
           <input aria-label="Find a program" placeholder="Find a program" value={pq} onChange={(e) => setPq(e.target.value)} />
-          {!needle && side(ALL, "Every program", cnt(ALL))}
-          {!needle && side("", "All files", nActive)}
-          {!needle && <div className="sfsep" />}
+          {/* "All files" shows every file; "Every program" shows the files saved for all programs. One tight group, then the programs. */}
+          {!needle && <div className="sftop">{side("", "All files", nActive)}{side(ALL, "Every program", cnt(ALL))}</div>}
           <div className="sfl">{plistShown.map((n) => side(n, n, cnt(n)))}</div>
           {needle && plist.length === 0 && <div className="sub">No program matches.</div>}
         </div>
         <div className="sfm">
           <div className="sfh">
-            <div><h2>{prog ? label(prog) : "All files"}</h2><div className="sub">{archived ? `${shown.length} archived` : `${shown.length} in use`}{nArch && !archived ? ` · ${nArch} archived overall` : ""}. The creative team sees these when they make a creative.</div></div>
+            <div><h2>{prog ? label(prog) : "All files"}</h2><div className="sub">{(() => { const n = [shown.length > 0 ? `${shown.length} ${archived ? "archived" : "in use"}` : "", nArch && !archived ? `${nArch} archived overall` : ""].filter(Boolean).join(" · "); return `${n ? `${n}. ` : ""}The creative team sees these when they make a creative.`; })()}</div></div>
             <div className="acts">
               <button className={archived ? "" : "o"} aria-pressed={archived} onClick={() => { setArchived(!archived); setPage(0); }}>{archived ? "Showing archived" : "Show archived"}</button>
               <button onClick={() => (edit === "new" ? setEdit(null) : open(null))}>{edit === "new" ? "Close" : "Add file"}</button>

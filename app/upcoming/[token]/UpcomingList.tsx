@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 
+import { combineUpcoming, dateLabel } from "@/lib/scheduling";
 import { formatUpcomingWhatsapp } from "@/lib/upcoming-whatsapp";
 
 export type UpcomingItem = {
@@ -23,7 +24,6 @@ const STATUS: Record<string, { label: string; color: string; path: string }> = {
 };
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const PAGE = 30;
 const dt = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00Z`);
 
@@ -45,15 +45,6 @@ function Icon({ k }: { k: string }) {
       dangerouslySetInnerHTML={{ __html: s.path }}
     />
   );
-}
-
-function dateText(a: string, b?: string | null) {
-  const x = dt(a);
-  if (!b) return { t: `${x.getUTCDate()} ${MON[x.getUTCMonth()]}`, w: WD[x.getUTCDay()] };
-  const y = dt(b);
-  if (x.getUTCMonth() === y.getUTCMonth())
-    return { t: `${x.getUTCDate()}–${y.getUTCDate()} ${MON[x.getUTCMonth()]}`, w: `${WD[x.getUTCDay()]}–${WD[y.getUTCDay()]}` };
-  return { t: `${x.getUTCDate()} ${MON[x.getUTCMonth()]} – ${y.getUTCDate()} ${MON[y.getUTCMonth()]}`, w: "" };
 }
 
 export default function UpcomingList({ items, showCopy = false, embed = false }: { items: UpcomingItem[]; showCopy?: boolean; embed?: boolean }) {
@@ -84,9 +75,10 @@ export default function UpcomingList({ items, showCopy = false, embed = false }:
           a.start_date.localeCompare(b.start_date)
       );
   }, [items, program, status, q]);
+  const lines = useMemo(() => combineUpcoming(view), [view]);   // after the filters: the same program and dates at several centres is one line
 
   const copyWhatsapp = async () => {
-    const text = formatUpcomingWhatsapp(view);
+    const text = formatUpcomingWhatsapp(lines);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -97,13 +89,13 @@ export default function UpcomingList({ items, showCopy = false, embed = false }:
   };
 
   let last = "";
-  const rows = view.slice(0, shown).map((i) => {
+  const rows = lines.slice(0, shown).map((i) => {
     const off = i.status === "cancelled";
     const x = dt(i.start_date);
     const head = off ? "Cancelled or postponed" : `${MON[x.getUTCMonth()]} ${x.getUTCFullYear()}`;
     const showHead = head !== last;
     last = head;
-    const d = dateText(i.start_date, i.end_date);
+    const d = dateLabel(i.start_date, i.end_date);   // the one date label (lib/scheduling)
     const s = STATUS[i.status];
     return (
       <div key={i.id}>
@@ -113,13 +105,13 @@ export default function UpcomingList({ items, showCopy = false, embed = false }:
           </h2>
         )}
         <article
-          className={`grid grid-cols-1 gap-x-4 gap-y-0.5 border-t border-slate-200 px-4 py-2 first:border-t-0 sm:grid-cols-[120px_minmax(0,1.3fr)_minmax(0,1fr)] sm:items-baseline ${
+          className={`grid grid-cols-1 gap-x-4 gap-y-0.5 border-t border-slate-200 px-4 py-2 first:border-t-0 sm:grid-cols-[176px_minmax(0,1.3fr)_minmax(0,1fr)] sm:items-baseline ${
             off ? "bg-slate-50 text-slate-500" : ""
           }`}
         >
           <div className="whitespace-nowrap text-sm font-semibold tabular-nums">
-            {d.t}
-            {d.w && <small className="ml-1 text-xs font-normal text-slate-500">{d.w}</small>}
+            {d.dayMon}
+            <small className="ml-1 text-xs font-normal text-slate-500">{d.wday}</small>
           </div>
           <div className={`min-w-0 ${off ? "line-through" : ""}`}>
             <span className="text-[15px] font-bold">{i.location_name}</span>
@@ -182,7 +174,7 @@ export default function UpcomingList({ items, showCopy = false, embed = false }:
       ) : (
         <p className="py-8 text-center text-slate-500">No programs match. Clear a filter to see more.</p>
       )}
-      {view.length > shown && (
+      {lines.length > shown && (
         <button type="button" onClick={() => setShown(shown + PAGE)} className="mx-auto mt-4 block min-h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold hover:bg-slate-100">
           Show more
         </button>

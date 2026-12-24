@@ -55,7 +55,7 @@
 @media (min-width:768px){
   .sch.sch input:not([type=checkbox]):not([type=radio]):not([type=file]),.sch.sch select{min-height:36px;padding:6px 10px;font-size:14px;border-radius:8px}
   .sch.sch textarea{min-height:84px;padding:8px 10px;font-size:14px;border-radius:8px}
-  .sch.sch button:not(.sm):not(.s):not(.cpi):not(.mll):not(.shc):not(.back):not(.tb){min-height:36px;padding:0 14px;font-size:14px;border-radius:8px;border-width:1px}
+  .sch.sch button:not(.sm):not(.s):not(.cpi):not(.mll):not(.shc):not(.back):not(.tb):not(.igneqi):not(.igpatch){min-height:36px;padding:0 14px;font-size:14px;border-radius:8px;border-width:1px}
   .sch.sch input[type=checkbox]{width:17px;height:17px}
   .sch.sch .opt label{min-height:36px;padding:6px 11px;font-size:13px;border-radius:8px;border-width:1px}
   .sch.sch .f label,.sch.sch label.lb{font-size:13px}
@@ -128,3 +128,403 @@
 .sch .tbw:first-child .tbg{border-left:0;margin-left:0;padding-left:0}
 .sch .tbar .inr + .inr{border-top:1px solid var(--line)}
 .sch .tbar .inr + .inr .tb{min-height:40px;font-size:13px}
+
+/* ==== Settings > Source files: the program list ==== */
+/* rows never shrink (the list scrolls instead), wrap cleanly and never scroll sideways; a count only when there is one */
+.sch .sfs{overflow-x:hidden;min-width:0;position:sticky;top:12px}
+.sch .sfl{overflow-x:hidden;overflow-y:auto;max-height:calc(100vh - 300px);min-height:160px}
+.sch.sch .sfp{flex:none;gap:10px;min-height:36px!important;text-align:left;align-items:center}
+.sch .sfp span{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.3}
+.sch .sfp i{flex:none;white-space:nowrap}
+.sch.sch .sfp.on{background:rgba(110,168,255,.18)!important;color:var(--ac)}
+.sch .sftop{display:flex;flex-direction:column;gap:2px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.sch .sfsel{display:none}
+@media(max-width:719px){
+  .sch .sfs{display:none}
+  .sch .sfsel{display:flex;flex-direction:column;gap:4px}
+  .sch .sfsel select{min-height:44px;width:100%}
+  .sch .sfh>.acts{flex-wrap:nowrap;width:100%}
+  .sch .sfh>.acts>button{flex:1 1 0;min-width:0}
+}
+
+/* ==== Menu: two levels. The area's own page tabs sit at the start of the sub-bar row; Places and Website pages are a filter in the page. */
+.sch .tbar .tbslot,.sch .tbar .tbslot>.inr{display:contents}
+.sch .setsec{display:flex;align-self:flex-start;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.sch .setsec::-webkit-scrollbar{display:none}
+.sch.sch .setsec button{min-height:44px!important;white-space:nowrap}
+.sch .setsec button.on{background:var(--card);color:var(--ac);box-shadow:0 1px 2px rgba(11,36,71,.12)}
+
+/* Requests list: one row for the same program and dates at several centres; each centre opens its own request */
+.sch .cen.cenm,.sch .rqlist .rq.cmp:not(.sel) .mid>.cen.cenm{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.sch.sch .cenb{display:inline;min-height:0!important;padding:0!important;border:0;border-radius:0!important;background:transparent;color:inherit;font:inherit;font-weight:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.sch.sch .cenb:hover,.sch.sch .cenb:focus-visible{color:var(--ac);text-decoration-color:var(--ac);outline:none}
+
+/* Creatives: a creative sent back after delivery shows its previous delivered version under the note */
+.sch .chgprev{display:block;margin-top:4px}
+
+/* ==== Communication rows (CommRow): date | centre, program, one quiet status line | actions on the right ==== */
+.sch .cmflt{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sch .cmflt input:not([type]),.sch .cmflt input[type=text]{flex:1 1 220px;min-width:0;min-height:44px}
+.sch .cmflt select{flex:0 1 180px;min-height:44px;min-width:0}
+.sch .cmpast{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:14px}
+.sch .cmpast input{width:18px;height:18px;min-height:0}
+.sch .cmpv{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.sch .rqlist .rq.cmp.cmrow{padding:10px 14px 10px 16px}
+.sch .cmgrid{display:grid;grid-template-columns:72px minmax(0,1fr) auto;column-gap:14px;align-items:center}
+.sch .cmdate b{display:block;font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap}
+.sch .cmdate span{display:block;font-size:12.5px;color:var(--mut);white-space:nowrap}
+.sch .cmmid{min-width:0;cursor:pointer}
+.sch .cmc{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.sch .cmc b{font-size:15px;font-weight:700;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.sch .cmdp{display:none;font-size:13px;color:var(--mut);white-space:nowrap}
+.sch .cmpr{font-size:13.5px;color:var(--ink);margin-top:1px;overflow-wrap:anywhere}
+.sch .cmpr i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pc,var(--ac));margin-right:6px}
+.sch .cmpr span{color:var(--mut)}
+.sch .cmsl{font-size:13px;color:var(--mut);margin-top:2px;overflow-wrap:anywhere}
+.sch .cmck{display:inline-flex;align-items:center;gap:4px}
+.sch .cmck .ic{width:13px;height:13px}
+.sch .cmact{display:flex;gap:6px;justify-content:flex-end;flex-wrap:nowrap}
+.sch.sch .cmrow button.cma{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;min-height:32px!important;padding:0 10px!important;font-size:13px!important;font-weight:600;border-radius:8px!important;border:1px solid var(--line);background:var(--card);color:var(--ink);white-space:nowrap}
+.sch.sch .cmrow button.cma:hover{border-color:var(--ac)}
+.sch.sch .cmrow button.cma .ic{width:14px;height:14px}
+.sch.sch .cmrow button.cmdel{border-color:transparent;background:rgba(110,168,255,.18);color:var(--ac)}
+.sch.sch .cmrow button.cmsend{border-color:transparent;background:rgba(110,168,255,.18);color:var(--ac)}
+.sch .cmpop a.cmwa{min-height:52px!important;align-items:center}
+.sch .cmpop a.cmwa>span{display:flex;flex-direction:column;line-height:1.25}
+.sch .cmpop a.cmwa b{font-weight:600;font-size:14px}
+.sch .cmpop a.cmwa .sub{font-size:12px}
+.sch .cmnone{padding:8px 10px}
+.sch.sch .cmrow button.cmundo{border-color:transparent;background:transparent;color:var(--ac)}
+.sch .cma .ln{display:none}
+@container (max-width:760px){.sch .cma .lw{display:none}.sch .cma .ln{display:inline}}
+/* the Creative menu: a small popover; a bottom sheet on phones */
+.sch .cmpop{position:fixed;z-index:61;min-width:210px;max-height:min(70vh,420px);overflow-y:auto;padding:6px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(11,36,71,.16),0 2px 6px rgba(11,36,71,.08)}
+.sch .cmpg+.cmpg{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+.sch .cmpt{font-size:12px;color:var(--mut);padding:4px 8px}
+.sch .cmpop a,.sch.sch .cmpop button{display:flex;align-items:center;gap:8px;width:100%;min-height:40px!important;padding:0 10px!important;border:0;border-radius:8px!important;background:transparent;color:var(--ink);font-size:14px!important;font-weight:400;text-decoration:none;text-align:left}
+.sch .cmpop a:hover,.sch.sch .cmpop button:hover,.sch .cmpop a:focus-visible,.sch.sch .cmpop button:focus-visible{background:rgba(110,168,255,.18);color:var(--ac);outline:none}
+.sch .cmpop .ic{width:16px;height:16px}
+.sch .cmsk{position:fixed;inset:0;z-index:60;background:rgba(8,17,31,.5)}
+.sch .cmpop.cmsheet{left:0;right:0;bottom:0;top:auto;max-height:80vh;border-radius:16px 16px 0 0;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px))}
+.sch .cmpop.cmsheet a,.sch.sch .cmpop.cmsheet button{min-height:48px!important;font-size:15px!important}
+@media(max-width:719px){
+  .sch .rqlist .rq.cmp.cmrow{padding:10px 12px}
+  .sch .cmgrid{display:block}
+  .sch .cmdate{display:none}
+  .sch .cmdp{display:inline}
+  .sch .cmact{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+  .sch.sch .cmrow button.cma{height:40px;min-height:40px!important;font-size:14px!important}
+  /* always half-width: Creative and Send on the first row, Mark delivered below; Send and Mark delivered side by side; Copy alone */
+  .sch .cma .lw{display:inline}.sch .cma .ln{display:none}
+  /* the four numbers: small tiles, two by two, number and label on one line */
+  .sch .kpis.cmk{grid-template-columns:1fr 1fr;gap:8px}
+  .sch .cmk .kpi.cl{flex-direction:row;align-items:baseline;gap:6px;padding:8px 12px;border-radius:10px}
+  .sch .cmk .kpi.cl b{font-size:20px}
+  .sch .cmk .kpi.cl .ic,.sch .cmk .kpi.cl .sb{display:none}
+  /* the lists: quiet text tabs */
+  .sch .seg.cmtabs{display:flex;flex-wrap:nowrap!important;gap:16px;padding:0;background:transparent;border-radius:0}
+  .sch.sch .seg.cmtabs button{padding:0!important;min-height:40px!important;border-radius:0!important;background:transparent;font-weight:400}
+  .sch.sch .seg.cmtabs button.on{color:var(--ac);font-weight:600;box-shadow:inset 0 -2px 0 var(--ac)}
+  /* search and Show past on one row, the two filters on the next */
+  .sch .cmflt input:not([type]){flex:1 1 calc(100% - 140px)}
+  .sch .cmpast{order:1;flex:none;white-space:nowrap}
+  .sch .cmflt select{order:2;flex:1 1 calc(50% - 4px);width:0}
+  .sch .cmflt .lk{order:3}
+}
+
+/* Phones: the top bar and the sub-bar scroll sideways, and fade at a side that has more */
+.sch .tcta .tcs{display:none}
+@media(max-width:719px){
+  .sch:not(.cco) .tools button{padding:0 9px}
+  .sch:not(.cco) .tools button.tcta{margin-left:6px;padding:0 12px}
+  .sch .tcta:has(.tcs) .tcl{display:none}.sch .tcta .tcs{display:inline}
+  .sch .bar .tools,.sch #sch-tbar>.inr{scroll-padding-left:8px;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;--fl:0px;--fr:0px;-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent)}
+  .sch .bar .tools.morel,.sch #sch-tbar>.inr.morel{--fl:28px}
+  .sch .bar .tools.morer,.sch #sch-tbar>.inr.morer{--fr:28px}
+}
+
+/* ==== Messages (Settings) and the announcement card on a request ==== */
+.sch .msgs{padding-bottom:84px}
+.sch .msgtop{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.sch .msgtop h1{margin:0;font-size:24px}
+.sch .msgpills{display:flex;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
+.sch.sch button.msgpill{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:100%;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer}
+.sch.sch button.msgpill:hover{border-color:var(--ac)}
+.sch .msgpl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sch .msgps{color:var(--mut);font-size:12.5px;font-weight:400;white-space:nowrap}
+.sch .msgsl{margin-top:4px}
+.sch .msgnote{margin-top:6px;color:var(--ink)}
+.sch .msgvc{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+/* Rolling / Monthly: a small text control at the end of the subline, and its menu */
+.sch.sch button.msgvs{display:inline;min-height:0!important;padding:8px 4px!important;margin:-8px -4px;border:0;border-radius:6px!important;background:transparent;color:var(--ac);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.sch .msgvsm{position:fixed;z-index:61;width:360px;max-width:calc(100vw - 32px);display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(11,36,71,.16)}
+.sch.sch .msgvsm button{justify-content:flex-start;width:100%;height:auto;min-height:44px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);font-size:14px;font-weight:400;text-align:left;white-space:normal}
+.sch.sch .msgvsm button:hover{background:color-mix(in srgb,var(--ac) 6%,var(--card))}
+.sch.sch .msgvsm button.on{background:rgba(110,168,255,.18);color:var(--ac)}
+.sch .msgerr{color:var(--no);flex:1 1 100%;text-align:right}
+.sch .msgvw{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.sch .msgvwb{display:flex;gap:8px;flex-wrap:wrap}
+.sch.sch .msgvwb button{min-height:44px}
+.sch .msgmk{position:fixed;inset:0;z-index:60}
+.sch .msgpk,.sch .msgvm{position:fixed;z-index:61;right:max(16px,calc((100vw - var(--wmax) - 40px) / 2 + 20px));top:150px;width:380px;max-width:calc(100vw - 32px);max-height:min(70vh,560px);display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(11,36,71,.16),0 2px 6px rgba(11,36,71,.08)}
+.sch .msgvm{width:300px;gap:2px}
+.sch .msgpk input[type=search]{min-height:44px;width:100%}
+.sch .msgtabs{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--chip);overflow-x:auto;scrollbar-width:none}
+.sch.sch .msgtabs button{flex:1 0 auto;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--mut);font-size:13px;white-space:nowrap}
+.sch.sch .msgtabs button.on{background:var(--card);color:var(--ac);font-weight:600;box-shadow:0 1px 2px rgba(11,36,71,.12)}
+.sch .msgrows{overflow-y:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.sch .msggh{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:8px 8px 2px}
+.sch.sch button.msgrow,.sch .msgvr>button:first-child{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 10px;border:0;border-radius:10px;background:transparent;color:var(--ink);font-size:14px;font-weight:400;text-align:left;cursor:pointer}
+.sch.sch button.msgrow:hover,.sch .msgvr>button:first-child:hover{background:color-mix(in srgb,var(--ac) 6%,var(--card))}
+.sch.sch button.msgrow.on,.sch .msgvr.on>button:first-child{background:rgba(110,168,255,.18);color:var(--ac);font-weight:600}
+.sch .msgst{display:inline-flex;align-items:center;gap:5px;color:var(--mut);font-size:12.5px;font-weight:400;white-space:nowrap}
+.sch .msgst .ic,.sch .msgchk .ic,.sch .anmw .ic{width:14px;height:14px}
+.sch .msgempty{padding:12px}
+.sch .msgpkf,.sch .msgaddb{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:8px}
+.sch .msgpkf button,.sch .msgaddb button{min-height:44px;width:100%}
+.sch .msgadd{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:8px;overflow-y:auto}
+.sch .msgadd label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.sch .msgadd select,.sch .msgadd input{min-height:44px;width:100%}
+.sch .msgvr{display:flex;align-items:center;gap:6px}
+.sch .msgvr>button:first-child{flex:1}
+.sch .msgvr>button:first-child .sub{font-weight:400}
+.sch.sch .msgma{min-height:44px;border:0;background:transparent;padding:0 8px;font-size:13px;white-space:nowrap}
+@media(max-width:719px){
+  .sch .msgpk,.sch .msgvm{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:82vh;border-radius:16px 16px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))}
+}
+.sch .msgbody{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px;align-items:start}
+@media(min-width:1024px){.sch .msgbody{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.sch .msgcard{gap:8px;overflow:visible}
+.sch .msgeh{display:flex;justify-content:space-between;align-items:center;gap:6px 10px;flex-wrap:wrap}
+.sch .msgeh .sub{flex:1 1 220px}
+.sch.sch button.msgins{min-height:44px}
+.sch .msgta{min-height:280px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.7;outline:none}
+.sch .msgta:focus{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 18%,transparent)}
+.sch .msgta.ro{cursor:default;background:var(--sel)}
+.sch .mtag{display:inline-block;padding:0 8px;margin:0 1px;border-radius:999px;background:rgba(110,168,255,.18);color:var(--ac);font-size:13px;font-weight:600;line-height:1.7;cursor:pointer;white-space:nowrap;user-select:all}
+.sch .mtag.bad{background:transparent;color:var(--warn);border:1px dashed var(--warn)}
+.sch .msgbar{position:fixed;z-index:62;display:flex;align-items:center;gap:4px;max-width:min(320px,calc(100vw - 16px));overflow-x:auto;scrollbar-width:none;padding:4px 6px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(11,36,71,.16)}
+.sch.sch .msgbar button{flex:none;min-height:36px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--ac);font-size:13px;white-space:nowrap}
+.sch.sch .msgbar button:hover{background:rgba(110,168,255,.18)}
+.sch .msgmenu{position:fixed;z-index:61;display:flex;flex-direction:column;gap:2px;width:240px;overflow-y:auto;padding:6px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(11,36,71,.16)}
+.sch .msgmt{font-size:12px;color:var(--mut);padding:4px 8px}
+.sch.sch .msgmenu button{flex:none;justify-content:flex-start;min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left;font-weight:400}
+.sch.sch .msgmenu button:hover{background:color-mix(in srgb,var(--ac) 6%,var(--card))}
+.sch.sch .msgmenu button.on{background:rgba(110,168,255,.18);color:var(--ac)}
+.sch.sch .msgmenu button.msgrm{color:var(--warn)}
+.sch .msgchk{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
+.sch .msgchk span{display:inline-flex;align-items:center;gap:5px}
+.sch .msgmw{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
+.sch .msgmw li{display:flex;align-items:flex-start;gap:5px}
+.sch .msgmw .ic{width:14px;height:14px;flex:none;margin-top:2px}
+.sch .wab code,.sch .anmt code{font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+.sch .msgsm{display:flex;align-items:center;gap:10px}
+.sch .msgsm select{flex:1;min-width:0;min-height:44px}
+/* WhatsApp-style preview: the chat colours only inside this frame */
+.sch .wa{border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.sch .wah{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#075E54;color:#fff}
+.sch .wah b{display:block;font-size:15px}
+.sch .wah span{font-size:12px;opacity:.8}
+.sch .waav{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.22);font-weight:700}
+.sch .wabg{padding:14px 12px;background:#ECE5DD;min-height:200px}
+@media(prefers-color-scheme:dark){.sch .wabg{background:#0B141A}}
+.sch .wab{max-width:92%;padding:8px 10px 6px;border-radius:0 10px 10px 10px;background:#fff;color:#111B21;font-size:14.5px;line-height:1.45;overflow-wrap:anywhere;box-shadow:0 1px 1px rgba(0,0,0,.12)}
+@media(prefers-color-scheme:dark){.sch .wab{background:#202C33;color:#E9EDEF}}
+.sch .wal{white-space:pre-wrap;min-height:1.45em}
+.sch .waq{margin:2px 0;padding:2px 0 2px 8px;border-left:3px solid #25D366;color:inherit;opacity:.85;white-space:pre-wrap}
+.sch .wagap{display:inline-block;padding:0 6px;border:1px dashed var(--warn);border-radius:4px;color:var(--warn);font-size:12px;font-weight:600}
+.sch .wat{text-align:right;font-size:11px;color:#667781;margin-top:2px}
+.sch .wat span{color:#53BDEB;margin-left:3px}
+/* the action bar: at the bottom of the screen on phones */
+.sch .msgact{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-top:12px;padding:10px 0}
+.sch .msgab{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.sch.sch .msgab button{min-height:44px}
+@media(max-width:719px){
+  .sch .msgact{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 16px rgba(8,20,40,.08)}
+  .sch .msgerr{text-align:left}
+  .sch .msgab{flex:1 1 100%}
+  .sch .msgab button{flex:1 1 auto}
+  .sch .msgtop h1{font-size:20px}
+  .sch .msgpills,.sch.sch button.msgpill{width:100%}
+  .sch.sch button.msgpill{justify-content:space-between}
+}
+.sch .anmv{display:flex;flex-direction:column;gap:6px}
+.sch .anmw{display:flex;align-items:center;gap:6px}
+.sch.sch .anmlk{min-height:0;padding:0;border:0;background:transparent;font-size:13px}
+.sch .anmp{display:flex;flex-direction:column;gap:4px}
+.sch.sch .anmpv{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;text-align:left}
+.sch.sch .anmpv.on{background:rgba(110,168,255,.18);color:var(--ac);border-color:transparent}
+.sch .anmpv .sub{flex:1}
+.sch .anmh2{margin:4px 0 0;padding-left:18px}
+.sch .anm{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.sch .anmh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.sch .anmh h3{margin:0;font-size:15px}
+.sch .anml{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:var(--chip)}
+.sch.sch .anml button{min-height:32px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--mut);font-size:13px}
+.sch.sch .anml button.on{background:var(--card);color:var(--ac);font-weight:600}
+.sch .anmt{margin:0;padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:15px;line-height:1.6;max-height:420px;overflow-y:auto;user-select:text}
+.sch.sch .anmc{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px}
+@media(max-width:719px){.sch.sch .anmc{align-self:stretch;justify-content:center}}
+
+/* ==== Website pages (sessions, programs, centre images) ==== */
+.sch .wck{display:flex;flex-wrap:wrap;gap:8px 20px;margin:12px 0}
+.sch .wck label{display:inline-flex;align-items:center;gap:8px;min-height:36px;font-size:14px}
+.sch .wimg{display:block;width:56px;height:40px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.sch .tw table.wnar{min-width:0}
+.sch .spg .tw table.stt td>.acts{flex-wrap:nowrap}
+.sch .spg .tw table.stt td>.acts button{white-space:nowrap}
+/* ==== Sign in and Set a new password ==== */
+.sch .spg.auth{width:100%;max-width:440px;margin:clamp(16px,8vh,80px) auto 0}
+.sch .autherr{color:var(--no);font-weight:600}
+.sch input[type=color].wcol{width:44px;height:38px;padding:2px;border-radius:8px}
+
+/* ==== Centre coordinator (requester only): every rule below is scoped to .sch.cco, so other roles look exactly as before ==== */
+/* Main menu: the navy bar stays; items are pills, the active one a soft accent tint (no solid fill, no border), New request the one solid (white) pill.
+   It stays on one row and scrolls sideways inside itself on a narrow phone; the page never scrolls sideways. */
+.sch.cco .tools{flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;gap:6px;align-items:center}
+.sch.cco .tools::-webkit-scrollbar{display:none}
+.sch.cco .tools button{flex:0 0 auto;white-space:nowrap;border:0;border-radius:999px;padding:6px 12px;min-height:36px;font-weight:400;color:rgba(255,255,255,.82);background:transparent}
+.sch.cco .tools button:hover{background:rgba(255,255,255,.1)}
+.sch.cco .tools button.on{background:rgba(110,168,255,.18);color:#9CC3FF;font-weight:500;border:0}
+.sch.cco .tools button.on::after{display:none}
+.sch.cco .tools button:not(.tcta) .ic{display:none}
+.sch.cco .tools button.tcta,.sch.cco .tools button.tcta.on{background:#fff;color:#0B2447;font-weight:500;border-radius:999px;padding:6px 14px;margin-left:auto;min-height:36px}
+.sch.cco .tools button.tcta:hover{background:#EEF3FB}
+.sch.cco .tools .tsp{display:none}
+@media(max-width:719px){.sch.cco .bar .tools{padding:0 12px 10px}.sch.cco .bar .tools button{min-height:36px}}
+@media(max-width:400px){.sch.cco .bar .tools{gap:2px}.sch.cco .bar .tools button{padding:6px 10px;font-size:13px}.sch.cco .bar .tools button.tcta{padding:6px 12px}}
+/* The centre picker: a pill at the end of the menu bar (in the brand row on a phone), a popover list of the person's centres.
+   One centre: the same pill as a plain label. The current row a soft accent tint with a tick. */
+.sch.cco .rtc{display:flex;align-items:center;gap:8px;min-width:0}
+.sch.cco .bar>.inr{min-width:0;flex-wrap:nowrap}
+.sch.cco .bar .brand{flex:1 1 auto}
+.sch.cco .rtc{flex:0 1 auto;justify-content:flex-end}
+.sch.cco .brand{min-width:0}
+.sch.cco .brand>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sch .ccp,.sch.cco .tools button.ccp{flex:0 1 auto;display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:220px;min-height:36px;padding:4px 10px 4px 4px;border:0;border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer}
+.sch.cco .tools button.ccp:hover,.sch .ccp:hover{background:rgba(255,255,255,.16)}
+.sch .ccp.one{cursor:default;padding-right:14px}
+.sch .ccp.one:hover{background:rgba(255,255,255,.1)}
+.sch .ccp .ccpn{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sch .ccp .ic,.sch.cco .tools button.ccp .ic{display:inline-block;width:16px;height:16px;flex:none;opacity:.8}
+.sch .ccp[aria-expanded=true] .ic{transform:rotate(180deg)}
+.sch .ccp:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.sch .ccpb{flex:none;width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px;font-weight:700;background:rgba(110,168,255,.22);color:#CFE0FF}
+.sch.cco .tools .ccp-d{margin-left:auto}
+.sch.cco .bar .tools button.ccp-d{margin-left:auto;border-radius:999px!important;padding:4px 10px 4px 4px}   /* !important: the desktop rule ".sch.sch button:not(…)" sets 8px on every button */
+.sch.cco .bar .tools .ccp-d ~ button.tcta{margin-left:0}
+.sch .ccp-m{display:none}
+.sch .ccpl{position:fixed;z-index:40;margin:0;padding:6px;list-style:none;min-width:220px;max-width:min(320px,calc(100vw - 16px));max-height:min(60vh,420px);overflow-y:auto;background:var(--card);color:var(--ink);border:.5px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(11,36,71,.16),0 2px 6px rgba(11,36,71,.08)}
+.sch .ccpl li{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 10px 6px 6px;border-radius:10px;font-size:14px;cursor:pointer;white-space:nowrap}
+.sch .ccpl li .ccpn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sch .ccpl li .ccpb{background:var(--chip);color:var(--mut)}
+.sch .ccpl li.act{background:color-mix(in srgb,var(--ink) 5%,var(--card))}
+.sch .ccpl li.on{background:color-mix(in srgb,var(--ac) 12%,var(--card));color:var(--ac);font-weight:500}
+.sch .ccpl li.on .ccpb{background:color-mix(in srgb,var(--ac) 18%,var(--card));color:var(--ac)}
+.sch .ccpl li.on.act{background:color-mix(in srgb,var(--ac) 18%,var(--card))}
+.sch .ccpt{flex:none;display:inline-flex;color:var(--ac)}
+.sch .ccpt .ic{width:16px;height:16px}
+.sch .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:719px){
+  .sch.cco .tools .ccp-d,.sch.cco .tools button.ccp-d{display:none}
+  .sch.cco .tools button.tcta{margin-left:auto}
+  .sch .ccp-m{display:inline-flex}
+  .sch .ccp{max-width:46vw;min-height:34px;font-size:13px;padding:3px 8px 3px 3px;gap:6px}
+  .sch .ccp .ccpb{width:26px;height:26px}
+}
+/* The form's centre, when it comes from the picker: plain text, not a choice. */
+.sch .ccfix{min-height:44px;display:flex;align-items:center;font-weight:600}
+.sch .ccna{max-width:560px}
+.sch .ccempty{padding:8px 2px}
+/* Requests: each request its own soft rounded row instead of one table. The card's content is unchanged. */
+/* the list card is not a scroll box (the shared .card has overflow-x:auto, which clipped the first card's top edge);
+   the list has no hairline of its own above the first card, and 4px of room above and below so no card touches an edge */
+.sch.cco .card.rql.ccv{background:transparent;border:0;box-shadow:none;padding:0;overflow:visible}
+.sch.cco .ccv .rqlist{border-top:0;padding:4px 0}
+.sch.cco .ccv .rqlist .rq.cmp,.sch.cco .ccv .rqlist .rq.cmp.sel{margin:8px 0 0;border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.sch.cco .ccv .rqlist .rq.cmp:first-child{margin-top:0}
+/* The open request on a phone: the program is the header (no centre line for this role), as large as the centre line was. */
+@media(max-width:719px){.sch.cco .rqlist .rq.cmp.sel>.top .mid.nocen>.prog .pb{font-size:18px;font-weight:700!important;line-height:1.25}}
+/* Phone: an open request is its own screen in place of the list. Fixed under the top bar, the page's own solid background,
+   its own scroll; the list under it is hidden (it keeps its place, so its scroll position comes back) and the top bar,
+   with the centre picker's list, stays above it. Sheets and dialogs opened from the request sit above its content. */
+@media(max-width:719px){
+  .sch.cco .ccds{position:fixed;left:0;right:0;top:var(--barh,0px);bottom:0;z-index:20;background:var(--bg);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .sch.cco .ccds .rql{display:block;margin:0;padding:0;border:0;background:transparent;box-shadow:none;overflow:visible}
+  .sch.cco .ccds .rqlist{container-type:normal;border:0;padding:0}
+  .sch.cco .ccds .rql .rq.cmp.sel{position:static!important;inset:auto;z-index:auto;overflow:visible;min-height:100%;background:var(--bg)!important}
+  .sch.cco .ccds .rq.cmp.sel>.rq.pdp{padding:0 12px 24px!important}
+  .sch.cco.ccdo>.w{visibility:hidden}
+  .sch.cco.ccdo .bar{z-index:30}
+}
+/* "3 creatives ready": a quiet accent line under the status text. The status itself is unchanged. */
+.sch .ccrdy{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--ac);white-space:nowrap;flex-basis:100%}
+.sch .ccrdy .ic{width:13px;height:13px}
+/* The detail section. */
+.sch .ccx{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;display:grid;gap:6px;min-width:0}
+.sch .ccx h3{font-size:14px;font-weight:600;margin:0;color:var(--ink)}
+.sch .ccxr{display:flex;align-items:center;gap:10px;min-width:0}
+.sch .ccxi{flex:none;width:36px;height:36px;border-radius:8px;background:var(--chip);display:inline-flex;align-items:center;justify-content:center;color:var(--mut)}
+.sch .ccxi .ic{width:18px;height:18px}
+.sch .ccxn{flex:1;min-width:0;display:flex;flex-direction:column}
+.sch .ccxn b{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sch .ccxn small{font-size:12px;color:var(--mut)}
+.sch .ccxb{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--ac);background:var(--card);color:var(--ac);font-weight:500;font-size:13px;text-decoration:none;cursor:pointer}
+.sch .ccxb .ic{width:15px;height:15px}
+/* Show more: quiet, under the list. */
+.sch .ccmore{display:flex;justify-content:center;padding:8px 0 2px}
+/* Home (the requests list): the greeting alone, then the subtitle with the "Upcoming and recent" | "Past" toggle at its right end; on a phone the toggle wraps under it */
+/* Home header: greeting and subtitle on the left, the view toggle on the right of the same line, centred on it */
+.sch.cco .pghd.ccrh{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin:0}
+.sch .ccrt{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sch .ccrt .sub{margin:0;font-size:13px;line-height:1.35;color:var(--mut)}
+.sch .ccrh h1{margin:0;min-width:0;line-height:1.2;overflow-wrap:anywhere}
+/* desktop: the toggle (42px) is centred on the greeting line (28.8px), not on greeting + subtitle */
+@media(min-width:720px){.sch.cco .pghd.ccrh{align-items:flex-start}.sch .ccrh .ccvt{margin-top:-7px}}
+/* Home page: 12px above the header and below it (8px above on phones) */
+.sch.cco .w:has(>.ccrh){padding-top:12px;gap:12px}
+@media(max-width:719px){.sch.cco .w:has(>.ccrh){padding-top:8px}}
+/* Home, wide: list and detail side by side from 1024px, both starting on the first grid row, so their tops line up */
+.sch.cco.mdp .card.rql.ccv{row-gap:0}
+.sch.cco.mdp .card.rql.ccv>.rqlist,.sch.cco.mdp .card.rql.ccv>#dtl{grid-row:1}
+.sch.cco.mdp .card.rql.ccv>#dtl{padding-top:4px}
+@media(min-width:1024px) and (max-width:1279px){
+  .sch.cco.mdp .card.rql.ccv{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);column-gap:16px;align-items:start}
+  .sch.cco.mdp .card.rql.ccv>.rqlist{grid-column:1}
+  .sch.cco.mdp .card.rql.ccv>#dtl{display:block;grid-column:2;position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow-y:auto;border:0;background:transparent;padding:4px 0 0;min-height:0}
+  .sch.cco.mdp .card.rql.ccv>#dtl.empty{display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:14px;min-height:320px}
+  .sch.cco.mdp #dtl .rq{margin-top:0}
+}
+.sch .ccvt{display:inline-flex;flex:none;border-radius:999px;padding:3px;background:color-mix(in srgb,var(--ink) 7%,var(--bg))}
+.sch .ccvt button{min-height:32px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--mut);font:inherit;font-size:12.5px;white-space:nowrap;cursor:pointer}
+.sch .ccvt button.on{background:#fff;color:var(--ac);font-weight:500;box-shadow:0 1px 2px rgba(11,36,71,.12)}
+@media(prefers-color-scheme:dark){.sch .ccvt button.on{background:color-mix(in srgb,var(--ac) 22%,var(--card))}}
+@media (max-width:380px){.sch .ccvt button{padding:0 9px;font-size:12px}}
+.sch .ccmore .o{min-height:36px;padding:0 16px;border:0;background:transparent;color:var(--ac);font-weight:500}
+.sch .ccl{margin-bottom:12px}
+.sch .ccli{display:flex;flex-direction:column;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.sch .ccli:first-of-type{border-top:0}
+/* Venues and Contacts: cards in a grid, 2 equal columns from 720px, 1 below. Only Edit is a link; the card is not. */
+.sch .ccadd{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;font-weight:500;flex:none}
+.sch .ccadd .ic{width:15px;height:15px}
+.sch .cclist{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
+@media(min-width:720px){.sch .cclist{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sch .cclist>.ccempty{grid-column:1/-1;text-align:center}
+.sch .cccard{min-width:0;display:flex;flex-direction:column;gap:4px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);transition:border-color .15s}
+.sch .cccard:hover{border-color:color-mix(in srgb,var(--ac) 30%,var(--line))}
+.sch .cccard.dflt{border-style:dashed}
+.sch .cccardh{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0}
+.sch .cccardh b{flex:1;min-width:0;font-size:14px;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
+.sch .ccplace{font-weight:400;color:var(--mut)}
+.sch .ccmut{min-width:0;font-size:13px;line-height:1.4;color:var(--mut);overflow-wrap:anywhere}
+.sch .ccnums{display:flex;flex-wrap:wrap;gap:2px 14px;font-variant-numeric:tabular-nums}
+.sch .cccardh button.cclink{flex:none;min-height:0;min-width:0;padding:2px 4px;margin:-2px -4px 0 0;border:0;border-radius:6px;background:none;color:var(--ac);font-size:13px;font-weight:500;line-height:1.35;cursor:pointer}
+.sch .cccardh button.cclink:hover{text-decoration:underline;text-underline-offset:3px}
+.sch .cccardh button.cclink:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+@media(max-width:719px){.sch .cccard{padding:11px 14px}}
+/* In the wide layout the list is a grid: Show more stays in the list's column. */
+.sch.mdp .rql .ccmore{grid-column:1}
+/* Venues and Contacts keep their title and Add button on phones (the stage lists hide theirs). */
+/* Venues and Contacts: title and one-line subtitle on the left, the Add button on the right; on a phone the button wraps under them. */
+.sch .pghd.pgrow.cchd{align-items:center}
+@media(max-width:719px){.sch .pghd.pgrow.cchd{display:flex;flex-wrap:wrap;align-items:center;margin-bottom:10px}.sch .pghd.pgrow.cchd .pgt{flex:1 1 100%}.sch .pghd.pgrow.cchd h1{font-size:20px}}

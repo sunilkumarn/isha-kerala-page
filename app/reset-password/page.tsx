@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { AuthShell } from "../AuthShell";
 
 /** Landing page for the "Forgot password" email link: sets a new password for the person who opened it. */
 export default function ResetPasswordPage() {
@@ -38,32 +39,23 @@ export default function ResetPasswordPage() {
     setTimeout(() => router.push("/login"), 1800);
   }
 
-  const input = "rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-[#1F2A63] focus:outline-none";
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col justify-center px-6 py-16">
-      <h1 className="mb-6 text-2xl font-semibold text-[#1F2A63]">Set a new password</h1>
+    <AuthShell title="Set a new password">
       {done ? (
-        <p className="rounded-2xl border border-gray-200 bg-white p-6 text-sm text-gray-700 shadow-sm">Password changed. Taking you to sign in…</p>
+        <div className="card"><div role="status">Password changed. Taking you to sign in…</div></div>
       ) : !ready ? (
-        <p className="rounded-2xl border border-gray-200 bg-white p-6 text-sm text-gray-700 shadow-sm">
-          {waited ? "This link has expired or was already used. Go back to sign in and choose Forgot password to get a new one." : "Checking your link…"}
-        </p>
+        <div className="card"><div role="status">{waited ? "This link has expired or was already used. Go back to sign in and choose Forgot password to get a new one." : "Checking your link…"}</div>
+          {waited ? <button type="button" className="o" onClick={() => router.push("/login")}>Go to sign in</button> : null}</div>
       ) : (
-        <form onSubmit={save} className="flex flex-col gap-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-          <label className="flex flex-col gap-2 text-sm font-medium text-gray-700">
-            New password
-            <input type="password" autoComplete="new-password" minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} required className={input} />
-          </label>
-          <label className="flex flex-col gap-2 text-sm font-medium text-gray-700">
-            Confirm new password
-            <input type="password" autoComplete="new-password" minLength={8} value={pw2} onChange={(e) => setPw2(e.target.value)} required className={input} />
-          </label>
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
-          <button type="submit" disabled={busy} className="rounded-full bg-[#1F2A63] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#161e47] disabled:opacity-60">
-            {busy ? "Saving..." : "Change password"}
-          </button>
+        <form className="card" onSubmit={save}>
+          <div className="f" style={{ gridTemplateColumns: "1fr" }}>
+            <div><label htmlFor="rp_n">New password</label><input id="rp_n" type="password" autoComplete="new-password" minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} required /></div>
+            <div><label htmlFor="rp_2">Confirm new password</label><input id="rp_2" type="password" autoComplete="new-password" minLength={8} value={pw2} onChange={(e) => setPw2(e.target.value)} required /></div>
+          </div>
+          {error ? <div className="sub autherr" role="alert">{error}</div> : null}
+          <button type="submit" disabled={busy}>{busy ? "Saving…" : "Change password"}</button>
         </form>
       )}
-    </main>
+    </AuthShell>
   );
 }
