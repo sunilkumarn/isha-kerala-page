@@ -165,6 +165,12 @@
 .sch.sch .cmrow button.cma:hover{border-color:var(--ac)}
 .sch.sch .cmrow button.cma .ic{width:14px;height:14px}
 .sch.sch .cmrow button.cmdel{border-color:transparent;background:rgba(110,168,255,.18);color:var(--ac)}
+.sch.sch .cmrow button.cmsend{border-color:transparent;background:rgba(110,168,255,.18);color:var(--ac)}
+.sch .cmpop a.cmwa{min-height:52px!important;align-items:center}
+.sch .cmpop a.cmwa>span{display:flex;flex-direction:column;line-height:1.25}
+.sch .cmpop a.cmwa b{font-weight:600;font-size:14px}
+.sch .cmpop a.cmwa .sub{font-size:12px}
+.sch .cmnone{padding:8px 10px}
 .sch.sch .cmrow button.cmundo{border-color:transparent;background:transparent;color:var(--ac)}
 .sch .cma .ln{display:none}
 @container (max-width:760px){.sch .cma .lw{display:none}.sch .cma .ln{display:inline}}

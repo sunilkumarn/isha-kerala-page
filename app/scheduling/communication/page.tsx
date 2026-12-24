@@ -24,7 +24,7 @@ import { persons, nums, waNum } from "../Contact";
 type Link2 = { name: string; url: string };
 type City = { name: string; med_name: string | null; med_phone: string | null; pot_name: string | null; pot_phone: string | null };
 type Row = {
-  id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
+  id: string; city_id?: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string; creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null;
   creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; message_delivered_at: string | null; message_delivered_by_name?: string | null; creative_changes?: { after_delivery?: boolean }[] | null; creative_assignee: string | null; message_version_id?: string | null; message_detached?: boolean | null;
   cities: City | null; venues: { name: string; name_ml: string | null; address: string | null; address_ml: string | null; pincode?: string | null; google_maps_url?: string | null } | null;
@@ -136,6 +136,7 @@ function CommunicationInner() {
   const [mvers, setMvers] = useState<MsgVersion[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
   const [tracked, setTracked] = useState<Set<string>>(new Set());   // programs whose message delivery is marked
+  const [coords, setCoords] = useState<{ city_id: string; name: string | null; phone: string | null }[]>([]);   // centre coordinators (Settings, Centres)
   const [phone, setPhone] = useState(false);   // below 720px: card rows, and the Creative menu as a bottom sheet
   useEffect(() => { const m = window.matchMedia("(max-width:719px)"); const f = () => setPhone(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const [series, setSeries] = useState<Series[]>([]);
@@ -154,17 +155,19 @@ function CommunicationInner() {
 
   const load = useCallback(async () => {
     await supabase.rpc("spawn_central_creatives");
-    const [r, t, sr, c, mt, ps] = await Promise.all([
+    const [r, t, sr, c, mt, ps, cp] = await Promise.all([
       supabase.from("requests")
-        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, creative_changes, message_version_id, message_detached, message_delivered_by_name, cities(name, name_ml, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
+        .select("id, city_id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, creative_changes, message_version_id, message_detached, message_delivered_by_name, cities(name, name_ml, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
         .in("status", ["Awaiting Web Update", "Web updated", "Central", "Cancelled", "Postponed"]).order("start_date", { ascending: true }).limit(1500),
       supabase.from("message_templates").select("id, program_name, label_id, language, versioning, active_version, active").eq("active", true),
       supabase.from("central_series").select("id, title, program, note, send_to, send_phone, last_month").eq("active", true).order("title"),
       supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name").limit(500),
       supabase.from("plan_labels").select("id, program_name, days, language, label").not("program_name", "is", null),
       supabase.from("program_setup").select("name, track_delivery"),   // which programs track delivery of their message (sql/180)
+      supabase.from("centre_people").select("city_id, name, phone").eq("kind", "coordinator"),   // each centre's coordinator(s), for Send message (sql/184)
     ]);
-    const e = r.error ?? t.error ?? sr.error ?? c.error ?? mt.error ?? ps.error;
+    const e = r.error ?? t.error ?? sr.error ?? c.error ?? mt.error ?? ps.error ?? cp.error;
+    setCoords((cp.data ?? []) as { city_id: string; name: string | null; phone: string | null }[]);
     setTracked(new Set(((ps.data ?? []) as { name: string; track_delivery: boolean }[]).filter((x) => x.track_delivery).map((x) => x.name)));
     if (e) setErr(e.message);
     setRows(((r.data ?? []) as unknown as Row[]).filter((x) => x.details?.kind !== "custom"));
@@ -333,8 +336,14 @@ function CommunicationInner() {
     const when = r.message_delivered_at ? new Date(r.message_delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
     const status: (string | { clock: true; text: string })[] = [];
     if (r.status !== "Central") status.push(reqChip(r.status, !!r.details?.webSubmittedAt).label);
+    // Who the message goes to: the person who raised the request (their name and number are kept on it), else the centre's coordinator(s).
+    const d0 = r.details ?? {};
+    const raised = persons(s(d0.sender), s(d0.senderPhone)).filter((x) => x.name || x.phones.length);
+    const people = raised.length ? raised : coords.filter((x) => x.city_id === r.city_id).flatMap((x) => persons(x.name, x.phone));
+    const contacts = people.filter((x) => x.name || x.phones.length).map((x) => ({ name: x.name || "Coordinator", phone: x.phones[0] ?? "" }));
     if (done) status.push(`Delivered${r.message_delivered_by_name ? ` by ${r.message_delivered_by_name}` : ""}${when ? ` · ${when}` : ""}`);
-    else if (it?.list === "ready") status.push("Approved");
+    else if (it?.list === "ready") status.push(track ? "Message ready" : "Approved");
+    if (track && it?.list === "ready" && contacts.length) status.push(`Coordinator: ${contacts.map((x) => x.name).join(", ")}`);
     else if (it?.list === "past") status.push("Event ended");
     else if (it?.why) status.push({ clock: true, text: it.why });
     // a delivered creative sent back for changes is not ready again until it is approved again; the message keeps its own status
@@ -345,7 +354,7 @@ function CommunicationInner() {
     if (r.creative_assignee) status.push(r.creative_assignee);
     return (
       <CommRow key={r.id} id={r.id} stripe={prog === "Monthly Satsang" ? "SA" : "IE"} centre={centreLabel(r)} program={prog} meta={[r.language, days].filter(Boolean).join(" · ")}
-        start={r.start_date} end={r.end_date} status={status} links={links} text={text} tracked={track} delivered={done} busy={busy} open={isOpen} phone={phone}
+        start={r.start_date} end={r.end_date} status={status} links={links} text={text} tracked={track} contacts={contacts} delivered={done} busy={busy} open={isOpen} phone={phone}
         onToggle={() => setOpen(isOpen ? "" : r.id)} onDeliver={() => void setDelivered(r.id, true)} onUndo={() => void setDelivered(r.id, false)}>
         {r.status !== "Central" && <VenueChange r={r as unknown as RequestRow} canChange={false} needs={[]} onDone={() => { void load(); }} />}
         {r.status !== "Central" && <ContactChange r={r as unknown as RequestRow} canChange={false} onDone={() => { void load(); }} />}
