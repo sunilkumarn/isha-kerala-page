@@ -42,6 +42,7 @@ export default function WebsiteProgramsPage() {
     const r = programRows(all ?? []);
     return t ? r.filter((x) => x.p.name.toLowerCase().includes(t)).map((x) => ({ ...x, depth: 0 })) : r;
   }, [all, u.q]);
+  const showSetup = Object.keys(setups).length > 0;   // someone who is only a website admin cannot read Program setup: no column, rather than "not linked" everywhere
   const nameOf = (id: string | null) => all?.find((p) => p.id === id)?.name;
   const set = (x: Partial<Form>) => setForm({ ...form!, ...x });
 
@@ -108,17 +109,17 @@ export default function WebsiteProgramsPage() {
           {filtered && <div style={{ alignSelf: "end" }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); clearU(); }}>Clear filters</a></div>}
         </div>
         {msg && !form && <div className="sub" role="alert">{msg}</div>}
-        <Pager total={rows.length} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="programs" />
+        {all && <Pager total={rows.length} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="programs" />}
         {all === null ? <p className="sub">Loading…</p> : rows.length === 0 ? <p className="sub">No programs found.</p> : (
           <table className="stt">
-            <thead><tr><th>Program</th><th>Image</th><th>Used in Program setup</th><th /></tr></thead>
+            <thead><tr><th>Program</th><th>Image</th>{showSetup && <th>Used in Program setup</th>}<th /></tr></thead>
             <tbody>
               {rows.slice(page * size, page * size + size).map(({ p, depth }) => (
                 <tr key={p.id}>
                   <td data-l="Program" style={depth ? { paddingLeft: 10 + depth * 20 } : undefined}>{p.name}{p.sub_text ? <div className="sub">{p.sub_text}</div> : null}{p.parent_id && nameOf(p.parent_id) ? <div className="sub">Inside {nameOf(p.parent_id)}</div> : null}</td>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <td data-l="Image">{p.image_url ? <img className="wimg" src={p.image_url} alt="" loading="lazy" /> : <span className="sub">none</span>}</td>
-                  <td data-l="Used in Program setup">{setups[p.id]?.join(", ") ?? <span className="sub">not linked</span>}</td>
+                  {showSetup && <td data-l="Used in Program setup">{setups[p.id]?.join(", ") ?? <span className="sub">not linked</span>}</td>}
                   <td style={{ textAlign: "right" }}><div className="acts" style={{ justifyContent: "flex-end" }}><button className="o sm" onClick={() => edit(p)}>Edit</button><button className="o sm" onClick={() => remove(p)}>Delete</button></div></td>
                 </tr>
               ))}

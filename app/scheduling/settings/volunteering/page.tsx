@@ -63,7 +63,7 @@ export default function VolunteeringPage() {
           {filtered && <div style={{ alignSelf: "end" }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); clearU(); }}>Clear filters</a></div>}
         </div>
         {msg && <div className="sub" role="alert">{msg}</div>}
-        <Pager total={rows.length} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="people" />
+        {all && <Pager total={rows.length} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="people" />}
         {all === null ? <p className="sub">Loading…</p> : rows.length === 0 ? <p className="sub">{all.length ? "No one matches." : "No one has filled in the form yet."}</p> : (
           <table className="stt">
             <thead><tr><th>Name</th><th>Phone</th><th>Centre</th><th>Interested in</th><th>Status</th></tr></thead>

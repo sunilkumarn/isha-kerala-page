@@ -169,7 +169,7 @@ export default function WebsiteSessionsPage() {
           {filtered && <div style={{ alignSelf: "end" }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); clearU(); }}>Clear filters</a></div>}
         </div>
         {msg && !form && <div className="sub" role="alert">{msg}</div>}
-        <Pager total={total} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="sessions" />
+        {rows && <Pager total={total} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="sessions" />}
         {rows === null ? <p className="sub">Loading…</p> : rows.length === 0 ? <p className="sub">No sessions found.</p> : (
           <table className="stt">
             <thead><tr><th>Program</th><th>Date</th><th>Venue</th><th>Website</th><th /></tr></thead>

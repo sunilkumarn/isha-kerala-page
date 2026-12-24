@@ -47,7 +47,7 @@ export default function CentreImagesPage() {
           {filtered && <div style={{ alignSelf: "end" }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); clearU(); }}>Clear filters</a></div>}
         </div>
         {msg && <div className="sub" role="status">{msg}</div>}
-        <Pager total={rows.length} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="centres" />
+        {all && <Pager total={rows.length} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="centres" />}
         {all === null ? <p className="sub">Loading…</p> : rows.length === 0 ? <p className="sub">No centres found.</p> : (
           <table className="stt">
             <thead><tr><th>Centre</th><th>Image</th><th>{"Add or replace (JPG)"}</th></tr></thead>
