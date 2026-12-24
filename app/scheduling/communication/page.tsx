@@ -6,8 +6,9 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { isoAddDays } from "@/lib/scheduling";
 import { fillMessage, messageContext, type MsgRequest, type Variant } from "@/lib/messageTags";
-import { commItem, commList, downloadUrl, type CardRequest, type CommItem, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
+import { commItem, commList, type CardRequest, type CommItem, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
 import WaText from "../WaText";
+import CommRow from "./CommRow";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { baseName } from "../RequestPanel";
@@ -52,7 +53,6 @@ function Tile({ r }: { r: Row }) {
 
 /** A request's filled message (lib/messageTags), for Copy and the preview. */
 const filledText = (r: Row, body: string, language: string) => fillMessage(body, messageContext(r as unknown as MsgRequest), language).text;
-const copyText = (t: string) => { try { void navigator.clipboard.writeText(t); return true; } catch { return false; } };
 
 /** Central creatives: send the creative links and a short line to the person who asked, then mark it delivered. */
 function ShareCard({ r, busy, onShared }: { r: Row; busy: boolean; onShared: (id: string) => void }) {
@@ -131,6 +131,8 @@ export default function CommunicationPage() {
   const [mvers, setMvers] = useState<MsgVersion[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
   const [tracked, setTracked] = useState<Set<string>>(new Set());   // programs whose message delivery is marked
+  const [phone, setPhone] = useState(false);   // below 720px: card rows, and the Creative menu as a bottom sheet
+  useEffect(() => { const m = window.matchMedia("(max-width:719px)"); const f = () => setPhone(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const [series, setSeries] = useState<Series[]>([]);
   const [cities, setCities] = useState<CityRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -227,7 +229,6 @@ export default function CommunicationPage() {
   const [fc, setFc] = useState("");   // centre filter
   const [fp, setFp] = useState("");   // program filter
   const [past, setPast] = useState(false);
-  const [copied, setCopied] = useState("");   // which row's Copy was just pressed
   const pick = (r: Row) => (!needle || `${r.cities?.name ?? ""} ${r.program_name}`.toLowerCase().includes(needle)) && (!fc || r.cities?.name === fc) && (!fp || baseName(r.program_name) === fp);
   const cur_list = (past ? lists.past : tab === "share" ? shareList : tab === "wait" ? lists.wait : tab === "delivered" ? lists.delivered : []).filter(pick);
   const inList = [...lists.share, ...lists.wait, ...lists.delivered, ...lists.past];
@@ -304,7 +305,6 @@ export default function CommunicationPage() {
   );
   const tabs: [Tab, string, number][] = [["share", "To deliver", shareList.length], ["wait", "Not ready yet", lists.wait.length], ["delivered", "Delivered", lists.delivered.length]];
   const inMsgs = tab === "share" || tab === "wait" || tab === "delivered";
-  const copyNow = (key: string, t: string) => { if (copyText(t)) { setCopied(key); setTimeout(() => setCopied(""), 1500); } };
   const chips = (r: Row) => {
     const k = r.creative_state;
     return (
@@ -314,59 +314,41 @@ export default function CommunicationPage() {
       </div>
     );
   };
-  // One row per request: its message (ready, or why not yet) and its creative, each on its own; Copy straight from the row.
+  // One row per request (CommRow): one quiet status line, and Copy message / Creative / Mark delivered on the right.
   const card = (r: Row) => {
     const prog = baseName(r.program_name);
     const isOpen = open === r.id;
     const it = items.get(r.id);
-    const pm = [r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : ""].filter(Boolean).join(" · ");
+    const days = r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : "";
     const text = it?.list === "ready" && it.version ? filledText(r, it.version.body, it.language) : "";
     const links = (r.creative_state === "Ready" || r.creative_state === "Shared") ? liveLinks(r) : [];
     const track = tracked.has(prog);
     const done = track && !!r.message_delivered_at;
     const when = r.message_delivered_at ? new Date(r.message_delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
+    const status: (string | { clock: true; text: string })[] = [];
+    if (r.status !== "Central") status.push(reqChip(r.status, !!r.details?.webSubmittedAt).label);
+    if (done) status.push(`Delivered${r.message_delivered_by_name ? ` by ${r.message_delivered_by_name}` : ""}${when ? ` · ${when}` : ""}`);
+    else if (it?.list === "ready") status.push("Approved");
+    else if (it?.list === "past") status.push("Event ended");
+    else if (it?.why) status.push({ clock: true, text: it.why });
+    if (r.creative_state === "Shared") status.push("Creative delivered");
+    else if (r.creative_state === "Ready") status.push("Creative ready");
+    else if (r.creative_state || track) status.push({ clock: true, text: "Creative pending" });
+    if (r.creative_assignee) status.push(r.creative_assignee);
     return (
-      <div key={r.id} className={`rq ${prog === "Monthly Satsang" ? "SA" : "IE"} cmp${isOpen ? " sel" : ""}`}>
-        <div className="top tg" role="button" tabIndex={0} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : r.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpen(isOpen ? "" : r.id); }}>
-          {isOpen ? <DetailBack onBack={closeDetail} /> : null}
-          <Tile r={r} />
-          <div className="mid">
-            <div className="cen">{centreLabel(r)}</div>
-            <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
-            <div className="cwho cmst">
-              {done ? <span className="sub"><Ic n="check" />Delivered{r.message_delivered_by_name ? ` by ${r.message_delivered_by_name}` : ""}{when ? ` · ${when}` : ""}</span>
-                : it?.list === "ready" ? <span className="sub">Message ready</span> : it?.list === "past" ? <span className="sub">Event ended</span> : it?.why ? <span className="sub"><Ic n="clock" />{it.why}</span> : null}
-              {links.length ? <span className="sub">Creative ready</span> : track ? <span className="sub"><Ic n="clock" />Creative pending</span> : null}
-              {r.creative_assignee && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
-            </div>
-          </div>
-          {chips(r)}
-        </div>
-        {(text || links.length > 0 || done) && (
-          <div className="cmacts">
-            {/* the creative, as soon as it is ready: view it, or download it in one tap to send with the message */}
-            {links.map((l, i) => (
-              <span key={i} className="cmcr">
-                <span className="sub">{l.name || "Creative"}</span>
-                <a className="o sm cmbtn" href={l.url} target="_blank" rel="noopener noreferrer">View</a>
-                <a className="o sm cmbtn" href={downloadUrl(l.url)} target="_blank" rel="noopener noreferrer" download><Ic n="download" />Download</a>
-              </span>
-            ))}
-            {text && <button type="button" className="o sm" onClick={() => copyNow(`m${r.id}`, text)}><Ic n={copied === `m${r.id}` ? "check" : "copy"} />{copied === `m${r.id}` ? "Copied" : "Copy message"}</button>}
-            {track && !done && text && <button type="button" className="sm" disabled={busy} onClick={() => void setDelivered(r.id, true)}><Ic n="check" />Mark as delivered</button>}
-            {done && <button type="button" className="lk2 cmundo" disabled={busy} onClick={() => void setDelivered(r.id, false)}>Undo</button>}
-          </div>
-        )}
+      <CommRow key={r.id} id={r.id} stripe={prog === "Monthly Satsang" ? "SA" : "IE"} centre={centreLabel(r)} program={prog} meta={[r.language, days].filter(Boolean).join(" · ")}
+        start={r.start_date} end={r.end_date} status={status} links={links} text={text} tracked={track} delivered={done} busy={busy} open={isOpen} phone={phone}
+        onToggle={() => setOpen(isOpen ? "" : r.id)} onDeliver={() => void setDelivered(r.id, true)} onUndo={() => void setDelivered(r.id, false)}>
         {r.status !== "Central" && <VenueChange r={r as unknown as RequestRow} canChange={false} needs={[]} onDone={() => { void load(); }} />}
         {r.status !== "Central" && <ContactChange r={r as unknown as RequestRow} canChange={false} onDone={() => { void load(); }} />}
         {isOpen && (
           <div className="pn cmpv">
+            {isOpen && <DetailBack onBack={closeDetail} />}
             {text ? <div className="anmt" lang={it?.language === "Malayalam" ? "ml" : undefined}><WaText text={text} /></div>
               : <div className="sub">{it?.why ?? (it?.list === "past" ? "The event has ended." : "No message for this program.")}</div>}
-
           </div>
         )}
-      </div>
+      </CommRow>
     );
   };
   const pager = <Pager total={cur_list.length} page={page} size={size} onPage={setPage} onSize={setSize} label="programs" />;

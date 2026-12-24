@@ -288,18 +288,37 @@ test("Download: a Google Drive file becomes one-tap download; other links open a
   assert.equal(downloadUrl("https://www.canva.com/design/x/view"), "https://www.canva.com/design/x/view");
 });
 
-test("the Message item: Mark as delivered and Undo for tracked programs, View and Download for a ready creative, Creative pending otherwise", () => {
-  assert.match(comm, /\{track && !done && text && <button type="button" className="sm" disabled=\{busy\} onClick=\{\(\) => void setDelivered\(r\.id, true\)\}>/);
-  assert.match(comm, /\{done && <button type="button" className="lk2 cmundo" disabled=\{busy\} onClick=\{\(\) => void setDelivered\(r\.id, false\)\}>Undo<\/button>\}/);
+test("the Message item (CommRow): Mark delivered and Undo for tracked programs, the Creative menu once ready, Creative pending otherwise", () => {
+  const row = src("app/scheduling/communication/CommRow.tsx");
+  assert.match(row, /\{p\.tracked && !p\.delivered && p\.text && \(\s*<button type="button" className="cma cmdel"/);
+  assert.match(row, /<span className="lw">Mark delivered<\/span><span className="ln">Delivered<\/span>/);
+  assert.match(row, /<span className="lw">Copy message<\/span><span className="ln">Copy<\/span>/);
+  assert.match(row, /\{p\.delivered && <button type="button" className="cma cmundo"/);
+  assert.match(row, /\{p\.links\.length > 0 && <CreativeMenu links=\{p\.links\} sheet=\{p\.phone\} \/>\}/);
+  assert.match(row, /href=\{downloadUrl\(l\.url\)\}/);
   assert.match(comm, /rpc\("set_message_delivered", \{ p_request: id, p_on: on \}\)/);
-  assert.match(comm, /Delivered\{r\.message_delivered_by_name \? ` by \$\{r\.message_delivered_by_name\}` : ""\}/);
-  assert.match(comm, /href=\{downloadUrl\(l\.url\)\}/);
-  assert.match(comm, /track \? <span className="sub"><Ic n="clock" \/>Creative pending<\/span>/);
+  assert.match(comm, /Delivered\$\{r\.message_delivered_by_name \? ` by \$\{r\.message_delivered_by_name\}` : ""\}/);
+  assert.match(comm, /else if \(r\.creative_state \|\| track\) status\.push\(\{ clock: true, text: "Creative pending" \}\);/);
   assert.match(comm, /The venue changed after the message was delivered\. Copy it again and send it\./);
   assert.match(comm, /supabase\.from\("program_setup"\)\.select\("name, track_delivery"\)/);
-  assert.doesNotMatch(comm, /\["Inner Engineering", "Monthly Satsang"\]/);   // which programs track delivery is data (program_setup)
-  // central creatives keep their own Mark delivered (creative_action msg_delivered); requests use set_message_delivered
+  assert.doesNotMatch(comm, /\["Inner Engineering", "Monthly Satsang"\]/);
   assert.equal((comm.match(/"msg_delivered"/g) ?? []).length, 1);
+});
+
+test("Creative menu: Copy image as PNG through the clipboard inside the tap, Share on touch devices, only when the browser can", () => {
+  const row = src("app/scheduling/communication/CommRow.tsx");
+  assert.match(row, /new ClipboardItem\(\{ "image\/png": fetchCreative\(url\)\.then\(asPng\) \}\)/);   // a promise, so the tap counts
+  assert.match(row, /c\.toBlob\(\(x\) => \(x \? ok\(x\) : no\(new Error\("png"\)\)\), "image\/png"\)/);       // JPEG drawn and exported as PNG
+  assert.match(row, /Couldn't copy, use Download/);
+  assert.match(row, /if \(\(e as Error\)\?\.name !== "AbortError"\)/);
+  assert.match(row, /const share = canShareFiles\(\), copy = !share && canCopyImage\(\);/);
+  assert.match(row, /\{share && <button/);
+  assert.match(row, /\{copy && <button/);
+  assert.match(row, /if \(e\.key === "Escape"\) \{ setOpen\(false\); btn\.current\?\.focus\(\); \}/);
+  const api = src("app/api/creative-file/route.ts");
+  assert.match(api, /if \(!roles\.some\(\(x\) => x\.data === true\)\) return NextResponse\.json\(\{ error: "Not allowed\." \}, \{ status: 403 \}\);/);
+  assert.match(api, /const HOSTS = \/\^\(drive\\\.google\\\.com/);
+  assert.match(api, /if \(!type\.startsWith\("image\/"\)\)/);
 });
 
 test("Program setup: the Track delivery of announcement switch, admin only, saved through its own function", () => {
