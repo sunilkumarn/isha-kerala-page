@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { slugify } from "@/lib/slugify";
 import { supabase } from "@/lib/supabase";
 import { uploadCityImage } from "@/lib/upload-city-image";
@@ -16,6 +16,8 @@ export default function CentreImagesPage() {
   const [u, setU, clearU, filtered] = useUrlState({ q: "", m: "", p: "0" });
   const [size, setSize] = usePageSize();
   const page = Number(u.p) || 0;
+  const file = useRef<HTMLInputElement>(null);   // one file chooser for the list; pick is the centre it was opened for
+  const pick = useRef<C | null>(null);
   const load = useCallback(async () => {
     const r = await supabase.from("cities").select("id, name, slug, image_url").order("name");
     if (r.error) setMsg(r.error.message);
@@ -38,7 +40,7 @@ export default function CentreImagesPage() {
   };
 
   return (
-    <SetPage title="Centre images" sub="The picture of each centre on the public website. Centres themselves are added by an admin, in Centres.">
+    <SetPage title="Centre images" sub="The picture of each centre on the public website, as a JPG. Centres themselves are added by an admin, in Centres.">
       <div className="card tw">
         <CardH title="Centres" />
         <div className="filt" style={{ margin: "0 0 8px" }}>
@@ -46,18 +48,23 @@ export default function CentreImagesPage() {
           <div><label htmlFor="cim">Show</label><select id="cim" value={u.m} onChange={(e) => setU({ m: e.target.value, p: "0" })}><option value="">All centres</option><option value="1">Without an image</option></select></div>
           {filtered && <div style={{ alignSelf: "end" }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); clearU(); }}>Clear filters</a></div>}
         </div>
+        <input ref={file} type="file" accept="image/jpeg" hidden onChange={(e) => { if (pick.current) void put(pick.current, e.target.files?.[0]); e.target.value = ""; }} />
         {msg && <div className="sub" role="status">{msg}</div>}
         {all && <Pager total={rows.length} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="centres" />}
         {all === null ? <p className="sub">Loading…</p> : rows.length === 0 ? <p className="sub">No centres found.</p> : (
-          <table className="stt">
-            <thead><tr><th>Centre</th><th>Image</th><th>{"Add or replace (JPG)"}</th></tr></thead>
+          <table className="stt wnar">
+            <thead><tr><th>Centre</th><th>Image</th><th /></tr></thead>
             <tbody>
               {rows.slice(page * size, page * size + size).map((c) => (
                 <tr key={c.id}>
                   <td data-l="Centre">{c.name}</td>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <td data-l="Image">{c.image_url ? <img className="wimg" src={c.image_url} alt="" loading="lazy" /> : <span className="sub">none</span>}</td>
-                  <td data-l="Add or replace (JPG)">{busy === c.id ? <span className="sub">Saving…</span> : <input type="file" accept="image/jpeg" aria-label={`Image for ${c.name}`} disabled={!!busy} onChange={(e) => { void put(c, e.target.files?.[0]); e.target.value = ""; }} />}</td>
+                  <td style={{ textAlign: "right" }}>
+                    <div className="acts" style={{ justifyContent: "flex-end" }}>
+                      <button className="o sm" disabled={!!busy} aria-label={`${c.image_url ? "Replace" : "Add"} the image for ${c.name}`} onClick={() => { pick.current = c; file.current?.click(); }}>{busy === c.id ? "Saving…" : c.image_url ? "Replace image" : "Add image"}</button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -3,9 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { AuthShell, usePageReady } from "../AuthShell";
 
 export default function LoginPage() {
   const router = useRouter();
+  const ready = usePageReady();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -49,47 +51,19 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col justify-center px-6 py-16">
-      <h1 className="mb-6 text-2xl font-semibold text-[#1F2A63]">Sign in</h1>
-      <form
-        onSubmit={handleSubmit}
-        className="flex flex-col gap-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-      >
-        <label className="flex flex-col gap-2 text-sm font-medium text-gray-700">
-          Email
-          <input
-            type="email"
-            name="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-            className="rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-[#1F2A63] focus:outline-none"
-          />
-        </label>
-        <label className="flex flex-col gap-2 text-sm font-medium text-gray-700">
-          Password
-          <input
-            type="password"
-            name="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-            className="rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-[#1F2A63] focus:outline-none"
-          />
-        </label>
-        {error ? <p className="text-sm text-red-600">{error}</p> : null}
-        {info ? <p className="text-sm text-green-700">{info}</p> : null}
-        <button
-          type="submit"
-          disabled={loading}
-          className="rounded-full bg-[#1F2A63] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#161e47] disabled:opacity-60"
-        >
-          {loading ? "Signing in..." : "Sign In"}
-        </button>
-        <button type="button" onClick={handleForgot} className="text-sm font-medium text-[#1F2A63] underline">
-          Forgot password?
-        </button>
+    <AuthShell title="Sign in" sub="For the scheduling team, centre coordinators and volunteers.">
+      <form className="card" onSubmit={handleSubmit}>
+        <div className="f" style={{ gridTemplateColumns: "1fr" }}>
+          <div><label htmlFor="li_e">Email</label><input id="li_e" type="email" name="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></div>
+          <div><label htmlFor="li_p">Password</label><input id="li_p" type="password" name="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></div>
+        </div>
+        {error ? <div className="sub autherr" role="alert">{error}</div> : null}
+        {info ? <div className="sub" role="status">{info}</div> : null}
+        <div className="acts">
+          <button type="submit" disabled={loading || !ready}>{loading ? "Signing in…" : "Sign in"}</button>
+          <button type="button" className="o" onClick={handleForgot}>Forgot password?</button>
+        </div>
       </form>
-    </main>
+    </AuthShell>
   );
 }

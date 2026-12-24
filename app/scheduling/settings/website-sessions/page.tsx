@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { formatDateRange, isStaff } from "@/lib/scheduling";
@@ -25,6 +25,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const time = (t: string | null) => (t ? new Date(`1970-01-01T${t}`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "");
 
 export default function WebsiteSessionsPage() {
+  const router = useRouter();
   const staff = isStaff(useMe());
   const districts = useDistricts();
   const [programs, setPrograms] = useState<Program[]>([]);
@@ -183,7 +184,7 @@ export default function WebsiteSessionsPage() {
                     <td data-l="Venue">{s.venues?.name ?? <span className="sub">no venue</span>}<div className="sub">{s.venues?.cities?.name ?? s.cities?.name}</div></td>
                     <td data-l="Website">{s.is_published ? "Published" : <span className="sub">Not published</span>}{s.registrations_allowed ? <div className="sub">Registration open</div> : null}</td>
                     <td style={{ textAlign: "right" }}>
-                      {rq ? (staff ? <Link className="lk" href={`/scheduling?open=${rq}`}>Open request</Link> : <span className="sub">From a request</span>)
+                      {rq ? (staff ? <div className="acts" style={{ justifyContent: "flex-end" }}><button className="o sm" onClick={() => router.push(`/scheduling?open=${rq}`)}>Open request</button></div> : <span className="sub">From a request</span>)
                         : <div className="acts" style={{ justifyContent: "flex-end" }}><button className="o sm" onClick={() => open(s)}>Edit</button><button className="o sm" onClick={() => remove(s)}>Delete</button></div>}
                     </td>
                   </tr>

@@ -56,6 +56,14 @@ test("the old /admin site is gone, its addresses open the matching page, and cre
   for (const f of [...walk("app"), ...walk("components"), ...walk("lib")].filter((x) => /\.tsx?$/.test(x))) assert.doesNotMatch(src(f), /components\/admin|["'`]\/admin\/|api\/admin\/delete/, f);
 });
 
+test("the sign-in pages use the app's look, and never send a password in the address", () => {
+  const login = src("app/login/page.tsx"), reset = src("app/reset-password/page.tsx");
+  for (const x of [login, reset]) { assert.match(x, /<AuthShell title=/); assert.doesNotMatch(x, /rounded-|#1F2A63/); }
+  assert.match(login, /<button type="submit" disabled=\{loading \|\| !ready\}>/);   // no sending the form before the page's own code runs
+  assert.match(src("app/AuthShell.tsx"), /useSyncExternalStore\(never, \(\) => true, \(\) => false\)/);
+  assert.match(src("components/public/PublicHeader.tsx"), /pathname === "\/login" \|\| pathname === "\/reset-password"/);
+});
+
 test("sql/186: narrows by role, drops no existing rule, and keeps request sessions for the request", () => {
   const q = src("sql/186_website_admin_role.sql");
   assert.match(q, /^begin;$/m); assert.match(q, /^commit;$/m); assert.match(q, /not p\.prosecdef/);

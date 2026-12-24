@@ -99,6 +99,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     const show = () => {
       into(document.querySelector(".sch .bar .tools > button.on"), document.querySelector(".sch .bar .tools"));
       into(document.querySelector("#sch-tbar .tb.on"), document.querySelector("#sch-tbar > .inr"));
+      into(document.querySelector(".sch .setsec button.on"), document.querySelector(".sch .setsec"));
     };
     const t = [setTimeout(show, 60), setTimeout(show, 600)];
     return () => t.forEach(clearTimeout);

@@ -370,6 +370,12 @@
 .sch .wck{display:flex;flex-wrap:wrap;gap:8px 20px;margin:12px 0}
 .sch .wck label{display:inline-flex;align-items:center;gap:8px;min-height:36px;font-size:14px}
 .sch .wimg{display:block;width:56px;height:40px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.sch .tw table.wnar{min-width:0}
+.sch .spg .tw table.stt td>.acts{flex-wrap:nowrap}
+.sch .spg .tw table.stt td>.acts button{white-space:nowrap}
+/* ==== Sign in and Set a new password ==== */
+.sch .spg.auth{width:100%;max-width:440px;margin:clamp(16px,8vh,80px) auto 0}
+.sch .autherr{color:var(--no);font-weight:600}
 .sch input[type=color].wcol{width:44px;height:38px;padding:2px;border-radius:8px}
 
 /* ==== Centre coordinator (requester only): every rule below is scoped to .sch.cco, so other roles look exactly as before ==== */
