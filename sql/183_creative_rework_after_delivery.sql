@@ -1,8 +1,8 @@
--- 183: "Request changes" also on a DELIVERED creative. Replaces 182, which failed on staging and changed nothing
---      ("cannot remove parameter defaults from existing function": the live creative_action has default values on some of its
---      arguments, which 182 did not repeat). Do NOT run 182; run this one. Run by hand, on staging first. Safe to run more than once.
+-- 183: "Request changes" also on a DELIVERED creative. Run by hand, on staging first. Safe to run more than once.
+--      (An earlier 182 for the same change failed on staging, "cannot remove parameter defaults from existing function", and was
+--      removed: it changed nothing anywhere.)
 --
--- Same change as 182: creative_action('changes') also accepts a delivered creative (creative_state 'Shared'), by the same people
+-- The change: creative_action('changes') also accepts a delivered creative (creative_state 'Shared'), by the same people
 -- (creative coordinator, admin). A delivered creative sent back:
 --   - returns to the person making it (creative_state 'Assigned'), with the note saved for them;
 --   - loses its delivered links (creative_links empty, creative_delivered_at cleared), so the reworked version needs fresh links before
@@ -10,7 +10,7 @@
 --   - writes the history line "Creative sent back after delivery: <note>" with who did it.
 -- The announcement message's delivered status is not touched. Everything else in creative_action is as it was.
 --
--- How it differs from 182: the function is rebuilt with the LIVE argument list, defaults included (read from the database), so nothing
+-- The function is rebuilt with the LIVE argument list, defaults included (read from the database), so nothing
 -- about how it is called changes. It still stops, changing nothing, if the live function is not the expected one.
 
 begin;
@@ -72,7 +72,7 @@ begin
     insert into request_history(request_id, by_email, action) values (p_request, me, 'Creative sent for review');
   elsif p_action = 'changes' then
     if nullif(btrim(coalesce(p_text,'')), '') is null then raise exception 'Say what needs to change'; end if;
-    -- 182: a delivered creative ('Shared') can be sent back too
+    -- 183: a delivered creative ('Shared') can be sent back too
     if r.creative_state is null or r.creative_state not in ('Review','Ready','Shared') then raise exception 'Only a creative that is under review, ready or delivered can be sent back'; end if;
     who := coalesce((select nullif(btrim(full_name),'') from app_users where lower(email)=lower(me)), me);
     if r.creative_state = 'Shared' then
@@ -119,7 +119,7 @@ begin
 end
 $body$;
 
-  -- the same header as now (pg_get_function_arguments keeps every default), with 182's body
+  -- the same header as now (pg_get_function_arguments keeps every default), with the new body
   execute format('create or replace function public.creative_action(%s) returns void language plpgsql security definer set search_path = public as %L',
                  f.args, v_body);
 end
