@@ -151,6 +151,10 @@ test("monthly: no attaching; the approved message of the program's month and yea
   assert.equal(cardFor(reqOf({ start_date: "2027-02-03", end_date: "2027-02-09" }), null, s, []).why, "no-month");   // February is a draft
   assert.equal(cardFor(reqOf({ start_date: "2026-01-20", end_date: "2026-01-26" }), null, s, []).why, "no-month");   // same month, other year
   assert.equal(attachOnWebUpdated(reqOf(), "Awaiting Web Update", s, []), null);
+  // unapprove January: a January request shows nothing
+  const noJan = { ...s, versions: s.versions.map((v) => (v.id === "j" || v.id === "je" ? { ...v, status: "draft" } : v)) };
+  assert.equal(cardFor(reqOf(), null, noJan, []).why, "no-month");
+  assert.equal(cardFor(reqOf(), null, noJan, []).version, null);
   assert.equal(nextPeriod(["2027-01", "2026-12"]), "2027-02");
   assert.equal(nextPeriod(["2027-12"]), "2028-01");
   assert.equal(variantOf(reqOf(), "Malayalam", T, []).id, "m1");
@@ -222,4 +226,17 @@ test("sql/177: versions, attach on Web updated, the guard, the functions, readin
     assert.match(sql, new RegExp(`create or replace function public\\.${fn}\\(`));
   assert.match(sql, /drop function if exists public\.save_message_variants\(jsonb\);/);
   assert.doesNotMatch(sql, /my_centres|requester/);
+  // DATA: the Monthly Satsang variants become monthly (any case); the code only reads versioning
+  assert.match(sql, /update public\.message_templates set versioning = 'monthly', active_version = null\s+where lower\(trim\(program_name\)\) like 'monthly satsang%' and versioning <> 'monthly';/);
+  assert.match(sql, /create or replace function public\.set_message_versioning\(p_template uuid, p_versioning text\)/);
+  for (const f of ["lib/messageVersions.ts", "app/api/request-message/route.ts", "app/scheduling/settings/templates/page.tsx", "app/scheduling/AnnouncementCard.tsx"])
+    assert.doesNotMatch(src(f), /satsang/i, f);
+});
+
+test("Versioning on an existing message: a plain warning and an explicit confirm when it has approved texts", () => {
+  assert.match(page, /Rolling \(new cards use the active version\)/);
+  assert.match(page, /Monthly \(one message per month, picked by the program's month and year\)/);
+  assert.match(page, /if \(versOf\(tpl\.id\)\.some\(\(v\) => v\.status === "approved"\)\) return setVConfirm\(to\);/);
+  assert.match(page, />Change to \{vConfirm\}</);
+  assert.match(page, /run\("set_message_versioning"/);
 });

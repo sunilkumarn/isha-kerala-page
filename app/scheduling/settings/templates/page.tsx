@@ -20,6 +20,10 @@ const REQ_COLS = "id, program_name, language, start_date, end_date, details, cit
 const day = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
 const monthLabel = (p: string | null) => (p ? `${monthName(Number(p.slice(5, 7)), "English")} ${p.slice(0, 4)}` : "");
 const NO_ML: MsgCtx = { ...SAMPLE, centreMl: "" };
+const VERSIONING: Record<Versioning, string> = {
+  rolling: "Rolling (new cards use the active version)",
+  monthly: "Monthly (one message per month, picked by the program's month and year)",
+};
 
 function MessagesInner() {
   const me = useMe();
@@ -36,6 +40,7 @@ function MessagesInner() {
   const [verMenu, setVerMenu] = useState(false);
   const [adding, setAdding] = useState<{ program: string; label: string; language: string; versioning: Versioning; period: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [vConfirm, setVConfirm] = useState<Versioning | null>(null);   // changing rolling/monthly on a message that has approved texts
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reqs, setReqs] = useState<(MsgRequest & { id: string })[]>([]);
@@ -90,7 +95,11 @@ function MessagesInner() {
     const v = vs.find((x) => x.status === "draft") ?? vs.find((x) => x.id === r.tpl.active_version) ?? vs[0] ?? null;
     setSel({ tpl: r.tpl.id, ver: v?.id ?? null });
   }, [versOf]);
-  useEffect(() => { if (!sel && rows.length) pickRow(rows.find((r) => r.draft) ?? rows[0]); }, [rows, sel, pickRow]);
+  useEffect(() => {
+    if (!sel && rows.length) pickRow(rows.find((r) => r.draft) ?? rows[0]);
+    // a message chosen without a version (after changing rolling/monthly): its draft, else its active or newest text
+    else if (sel && !sel.ver) { const r = rows.find((x) => x.tpl.id === sel.tpl); if (r && versOf(sel.tpl).length) pickRow(r.ver ? r : rows.find((x) => x.tpl.id === sel.tpl && x.draft) ?? r); }
+  }, [rows, sel, pickRow, versOf]);
 
   const tpl = tpls.find((t) => t.id === sel?.tpl) ?? null;
   const ver = vers.find((v) => v.id === sel?.ver) ?? null;
@@ -141,6 +150,8 @@ function MessagesInner() {
       : tpl?.active_version === ver.id ? (n ? `v${ver.version} is a draft again. v${n} is now the active version.` : `v${ver.version} is a draft again. No approved version is left: new cards get no message.`)
         : `v${ver.version} is a draft again. It no longer shows on any card.`);
   const makeActiveV = (v: Ver) => run("make_active_message_version", { p_version: v.id }, () => ({ tpl: v.template_id, ver: v.id }), `v${v.version} is now active: new cards use it.`);
+  const setVersioning = (to: Versioning) => tpl && run("set_message_versioning", { p_template: tpl.id, p_versioning: to }, () => { setVConfirm(null); return { tpl: tpl.id, ver: null }; },
+    to === "monthly" ? "Now monthly: each card uses the approved message of its program's month and year." : "Now rolling: new cards use the active version.");
   const newVersion = () => ver && run("new_message_version", { p_from: ver.id }, (id) => ({ tpl: ver.template_id, ver: String(id) }), "New draft started from this version.");
   const newMonth = () => {
     if (!tpl) return;
@@ -187,6 +198,31 @@ function MessagesInner() {
         </div>
       </div>
       <div className="sub msgsl">{subline}{needs ? ` · ${needs} ${needs === 1 ? "message has" : "messages have"} a draft` : ""}</div>
+      {tpl && (
+        <div className="msgvc">
+          <label><span className="sub">Versioning</span>
+            <select value={vConfirm ?? tpl.versioning} disabled={busy} onChange={(e) => {
+              const to = e.target.value as Versioning;
+              if (to === tpl.versioning) return setVConfirm(null);
+              if (versOf(tpl.id).some((v) => v.status === "approved")) return setVConfirm(to);
+              void setVersioning(to);
+            }}>
+              <option value="rolling">{VERSIONING.rolling}</option><option value="monthly">{VERSIONING.monthly}</option>
+            </select>
+          </label>
+          {vConfirm && (
+            <div className="msgvw" role="alert">
+              <span className="sub">{vConfirm === "monthly"
+                ? "This message has approved versions. As monthly, each card uses the approved message of its program's month, so cards stop using the active version, and only the newest text becomes this month's message."
+                : "This message has approved months. As rolling, cards use the version attached when they are Web updated, so no card shows these months any more."}</span>
+              <span className="msgvwb">
+                <button type="button" disabled={busy} onClick={() => void setVersioning(vConfirm)}>Change to {vConfirm}</button>
+                <button type="button" className="o" onClick={() => setVConfirm(null)}>Cancel</button>
+              </span>
+            </div>
+          )}
+        </div>
+      )}
       {note && <div className="sub msgnote" role="status">{note}</div>}
 
       {(picker || verMenu) && <div className="msgmk" onClick={() => { setPicker(false); setVerMenu(false); }} />}
@@ -220,7 +256,7 @@ function MessagesInner() {
               <label>Program<select value={adding.program} onChange={(e) => setAdding({ ...adding, program: e.target.value, label: "" })}><option value="">Choose…</option>{programs.map((p) => <option key={p}>{p}</option>)}</select></label>
               <label>Variant<select value={adding.label} onChange={(e) => setAdding({ ...adding, label: e.target.value })}><option value="">Whole program</option>{variants.filter((v) => programKey(v.program_name) === adding.program).map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
               <label>Language<select value={adding.language} onChange={(e) => setAdding({ ...adding, language: e.target.value })}>{LANGS.map((x) => <option key={x}>{x}</option>)}</select></label>
-              <label>Versions<select value={adding.versioning} onChange={(e) => setAdding({ ...adding, versioning: e.target.value as Versioning })}><option value="rolling">Rolling: one message, new versions over time</option><option value="monthly">Monthly: one message per month</option></select></label>
+              <label>Versions<select value={adding.versioning} onChange={(e) => setAdding({ ...adding, versioning: e.target.value as Versioning })}><option value="rolling">{VERSIONING.rolling}</option><option value="monthly">{VERSIONING.monthly}</option></select></label>
               {adding.versioning === "monthly" && <label>First month<input type="month" value={adding.period} onChange={(e) => setAdding({ ...adding, period: e.target.value })} /></label>}
               <div className="msgaddb"><button type="button" disabled={!adding.program || busy} onClick={create}>Create</button><button type="button" className="o" onClick={() => setAdding(null)}>Cancel</button></div>
             </div>

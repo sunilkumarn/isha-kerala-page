@@ -147,6 +147,12 @@
 .sch .msgps{color:var(--mut);font-size:12.5px;font-weight:400;white-space:nowrap}
 .sch .msgsl{margin-top:4px}
 .sch .msgnote{margin-top:6px;color:var(--ink)}
+.sch .msgvc{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.sch .msgvc label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sch .msgvc select{min-height:44px;max-width:100%}
+.sch .msgvw{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.sch .msgvwb{display:flex;gap:8px;flex-wrap:wrap}
+.sch.sch .msgvwb button{min-height:44px}
 .sch .msgmk{position:fixed;inset:0;z-index:60}
 .sch .msgpk,.sch .msgvm{position:fixed;z-index:61;right:max(16px,calc((100vw - var(--wmax) - 40px) / 2 + 20px));top:150px;width:380px;max-width:calc(100vw - 32px);max-height:min(70vh,560px);display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(11,36,71,.16),0 2px 6px rgba(11,36,71,.08)}
 .sch .msgvm{width:300px;gap:2px}

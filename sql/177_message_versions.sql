@@ -19,6 +19,9 @@
 --   6. Functions: create_message, save_message_draft, approve_message_version, unapprove_message_version,
 --      make_active_message_version, new_message_version, set_request_message_version. The earlier save_message_variants is dropped.
 --   7. cities.name_ml: the centre's name in Malayalam (Settings, Centres).
+--   8. DATA: the existing Monthly Satsang variants are monthly (matched on the stored program name, any case); every other variant
+--      stays rolling. A variant made monthly keeps its texts: its newest one becomes this month's message, the others stay, unlisted.
+--      set_message_versioning changes it later from the Messages screen. The app only reads the versioning value.
 --
 -- Not touched: request statuses, venues, contacts, plan_labels rows, the public website.
 
@@ -107,6 +110,16 @@ select t.id, 1, t.body, 'draft', t.updated_by_name
   from public.message_templates t
  where coalesce(trim(t.body), '') <> ''
    and not exists (select 1 from public.message_versions v where v.template_id = t.id);
+
+-- 2b. DATA: Monthly Satsang variants are monthly (once; any case of the stored name)
+update public.message_templates set versioning = 'monthly', active_version = null
+ where lower(trim(program_name)) like 'monthly satsang%' and versioning <> 'monthly';
+-- a monthly variant's newest text without a month becomes this month's message (when this month has none yet)
+update public.message_versions v set period = to_char(now(), 'YYYY-MM')
+  from public.message_templates t
+ where t.id = v.template_id and t.versioning = 'monthly' and v.period is null
+   and v.version = (select max(x.version) from public.message_versions x where x.template_id = t.id and x.period is null)
+   and not exists (select 1 from public.message_versions y where y.template_id = t.id and y.period = to_char(now(), 'YYYY-MM'));
 
 -- 3. requests
 alter table public.requests add column if not exists message_version_id uuid references public.message_versions(id) on delete set null;
@@ -341,6 +354,26 @@ begin
   values (p_request, r.message_version_id, case when coalesce(p_detach, false) then null else p_version end, coalesce(p_detach, false), auth.uid(), message_editor_name());
 end $$;
 
+-- rolling or monthly, for one variant. To monthly: no active version, and the newest text without a month becomes this month's.
+create or replace function public.set_message_versioning(p_template uuid, p_versioning text)
+returns void language plpgsql security definer set search_path = public
+as $$
+declare v_id uuid; v_month text := to_char(now(), 'YYYY-MM');
+begin
+  perform message_editor_check();
+  if p_versioning not in ('rolling', 'monthly') then raise exception 'Choose rolling or monthly.'; end if;
+  update message_templates set versioning = p_versioning, active_version = case when p_versioning = 'monthly' then null else active_version end,
+         updated_by_id = auth.uid(), updated_by_name = message_editor_name(), updated_at = now()
+   where id = p_template;
+  if not found then raise exception 'No such message.'; end if;
+  if p_versioning = 'monthly' and not exists (select 1 from message_versions where template_id = p_template and period = v_month) then
+    select id into v_id from message_versions where template_id = p_template and period is null order by version desc limit 1;
+    if v_id is not null then update message_versions set period = v_month, updated_at = now() where id = v_id; end if;
+  end if;
+end $$;
+
+revoke all on function public.set_message_versioning(uuid, text) from public, anon;
+grant execute on function public.set_message_versioning(uuid, text) to authenticated;
 revoke all on function public.create_message(text, uuid, text, text, text, text) from public, anon;
 revoke all on function public.save_message_draft(uuid, text) from public, anon;
 revoke all on function public.approve_message_version(uuid, text, boolean) from public, anon;
@@ -368,3 +401,7 @@ commit;
 --   (select count(*) from message_templates t where t.active and coalesce(trim(t.body), '') <> '' and not exists (select 1 from message_versions v where v.template_id = t.id)) as not_migrated, -- 0
 --   (select count(*) from pg_trigger where tgname = 'requests_message_attach') as attach_trigger,                                                                                     -- 1
 --   (select string_agg(policyname, ', ' order by policyname) from pg_policies where tablename in ('message_templates','message_versions','request_message_changes','communication_templates')) as policies;
+-- The variants that are monthly (the Monthly Satsang ones after the first run), with their months:
+-- select t.program_name, t.language, t.versioning, string_agg(coalesce(v.period, '(no month)') || ' ' || v.status, ', ' order by v.period desc nulls last) as months
+--   from message_templates t left join message_versions v on v.template_id = t.id
+--  where t.active and t.versioning = 'monthly' group by t.id, t.program_name, t.language, t.versioning order by t.program_name, t.language;
