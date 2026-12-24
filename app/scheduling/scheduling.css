@@ -129,6 +129,24 @@
 .sch .tbar .inr + .inr{border-top:1px solid var(--line)}
 .sch .tbar .inr + .inr .tb{min-height:40px;font-size:13px}
 
+/* ==== Settings > Source files: the program list ==== */
+/* rows never shrink (the list scrolls instead), wrap cleanly and never scroll sideways; a count only when there is one */
+.sch .sfs{overflow-x:hidden;min-width:0;position:sticky;top:12px}
+.sch .sfl{overflow-x:hidden;overflow-y:auto;max-height:calc(100vh - 300px);min-height:160px}
+.sch.sch .sfp{flex:none;gap:10px;min-height:36px!important;text-align:left;align-items:center}
+.sch .sfp span{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.3}
+.sch .sfp i{flex:none;white-space:nowrap}
+.sch.sch .sfp.on{background:rgba(110,168,255,.18)!important;color:var(--ac)}
+.sch .sftop{display:flex;flex-direction:column;gap:2px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.sch .sfsel{display:none}
+@media(max-width:719px){
+  .sch .sfs{display:none}
+  .sch .sfsel{display:flex;flex-direction:column;gap:4px}
+  .sch .sfsel select{min-height:44px;width:100%}
+  .sch .sfh>.acts{flex-wrap:nowrap;width:100%}
+  .sch .sfh>.acts>button{flex:1 1 0;min-width:0}
+}
+
 /* ==== Menu: two levels. The area's own page tabs sit at the start of the sub-bar row; Places and Website pages are a filter in the page. */
 .sch .tbar .tbslot,.sch .tbar .tbslot>.inr{display:contents}
 .sch .setsec{display:flex;align-self:flex-start;max-width:100%;overflow-x:auto;scrollbar-width:none}
