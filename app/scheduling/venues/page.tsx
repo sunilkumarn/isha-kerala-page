@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { ownsCentre, venueAddr } from "@/lib/scheduling";
+import { isUuid, ownsCentre, venueAddr } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { useDistricts } from "../CityOptions";
@@ -58,7 +58,7 @@ function Venues() {
   useEffect(() => {
     if (!ready || !openId || done.current === openId) return;
     done.current = openId;
-    if (!/^[\w-]+$/.test(openId)) { setGone(true); return; }
+    if (!isUuid(openId)) { setGone(true); return; }
     void supabase.from("venues").select(VENUE_COLS).eq("id", openId).maybeSingle().then(({ data }) => {
       const v = data as V | null;
       if (!v || !ownsCentre(v.city_id, mine)) { setGone(true); return; }

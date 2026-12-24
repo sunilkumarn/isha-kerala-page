@@ -109,6 +109,12 @@ export type ProgramSetup = {
 
 /** Everything the request panel shows, as the dashboard's lists load it. The Ishanga is embedded through requests.teacher_id by name
  *  (requests_teacher_id_fkey): since request_ishangas (SQL 174) there is a second path from requests to teachers, and an unnamed embed fails. The Ishanga Calendar loads one request with it when its card is opened. */
+/** A row id (uuid). Anything else in a link's ?open= (an area name, a typo) must never reach a database filter: an id filter with a
+ *  non-uuid value is a 400 from the database and the whole list fails with it. */
+export function isUuid(s: string | null | undefined): s is string {
+  return !!s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+}
+
 export const REQUEST_COLS = "id, city_id, program_name, status, start_date, end_date, language, teacher_id, venue_id, details, created_by, created_at, updated_at, creative_state, creative_links, message_delivered_at, cities(name), venues(name, address, pincode, google_maps_url, name_ml, address_ml, ml_source), teachers!requests_teacher_id_fkey(name)";
 
 export type RequestRow = {

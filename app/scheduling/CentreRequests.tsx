@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { RECENT_DAYS, REQUEST_COLS, afterFilter, greeting, ownsCentre, progTitle, viewFilter, type ListView } from "@/lib/scheduling";
+import { RECENT_DAYS, REQUEST_COLS, afterFilter, greeting, isUuid, ownsCentre, progTitle, viewFilter, type ListView } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import RequestPanel from "./RequestPanel";
 import RowCard, { type Row } from "./RowCard";
@@ -108,7 +108,7 @@ export default function CentreRequests() {
   useEffect(() => {
     if (!ready || !openId || done.current === openId) return;
     done.current = openId;
-    if (!/^[\w-]+$/.test(openId)) { setGone(true); return; }
+    if (!isUuid(openId)) { setGone(true); return; }
     if (pages.get(k(cid))?.rows.some((x) => x.id === openId)) { setSel1(openId); return; }
     void supabase.from("requests").select(REQUEST_COLS).eq("id", openId).maybeSingle().then(({ data }) => {
       const r = data as unknown as Row | null;

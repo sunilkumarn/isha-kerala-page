@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { centreLabel, groupRequests, isAdmin, isCentreOnly, isCreative, isStaff, venueChangeOf, contactChangeOf, progTitle, isoAddDays, REQUEST_COLS } from "@/lib/scheduling";
+import { centreLabel, groupRequests, isAdmin, isCentreOnly, isCreative, isStaff, venueChangeOf, contactChangeOf, progTitle, isoAddDays, isUuid, REQUEST_COLS } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
@@ -144,7 +144,7 @@ function Home() {
       // Programs older than about four months are not loaded until asked for, so the list stays light. A request opened from a link is always loaded.
       const cut = isoAddDays(new Date(Date.now() + 19800000).toISOString().slice(0, 10), -120);
       const oid = new URLSearchParams(window.location.search).get("open") ?? "";
-      reqQ = reqQ.or(`end_date.gte.${cut},start_date.gte.${cut},and(start_date.is.null,end_date.is.null)${/^[\w-]+$/.test(oid) ? `,id.eq.${oid}` : ""}`);
+      reqQ = reqQ.or(`end_date.gte.${cut},start_date.gte.${cut},and(start_date.is.null,end_date.is.null)${isUuid(oid) ? `,id.eq.${oid}` : ""}`);
     }
     const setupQ = cached("ps-basic-v2", async () => {
       const r = await supabase.from("program_setup").select("*");
@@ -154,8 +154,9 @@ function Home() {
     const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, by_name, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
     const [{ data, error }, setup, a] = await Promise.all([reqQ, setupQ, actQ]);
     if (setup) { PGOVR = {}; setup.forEach((x) => { if (x.form_group) { const i = PGROUPS.indexOf(x.form_group); PGOVR[x.name] = i >= 0 ? i : 5; } }); }
-    if (error) setError(error.message);
+    if (error) { console.error("Requests did not load:", error.message); setError(error.message); }
     else {
+      setError(null);
       const list = (data ?? []) as unknown as (Row & { sender?: string | null; place?: string | null; vc?: unknown; cc?: unknown; cxr?: string | null })[];
       setRows(slim ? list.map((x) => ({ ...x, details: { ...(x.sender ? { sender: x.sender } : {}), ...(x.place ? { place: x.place } : {}), ...(x.vc ? { venueChange: x.vc } : {}), ...(x.cc ? { contactChange: x.cc } : {}), ...(x.cxr ? { cxReason: x.cxr } : {}) } })) : list);
       setFull(!slim);
@@ -699,7 +700,10 @@ function Home() {
   return (
     <>
       {slot && createPortal(tabBar, slot)}
-      {(loading && !rows.length) || (staff && tab !== "dash" && !full) ? <p className="sub">Loading…</p> : tab === "dash" ? (staff ? dash() : reqDash()) : stageView(tab)}
+      {error && !loading && (!rows.length || (staff && tab !== "dash" && !full) || (staff && tab === "dash")) ? (
+        <div className="card"><div className="why"><div>Requests could not be loaded: {error}</div></div>
+          <button type="button" className="o" onClick={() => { setLoading(true); setError(null); void load(); }}>Retry</button></div>
+      ) : (loading && !rows.length) || (staff && tab !== "dash" && !full) ? <p className="sub">Loading…</p> : tab === "dash" ? (staff ? dash() : reqDash()) : stageView(tab)}
     </>
   );
 }
