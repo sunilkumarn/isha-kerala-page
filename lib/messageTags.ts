@@ -298,6 +298,11 @@ export const tagsInUse = (body: string) => [...new Set([...normalizeBody(body).m
 type Rel<T> = T | T[] | null | undefined;
 const one = <T,>(x: Rel<T>): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
+/** A message's name, "Program · Variant · Language", with a part left out when it repeats the one before it ("Ashram Visit · Malayalam"). */
+export const messageName = (...parts: (string | null | undefined)[]) => {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  return parts.map(str).filter(Boolean).filter((x, i, all) => !i || !same(x, all[i - 1])).join(" · ");
+};
 export const programKey = (n: string | null | undefined) => str(n).replace(/\s*\(Private institution\)\s*$/i, "");
 
 export type MsgRequest = {

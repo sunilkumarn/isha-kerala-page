@@ -230,8 +230,13 @@
 .sch .msgsl{margin-top:4px}
 .sch .msgnote{margin-top:6px;color:var(--ink)}
 .sch .msgvc{display:flex;flex-direction:column;gap:6px;margin-top:8px}
-.sch .msgvc label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.sch .msgvc select{min-height:44px;max-width:100%}
+/* Rolling / Monthly: a small text control at the end of the subline, and its menu */
+.sch.sch button.msgvs{display:inline;min-height:0!important;padding:8px 4px!important;margin:-8px -4px;border:0;border-radius:6px!important;background:transparent;color:var(--ac);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.sch .msgvsm{position:fixed;z-index:61;width:360px;max-width:calc(100vw - 32px);display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(11,36,71,.16)}
+.sch.sch .msgvsm button{justify-content:flex-start;width:100%;height:auto;min-height:44px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);font-size:14px;font-weight:400;text-align:left;white-space:normal}
+.sch.sch .msgvsm button:hover{background:color-mix(in srgb,var(--ac) 6%,var(--card))}
+.sch.sch .msgvsm button.on{background:rgba(110,168,255,.18);color:var(--ac)}
+.sch .msgerr{color:var(--no);flex:1 1 100%;text-align:right}
 .sch .msgvw{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 .sch .msgvwb{display:flex;gap:8px;flex-wrap:wrap}
 .sch.sch .msgvwb button{min-height:44px}
@@ -311,6 +316,7 @@
 .sch.sch .msgab button{min-height:44px}
 @media(max-width:719px){
   .sch .msgact{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 16px rgba(8,20,40,.08)}
+  .sch .msgerr{text-align:left}
   .sch .msgab{flex:1 1 100%}
   .sch .msgab button{flex:1 1 auto}
   .sch .msgtop h1{font-size:20px}

@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { canTemplates } from "@/lib/scheduling";
-import { LANGS, SAMPLE, fillMessage, langOf, messageContext, monthName, normalizeBody, problems, programKey, dateRange, type MsgCtx, type MsgRequest, type Variant } from "@/lib/messageTags";
+import { LANGS, SAMPLE, fillMessage, langOf, messageContext, messageName, monthName, normalizeBody, problems, programKey, dateRange, type MsgCtx, type MsgRequest, type Variant } from "@/lib/messageTags";
 import { nextPeriod, type MsgTemplate, type MsgVersion, type Versioning } from "@/lib/messageVersions";
 import { useMe } from "../../MeContext";
 import { Ic } from "../../Icons";
@@ -25,6 +25,8 @@ const VERSIONING: Record<Versioning, string> = {
   monthly: "Monthly (one message per month, picked by the program's month and year)",
 };
 
+const VS_NAME: Record<Versioning, string> = { rolling: "Rolling", monthly: "Monthly" };
+
 function MessagesInner() {
   const me = useMe();
   const canEd = canTemplates(me);
@@ -42,7 +44,10 @@ function MessagesInner() {
   const [confirm, setConfirm] = useState(false);
   const [vConfirm, setVConfirm] = useState<Versioning | null>(null);   // changing rolling/monthly on a message that has approved texts
   const [note, setNote] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [doing, setDoing] = useState("");            // the action that is running (its button says so); "" = none
+  const busy = !!doing;
+  const [fail, setFail] = useState<string | null>(null);   // why the last action did not work, under the buttons
+  const [vsMenu, setVsMenu] = useState<{ top: number; left: number } | null>(null);   // the Rolling / Monthly menu, under its text button
   const [reqs, setReqs] = useState<(MsgRequest & { id: string })[]>([]);
   const [sample, setSample] = useState("");
 
@@ -133,25 +138,36 @@ function MessagesInner() {
 
   if (!canEd) return <div className="spg"><div className="pghd"><h1>Messages</h1></div><div className="card"><div className="sub">Messages are managed by the communication coordinator.</div></div></div>;
 
-  const run = async (fn: string, args: Record<string, unknown>, after?: (data: unknown) => { tpl: string; ver: string | null } | void, done?: string | ((data: unknown) => string)) => {
-    setBusy(true); setNote(null);
-    const { data, error } = await supabase.rpc(fn, args);
-    setBusy(false); setConfirm(false);
-    if (error) { setNote(error.message); return; }
-    if (ver) setDrafts((d) => { const n = { ...d }; delete n[ver.id]; return n; });
-    if (done) setNote(typeof done === "string" ? done : done(data));
-    await load(after ? after(data) ?? undefined : undefined);
+  // One write at a time: the pressed button shows it is working until the screen has the new state; an error is always shown.
+  const run = async (fn: string, args: Record<string, unknown>, after?: (data: unknown) => { tpl: string; ver: string | null } | void, done?: string | ((data: unknown) => string), as = fn) => {
+    setDoing(as); setNote(null); setFail(null);
+    try {
+      const { data, error } = await supabase.rpc(fn, args);
+      if (error) { setFail(error.message || "That did not work. Try again."); return; }
+      setConfirm(false);
+      if (ver) setDrafts((d) => { const n = { ...d }; delete n[ver.id]; return n; });
+      await load(after ? after(data) ?? undefined : undefined);
+      if (done) setNote(typeof done === "string" ? done : done(data));
+    } catch (e) {
+      setFail((e as Error)?.message || "That did not work. Try again.");
+    } finally { setDoing(""); setVerMenu(false); }
   };
   const save = () => ver && run("save_message_draft", { p_version: ver.id, p_body: body }, undefined, "Draft saved.");
   const doApprove = (makeActive: boolean) => ver && run("approve_message_version", { p_version: ver.id, p_body: body, p_make_active: makeActive }, undefined,
-    !rolling ? `Approved. Cards for ${monthLabel(ver.period)} show it.` : makeActive || !tpl?.active_version ? `v${ver.version} is approved and active: new cards use it.` : `v${ver.version} is approved. New cards still use v${active?.version}.`);
+    !rolling ? `Approved. Cards for ${monthLabel(ver.period)} show it.` : makeActive || !tpl?.active_version ? `v${ver.version} is approved and active: new cards use it.` : `v${ver.version} is approved. New cards still use v${active?.version}.`, makeActive ? "approve" : "approve-only");
   const unapprove = () => ver && run("unapprove_message_version", { p_version: ver.id }, undefined, (n) =>
     !rolling ? `${monthLabel(ver.period)} is a draft again. Cards for that month show nothing.`
       : tpl?.active_version === ver.id ? (n ? `v${ver.version} is a draft again. v${n} is now the active version.` : `v${ver.version} is a draft again. No approved version is left: new cards get no message.`)
         : `v${ver.version} is a draft again. It no longer shows on any card.`);
-  const makeActiveV = (v: Ver) => run("make_active_message_version", { p_version: v.id }, () => ({ tpl: v.template_id, ver: v.id }), `v${v.version} is now active: new cards use it.`);
+  const makeActiveV = (v: Ver) => run("make_active_message_version", { p_version: v.id }, () => ({ tpl: v.template_id, ver: v.id }), `v${v.version} is now active: new cards use it.`, `active-${v.id}`);
   const setVersioning = (to: Versioning) => tpl && run("set_message_versioning", { p_template: tpl.id, p_versioning: to }, () => { setVConfirm(null); return { tpl: tpl.id, ver: null }; },
     to === "monthly" ? "Now monthly: each card uses the approved message of its program's month and year." : "Now rolling: new cards use the active version.");
+  const pickVersioning = (to: Versioning) => {
+    setVsMenu(null);
+    if (!tpl || to === tpl.versioning) return setVConfirm(null);
+    if (versOf(tpl.id).some((v) => v.status === "approved")) return setVConfirm(to);
+    void setVersioning(to);
+  };
   const newVersion = () => ver && run("new_message_version", { p_from: ver.id }, (id) => ({ tpl: ver.template_id, ver: String(id) }), "New draft started from this version.");
   const newMonth = () => {
     if (!tpl) return;
@@ -179,6 +195,7 @@ function MessagesInner() {
   const curRow = rows.find((r) => (r.ver ? r.ver.id === sel?.ver : r.tpl.id === sel?.tpl));
   const shown = rows.filter((r) => (tab === "all" || (tab === "draft" ? r.draft : r.approved)) && `${r.group} ${r.label} ${r.lang}`.toLowerCase().includes(q.trim().toLowerCase()));
   const groups = [...new Set(shown.map((r) => r.group))];
+  const unapproveBtn = <button type="button" className="o" disabled={busy} onClick={() => void unapprove()}>{doing === "unapprove_message_version" ? "Unapproving…" : "Unapprove"}</button>;
   const status = dirty ? "Unsaved changes" : readOnly && ver ? "Approved versions can't be edited." : "Saved";
 
   return (
@@ -187,7 +204,7 @@ function MessagesInner() {
         <h1>Messages</h1>
         <div className="msgpills">
           <button type="button" className="msgpill" aria-haspopup="dialog" aria-expanded={picker} onClick={() => { setPicker(!picker); setVerMenu(false); }}>
-            <span className="msgpl">{tpl ? `${tpl.program_name} · ${vName(tpl.label_id)} · ${lang}` : "Choose a message"}{tpl && !rolling && ver ? ` · ${monthLabel(ver.period)}` : ""}</span>
+            <span className="msgpl">{tpl ? messageName(tpl.program_name, vName(tpl.label_id), lang) : "Choose a message"}{tpl && !rolling && ver ? ` · ${monthLabel(ver.period)}` : ""}</span>
             <span className="msgps">{pillState(curRow)}</span><span aria-hidden="true">▾</span>
           </button>
           {rolling && ver && (
@@ -197,20 +214,13 @@ function MessagesInner() {
           )}
         </div>
       </div>
-      <div className="sub msgsl">{subline}{needs ? ` · ${needs} ${needs === 1 ? "message has" : "messages have"} a draft` : ""}</div>
-      {tpl && (
+      <div className="sub msgsl">{subline}{needs ? ` · ${needs} ${needs === 1 ? "message has" : "messages have"} a draft` : ""}
+        {tpl && <>{" · "}<button type="button" className="msgvs" aria-haspopup="menu" aria-expanded={!!vsMenu} aria-label={`Versioning: ${VS_NAME[tpl.versioning]}`} disabled={busy}
+          onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setPicker(false); setVerMenu(false); setVsMenu(vsMenu ? null : { top: b.bottom + 4, left: Math.max(16, Math.min(b.left, window.innerWidth - 376)) }); }}>
+          {doing === "set_message_versioning" ? "Saving…" : <>{VS_NAME[tpl.versioning]} <span aria-hidden="true">▾</span></>}</button></>}
+      </div>
+      {tpl && vConfirm && (
         <div className="msgvc">
-          <label><span className="sub">Versioning</span>
-            <select value={vConfirm ?? tpl.versioning} disabled={busy} onChange={(e) => {
-              const to = e.target.value as Versioning;
-              if (to === tpl.versioning) return setVConfirm(null);
-              if (versOf(tpl.id).some((v) => v.status === "approved")) return setVConfirm(to);
-              void setVersioning(to);
-            }}>
-              <option value="rolling">{VERSIONING.rolling}</option><option value="monthly">{VERSIONING.monthly}</option>
-            </select>
-          </label>
-          {vConfirm && (
             <div className="msgvw" role="alert">
               <span className="sub">{vConfirm === "monthly"
                 ? "This message has approved versions. As monthly, each card uses the approved message of its program's month, so cards stop using the active version, and only the newest text becomes this month's message."
@@ -220,12 +230,19 @@ function MessagesInner() {
                 <button type="button" className="o" onClick={() => setVConfirm(null)}>Cancel</button>
               </span>
             </div>
-          )}
         </div>
       )}
       {note && <div className="sub msgnote" role="status">{note}</div>}
+      {fail && !ver && <div className="sub msgerr" role="alert">{fail}</div>}
 
-      {(picker || verMenu) && <div className="msgmk" onClick={() => { setPicker(false); setVerMenu(false); }} />}
+      {(picker || verMenu || vsMenu) && <div className="msgmk" onClick={() => { setPicker(false); setVerMenu(false); setVsMenu(null); }} />}
+      {vsMenu && tpl && (
+        <div className="msgvsm" role="menu" aria-label="Versioning" style={{ top: vsMenu.top, left: vsMenu.left }} onKeyDown={(e) => { if (e.key === "Escape") setVsMenu(null); }}>
+          {(["rolling", "monthly"] as const).map((k) => (
+            <button key={k} type="button" role="menuitemradio" aria-checked={tpl.versioning === k} autoFocus={tpl.versioning === k} className={tpl.versioning === k ? "on" : ""} onClick={() => pickVersioning(k)}>{VERSIONING[k]}</button>
+          ))}
+        </div>
+      )}
       {picker && (
         <div className="msgpk" role="dialog" aria-label="Choose a message">
           <input type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search messages" />
@@ -241,7 +258,7 @@ function MessagesInner() {
                 {shown.filter((r) => r.group === g).map((r) => {
                   const on = curRow?.key === r.key;
                   return (
-                    <button key={r.key} type="button" className={`msgrow${on ? " on" : ""}`} aria-current={on ? "true" : undefined} onClick={() => { pickRow(r); setPicker(false); setConfirm(false); }}>
+                    <button key={r.key} type="button" className={`msgrow${on ? " on" : ""}`} aria-current={on ? "true" : undefined} onClick={() => { pickRow(r); setPicker(false); setConfirm(false); setFail(null); setVConfirm(null); }}>
                       <span>{r.label}{r.lang ? <span className="sub"> · {r.lang}</span> : null}</span>
                       <span className="msgst">{r.draft ? <Ic n="clock" /> : null}{r.state}{on ? <Ic n="check" /> : null}</span>
                     </button>
@@ -272,10 +289,10 @@ function MessagesInner() {
         <div className="msgvm" role="menu" aria-label="Versions">
           {versOf(tpl.id).map((v) => (
             <div key={v.id} className={`msgvr${v.id === ver?.id ? " on" : ""}`}>
-              <button type="button" role="menuitem" onClick={() => { setSel({ tpl: tpl.id, ver: v.id }); setVerMenu(false); setConfirm(false); }}>
+              <button type="button" role="menuitem" onClick={() => { setSel({ tpl: tpl.id, ver: v.id }); setVerMenu(false); setConfirm(false); setFail(null); }}>
                 <b>v{v.version}</b><span className="sub">{v.id === tpl.active_version ? "Active" : v.status === "approved" ? `approved · ${day(v.approved_at)}` : "draft"}</span>
               </button>
-              {v.status === "approved" && v.id !== tpl.active_version && <button type="button" className="lk2 msgma" disabled={busy} onClick={() => { setVerMenu(false); void makeActiveV(v); }}>Make active</button>}
+              {v.status === "approved" && v.id !== tpl.active_version && <button type="button" className="lk2 msgma" disabled={busy} onClick={() => void makeActiveV(v)}>{doing === `active-${v.id}` ? "Making active…" : "Make active"}</button>}
             </div>
           ))}
         </div>
@@ -313,21 +330,22 @@ function MessagesInner() {
           <div className="msgab">
             {confirm ? (
               rolling && tpl?.active_version ? <>
-                <button type="button" disabled={busy} onClick={() => void doApprove(true)}>Approve and make active</button>
-                <button type="button" className="o" disabled={busy} onClick={() => void doApprove(false)}>Approve only</button>
-                <button type="button" className="o" onClick={() => setConfirm(false)}>Cancel</button>
+                <button type="button" disabled={busy} onClick={() => void doApprove(true)}>{doing === "approve" ? "Approving…" : "Approve and make active"}</button>
+                <button type="button" className="o" disabled={busy} onClick={() => void doApprove(false)}>{doing === "approve-only" ? "Approving…" : "Approve only"}</button>
+                <button type="button" className="o" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
               </> : <>
-                <button type="button" disabled={busy} onClick={() => void doApprove(true)}>Approve</button>
-                <button type="button" className="o" onClick={() => setConfirm(false)}>Cancel</button>
+                <button type="button" disabled={busy} onClick={() => void doApprove(true)}>{doing === "approve" ? "Approving…" : "Approve"}</button>
+                <button type="button" className="o" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
               </>
             ) : ver.status === "draft" ? <>
-              <button type="button" className="o" disabled={busy || !dirty} onClick={() => void save()}>Save draft</button>
+              <button type="button" className="o" disabled={busy || !dirty} onClick={() => void save()}>{doing === "save_message_draft" ? "Saving…" : "Save draft"}</button>
               <button type="button" disabled={busy || unknown > 0} title={unknown ? "Give every marker a tag first" : undefined} onClick={() => setConfirm(true)}>Approve</button>
             </> : rolling ? <>
-              <button type="button" disabled={busy} onClick={() => void newVersion()}>New version</button>
-              <button type="button" className="o" disabled={busy} onClick={() => void unapprove()}>Unapprove</button>
-            </> : <button type="button" className="o" disabled={busy} onClick={() => void unapprove()}>Unapprove</button>}
+              <button type="button" disabled={busy} onClick={() => void newVersion()}>{doing === "new_message_version" ? "Creating…" : "New version"}</button>
+              {unapproveBtn}
+            </> : unapproveBtn}
           </div>
+          {fail && <div className="sub msgerr" role="alert">{fail}</div>}
         </div>
       )}
     </div>

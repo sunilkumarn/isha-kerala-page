@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ALIASES, SAMPLE, TAGS, TAG_CHOICES, dateRange, durationWords, fillMessage, fromMarked, monthName, normalizeBody, numberWord, problems,
+  ALIASES, SAMPLE, TAGS, TAG_CHOICES, dateRange, durationWords, fillMessage, fromMarked, messageName, monthName, normalizeBody, numberWord, problems,
   tagsInUse, timeSlots, unknownToken,
 } from "../lib/messageTags.ts";
 import { approve, attachOnWebUpdated, cardFor, commItem, commList, downloadUrl, makeActive, nextPeriod, unapprove, variantOf } from "../lib/messageVersions.ts";
@@ -193,7 +193,7 @@ test("Messages screen: picker, version menu, read-only approved versions, one wr
   assert.match(page, />\+ New message</);
   assert.match(page, /Make active/);
   assert.match(page, /Approve and make active/);
-  assert.match(page, />Approve only</);
+  assert.match(page, /"Approve only"/);
   assert.match(page, /Approved versions can't be edited\. Start a new version to change the text\./);
   assert.match(page, /readOnly = !ver \|\| ver\.status === "approved"/);
   for (const fn of ["save_message_draft", "approve_message_version", "unapprove_message_version", "make_active_message_version", "new_message_version", "create_message"])
@@ -237,8 +237,23 @@ test("Versioning on an existing message: a plain warning and an explicit confirm
   assert.match(page, /Rolling \(new cards use the active version\)/);
   assert.match(page, /Monthly \(one message per month, picked by the program's month and year\)/);
   assert.match(page, /if \(versOf\(tpl\.id\)\.some\(\(v\) => v\.status === "approved"\)\) return setVConfirm\(to\);/);
+  assert.match(page, /className="msgvs" aria-haspopup="menu"/);   // a small text control, not a full-width select
+  assert.doesNotMatch(page, /<select value=\{vConfirm/);
   assert.match(page, />Change to \{vConfirm\}</);
   assert.match(page, /run\("set_message_versioning"/);
+});
+
+test("the picker's name says a repeated program once", () => {
+  assert.equal(messageName("Ashram Visit", "Ashram Visit", "Malayalam"), "Ashram Visit · Malayalam");
+  assert.equal(messageName("Ashram Visit", " ashram visit ", "English"), "Ashram Visit · English");
+  assert.equal(messageName("Inner Engineering", "Whole program", "Malayalam"), "Inner Engineering · Whole program · Malayalam");
+  assert.match(page, /messageName\(tpl\.program_name, vName\(tpl\.label_id\), lang\)/);
+});
+
+test("Messages: every action says it is running and shows its error under the buttons", () => {
+  for (const t of ["Creating…", "Approving…", "Unapproving…", "Making active…"]) assert.ok(page.includes(t), t);
+  assert.match(page, /if \(error\) \{ setFail\(error\.message/);
+  assert.match(page, /\{fail && <div className="sub msgerr" role="alert">\{fail\}<\/div>\}/);
 });
 
 /* ---------- the Communication page: the message never waits for the creative ---------- */
