@@ -7,7 +7,7 @@ import {
   ALIASES, SAMPLE, TAGS, TAG_CHOICES, dateRange, durationWords, fillMessage, fromMarked, monthName, normalizeBody, numberWord, problems,
   tagsInUse, timeSlots, unknownToken,
 } from "../lib/messageTags.ts";
-import { approve, attachOnWebUpdated, cardFor, commItem, makeActive, nextPeriod, unapprove, variantOf } from "../lib/messageVersions.ts";
+import { approve, attachOnWebUpdated, cardFor, commItem, commList, downloadUrl, makeActive, nextPeriod, unapprove, variantOf } from "../lib/messageVersions.ts";
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 // The real Malayalam Inner Engineering 7-day message, as pasted, with # marks.
@@ -260,14 +260,62 @@ test("Communication lists: ready once Web updated with an approved, complete mes
 
 test("Communication page: no creative condition, no program list, no delivered marker, Copy from the row", () => {
   assert.doesNotMatch(comm, /creative_state === "Ready" \|\| r\.creative_state === "Shared"\) && r\.status === "Web updated"/);
-  assert.doesNotMatch(comm, /const COMM =|Waiting for creatives|Messages delivered|Not delivered yet|"msg_undo"/);
-  assert.match(comm, /\["share", "Messages ready", shareList\.length\], \["wait", "Not ready yet", lists\.wait\.length\]/);
+  assert.doesNotMatch(comm, /const COMM =|Waiting for creatives|Not delivered yet|"msg_undo"/);
+  assert.match(comm, /\["share", "To deliver", shareList\.length\], \["wait", "Not ready yet", lists\.wait\.length\], \["delivered", "Delivered", lists\.delivered\.length\]/);
   assert.match(comm, /Copy message/);
-  assert.match(comm, /Copy creative links/);
   assert.match(comm, /Show past/);
   assert.match(comm, /aria-label="Centre"/);
   assert.match(comm, /aria-label="Program"/);
   assert.match(comm, /const soonest = \(a: Row, b: Row\) => \(a\.start_date \?\? "9999"\)\.localeCompare/);
   // central creatives keep their own send screen and Mark delivered
   assert.match(comm, /<ShareCard r=\{r\} busy=\{busy\} onShared=\{markShared\} \/>/);
+});
+
+/* ---------- delivery, for the programs that track it ---------- */
+
+test("Delivered: only for a program that tracks delivery; it stays there (another version is sent by hand); past wins", () => {
+  const ready = { list: "ready", why: null, version: null, language: "English" }, wait = { ...ready, list: "wait" }, past = { ...ready, list: "past" };
+  assert.equal(commList(ready, true, false), "ready");
+  assert.equal(commList(ready, true, true), "delivered");
+  assert.equal(commList(wait, true, true), "delivered");        // marked, then the message changed: still delivered (manual)
+  assert.equal(commList(ready, false, true), "ready");          // a program that does not track delivery has no delivered state
+  assert.equal(commList(past, true, true), "past");
+});
+
+test("Download: a Google Drive file becomes one-tap download; other links open as they are", () => {
+  assert.equal(downloadUrl("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view?usp=sharing"), "https://drive.google.com/uc?export=download&id=1AbCdEfGhIjKlMnOp");
+  assert.equal(downloadUrl("https://drive.google.com/open?id=1AbCdEfGhIjKlMnOp"), "https://drive.google.com/uc?export=download&id=1AbCdEfGhIjKlMnOp");
+  assert.equal(downloadUrl("https://www.canva.com/design/x/view"), "https://www.canva.com/design/x/view");
+});
+
+test("the Message item: Mark as delivered and Undo for tracked programs, View and Download for a ready creative, Creative pending otherwise", () => {
+  assert.match(comm, /\{track && !done && text && <button type="button" className="sm" disabled=\{busy\} onClick=\{\(\) => void setDelivered\(r\.id, true\)\}>/);
+  assert.match(comm, /\{done && <button type="button" className="lk2 cmundo" disabled=\{busy\} onClick=\{\(\) => void setDelivered\(r\.id, false\)\}>Undo<\/button>\}/);
+  assert.match(comm, /rpc\("set_message_delivered", \{ p_request: id, p_on: on \}\)/);
+  assert.match(comm, /Delivered\{r\.message_delivered_by_name \? ` by \$\{r\.message_delivered_by_name\}` : ""\}/);
+  assert.match(comm, /href=\{downloadUrl\(l\.url\)\}/);
+  assert.match(comm, /track \? <span className="sub"><Ic n="clock" \/>Creative pending<\/span>/);
+  assert.match(comm, /The venue changed after the message was delivered\. Copy it again and send it\./);
+  assert.match(comm, /supabase\.from\("program_setup"\)\.select\("name, track_delivery"\)/);
+  assert.doesNotMatch(comm, /\["Inner Engineering", "Monthly Satsang"\]/);   // which programs track delivery is data (program_setup)
+  // central creatives keep their own Mark delivered (creative_action msg_delivered); requests use set_message_delivered
+  assert.equal((comm.match(/"msg_delivered"/g) ?? []).length, 1);
+});
+
+test("Program setup: the Track delivery of announcement switch, admin only, saved through its own function", () => {
+  const ps = src("app/scheduling/settings/program-setup/edit/page.tsx");
+  assert.match(ps, /<Ck t="Track delivery of announcement"/);
+  assert.match(ps, /disabled=\{!admin\} onChange=\{\(v\) => setS\(\{ \.\.\.s, track_delivery: v \}\)\}/);
+  assert.match(ps, /rpc\("set_program_track_delivery", \{ p_name: name, p_on: s\.track_delivery \}\)/);
+});
+
+test("sql/180: the setting with its first value as data, who delivered, and the two functions", () => {
+  const q = src("sql/180_message_delivery.sql");
+  assert.match(q, /alter table public\.program_setup add column track_delivery boolean not null default false;\s+update public\.program_setup set track_delivery = true where lower\(trim\(name\)\) in \('inner engineering', 'monthly satsang'\);/);
+  assert.match(q, /add column if not exists message_delivered_by uuid;/);
+  assert.match(q, /add column if not exists message_delivered_by_name text;/);
+  assert.match(q, /if not \(has_role\('communication'\) or has_role\('admin'\)\) then/);
+  assert.match(q, /if not exists \(select 1 from program_setup where name = v_prog and track_delivery\) then/);
+  assert.match(q, /if not has_role\('admin'\) then raise exception 'Only an admin can change this\.'/);
+  assert.doesNotMatch(q, /message_delivered_version|create table/i);
 });

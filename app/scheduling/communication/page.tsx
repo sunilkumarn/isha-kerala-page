@@ -6,7 +6,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { isoAddDays } from "@/lib/scheduling";
 import { fillMessage, messageContext, type MsgRequest, type Variant } from "@/lib/messageTags";
-import { commItem, type CardRequest, type CommItem, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
+import { commItem, commList, downloadUrl, type CardRequest, type CommItem, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
 import WaText from "../WaText";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
@@ -23,12 +23,12 @@ type City = { name: string; med_name: string | null; med_phone: string | null; p
 type Row = {
   id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null;
   details: Record<string, unknown> | null; created_at: string; creative_state: "Assigned" | "Review" | "Ready" | "Shared" | null;
-  creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; message_delivered_at: string | null; creative_assignee: string | null; message_version_id?: string | null; message_detached?: boolean | null;
+  creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; message_delivered_at: string | null; message_delivered_by_name?: string | null; creative_assignee: string | null; message_version_id?: string | null; message_detached?: boolean | null;
   cities: City | null; venues: { name: string; name_ml: string | null; address: string | null; address_ml: string | null; pincode?: string | null; google_maps_url?: string | null } | null;
 };
 type Series = { id: string; title: string; program: string | null; note: string | null; send_to: string | null; send_phone: string | null; last_month: string | null };
 type CityRow = { id: string; name: string; med_name: string | null; med_phone: string | null; pot_name: string | null; pot_phone: string | null };
-type Tab = "share" | "wait" | "central";
+type Tab = "share" | "wait" | "delivered" | "central";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -130,6 +130,7 @@ export default function CommunicationPage() {
   const [tpls, setTpls] = useState<MsgTemplate[]>([]);
   const [mvers, setMvers] = useState<MsgVersion[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
+  const [tracked, setTracked] = useState<Set<string>>(new Set());   // programs whose message delivery is marked
   const [series, setSeries] = useState<Series[]>([]);
   const [cities, setCities] = useState<CityRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -146,16 +147,18 @@ export default function CommunicationPage() {
 
   const load = useCallback(async () => {
     await supabase.rpc("spawn_central_creatives");
-    const [r, t, sr, c, mt] = await Promise.all([
+    const [r, t, sr, c, mt, ps] = await Promise.all([
       supabase.from("requests")
-        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, message_version_id, message_detached, cities(name, name_ml, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
+        .select("id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, message_version_id, message_detached, message_delivered_by_name, cities(name, name_ml, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
         .in("status", ["Awaiting Web Update", "Web updated", "Central", "Cancelled", "Postponed"]).order("start_date", { ascending: true }).limit(1500),
       supabase.from("message_templates").select("id, program_name, label_id, language, versioning, active_version, active").eq("active", true),
       supabase.from("central_series").select("id, title, program, note, send_to, send_phone, last_month").eq("active", true).order("title"),
       supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name").limit(500),
       supabase.from("plan_labels").select("id, program_name, days, language, label").not("program_name", "is", null),
+      supabase.from("program_setup").select("name, track_delivery"),   // which programs track delivery of their message (sql/180)
     ]);
-    const e = r.error ?? t.error ?? sr.error ?? c.error ?? mt.error;
+    const e = r.error ?? t.error ?? sr.error ?? c.error ?? mt.error ?? ps.error;
+    setTracked(new Set(((ps.data ?? []) as { name: string; track_delivery: boolean }[]).filter((x) => x.track_delivery).map((x) => x.name)));
     if (e) setErr(e.message);
     setRows(((r.data ?? []) as unknown as Row[]).filter((x) => x.details?.kind !== "custom"));
     // One store of messages (Settings, Messages): per program, variant and language.
@@ -187,9 +190,11 @@ export default function CommunicationPage() {
   const lists = useMemo(() => {
     const live = rows.filter((r) => r.status !== "Cancelled" && r.status !== "Postponed");
     const soonest = (a: Row, b: Row) => (a.start_date ?? "9999").localeCompare(b.start_date ?? "9999");
-    const of = (k: CommItem["list"]) => live.filter((r) => items.get(r.id)?.list === k).sort(soonest);
-    return { share: of("ready"), wait: of("wait"), past: of("past").reverse(), central: live.filter(isCentral) };
-  }, [rows, items]);
+    const where = (r: Row) => { const it = items.get(r.id); return it ? commList(it, tracked.has(baseName(r.program_name)), !!r.message_delivered_at) : null; };
+    const of = (k: ReturnType<typeof commList>) => live.filter((r) => where(r) === k).sort(soonest);
+    return { share: of("ready"), wait: of("wait"), delivered: of("delivered").sort((a, b) => (b.message_delivered_at ?? "").localeCompare(a.message_delivered_at ?? "")),
+      past: of("past").reverse(), central: live.filter(isCentral) };
+  }, [rows, items, tracked]);
 
   // What needs the coordinator's eye first: a cancellation or venue change after people were already told, or before the message goes out.
   const attn = useMemo(() => {
@@ -210,10 +215,12 @@ export default function CommunicationPage() {
       const vch = venueChangeOf(r as unknown as RequestRow);
       if ((r.end_date ?? r.start_date ?? today) < today || !vch || vch.acks?.comm) return;
       if (!items.has(r.id)) return;
-      out.push({ r, tag: "venue", text: items.get(r.id)?.list === "ready" ? "The message now has the new venue. Copy it again and tell the centre and groups." : "The message will use the new venue.", to: items.get(r.id)?.list === "ready" ? "share" : "wait" });
+      const sent = !!r.message_delivered_at && tracked.has(baseName(r.program_name));
+      out.push({ r, tag: "venue", text: sent ? "The venue changed after the message was delivered. Copy it again and send it." : items.get(r.id)?.list === "ready" ? "The message now has the new venue. Copy it again and tell the centre and groups." : "The message will use the new venue.",
+        to: sent ? "delivered" : items.get(r.id)?.list === "ready" ? "share" : "wait" });
     });
     return out.sort((a, b) => (a.tag === b.tag ? (a.r.start_date ?? "").localeCompare(b.r.start_date ?? "") : a.tag === "cx" ? -1 : 1));
-  }, [rows, today, items, tpls, mvers, variants]);
+  }, [rows, today, items, tpls, mvers, variants, tracked]);
 
   const shareList = lists.share;
   const needle = q.trim().toLowerCase();
@@ -222,8 +229,8 @@ export default function CommunicationPage() {
   const [past, setPast] = useState(false);
   const [copied, setCopied] = useState("");   // which row's Copy was just pressed
   const pick = (r: Row) => (!needle || `${r.cities?.name ?? ""} ${r.program_name}`.toLowerCase().includes(needle)) && (!fc || r.cities?.name === fc) && (!fp || baseName(r.program_name) === fp);
-  const cur_list = (past ? lists.past : tab === "share" ? shareList : tab === "wait" ? lists.wait : []).filter(pick);
-  const inList = [...lists.share, ...lists.wait, ...lists.past];
+  const cur_list = (past ? lists.past : tab === "share" ? shareList : tab === "wait" ? lists.wait : tab === "delivered" ? lists.delivered : []).filter(pick);
+  const inList = [...lists.share, ...lists.wait, ...lists.delivered, ...lists.past];
   const centreOpts = [...new Set(inList.map((r) => r.cities?.name ?? "").filter(Boolean))].sort();
   const progOpts = [...new Set(inList.map((r) => baseName(r.program_name)))].sort();
   const pend = useRef("");
@@ -242,7 +249,7 @@ export default function CommunicationPage() {
     if (r) {
       const gone = r.status === "Cancelled" || r.status === "Postponed";
       pend.current = r.id; setOpen(r.id);
-      setTab(gone || lists.share.includes(r) ? "share" : "wait");
+      setTab(lists.delivered.includes(r) ? "delivered" : gone || lists.share.includes(r) ? "share" : "wait");
       setQ(r.cities?.name ?? "");
     }
     try { sessionStorage.removeItem("sch.openreq"); } catch { /* nothing kept */ }
@@ -251,6 +258,13 @@ export default function CommunicationPage() {
   }, [want, loading, rows]);
   const shown = cur_list.slice(page * size, page * size + size);
 
+  // Mark as delivered / Undo (programs that track delivery): one call, who and when kept with the request.
+  const setDelivered = async (id: string, on: boolean) => {
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc("set_message_delivered", { p_request: id, p_on: on });
+    if (error) setErr(error.message); else await load();
+    setBusy(false);
+  };
   const markShared = async (id: string) => {
     setBusy(true); setErr(null);
     const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: "msg_delivered", p_text: null, p_url: null, p_idx: null });
@@ -288,8 +302,8 @@ export default function CommunicationPage() {
   const kpi = (v: number, t: string, sub: string, to: Tab, icon: string) => (
     <button key={t} className={`kpi cl${v ? "" : " zero"}${tab === to ? " on" : ""}`} onClick={() => setTab(to)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
   );
-  const tabs: [Tab, string, number][] = [["share", "Messages ready", shareList.length], ["wait", "Not ready yet", lists.wait.length]];
-  const inMsgs = tab === "share" || tab === "wait";
+  const tabs: [Tab, string, number][] = [["share", "To deliver", shareList.length], ["wait", "Not ready yet", lists.wait.length], ["delivered", "Delivered", lists.delivered.length]];
+  const inMsgs = tab === "share" || tab === "wait" || tab === "delivered";
   const copyNow = (key: string, t: string) => { if (copyText(t)) { setCopied(key); setTimeout(() => setCopied(""), 1500); } };
   const chips = (r: Row) => {
     const k = r.creative_state;
@@ -308,7 +322,9 @@ export default function CommunicationPage() {
     const pm = [r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : ""].filter(Boolean).join(" · ");
     const text = it?.list === "ready" && it.version ? filledText(r, it.version.body, it.language) : "";
     const links = (r.creative_state === "Ready" || r.creative_state === "Shared") ? liveLinks(r) : [];
-    const linkText = links.map((l) => `${l.name ? `${l.name}: ` : ""}${l.url}`).join("\n");
+    const track = tracked.has(prog);
+    const done = track && !!r.message_delivered_at;
+    const when = r.message_delivered_at ? new Date(r.message_delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
     return (
       <div key={r.id} className={`rq ${prog === "Monthly Satsang" ? "SA" : "IE"} cmp${isOpen ? " sel" : ""}`}>
         <div className="top tg" role="button" tabIndex={0} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : r.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpen(isOpen ? "" : r.id); }}>
@@ -318,16 +334,27 @@ export default function CommunicationPage() {
             <div className="cen">{centreLabel(r)}</div>
             <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
             <div className="cwho cmst">
-              {it?.list === "ready" ? <span className="sub">Message ready</span> : it?.list === "past" ? <span className="sub">Event ended</span> : it?.why ? <span className="sub"><Ic n="clock" />{it.why}</span> : null}
+              {done ? <span className="sub"><Ic n="check" />Delivered{r.message_delivered_by_name ? ` by ${r.message_delivered_by_name}` : ""}{when ? ` · ${when}` : ""}</span>
+                : it?.list === "ready" ? <span className="sub">Message ready</span> : it?.list === "past" ? <span className="sub">Event ended</span> : it?.why ? <span className="sub"><Ic n="clock" />{it.why}</span> : null}
+              {links.length ? <span className="sub">Creative ready</span> : track ? <span className="sub"><Ic n="clock" />Creative pending</span> : null}
               {r.creative_assignee && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
             </div>
           </div>
           {chips(r)}
         </div>
-        {(text || linkText) && (
+        {(text || links.length > 0 || done) && (
           <div className="cmacts">
+            {/* the creative, as soon as it is ready: view it, or download it in one tap to send with the message */}
+            {links.map((l, i) => (
+              <span key={i} className="cmcr">
+                <span className="sub">{l.name || "Creative"}</span>
+                <a className="o sm cmbtn" href={l.url} target="_blank" rel="noopener noreferrer">View</a>
+                <a className="o sm cmbtn" href={downloadUrl(l.url)} target="_blank" rel="noopener noreferrer" download><Ic n="download" />Download</a>
+              </span>
+            ))}
             {text && <button type="button" className="o sm" onClick={() => copyNow(`m${r.id}`, text)}><Ic n={copied === `m${r.id}` ? "check" : "copy"} />{copied === `m${r.id}` ? "Copied" : "Copy message"}</button>}
-            {linkText && <button type="button" className="o sm" onClick={() => copyNow(`l${r.id}`, linkText)}><Ic n={copied === `l${r.id}` ? "check" : "copy"} />{copied === `l${r.id}` ? "Copied" : "Copy creative links"}</button>}
+            {track && !done && text && <button type="button" className="sm" disabled={busy} onClick={() => void setDelivered(r.id, true)}><Ic n="check" />Mark as delivered</button>}
+            {done && <button type="button" className="lk2 cmundo" disabled={busy} onClick={() => void setDelivered(r.id, false)}>Undo</button>}
           </div>
         )}
         {r.status !== "Central" && <VenueChange r={r as unknown as RequestRow} canChange={false} needs={[]} onDone={() => { void load(); }} />}
@@ -336,7 +363,7 @@ export default function CommunicationPage() {
           <div className="pn cmpv">
             {text ? <div className="anmt" lang={it?.language === "Malayalam" ? "ml" : undefined}><WaText text={text} /></div>
               : <div className="sub">{it?.why ?? (it?.list === "past" ? "The event has ended." : "No message for this program.")}</div>}
-            {links.length > 0 && <ul className="cmlk">{links.map((l, i) => <li key={i}><span className="sub">{l.name || "Creative"}</span> <a className="lk" href={l.url} target="_blank" rel="noopener noreferrer">{l.url}</a></li>)}</ul>}
+
           </div>
         )}
       </div>
@@ -425,8 +452,9 @@ export default function CommunicationPage() {
       {inMsgs && (
         <>
           <div className="kpis" style={{ marginBottom: 12 }}>
-            {kpi(shareList.length, "messages ready", "web updated, approved message", "share", "chat")}
+            {kpi(shareList.length, "to deliver", "web updated, approved message", "share", "chat")}
             {kpi(lists.wait.length, "not ready yet", "the reason is on each one", "wait", "clock")}
+            {kpi(lists.delivered.length, "delivered", "marked by the team", "delivered", "checkc")}
             {kpi(lists.central.filter((r) => !r.message_delivered_at).length, "central creatives", "made by the team", "central", "image")}
           </div>
           {attn.length > 0 && (
@@ -451,6 +479,7 @@ export default function CommunicationPage() {
       {err && <div className="why" style={{ marginBottom: 8 }}><div>{err}</div></div>}
       {tab === "share" && listCard(past ? "No past programs." : "No message is ready. A program shows here once it is Web updated and its message is approved.")}
       {tab === "wait" && listCard(past ? "No past programs." : "Every message is ready.")}
+      {tab === "delivered" && listCard(past ? "No past programs." : "No message is marked delivered yet.")}
       {tab === "central" && centralView}
     </>
   );

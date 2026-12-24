@@ -13,7 +13,7 @@ import { SetPage } from "../../../SetPage";
 type Setup = {
   name: string; active: boolean; conducted_by: string; fee: string; audience?: string | null; assignment: string; capabilities: string[]; internal_portal: boolean;
   centre_requestable: boolean; note: string; form_group: string | null; contact_group: string | null; ask_language: string; program_id: string | number | null;
-  regional_ok: boolean; venue_optional: boolean; show_reg_link: boolean; centre_can_choose: boolean; centre_can_say_assigned: boolean; scheduled_in_app: boolean; custom_creatives: boolean; custom_items: string[]; custom_languages: Record<string, string[]>;
+  regional_ok: boolean; venue_optional: boolean; show_reg_link: boolean; centre_can_choose: boolean; centre_can_say_assigned: boolean; scheduled_in_app: boolean; custom_creatives: boolean; track_delivery: boolean; custom_items: string[]; custom_languages: Record<string, string[]>;
 };
 type Pub = { id: string | number; name: string; sub_text: string | null; parent_id: string | number | null; image_url: string | null; colour: string | null; details_external: boolean | null; external_link: string | null };
 type PubForm = { name: string; sub: string; parent: string; details_external: boolean; link: string; colour: string; image_url: string | null; file: File | null };
@@ -22,7 +22,7 @@ const CAPL = ["IE", "90 day", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const NEWG = "__new";
 const TABS = ["Request form", "Public website", "Fee and assignment", "Creatives"] as const;
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
-const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, contact_group: null, ask_language: "optional", program_id: null, regional_ok: false, venue_optional: false, show_reg_link: true, centre_can_choose: false, centre_can_say_assigned: false, scheduled_in_app: false, custom_creatives: false, custom_items: [], custom_languages: {} };
+const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, contact_group: null, ask_language: "optional", program_id: null, regional_ok: false, venue_optional: false, show_reg_link: true, centre_can_choose: false, centre_can_say_assigned: false, scheduled_in_app: false, track_delivery: false, custom_creatives: false, custom_items: [], custom_languages: {} };
 const toPubForm = (p: Pub | undefined, name: string): PubForm => ({ name: p?.name ?? name, sub: p?.sub_text ?? "", parent: p?.parent_id != null ? String(p.parent_id) : "", details_external: !!p?.details_external, link: p?.external_link ?? "", colour: p?.colour ?? "", image_url: p?.image_url ?? null, file: null });
 
 /** A labelled control with its explanation on a quiet line underneath. */
@@ -95,6 +95,7 @@ export default function ProgramEditPage() {
         else {
           setOrig(n);
           setS({ ...EMPTY, ...r, note: r.note ?? "", fee: r.fee ?? "Free", assignment: r.assignment ?? "Optional", conducted_by: r.conducted_by === "Centre" ? "Centre" : "Ashram", centre_can_choose: !!r.centre_can_choose || r.conducted_by === "Per request", centre_can_say_assigned: !!r.centre_can_say_assigned, scheduled_in_app: !!r.scheduled_in_app, capabilities: r.capabilities ?? [], ask_language: r.ask_language ?? "optional", form_group: r.form_group ?? null, regional_ok: !!r.regional_ok, venue_optional: !!r.venue_optional, show_reg_link: r.show_reg_link !== false, custom_creatives: !!r.custom_creatives, custom_items: r.custom_items ?? [], custom_languages: r.custom_languages ?? {} });
+          trackWas.current = !!(r as { track_delivery?: boolean }).track_delivery;
           const lk = r.program_id != null ? String(r.program_id) : "";
           setLink(lk);
           setPf(toPubForm(pl.find((x) => String(x.id) === lk), r.name));
@@ -121,6 +122,13 @@ export default function ProgramEditPage() {
     return null;
   };
 
+  // Track delivery of announcement (sql/180): admin only, written only when it changed.
+  const trackWas = useRef<boolean | null>(null);
+  const saveTrack = async (name: string) => {
+    if (!admin || (trackWas.current ?? false) === s.track_delivery) return;
+    const r = await supabase.rpc("set_program_track_delivery", { p_name: name, p_on: s.track_delivery });
+    if (r.error) throw new Error(r.error.message);
+  };
   const saveCustom = async (name: string) => {
     const r = await supabase.rpc("set_program_custom_creatives", { p_name: name, p_on: s.custom_creatives, p_items: s.custom_items, p_langs: Object.fromEntries(s.custom_items.map((n) => [n, s.custom_languages[n] ?? ["Malayalam", "English"]])) });
     if (r.error) throw new Error(r.error.message);
@@ -179,6 +187,7 @@ export default function ProgramEditPage() {
       if (r.error) throw new Error(r.error.code === "23505" ? "A program with this name already exists." : r.error.message);
       if (orig && !(r.data as unknown[] | null)?.length) throw new Error("Nothing was saved. Your account may not be allowed to change program setup, or this program no longer exists.");   // an update that matches no row gives no error of its own
       if (orig || s.custom_creatives) await saveCustom(orig ?? s.name.trim());
+      await saveTrack(orig ?? s.name.trim());
       invalidate("ps-", "cities");
       router.push("/scheduling/settings/program-setup");
     } catch (e) {
@@ -287,6 +296,9 @@ export default function ProgramEditPage() {
 
           {tab === "Creatives" && (
             <div>
+              <Sec t="Announcement message">
+              <Ck t="Track delivery of announcement" help={s.track_delivery ? "On: the communication team marks each message delivered." : "Off: the communication team only copies the message."} checked={!!s.track_delivery} disabled={!admin} onChange={(v) => setS({ ...s, track_delivery: v })} />
+              </Sec>
               <Sec t="Custom creatives">
               <Ck t="Centre coordinators can request custom creatives for this program" help={s.custom_creatives ? undefined : "Off: centre coordinators cannot request custom creatives for this program."} checked={s.custom_creatives} disabled={dis || (creativeOnly && !orig)} onChange={(v) => set({ custom_creatives: v, custom_items: v && s.custom_items.length === 0 ? pitems : s.custom_items })} />
               {s.custom_creatives && (

@@ -150,3 +150,19 @@ export function commItem(r: CardRequest, store: Store, variants: Variant[], toda
   if (!card.version || !complete(card.version.body, card.language)) return { ...base, list: "wait", why: "Some details are missing" };
   return { ...base, list: "ready", why: null };
 }
+
+/** The Communication list, with delivery: a program that tracks delivery moves a delivered message to Delivered (it stays there; sending
+ *  another version later is done by hand). Other programs have no delivered state. Past wins once the event has ended. */
+export function commList(it: CommItem, tracked: boolean, delivered: boolean): "ready" | "wait" | "delivered" | "past" {
+  if (it.list === "past") return "past";
+  if (tracked && delivered) return "delivered";
+  return it.list;
+}
+
+/** One tap to download a creative: a Google Drive file link becomes Drive's own download address; any other link opens as it is
+ *  (the host offers its download there, on phones too). */
+export function downloadUrl(url: string): string {
+  const m = /drive\.google\.com\/(?:file\/d\/([\w-]{10,})|open\?id=([\w-]{10,})|uc\?(?:[^#]*&)?id=([\w-]{10,}))/.exec(url ?? "");
+  const id = m && (m[1] ?? m[2] ?? m[3]);
+  return id ? `https://drive.google.com/uc?export=download&id=${id}` : url;
+}

@@ -149,7 +149,11 @@
 .sch .cmpast{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:14px}
 .sch .cmpast input{width:18px;height:18px;min-height:0}
 .sch .cmpv{display:flex;flex-direction:column;gap:8px}
-.sch .cmlk{margin:0;padding-left:18px;font-size:14px;overflow-wrap:anywhere}
+.sch .cmcr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1 1 100%}
+.sch .cmcr>.sub{min-width:0;overflow-wrap:anywhere}
+.sch.sch a.cmbtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--ac);border-radius:8px;color:var(--ac);background:transparent;font-size:14px;font-weight:600;text-decoration:none}
+.sch.sch a.cmbtn .ic{width:15px;height:15px}
+.sch.sch .cmundo{min-height:44px;border:0;background:transparent;padding:0 8px;font-size:14px}
 
 /* ==== Messages (Settings) and the announcement card on a request ==== */
 .sch .msgs{padding-bottom:84px}
