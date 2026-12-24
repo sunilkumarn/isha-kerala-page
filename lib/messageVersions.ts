@@ -127,3 +127,26 @@ export function nextPeriod(periods: (string | null)[], today = new Date().toISOS
   const [y, m] = last.split("-").map(Number);
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 }
+
+/* ---------- the Communication lists ---------- */
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** Why a request's message is not ready yet, in plain words for the communication coordinator. */
+export function notReadyText(why: Why, r: Pick<MsgRequest, "start_date">): string {
+  if (why === "no-month") return r.start_date ? `No approved message for ${MONTHS[Number(r.start_date.slice(5, 7)) - 1]}` : "No approved message for this month";
+  return ({ "not-web-updated": "Waiting for the web update", "not-approved": "The attached version is not approved", "no-active": "No active version",
+    "not-attached": "No version attached", detached: "Detached from the message" } as Record<string, string>)[why];
+}
+export type CommItem = { list: "ready" | "wait" | "past"; why: string | null; version: MsgVersion | null; language: string };
+/** Where a request sits on the Communication page, by its MESSAGE only (the creative never holds it back):
+ *  ready = Web updated, an approved message applies and every detail is filled; wait = not yet, with the reason; past = the event ended.
+ *  null = the program has no message. A ready message stays ready until the event ends (nothing marks it sent). */
+export function commItem(r: CardRequest, store: Store, variants: Variant[], today: string, complete: (body: string, language: string) => boolean): CommItem | null {
+  const card = cardFor(r, null, store, variants);
+  if (!card) return null;
+  const base = { version: card.version, language: card.language };
+  if ((r.end_date ?? r.start_date ?? today) < today) return { ...base, list: "past", why: card.why ? notReadyText(card.why, r) : null };
+  if (card.why) return { ...base, list: "wait", why: notReadyText(card.why, r) };
+  if (!card.version || !complete(card.version.body, card.language)) return { ...base, list: "wait", why: "Some details are missing" };
+  return { ...base, list: "ready", why: null };
+}

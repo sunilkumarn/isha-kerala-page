@@ -7,7 +7,7 @@ import {
   ALIASES, SAMPLE, TAGS, TAG_CHOICES, dateRange, durationWords, fillMessage, fromMarked, monthName, normalizeBody, numberWord, problems,
   tagsInUse, timeSlots, unknownToken,
 } from "../lib/messageTags.ts";
-import { approve, attachOnWebUpdated, cardFor, makeActive, nextPeriod, unapprove, variantOf } from "../lib/messageVersions.ts";
+import { approve, attachOnWebUpdated, cardFor, commItem, makeActive, nextPeriod, unapprove, variantOf } from "../lib/messageVersions.ts";
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 // The real Malayalam Inner Engineering 7-day message, as pasted, with # marks.
@@ -183,7 +183,7 @@ test("a centre coordinator's card: the message and Copy, or nothing; only staff 
   assert.doesNotMatch(card, /\.email|by_email/);
   assert.match(panel, /\{!creative && \(cco \|\| canTemplates\(me\)\) && <AnnouncementCard key=\{r\.id\} id=\{r\.id\} \/>\}/);
   assert.doesNotMatch(comm, /communication_templates|resolveTemplate/);
-  assert.match(comm, /\.eq\("status", "approved"\)/);
+  assert.match(comm, /commItem\(r as unknown as CardRequest, store, variants, today,/);   // the same card rule decides the lists
 });
 
 test("Messages screen: picker, version menu, read-only approved versions, one write per action, confirm before approving", () => {
@@ -239,4 +239,35 @@ test("Versioning on an existing message: a plain warning and an explicit confirm
   assert.match(page, /if \(versOf\(tpl\.id\)\.some\(\(v\) => v\.status === "approved"\)\) return setVConfirm\(to\);/);
   assert.match(page, />Change to \{vConfirm\}</);
   assert.match(page, /run\("set_message_versioning"/);
+});
+
+/* ---------- the Communication page: the message never waits for the creative ---------- */
+
+test("Communication lists: ready once Web updated with an approved, complete message, whatever the creative; reasons otherwise; past after the event", () => {
+  const s0 = { templates: [tpl({ active_version: "b" })], versions: [ver("a", 1, "approved"), ver("b", 2, "approved")] };
+  const all = () => true, none = () => false;
+  const T = "2027-01-10";
+  // no creative at all, or a creative still being made: the message is ready
+  for (const creative_state of [null, "Assigned", "Review"]) assert.equal(commItem({ ...reqOf({ message_version_id: "b" }), creative_state }, s0, [V7], T, all).list, "ready");
+  assert.deepEqual([commItem(reqOf({ message_version_id: "b", status: "Awaiting Web Update" }), s0, [V7], T, all).list, commItem(reqOf({ message_version_id: "b", status: "Awaiting Web Update" }), s0, [V7], T, all).why], ["wait", "Waiting for the web update"]);
+  assert.equal(commItem(reqOf({ message_version_id: "b" }), s0, [V7], T, none).why, "Some details are missing");
+  assert.equal(commItem(reqOf(), { ...s0, templates: [tpl()] }, [V7], T, all).why, "No active version");
+  assert.equal(commItem(reqOf({ message_version_id: "b" }), s0, [V7], "2027-02-01", all).list, "past");        // the event ended: no longer in the lists
+  assert.equal(commItem(reqOf({ program_name: "Hatha Yoga" }), s0, [V7], T, all), null);                       // no message for the program
+  const M = { templates: [tpl({ id: "m1", label_id: null, versioning: "monthly" })], versions: [ver("f", 1, "draft", { template_id: "m1", period: "2027-01" })] };
+  assert.equal(commItem(reqOf(), M, [], T, all).why, "No approved message for January");
+});
+
+test("Communication page: no creative condition, no program list, no delivered marker, Copy from the row", () => {
+  assert.doesNotMatch(comm, /creative_state === "Ready" \|\| r\.creative_state === "Shared"\) && r\.status === "Web updated"/);
+  assert.doesNotMatch(comm, /const COMM =|Waiting for creatives|Messages delivered|Not delivered yet|"msg_undo"/);
+  assert.match(comm, /\["share", "Messages ready", shareList\.length\], \["wait", "Not ready yet", lists\.wait\.length\]/);
+  assert.match(comm, /Copy message/);
+  assert.match(comm, /Copy creative links/);
+  assert.match(comm, /Show past/);
+  assert.match(comm, /aria-label="Centre"/);
+  assert.match(comm, /aria-label="Program"/);
+  assert.match(comm, /const soonest = \(a: Row, b: Row\) => \(a\.start_date \?\? "9999"\)\.localeCompare/);
+  // central creatives keep their own send screen and Mark delivered
+  assert.match(comm, /<ShareCard r=\{r\} busy=\{busy\} onShared=\{markShared\} \/>/);
 });

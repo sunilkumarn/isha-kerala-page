@@ -44,10 +44,12 @@ test("shared screens switch on isCentreOnly, keeping the old words for everyone 
   for (const s of [form, venue, row]) assert.doesNotMatch(s, /roles\.includes\("requester"\)/);
 });
 
-test("the creative line: 'Creative ready' for a centre coordinator, unchanged for others", () => {
+test("the creative line follows the creative only, for everyone: no 'pending communication' step", () => {
   const r = { program_name: "Monthly Satsang", status: "Web updated", creative_state: "Ready", message_delivered_at: null };
   assert.equal(creativeForCentre(r, true).label, "Creative ready");
-  assert.equal(creativeForCentre(r).label, "Pending communication");
+  assert.equal(creativeForCentre(r).label, "Creative ready");
+  assert.equal(creativeForCentre({ ...r, creative_state: "Shared" }).label, "Creative delivered");
+  assert.equal(creativeForCentre({ ...r, message_delivered_at: "2027-01-01" }).label, "Creative ready");   // a delivered message changes nothing
   for (const s of [null, "Assigned", "Review", "Ready", "Shared"]) {
     const c = creativeForCentre({ ...r, creative_state: s }, true);
     if (c) assert.doesNotMatch(c.label, INTERNAL);

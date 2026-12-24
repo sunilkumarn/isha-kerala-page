@@ -132,19 +132,17 @@ export type RequestRow = {
   message_delivered_at?: string | null;
 };
 
-/** What a centre coordinator sees about the creative. Internal steps (assigned, under review, confirmed) read "in progress".
- *  Inner Engineering and Monthly Satsang go on to the communication team, so once confirmed they read "pending communication" until its message is delivered. */
-/** plain: for a centre coordinator, who sees the outcome ("Creative ready"), not which team the creative waits on. */
+/** The creative line on a request: only the creative's own state. The announcement message is a separate item (Communication) and no
+ *  longer holds the creative's status back, so there is no "pending communication" step. plain is kept for the callers' wording. */
 export function creativeForCentre(r: { program_name: string; status: string; creative_state?: string | null; message_delivered_at?: string | null }, plain = false): { label: string; tone: "wa" | "in" | "ok"; icon: string } | null {
+  void plain;
   if (r.status !== "Awaiting Web Update" && r.status !== "Web updated") return null;
   // Creative work can start as soon as the programme is confirmed, so progress shows from then; "Creative pending" (nothing started) only once web updated.
   if (r.status === "Awaiting Web Update" && !r.creative_state) return null;
-  const viaComm = /^(Inner Engineering|Monthly Satsang)/.test(r.program_name);
   const s = r.creative_state ?? null;
   if (!s) return { label: "Creative pending", tone: "wa", icon: "clock" };
-  // Inner Engineering and Satsang go to the communication team as soon as the creative is confirmed, so the centre waits on communication.
-  if (viaComm && (s === "Ready" || s === "Shared") && !r.message_delivered_at) return plain ? { label: "Creative ready", tone: "in", icon: "image" } : { label: "Pending communication", tone: "wa", icon: "chat" };
-  if (s === "Shared" || (viaComm && r.message_delivered_at)) return { label: "Creative delivered", tone: "ok", icon: "checkc" };
+  if (s === "Ready") return { label: "Creative ready", tone: "in", icon: "image" };
+  if (s === "Shared") return { label: "Creative delivered", tone: "ok", icon: "checkc" };
   return { label: "Creative in progress", tone: "in", icon: "edit" };
 }
 

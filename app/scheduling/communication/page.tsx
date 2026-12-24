@@ -6,7 +6,8 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { isoAddDays } from "@/lib/scheduling";
 import { fillMessage, messageContext, type MsgRequest, type Variant } from "@/lib/messageTags";
-import { periodOf, variantOf, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
+import { commItem, type CardRequest, type CommItem, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
+import WaText from "../WaText";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import { baseName } from "../RequestPanel";
@@ -25,15 +26,13 @@ type Row = {
   creative_links: Link2[] | null; creative_requested_at: string | null; creative_delivered_at: string | null; message_delivered_at: string | null; creative_assignee: string | null; message_version_id?: string | null; message_detached?: boolean | null;
   cities: City | null; venues: { name: string; name_ml: string | null; address: string | null; address_ml: string | null; pincode?: string | null; google_maps_url?: string | null } | null;
 };
-type Tpl = { program: string; language: string; body: string };
 type Series = { id: string; title: string; program: string | null; note: string | null; send_to: string | null; send_phone: string | null; last_month: string | null };
 type CityRow = { id: string; name: string; med_name: string | null; med_phone: string | null; pot_name: string | null; pot_phone: string | null };
-type Tab = "dash" | "share" | "wait" | "shared" | "central" | "contacts";
+type Tab = "share" | "wait" | "central";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const COMM = ["Inner Engineering", "Monthly Satsang"];
 const s = (v: unknown) => (v == null ? "" : String(v).trim());
 const ymd = (d: string) => d.split("-").map(Number);
 const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]; };
@@ -51,19 +50,18 @@ function Tile({ r }: { r: Row }) {
   return <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
 }
 
-/** The message for one request, from the one tag engine (lib/messageTags). A value still missing shows as […] to fill in by hand. */
-function fill(r: Row, body: string): string {
-  return fillMessage(body, messageContext(r as unknown as MsgRequest), r.language ?? "English", "[…]").text;
-}
+/** A request's filled message (lib/messageTags), for Copy and the preview. */
+const filledText = (r: Row, body: string, language: string) => fillMessage(body, messageContext(r as unknown as MsgRequest), language).text;
+const copyText = (t: string) => { try { void navigator.clipboard.writeText(t); return true; } catch { return false; } };
 
-function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; busy: boolean; onShared: (id: string) => void }) {
+/** Central creatives: send the creative links and a short line to the person who asked, then mark it delivered. */
+function ShareCard({ r, busy, onShared }: { r: Row; busy: boolean; onShared: (id: string) => void }) {
   const links = liveLinks(r);
   const central = isCentral(r);
-  const base = central ? `${s(r.details?.title)} (${monthLbl(s(r.details?.month) || (r.start_date ?? "").slice(0, 7))}):` : tpl?.body.trim() ? fill(r, tpl.body) : `Creative for ${baseName(r.program_name)} at ${r.cities?.name ?? ""}:`;
+  const base = `${s(r.details?.title)} (${monthLbl(s(r.details?.month) || (r.start_date ?? "").slice(0, 7))}):`;
   const [text, setText] = useState(base);
   const [sent, setSent] = useState<Record<string, boolean>>({});
   const [who, setWho] = useState(0);
-  const [tab, setTab] = useState<"send" | "tpl">("send");
   const [copied, setCopied] = useState("");
   useEffect(() => { setText(base); }, [base]);
   const d = r.details ?? {};
@@ -83,27 +81,10 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
   const next = msgs.find((m) => !isSent(m.key));
   const copy = (k: string, body: string) => { try { navigator.clipboard.writeText(body).then(() => { setCopied(k); setTimeout(() => setCopied(""), 1500); }, () => {}); } catch { /* ignore */ } };
   const open = (id: string) => { setWho(people.findIndex((x) => x.id === id)); };
-  const left = Array.from(new Set(text.match(/\{\w+\}|\[…\]/g) ?? []));
   return (
     <div className="pn shr">
-      {!central && (
-        <div className="seg" role="tablist" style={{ alignSelf: "flex-start" }}>
-          <button role="tab" aria-selected={tab === "send"} className={tab === "send" ? "on" : ""} onClick={() => setTab("send")}>Send</button>
-          <button role="tab" aria-selected={tab === "tpl"} className={tab === "tpl" ? "on" : ""} onClick={() => setTab("tpl")}>Message template</button>
-        </div>
-      )}
-      {tab === "tpl" && !central ? (
-        <>
-          <div className="sub">The standard {baseName(r.program_name)} message in {r.language ?? "English"}. The placeholders in braces are filled in for each program.</div>
-          {tpl?.body.trim()
-            ? <pre className="shu" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", margin: 0, fontFamily: "inherit" }} lang={r.language === "Malayalam" ? "ml" : undefined}>{tpl.body}</pre>
-            : <div className="why"><div>There is no message for {baseName(r.program_name)} in {r.language ?? "English"} yet.</div></div>}
-          <div className="acts shf"><Link className="lk2" href="/scheduling/settings/templates">Edit in Settings, Messages</Link></div>
-        </>
-      ) : (<>
+      <>
       {links.length === 0 && <div className="why"><div>The creative links have expired, so only the message is sent.</div></div>}
-      {left.length > 0 && <div className="why"><div>The message still has {left.join(" ")} to fill in. Edit it before sending.</div></div>}
-      {!central && !tpl?.body.trim() && <div className="why"><div>There is no message for {baseName(r.program_name)} in {r.language ?? "English"} yet. Add one in <Link className="lk2" href="/scheduling/settings/templates">Settings, Messages</Link> and it fills in automatically.</div></div>}
 
       <div className="shh"><b>Send to</b>
         {people.length === 0
@@ -134,7 +115,7 @@ function ShareCard({ r, tpl, busy, onShared }: { r: Row; tpl: Tpl | undefined; b
         <button className="o" disabled={busy} onClick={() => onShared(r.id)}><Ic n="check" />Mark delivered</button>
       </div>
       {!central && !c?.med_phone && !direct && <div className="sub">No contacts are set for {c?.name ?? "this centre"}. Add them under People, Centre communication.</div>}
-      </>)}
+      </>
     </div>
   );
 }
@@ -176,12 +157,12 @@ export default function CommunicationPage() {
     ]);
     const e = r.error ?? t.error ?? sr.error ?? c.error ?? mt.error;
     if (e) setErr(e.message);
-    setRows(((r.data ?? []) as unknown as Row[]).filter((x) => x.details?.kind !== "custom" && (isCentral(x) || COMM.includes(baseName(x.program_name)))));
+    setRows(((r.data ?? []) as unknown as Row[]).filter((x) => x.details?.kind !== "custom"));
     // One store of messages (Settings, Messages): per program, variant and language.
     const ts = (t.data ?? []) as MsgTemplate[];
     setTpls(ts);
-    // Only approved versions are ever used.
-    const mv = ts.length ? await supabase.from("message_versions").select("id, template_id, version, period, body, status").in("template_id", ts.map((x) => x.id)).eq("status", "approved") : { data: [] };
+    // Every version: only approved ones are ever used, the others say why a message is not ready yet.
+    const mv = ts.length ? await supabase.from("message_versions").select("id, template_id, version, period, body, status").in("template_id", ts.map((x) => x.id)) : { data: [] };
     setMvers((mv.data ?? []) as MsgVersion[]);
     setVariants((mt.data ?? []) as Variant[]);
     setSeries((sr.data ?? []) as Series[]);
@@ -192,26 +173,23 @@ export default function CommunicationPage() {
 
   const today = todayIso();
   const cur = today.slice(0, 7);
-  const tplOf = useCallback((r: Row): Tpl | undefined => {
-    // The approved text this request uses: rolling, its own attached version (else the active one); monthly, the program's month.
-    const t = variantOf(r, r.language || "English", tpls, variants);
-    if (!t || r.message_detached) return undefined;
-    const v = t.versioning === "monthly"
-      ? mvers.find((x) => x.template_id === t.id && x.period === periodOf(r.start_date))
-      : mvers.find((x) => x.id === r.message_version_id) ?? mvers.find((x) => x.id === t.active_version);
-    return v ? { program: baseName(r.program_name), language: r.language || "English", body: v.body } : undefined;
-  }, [tpls, mvers, variants]);
+  // Each request's MESSAGE item (lib/messageVersions commItem): the creative never holds it back; a ready message stays until the event ends.
+  const items = useMemo(() => {
+    const m = new Map<string, CommItem>();
+    const store = { templates: tpls, versions: mvers };
+    rows.forEach((r) => {
+      if (isCentral(r) || r.status === "Cancelled" || r.status === "Postponed") return;
+      const it = commItem(r as unknown as CardRequest, store, variants, today, (body, lang) => fillMessage(body, messageContext(r as unknown as MsgRequest), lang).ready);
+      if (it) m.set(r.id, it);
+    });
+    return m;
+  }, [rows, tpls, mvers, variants, today]);
   const lists = useMemo(() => {
-    const upcoming = (r: Row) => (r.end_date ?? r.start_date ?? today) >= today;
     const live = rows.filter((r) => r.status !== "Cancelled" && r.status !== "Postponed");
-    const regular = live.filter((r) => !isCentral(r));
-    const confirmed = (r: Row) => r.creative_state === "Ready" || r.creative_state === "Shared";
-    const share = regular.filter((r) => upcoming(r) && confirmed(r) && r.status === "Web updated" && !r.message_delivered_at);
-    const wait = regular.filter((r) => upcoming(r) && !r.message_delivered_at && !(confirmed(r) && r.status === "Web updated"));
-    const shared = live.filter((r) => !!r.message_delivered_at).sort((a, b) => (b.message_delivered_at ?? "").localeCompare(a.message_delivered_at ?? ""));
-    const central = live.filter(isCentral);
-    return { share, wait, shared, central };
-  }, [rows, today]);
+    const soonest = (a: Row, b: Row) => (a.start_date ?? "9999").localeCompare(b.start_date ?? "9999");
+    const of = (k: CommItem["list"]) => live.filter((r) => items.get(r.id)?.list === k).sort(soonest);
+    return { share: of("ready"), wait: of("wait"), past: of("past").reverse(), central: live.filter(isCentral) };
+  }, [rows, items]);
 
   // What needs the coordinator's eye first: a cancellation or venue change after people were already told, or before the message goes out.
   const attn = useMemo(() => {
@@ -223,23 +201,33 @@ export default function CommunicationPage() {
       const why = String((r.details ?? {}).cxReason ?? "").trim();
       if (gone) {
         const cc = cancelNoticeOf(r);
-        if (cc) { if ((cc.tell ?? []).includes("comm") && (r.end_date ?? r.start_date ?? today) >= today) out.push({ r, tag: "cx", text: `The message was already delivered. Tell the centre and groups it is cancelled.${why ? ` Reason: ${why}` : ""}`, to: "shared" }); return; }
-        if (r.message_delivered_at && (r.end_date ?? r.start_date ?? today) >= since)
-          out.push({ r, tag: "cx", text: `Tell the centre and groups it is cancelled.${why ? ` Reason: ${why}` : ""}`, to: "shared" });
+        if (cc) { if ((cc.tell ?? []).includes("comm") && (r.end_date ?? r.start_date ?? today) >= today) out.push({ r, tag: "cx", text: `Tell the centre and groups it is cancelled.${why ? ` Reason: ${why}` : ""}`, to: "share" }); return; }
+        // its message was ready, so the centre and groups may have it: tell them (the card rule, as if it were still Web updated)
+        if ((r.end_date ?? r.start_date ?? today) >= since && commItem({ ...(r as unknown as CardRequest), status: "Web updated" }, { templates: tpls, versions: mvers }, variants, today, () => true)?.list === "ready")
+          out.push({ r, tag: "cx", text: `Tell the centre and groups it is cancelled.${why ? ` Reason: ${why}` : ""}`, to: "share" });
         return;
       }
       const vch = venueChangeOf(r as unknown as RequestRow);
       if ((r.end_date ?? r.start_date ?? today) < today || !vch || vch.acks?.comm) return;
-      out.push({ r, tag: "venue", text: r.message_delivered_at ? "The delivered message has the old venue. Send the new venue." : "Use the new venue in the message.", to: r.message_delivered_at ? "shared" : "share" });
+      if (!items.has(r.id)) return;
+      out.push({ r, tag: "venue", text: items.get(r.id)?.list === "ready" ? "The message now has the new venue. Copy it again and tell the centre and groups." : "The message will use the new venue.", to: items.get(r.id)?.list === "ready" ? "share" : "wait" });
     });
     return out.sort((a, b) => (a.tag === b.tag ? (a.r.start_date ?? "").localeCompare(b.r.start_date ?? "") : a.tag === "cx" ? -1 : 1));
-  }, [rows, today]);
+  }, [rows, today, items, tpls, mvers, variants]);
 
   const shareList = lists.share;
   const needle = q.trim().toLowerCase();
-  const cur_list = (tab === "share" ? shareList : tab === "wait" ? lists.wait : tab === "shared" ? lists.shared : []).filter((r) => !needle || `${r.cities?.name ?? ""} ${r.program_name}`.toLowerCase().includes(needle));
+  const [fc, setFc] = useState("");   // centre filter
+  const [fp, setFp] = useState("");   // program filter
+  const [past, setPast] = useState(false);
+  const [copied, setCopied] = useState("");   // which row's Copy was just pressed
+  const pick = (r: Row) => (!needle || `${r.cities?.name ?? ""} ${r.program_name}`.toLowerCase().includes(needle)) && (!fc || r.cities?.name === fc) && (!fp || baseName(r.program_name) === fp);
+  const cur_list = (past ? lists.past : tab === "share" ? shareList : tab === "wait" ? lists.wait : []).filter(pick);
+  const inList = [...lists.share, ...lists.wait, ...lists.past];
+  const centreOpts = [...new Set(inList.map((r) => r.cities?.name ?? "").filter(Boolean))].sort();
+  const progOpts = [...new Set(inList.map((r) => baseName(r.program_name)))].sort();
   const pend = useRef("");
-  useEffect(() => { setPage(0); setOpen(pend.current); pend.current = ""; }, [tab, q]);
+  useEffect(() => { setPage(0); setOpen(pend.current); pend.current = ""; }, [tab, q, fc, fp, past]);
   // A notification opens the request it is about (the id is handed over in this tab, so no extra address or call).
   const [want, setWant] = useState("");
   useEffect(() => {
@@ -254,7 +242,7 @@ export default function CommunicationPage() {
     if (r) {
       const gone = r.status === "Cancelled" || r.status === "Postponed";
       pend.current = r.id; setOpen(r.id);
-      setTab(gone || r.message_delivered_at ? "shared" : lists.share.includes(r) ? "share" : "wait");
+      setTab(gone || lists.share.includes(r) ? "share" : "wait");
       setQ(r.cities?.name ?? "");
     }
     try { sessionStorage.removeItem("sch.openreq"); } catch { /* nothing kept */ }
@@ -263,12 +251,6 @@ export default function CommunicationPage() {
   }, [want, loading, rows]);
   const shown = cur_list.slice(page * size, page * size + size);
 
-  const unshare = async (id: string) => {
-    setBusy(true); setErr(null);
-    const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: "msg_undo", p_text: null, p_url: null, p_idx: null });
-    if (error) setErr(error.message); else await load();
-    setBusy(false);
-  };
   const markShared = async (id: string) => {
     setBusy(true); setErr(null);
     const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: "msg_delivered", p_text: null, p_url: null, p_idx: null });
@@ -306,10 +288,9 @@ export default function CommunicationPage() {
   const kpi = (v: number, t: string, sub: string, to: Tab, icon: string) => (
     <button key={t} className={`kpi cl${v ? "" : " zero"}${tab === to ? " on" : ""}`} onClick={() => setTab(to)}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
   );
-  const tabs: [Tab, string, number | null][] = [["share", "Messages to deliver", shareList.length], ["wait", "Waiting for creatives", lists.wait.length], ["shared", "Messages delivered", lists.shared.length],
-    ["central", "Central creatives", lists.central.filter((r) => !r.message_delivered_at).length]];
-  const msgTabs = tabs.filter(([k]) => k === "share" || k === "wait" || k === "shared");
-  const inMsgs = tab === "share" || tab === "wait" || tab === "shared" || tab === "dash";
+  const tabs: [Tab, string, number][] = [["share", "Messages ready", shareList.length], ["wait", "Not ready yet", lists.wait.length]];
+  const inMsgs = tab === "share" || tab === "wait";
+  const copyNow = (key: string, t: string) => { if (copyText(t)) { setCopied(key); setTimeout(() => setCopied(""), 1500); } };
   const chips = (r: Row) => {
     const k = r.creative_state;
     return (
@@ -319,43 +300,60 @@ export default function CommunicationPage() {
       </div>
     );
   };
-  const card = (r: Row, mode: Tab) => {
+  // One row per request: its message (ready, or why not yet) and its creative, each on its own; Copy straight from the row.
+  const card = (r: Row) => {
     const prog = baseName(r.program_name);
     const isOpen = open === r.id;
+    const it = items.get(r.id);
     const pm = [r.language, r.start_date && r.end_date && r.end_date !== r.start_date ? `${Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 864e5) + 1} days` : ""].filter(Boolean).join(" · ");
-    const dt = r.message_delivered_at ? new Date(r.message_delivered_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
+    const text = it?.list === "ready" && it.version ? filledText(r, it.version.body, it.language) : "";
+    const links = (r.creative_state === "Ready" || r.creative_state === "Shared") ? liveLinks(r) : [];
+    const linkText = links.map((l) => `${l.name ? `${l.name}: ` : ""}${l.url}`).join("\n");
     return (
       <div key={r.id} className={`rq ${prog === "Monthly Satsang" ? "SA" : "IE"} cmp${isOpen ? " sel" : ""}`}>
-        <div className="top tg" role={mode === "share" ? "button" : undefined} tabIndex={mode === "share" ? 0 : undefined} onClick={() => mode === "share" && setOpen(isOpen ? "" : r.id)}>
+        <div className="top tg" role="button" tabIndex={0} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : r.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpen(isOpen ? "" : r.id); }}>
           {isOpen ? <DetailBack onBack={closeDetail} /> : null}
           <Tile r={r} />
           <div className="mid">
             <div className="cen">{centreLabel(r)}</div>
             <div className="prog"><span className="pb"><i />{prog}</span>{pm && <span className="pm">{pm}</span>}</div>
-            <div className="cwho" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-              {r.creative_assignee && mode !== "shared" && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
-              {mode === "shared" && dt && <span className="stc mu"><Ic n="check" />Message delivered {dt}</span>}
-              {mode === "shared" && <button className="o sm" disabled={busy} onClick={() => unshare(r.id)}>Not delivered yet</button>}
-              {mode === "wait" && r.creative_state === "Ready" && <span className="stc mu"><Ic n="clock" />Delivery after the web update</span>}
+            <div className="cwho cmst">
+              {it?.list === "ready" ? <span className="sub">Message ready</span> : it?.list === "past" ? <span className="sub">Event ended</span> : it?.why ? <span className="sub"><Ic n="clock" />{it.why}</span> : null}
+              {r.creative_assignee && <span className="stc mu"><Ic n="person" />{r.creative_assignee}</span>}
             </div>
           </div>
           {chips(r)}
         </div>
+        {(text || linkText) && (
+          <div className="cmacts">
+            {text && <button type="button" className="o sm" onClick={() => copyNow(`m${r.id}`, text)}><Ic n={copied === `m${r.id}` ? "check" : "copy"} />{copied === `m${r.id}` ? "Copied" : "Copy message"}</button>}
+            {linkText && <button type="button" className="o sm" onClick={() => copyNow(`l${r.id}`, linkText)}><Ic n={copied === `l${r.id}` ? "check" : "copy"} />{copied === `l${r.id}` ? "Copied" : "Copy creative links"}</button>}
+          </div>
+        )}
         {r.status !== "Central" && <VenueChange r={r as unknown as RequestRow} canChange={false} needs={[]} onDone={() => { void load(); }} />}
         {r.status !== "Central" && <ContactChange r={r as unknown as RequestRow} canChange={false} onDone={() => { void load(); }} />}
-        {mode === "share" && isOpen && <ShareCard r={r} tpl={tplOf(r)} busy={busy} onShared={markShared} />}
+        {isOpen && (
+          <div className="pn cmpv">
+            {text ? <div className="anmt" lang={it?.language === "Malayalam" ? "ml" : undefined}><WaText text={text} /></div>
+              : <div className="sub">{it?.why ?? (it?.list === "past" ? "The event has ended." : "No message for this program.")}</div>}
+            {links.length > 0 && <ul className="cmlk">{links.map((l, i) => <li key={i}><span className="sub">{l.name || "Creative"}</span> <a className="lk" href={l.url} target="_blank" rel="noopener noreferrer">{l.url}</a></li>)}</ul>}
+          </div>
+        )}
       </div>
     );
   };
   const pager = <Pager total={cur_list.length} page={page} size={size} onPage={setPage} onSize={setSize} label="programs" />;
   const listCard = (empty: string) => (
     <div className="card rql">
-      <div className="cardh" style={{ display: "block" }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or program" aria-label="Search" style={{ width: "100%" }} />
-        {q ? <div style={{ marginTop: 6 }}><a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); }}>Clear filters</a></div> : null}
+      <div className="cardh cmflt">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search centre or program" aria-label="Search" />
+        <select value={fc} onChange={(e) => setFc(e.target.value)} aria-label="Centre"><option value="">All centres</option>{centreOpts.map((c) => <option key={c}>{c}</option>)}</select>
+        <select value={fp} onChange={(e) => setFp(e.target.value)} aria-label="Program"><option value="">All programs</option>{progOpts.map((c) => <option key={c}>{c}</option>)}</select>
+        <label className="cmpast"><input type="checkbox" checked={past} onChange={(e) => setPast(e.target.checked)} />Show past</label>
+        {(q || fc || fp) ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setQ(""); setFc(""); setFp(""); }}>Clear filters</a> : null}
       </div>
       {pager}
-      <div className="rqlist">{shown.map((r) => card(r, tab))}{!shown.length && <div className="sub" style={{ padding: 12 }}>{loading ? "Loading…" : empty}</div>}</div>
+      <div className="rqlist">{shown.map((r) => card(r))}{!shown.length && <div className="sub" style={{ padding: 12 }}>{loading ? "Loading…" : empty}</div>}</div>
     </div>
   );
 
@@ -406,7 +404,7 @@ export default function CommunicationPage() {
                   </div>
                   {chips(r)}
                 </div>
-                {isOpen && (r.creative_state === "Ready" || r.creative_state === "Shared" ? <ShareCard r={r} tpl={undefined} busy={busy} onShared={markShared} /> : <div className="pn"><div className="sub">The creative is {r.creative_state ? (r.creative_state === "Review" ? "under review" : "being made") : "not started"}. It can be shared once it is approved. <Link className="lk2" href="/scheduling/creatives">Open the Creatives page</Link></div></div>)}
+                {isOpen && (r.creative_state === "Ready" || r.creative_state === "Shared" ? <ShareCard r={r} busy={busy} onShared={markShared} /> : <div className="pn"><div className="sub">The creative is {r.creative_state ? (r.creative_state === "Review" ? "under review" : "being made") : "not started"}. It can be shared once it is approved. <Link className="lk2" href="/scheduling/creatives">Open the Creatives page</Link></div></div>)}
               </div>
             );
           })}
@@ -418,7 +416,7 @@ export default function CommunicationPage() {
 
   return (
     <>
-      <div className="pghd"><h1>Communication</h1><div className="sub">Deliver the finished creatives and messages for Inner Engineering and Monthly Satsang to the centres and the meditator groups.</div></div>
+      <div className="pghd"><h1>Communication</h1><div className="sub">Copy each program&apos;s announcement message once it is ready, and the creative links when the creative is ready.</div></div>
       {slot && createPortal(
         <div className="inr" role="tablist">
           <button className={`tb${inMsgs ? " on" : ""}`} role="tab" aria-selected={inMsgs} onClick={() => setTab("share")}><Ic n="chart" />Dashboard</button>
@@ -427,9 +425,8 @@ export default function CommunicationPage() {
       {inMsgs && (
         <>
           <div className="kpis" style={{ marginBottom: 12 }}>
-            {kpi(shareList.length, "messages to deliver", "creative approved, web updated", "share", "chat")}
-            {kpi(lists.wait.length, "waiting for creatives", "not ready to send yet", "wait", "clock")}
-            {kpi(lists.shared.length, "messages delivered", "sent to centres and groups", "shared", "checkc")}
+            {kpi(shareList.length, "messages ready", "web updated, approved message", "share", "chat")}
+            {kpi(lists.wait.length, "not ready yet", "the reason is on each one", "wait", "clock")}
             {kpi(lists.central.filter((r) => !r.message_delivered_at).length, "central creatives", "made by the team", "central", "image")}
           </div>
           {attn.length > 0 && (
@@ -447,14 +444,13 @@ export default function CommunicationPage() {
             </div>
           )}
           <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
-            {msgTabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}{n != null ? ` ${n}` : ""}</button>)}
+            {tabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}{n != null ? ` ${n}` : ""}</button>)}
           </div>
         </>
       )}
       {err && <div className="why" style={{ marginBottom: 8 }}><div>{err}</div></div>}
-      {tab === "share" && listCard("No messages are waiting. A program shows here once its creative is approved and the web update is done.")}
-      {tab === "wait" && listCard("Nothing is waiting for a creative.")}
-      {tab === "shared" && listCard("No message has been delivered yet.")}
+      {tab === "share" && listCard(past ? "No past programs." : "No message is ready. A program shows here once it is Web updated and its message is approved.")}
+      {tab === "wait" && listCard(past ? "No past programs." : "Every message is ready.")}
       {tab === "central" && centralView}
     </>
   );
