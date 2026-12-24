@@ -487,33 +487,19 @@ export function dateLabel(start: string | null | undefined, end?: string | null)
   return { tbd: false, same: false, cross, head: cross ? "" : DL_MON[m1 - 1], day: cross ? dayMon : `${d1}–${d2}`, wday, dayMon, text: `${dayMon} ${wday}` };
 }
 
-/* ---------- requests that are the same program and dates, at several centres: one row ---------- */
-
-type Groupable = { id: string; city_id?: string | null; program_name: string; language?: string | null; start_date: string | null; end_date: string | null; status: string; details?: Record<string, unknown> | null };
-/** The key two requests must share to be one row: the program (its full name, so a variant like "(Private institution)" stays apart),
- *  the language, Youth, the start and end dates and the status. A request without a date is never grouped. */
-export const groupKey = (r: Groupable) => (r.start_date
-  ? [r.program_name, r.language ?? "", String(r.details?.youth ?? ""), r.start_date.slice(0, 10), (r.end_date ?? r.start_date).slice(0, 10), r.status].join("|")
-  : `solo|${r.id}`);
-/** Requests in list order become groups: each at the place of its first (earliest) request. Two requests of the same centre never share
- *  a group (each centre in a row opens its own request). */
-export function groupRequests<T extends Groupable>(rows: T[]): T[][] {
+/** The shared upcoming list only (the public link and its WhatsApp text), never the request lists: the same program, dates and status at
+ *  several centres is one line, its centres comma-separated and alphabetical, at the place of its first item. Two items of one centre stay
+ *  apart. Language is not part of it, as the list does not show it. */
+export function combineUpcoming<T extends { location_name: string; program_name: string; start_date: string; end_date?: string | null; status: string }>(items: T[]): T[] {
   const out: T[][] = [];
   const open = new Map<string, T[]>();
-  for (const r of rows) {
-    const k = groupKey(r);
+  for (const x of items) {
+    const k = [x.program_name, x.start_date.slice(0, 10), (x.end_date ?? x.start_date).slice(0, 10), x.status].join("|");
     const g = open.get(k);
-    if (g && !g.some((x) => (x.city_id ?? x.id) === (r.city_id ?? r.id))) { g.push(r); continue; }
-    const ng = [r];
+    if (g && !g.some((y) => y.location_name === x.location_name)) { g.push(x); continue; }
+    const ng = [x];
     out.push(ng);
     open.set(k, ng);
   }
-  return out;
-}
-
-/** The shared upcoming list (public link and its WhatsApp text): the same program, dates and status at several centres is one line, its
- *  centres comma-separated and alphabetical. The same rule as the Requests list; language is not part of it, as the list does not show it. */
-export function combineUpcoming<T extends { location_name: string; program_name: string; start_date: string; end_date?: string | null; status: string }>(items: T[]): T[] {
-  return groupRequests(items.map((x, i) => ({ id: String(i), city_id: x.location_name, program_name: x.program_name, start_date: x.start_date, end_date: x.end_date ?? null, status: x.status, x })))
-    .map((g) => ({ ...g[0].x, location_name: g.map((y) => y.x.location_name).sort((a, b) => a.localeCompare(b)).join(", ") }));
+  return out.map((g) => ({ ...g[0], location_name: g.map((y) => y.location_name).sort((a, b) => a.localeCompare(b)).join(", ") }));
 }
