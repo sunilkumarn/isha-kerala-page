@@ -205,7 +205,7 @@ test("Messages screen: picker, version menu, read-only approved versions, one wr
   assert.match(page, /Sample without a Malayalam centre name/);
   assert.doesNotMatch(page + editor, /\(old\)|legacy/i);
   assert.match(editor, /\+ Insert tag ▾/);
-  assert.match(editor, /role="toolbar" aria-label="Make this a tag"/);
+  assert.match(editor, /role="menu" aria-label="Make this a tag"/);
   assert.match(wa, /<WaText text=\{text\} gaps=\{gaps\} \/>/);   // formatting: tests/waformat.test.mjs
   assert.doesNotMatch(page + editor + wa + card, /hourglass/);
 });

@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { TAGS, TAG_CHOICES, fromMarked, langOf, pieces, tokenOf, type MsgCtx } from "@/lib/messageTags";
 
-/* The message editor: text with tags shown as chips. Paste text with #marks# and they become chips; select text for the tag bar;
+/* The message editor: text with tags shown as chips. Paste text with #marks# and they become chips; select text for the tag menu;
    tap a chip to change its type or remove it; "+ Insert tag" adds one at the caret. Everything stays here until Save. */
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -39,7 +39,7 @@ export default function MessageEditor({ body, lang, samples, readOnly, onChange,
   const el = useRef<HTMLDivElement>(null);
   const last = useRef<string | null>(null);
   const caret = useRef<Range | null>(null);
-  const [bar, setBar] = useState<{ top: number; left: number; range: Range } | null>(null);
+  const [bar, setBar] = useState<{ pos: ReturnType<typeof place>; range: Range } | null>(null);
   const [chip, setChip] = useState<{ pos: ReturnType<typeof place>; tok: string } | null>(null);
   const chipEl = useRef<HTMLElement | null>(null);   // the chip being changed (a DOM node, kept out of state)
   const [ins, setIns] = useState<ReturnType<typeof place> | null>(null);
@@ -83,8 +83,7 @@ export default function MessageEditor({ body, lang, samples, readOnly, onChange,
     const r = s.getRangeAt(0);
     const t = r.toString();
     if (!el.current.contains(r.commonAncestorContainer) || !t.trim() || t.includes("\n")) { setBar(null); return; }
-    const b = r.getBoundingClientRect();
-    setBar({ top: b.top > 60 ? b.top - 48 : b.bottom + 8, left: Math.max(8, Math.min(b.left, window.innerWidth - 328)), range: r.cloneRange() });
+    setBar({ pos: place(r.getBoundingClientRect(), Math.min(320, window.innerWidth - 16), 280), range: r.cloneRange() });
   };
   const onClick = (e: React.MouseEvent) => {
     if (readOnly) { onLocked(); return; }
@@ -133,11 +132,11 @@ export default function MessageEditor({ body, lang, samples, readOnly, onChange,
       )}
       <div ref={el} className={`msgta${readOnly ? " ro" : ""}`} contentEditable={readOnly ? false : "plaintext-only"} suppressContentEditableWarning
         role="textbox" aria-multiline="true" aria-readonly={readOnly} aria-label="Message" tabIndex={0} lang={lang === "Malayalam" ? "ml" : undefined} spellCheck={false}
-        onInput={onInput} onPaste={onPaste} onKeyDown={onKey} onMouseUp={onSelect} onKeyUp={onSelect} onTouchEnd={() => setTimeout(onSelect, 0)} onClick={onClick} />
+        onInput={onInput} onPaste={onPaste} onKeyDown={onKey} onMouseUp={onSelect} onKeyUp={onSelect} onTouchEnd={() => setTimeout(onSelect, 0)} onClick={onClick} onBlur={() => setBar(null)} />
       {bar && (
-        <div className="msgbar" role="toolbar" aria-label="Make this a tag" style={{ top: bar.top, left: bar.left }} onMouseDown={(e) => e.preventDefault()}>
-          <span className="sub">Tag:</span>
-          {TAG_CHOICES.filter((c) => c.type !== "optional").map((c) => <button key={c.type} type="button" className="sm" onClick={() => tagSelection(c.type)}>{c.label}</button>)}
+        <div className="msgmenu msgsel" role="menu" aria-label="Make this a tag" style={bar.pos} onMouseDown={(e) => e.preventDefault()}>
+          <div className="msgmt">Make this a tag</div>
+          {TAG_CHOICES.filter((c) => c.type !== "optional").map((c) => <button key={c.type} type="button" role="menuitem" className="sm" onClick={() => tagSelection(c.type)}>{c.label}</button>)}
         </div>
       )}
       {(chip || ins) && <div className="msgmk" onClick={() => { setChip(null); setIns(null); }} />}
