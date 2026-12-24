@@ -319,3 +319,13 @@ test("sql/180: the setting with its first value as data, who delivered, and the 
   assert.match(q, /if not has_role\('admin'\) then raise exception 'Only an admin can change this\.'/);
   assert.doesNotMatch(q, /message_delivered_version|create table/i);
 });
+
+test("sql/181: attaches only upcoming Web-updated rolling requests without a version, through the guard, and records it", () => {
+  const q = src("sql/181_attach_existing_requests.sql");
+  assert.match(q, /select set_config\('app\.message_attach', '1', true\);/);
+  assert.match(q, /join public\.message_templates t on t\.id = m\.tpl and t\.versioning = 'rolling'/);
+  assert.match(q, /join public\.message_versions v on v\.id = t\.active_version and v\.status = 'approved'/);
+  assert.match(q, /where r\.status = 'Web updated'\s+and r\.message_version_id is null\s+and not r\.message_detached/);
+  assert.match(q, /insert into public\.request_message_changes/);
+  assert.doesNotMatch(q, /create table|drop |delete from|alter table/i);
+});
