@@ -34,7 +34,8 @@ test("paste → chips → fill: every marker but the Sunday line is recognised; 
   assert.deepEqual(problems(typed), []);
   const f = fillMessage(typed, SAMPLE, "Malayalam");
   assert.equal(f.ready, true);
-  assert.equal(f.text, marked.replace(/#/g, ""));
+  // the one Dates format: the pasted "ജനുവരി 20 – 26, 2027" now reads "2027 ജനുവരി 20 മുതൽ 26 വരെ"; every other line is as pasted
+  assert.equal(f.text, marked.replace(/#/g, "").replace("ജനുവരി 20 – 26, 2027", "2027 ജനുവരി 20 മുതൽ 26 വരെ"));
 });
 
 test("Dates: one day with its weekday; a range with month and year and never a weekday", () => {
@@ -201,9 +202,7 @@ test("Messages screen: picker, version menu, read-only approved versions, one wr
   assert.doesNotMatch(page + editor, /\(old\)|legacy/i);
   assert.match(editor, /\+ Insert tag ▾/);
   assert.match(editor, /role="toolbar" aria-label="Make this a tag"/);
-  assert.match(wa, /\\\*\(\[\^\*\\n\]\+\)\\\*\|_\(\[\^_\\n\]\+\)_/);   // *bold* and _italic_
-  assert.match(wa, /line\.startsWith\("> "\)/);
-  assert.match(wa, /className="wagap"/);
+  assert.match(wa, /<WaText text=\{text\} gaps=\{gaps\} \/>/);   // formatting: tests/waformat.test.mjs
   assert.doesNotMatch(page + editor + wa + card, /hourglass/);
 });
 

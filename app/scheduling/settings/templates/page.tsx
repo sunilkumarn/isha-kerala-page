@@ -9,6 +9,7 @@ import { useMe } from "../../MeContext";
 import { Ic } from "../../Icons";
 import MessageEditor from "./MessageEditor";
 import WaPreview from "./WaPreview";
+import { markerWarnings } from "@/lib/waFormat";
 
 /* Messages: one screen for every announcement message. Pick a message (program · variant · language) and, for a rolling message, a
    version; edit a draft with tags; see it as WhatsApp shows it; approve it. Edits stay here until Save draft or Approve (one write). */
@@ -118,6 +119,7 @@ function MessagesInner() {
   const samples = useMemo(() => [ctx, SAMPLE, ...reqs.slice(0, 5).map(messageContext)], [ctx, reqs]);
   const filled = fillMessage(body, ctx, lang, "");
   const unknown = problems(body).length;
+  const marks = markerWarnings(body);
   const missing = [...new Set(filled.missing.filter((m) => !m.startsWith("Unknown tag")))];
 
   if (!canEd) return <div className="spg"><div className="pghd"><h1>Messages</h1></div><div className="card"><div className="sub">Messages are managed by the communication coordinator.</div></div></div>;
@@ -253,6 +255,7 @@ function MessagesInner() {
               <span>{unknown ? <><Ic n="clock" />{unknown} {unknown === 1 ? "marker still needs" : "markers still need"} a tag</> : "All tags recognised"}</span>
               <span>{missing.length ? `Missing for this request: ${missing.join(", ")}` : "Complete for this request"}</span>
             </div>
+            {marks.length > 0 && <ul className="sub msgmw" role="status">{marks.map((m) => <li key={m}><Ic n="clock" />{m}</li>)}</ul>}
           </section>
           <section className="card msgcard" aria-label="Preview">
             <div className="msgsm">

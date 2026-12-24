@@ -62,25 +62,18 @@ const WEEKDAYS: Record<Lang, string[]> = {
  * How the Dates tag reads, in one place: change a phrase's order here and every message follows.
  * {d1} {M1} {y1} = the first day, its month and year; {d2} {M2} {y2} = the last day; {W1} = the weekday (one-day programs only).
  * Always the month and year; a weekday only for a single day, never inside a range.
- * "words" is the tag's own form; "pasted" keeps the form of a pasted message such as "ജനുവരി 20 – 26, 2027".
  */
-export const DATE_PHRASES: Record<"words" | "pasted", Record<Lang, { single: string; sameMonth: string; sameYear: string; otherYear: string }>> = {
-  words: {
-    Malayalam: { single: "{y1} {M1} {d1}, {W1}", sameMonth: "{y1} {M1} {d1} മുതൽ {d2} വരെ", sameYear: "{y1} {M1} {d1} മുതൽ {M2} {d2} വരെ", otherYear: "{y1} {M1} {d1} മുതൽ {y2} {M2} {d2} വരെ" },
-    English: { single: "{W1}, {d1} {M1} {y1}", sameMonth: "{d1} to {d2} {M1} {y1}", sameYear: "{d1} {M1} to {d2} {M2} {y1}", otherYear: "{d1} {M1} {y1} to {d2} {M2} {y2}" },
-  },
-  pasted: {
-    Malayalam: { single: "{y1} {M1} {d1}, {W1}", sameMonth: "{M1} {d1} – {d2}, {y1}", sameYear: "{M1} {d1} – {M2} {d2}, {y1}", otherYear: "{M1} {d1}, {y1} – {M2} {d2}, {y2}" },
-    English: { single: "{W1}, {d1} {M1} {y1}", sameMonth: "{d1} – {d2} {M1} {y1}", sameYear: "{d1} {M1} – {d2} {M2} {y1}", otherYear: "{d1} {M1} {y1} – {d2} {M2} {y2}" },
-  },
+export const DATE_PHRASES: Record<Lang, { single: string; sameMonth: string; sameYear: string; otherYear: string }> = {
+  Malayalam: { single: "{y1} {M1} {d1}, {W1}", sameMonth: "{y1} {M1} {d1} മുതൽ {d2} വരെ", sameYear: "{y1} {M1} {d1} മുതൽ {M2} {d2} വരെ", otherYear: "{y1} {M1} {d1} മുതൽ {y2} {M2} {d2} വരെ" },
+  English: { single: "{W1}, {d1} {M1} {y1}", sameMonth: "{d1} to {d2} {M1} {y1}", sameYear: "{d1} {M1} to {d2} {M2} {y1}", otherYear: "{d1} {M1} {y1} to {d2} {M2} {y2}" },
 };
 
-/** The program's dates as the Dates tag says them (DATE_PHRASES). No end date, or the same day, is a single day. */
-export function dateRange(start: string | null, end: string | null, lang: Lang, style: "words" | "range" = "words"): string {
+/** The program's dates as the Dates tag says them (DATE_PHRASES), the one date format. No end date, or the same day, is a single day. */
+export function dateRange(start: string | null, end: string | null, lang: Lang): string {
   if (!start) return "";
   const [y1, m1, d1] = ymd(start);
   const [y2, m2, d2] = ymd(end && end >= start ? end : start);
-  const p = DATE_PHRASES[style === "range" ? "pasted" : "words"][lang];
+  const p = DATE_PHRASES[lang];
   const single = y1 === y2 && m1 === m2 && d1 === d2;
   const v: Record<string, string> = {
     d1: String(d1), M1: monthName(m1, lang), y1: String(y1), d2: String(d2), M2: monthName(m2, lang), y2: String(y2),
@@ -155,7 +148,7 @@ export type TagType = {
 export const TAGS: Record<string, TagType> = {
   month: { label: "Batch month", render: (c, l) => (c.start ? monthName(ymd(c.start)[1], l) : "") },
   centre_name: { label: "Centre name", render: (c, l) => (l === "Malayalam" ? c.centreMl : c.centre) },
-  dates: { label: "Dates", render: (c, l, p) => dateRange(c.start, c.end, l, p === "range" ? "range" : "words"), params: () => ["range", undefined] },
+  dates: { label: "Dates", render: (c, l) => dateRange(c.start, c.end, l) },   // an earlier {dates:range} reads the same
   duration: { label: "Duration in words", render: (c, l) => (c.start ? durationWords(dayCount(c.start, c.end && c.end >= c.start ? c.end : c.start), l) : "") },
   times: { label: "Time slots", render: (c, l, p) => timeSlots(c, l, p ? Number(p) : undefined), params: (t) => { const n = slotLength(t); return n ? [String(n), undefined] : [undefined]; } },
   address: { label: "Venue address", render: (c, l) => venueLine(c, l) },
@@ -262,7 +255,7 @@ function guess(text: string): string | null {
   const M = `(?:${[...MONTHS.English, ...MONTHS.Malayalam].join("|")})`;
   if (ANY_MONTH.test(t)) return tokenOf("month");
   if (new RegExp(`^${slot}(?:\\s*-or-\\s*${slot})*$`, "i").test(t)) { const n = slotLength(t); return tokenOf("times", n ? String(n) : undefined); }
-  if (new RegExp(`^(?:[\\d\\s,–-]|${M}|to|മുതൽ|വരെ)+$`, "i").test(t) && HAS_MONTH.test(t) && /\d/.test(t)) return tokenOf("dates", / to |മുതൽ/.test(t) ? undefined : "range");
+  if (new RegExp(`^(?:[\\d\\s,–-]|${M}|to|മുതൽ|വരെ)+$`, "i").test(t) && HAS_MONTH.test(t) && /\d/.test(t)) return tokenOf("dates");
   if (/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(t)) return tokenOf("link");
   if (/^[+\d][\d\s,/-]{8,}$/.test(t)) return tokenOf("contacts");
   if (/^\S+\s+(ദിവസം|days?)$/i.test(t)) return tokenOf("duration");
@@ -277,8 +270,11 @@ export function fromMarked(text: string, samples: MsgCtx[], language: string): s
   return (text ?? "").replace(/\r\n/g, "\n").replace(/#([^#\n]+)#/g, (_m, inner: string) => {
     const exact = recognise(inner, samples, lang, false);
     if (exact) return exact.tok;
+    // the whole text's shape (a date range, times, a number) before a value that only starts it (the month of a date)
+    const g = guess(inner);
+    if (g) return g;
     const pre = recognise(inner, samples, lang, true);
-    return pre ? pre.tok + pre.rest : guess(inner) ?? unknownToken(inner);
+    return pre ? pre.tok + pre.rest : unknownToken(inner);
   });
 }
 

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Ic } from "./Icons";
+import WaText from "./WaText";
 
 type Staff = { template: string; versioning: "rolling" | "monthly"; version: number | null; versionId: string | null; why: string | null };
 type Got = { show: boolean; languages?: string[]; language?: string; text?: string | null; staff?: Staff };
@@ -22,7 +23,7 @@ export default function AnnouncementCard({ id }: { id: string }) {
   const [pick, setPick] = useState<{ vers: Ver[]; hist: Change[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const box = useRef<HTMLPreElement>(null);
+  const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -82,7 +83,8 @@ export default function AnnouncementCard({ id }: { id: string }) {
       </div>
       {got.show && got.text ? (
         <>
-          <pre ref={box} className="anmt" lang={ml ? "ml" : undefined}>{got.text}</pre>
+          {/* drawn with WhatsApp's formatting (the same renderer as the Messages preview); Copy copies the text with its markers */}
+          <div ref={box} className="anmt" lang={ml ? "ml" : undefined}><WaText text={got.text} /></div>
           <button type="button" className="anmc" onClick={copy}><Ic n={copied ? "check" : "copy"} />{copied ? "Copied" : "Copy message"}</button>
         </>
       ) : null}

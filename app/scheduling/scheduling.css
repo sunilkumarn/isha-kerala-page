@@ -196,6 +196,10 @@
 .sch.sch .msgmenu button.msgrm{color:var(--warn)}
 .sch .msgchk{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
 .sch .msgchk span{display:inline-flex;align-items:center;gap:5px}
+.sch .msgmw{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
+.sch .msgmw li{display:flex;align-items:flex-start;gap:5px}
+.sch .msgmw .ic{width:14px;height:14px;flex:none;margin-top:2px}
+.sch .wab code,.sch .anmt code{font-family:ui-monospace,Consolas,monospace;font-size:.92em}
 .sch .msgsm{display:flex;align-items:center;gap:10px}
 .sch .msgsm select{flex:1;min-width:0;min-height:44px}
 /* WhatsApp-style preview: the chat colours only inside this frame */
