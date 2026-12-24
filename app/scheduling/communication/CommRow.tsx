@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { downloadUrl } from "@/lib/messageVersions";
+import { dateLabel } from "@/lib/scheduling";
 import { Ic } from "../Icons";
 
 /* One request on the Communication page: date, centre and program with ONE quiet status line, and the actions on the right
@@ -17,11 +18,8 @@ const wd = (d: string) => { const [y, m, dd] = ymd(d); return DAY[new Date(Date.
 
 /** "27 Dec" over "Sun"; a range "23-29 Dec" over "Wed-Tue" (across months "30 Dec-5 Jan"). */
 export function dateLines(start: string | null, end: string | null): [string, string] {
-  if (!start) return ["Date to be decided", ""];
-  const e = end && end > start ? end : start;
-  const [, m1, d1] = ymd(start), [, m2, d2] = ymd(e);
-  if (e === start) return [`${d1} ${MON[m1 - 1]}`, wd(start)];
-  return [m1 === m2 ? `${d1}-${d2} ${MON[m1 - 1]}` : `${d1} ${MON[m1 - 1]}-${d2} ${MON[m2 - 1]}`, `${wd(start)}-${wd(e)}`];
+  const l = dateLabel(start, end);   // the one date label (lib/scheduling)
+  return [l.dayMon, l.wday];
 }
 
 /* ---------- copy or share the creative's image (client only, on tap) ---------- */

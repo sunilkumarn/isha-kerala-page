@@ -10,9 +10,9 @@ const card = src("app/scheduling/RowCard.tsx"), list = src("app/scheduling/Centr
 const css = src("app/scheduling/sheets.css");
 
 test("one shared row with a single showCentre prop, off unless asked for", () => {
-  assert.match(card, /showCentre = false, children \}/);
+  assert.match(card, /showCentre = false, group, onPickId, children \}/);
   assert.match(card, /const centreOn = showsCentreLine\(showCentre, open, plain\);/);
-  assert.match(card, /\{centreOn \? \(\(\) => \{ const t = centreLabel\(r\);/);
+  assert.match(card, /: centreOn \? \(\(\) => \{ const t = centreLabel\(r\);/);   // after the grouped-row case (centres of a group)
   assert.match(card, /className=\{`mid\$\{centreOn \? "" : " nocen"\}`\}/);
 });
 

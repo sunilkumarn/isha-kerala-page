@@ -49,7 +49,7 @@ test("one shared row and header: RowCard and RequestPanel decide with the one ro
   assert.match(card, /const plain = isCentreOnly\(useMe\(\)\);/);
   assert.match(card, /const centreOn = showsCentreLine\(showCentre, open, plain\);/);
   assert.match(card, /<div className=\{`mid\$\{centreOn \? "" : " nocen"\}`\}>/);
-  assert.match(card, /\{centreOn \? \(\(\) => \{ const t = centreLabel\(r\);/);
+  assert.match(card, /: centreOn \? \(\(\) => \{ const t = centreLabel\(r\);/);   // after the grouped-row case (centres of a group)
   assert.doesNotMatch(card, /showCentre \|\| open/);
   assert.match(panel, /const cco = isCentreOnly\(me\);/);
   assert.match(panel, /<b>\{progTitle\(prog, r as never\)\}\{cco && !creative \? "" : ` · \$\{creative \? creativeCentre\(r\) : centreLabel\(r\)\}`\}<\/b>/);

@@ -441,3 +441,46 @@ export const centreInitial = (name: string) => name.trim().charAt(0).toUpperCase
 export function creativeReworking(r: { creative_state?: string | null; creative_changes?: { after_delivery?: boolean }[] | null }): boolean {
   return (r.creative_state === "Assigned" || r.creative_state === "Review") && (r.creative_changes ?? []).some((c) => !!c?.after_delivery);
 }
+
+/* ---------- one date label for every request list and card ---------- */
+
+const DL_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DL_DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export type DateLabel = { tbd: boolean; same: boolean; cross: boolean; head: string; day: string; wday: string; dayMon: string; text: string };
+/** A request's dates, the same everywhere. One day (start = end, or no end): "3 Jan" and "Sun", never "3–3 Jan Sun–Sun".
+ *  A range: "6–12 Jan" and "Wed–Tue"; across months "30 Dec–5 Jan". head/day/wday are the three lines of the date tile. */
+export function dateLabel(start: string | null | undefined, end?: string | null): DateLabel {
+  if (!start) return { tbd: true, same: true, cross: false, head: "TBD", day: "–", wday: "", dayMon: "Date to be decided", text: "Date to be decided" };
+  const s = start.slice(0, 10), e0 = (end ?? start).slice(0, 10), e = e0 > s ? e0 : s;
+  const [, m1, d1] = s.split("-").map(Number), [, m2, d2] = e.split("-").map(Number);
+  const w = (x: string) => { const [y, m, d] = x.split("-").map(Number); return DL_DAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; };
+  if (s === e) return { tbd: false, same: true, cross: false, head: DL_MON[m1 - 1], day: String(d1), wday: w(s), dayMon: `${d1} ${DL_MON[m1 - 1]}`, text: `${d1} ${DL_MON[m1 - 1]} ${w(s)}` };
+  const cross = m1 !== m2;
+  const dayMon = cross ? `${d1} ${DL_MON[m1 - 1]}–${d2} ${DL_MON[m2 - 1]}` : `${d1}–${d2} ${DL_MON[m1 - 1]}`;
+  const wday = `${w(s)}–${w(e)}`;
+  return { tbd: false, same: false, cross, head: cross ? `${d2} ${DL_MON[m2 - 1]}` : DL_MON[m1 - 1], day: cross ? `${d1} ${DL_MON[m1 - 1]} –` : `${d1}–${d2}`, wday, dayMon, text: `${dayMon} ${wday}` };
+}
+
+/* ---------- requests that are the same program and dates, at several centres: one row ---------- */
+
+type Groupable = { id: string; city_id?: string | null; program_name: string; language?: string | null; start_date: string | null; end_date: string | null; status: string; details?: Record<string, unknown> | null };
+/** The key two requests must share to be one row: the program (its full name, so a variant like "(Private institution)" stays apart),
+ *  the language, Youth, the start and end dates and the status. A request without a date is never grouped. */
+export const groupKey = (r: Groupable) => (r.start_date
+  ? [r.program_name, r.language ?? "", String(r.details?.youth ?? ""), r.start_date.slice(0, 10), (r.end_date ?? r.start_date).slice(0, 10), r.status].join("|")
+  : `solo|${r.id}`);
+/** Requests in list order become groups: each at the place of its first (earliest) request. Two requests of the same centre never share
+ *  a group (each centre in a row opens its own request). */
+export function groupRequests<T extends Groupable>(rows: T[]): T[][] {
+  const out: T[][] = [];
+  const open = new Map<string, T[]>();
+  for (const r of rows) {
+    const k = groupKey(r);
+    const g = open.get(k);
+    if (g && !g.some((x) => (x.city_id ?? x.id) === (r.city_id ?? r.id))) { g.push(r); continue; }
+    const ng = [r];
+    out.push(ng);
+    open.set(k, ng);
+  }
+  return out;
+}

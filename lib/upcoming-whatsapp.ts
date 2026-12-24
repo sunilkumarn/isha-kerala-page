@@ -23,7 +23,8 @@ const d = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00Z`);
 
 function when(a: string, b?: string | null) {
   const x = d(a);
-  if (!b) return `*${MON[x.getUTCMonth()]} ${x.getUTCDate()}* (${WD[x.getUTCDay()]})`;
+  // one day (no end, or the same day) is one date and one weekday, never "Jan 3 to 3 (Sun–Sun)"
+  if (!b || b.slice(0, 10) <= a.slice(0, 10)) return `*${MON[x.getUTCMonth()]} ${x.getUTCDate()}* (${WD[x.getUTCDay()]})`;
   const y = d(b);
   const to =
     x.getUTCMonth() === y.getUTCMonth()

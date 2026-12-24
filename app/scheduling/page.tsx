@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { centreLabel, isAdmin, isCentreOnly, isCreative, isStaff, venueChangeOf, contactChangeOf, progTitle, isoAddDays, REQUEST_COLS } from "@/lib/scheduling";
+import { centreLabel, groupRequests, isAdmin, isCentreOnly, isCreative, isStaff, venueChangeOf, contactChangeOf, progTitle, isoAddDays, REQUEST_COLS } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
@@ -316,18 +316,22 @@ function Home() {
   }, [base, stage, q, fp, centre, month, older, sortBy, nofull, noFullIds]);
 
   const per = wide ? 8 : 20;
-  const pages = Math.max(1, Math.ceil(filtered.length / per));
+  // The same program, language and dates with the same status at several centres is ONE row (each centre opens its own request).
+  // Grouped after the filters, from the rows already loaded; each row sits where its earliest request would.
+  const groups = useMemo(() => groupRequests(filtered), [filtered]);
+  const pages = Math.max(1, Math.ceil(groups.length / per));
   const pg = Math.min(page, pages - 1);
-  const shown = filtered.slice(pg * per, pg * per + per);
+  const shownG = groups.slice(pg * per, pg * per + per);
+  const shown = shownG.flat();
   selRef.current = sel;
   const selRow = shown.find((r) => r.id === sel) ?? null;
   const anyF = !!(q || fp.length || centre || month || older || nofull);
   useEffect(() => {
     if (!pend) return;
-    const i = filtered.findIndex((x) => x.id === pend);
+    const i = groups.findIndex((g) => g.some((x) => x.id === pend));
     if (i >= 0) setPage(Math.floor(i / per));
     setPend("");
-  }, [pend, filtered, per]);
+  }, [pend, groups, per]);
 
   // The wide layout is switched on the page root, as the sheets app does on the body.
   useEffect(() => {
@@ -599,26 +603,29 @@ function Home() {
             <a className="lk" href="#" onClick={(e) => { e.preventDefault(); go(s); }}>Clear filters</a>
           </div>}
           <div className="rqpg pgtop">
-            <span className="sub">{filtered.length ? `Showing ${pg * per + 1} to ${Math.min(filtered.length, pg * per + per)} of ${filtered.length} ${filtered.length === 1 ? "request" : "requests"}${anyF ? " matching your filters" : ""}` : "No requests" + (anyF ? " match your filters" : "")}</span>
+            <span className="sub">{filtered.length ? `Showing ${pg * per + 1} to ${Math.min(groups.length, pg * per + per)} of ${groups.length === filtered.length ? `${filtered.length} ${filtered.length === 1 ? "request" : "requests"}` : `${groups.length} rows (${filtered.length} requests)`}${anyF ? " matching your filters" : ""}` : "No requests" + (anyF ? " match your filters" : "")}</span>
             <div className="acts pg">
               <button className="o" disabled={pg <= 0} onClick={() => setPage(pg - 1)}>Previous</button>
               <button className="o" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next</button>
             </div>
           </div>
           <div className="rqlist nst">
-            {shown.map((r, i) => (
-              <Fragment key={r.id}>
-                {sortBy === "date" && (i === 0 || monthOf(r) !== monthOf(shown[i - 1])) && <div className="mh">{r.start_date ? monthLbl(monthOf(r)) : "Date to be decided"}</div>}
-                <RowCard r={r} showCentre staff={staff} fees={fees} aud={aud} ipub={ipub} ps={psi} fs={fsOf(r)} noFull={noFullIds.has(r.id)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
-                  {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
-                </RowCard>
-              </Fragment>
-            ))}
+            {shownG.map((g, i) => {
+              const r = g.find((x) => x.id === sel) ?? g[0];   // the centre picked in a grouped row, else its first
+              return (
+                <Fragment key={g[0].id}>
+                  {sortBy === "date" && (i === 0 || monthOf(g[0]) !== monthOf(shownG[i - 1][0])) && <div className="mh">{g[0].start_date ? monthLbl(monthOf(g[0])) : "Date to be decided"}</div>}
+                  <RowCard r={r} group={g} onPickId={pickRow} showCentre staff={staff} fees={fees} aud={aud} ipub={ipub} ps={psi} fs={fsOf(r)} noFull={noFullIds.has(r.id)} sel={sel === r.id} open={sel === r.id} onPick={() => pickRow(r.id)}>
+                    {!wide && sel === r.id && <RequestPanel r={r} onChanged={load} />}
+                  </RowCard>
+                </Fragment>
+              );
+            })}
             {!shown.length && <div className="card"><div className="sub">{loading ? "Loading…" : s === "req" && !anyF ? "Nothing waiting. Use “New request” to raise one." : "Nothing here."}</div></div>}
           </div>
-          {filtered.length > per && (
+          {groups.length > per && (
             <div className="rqpg pgbot">
-              <span className="sub">{`${pg * per + 1} to ${Math.min(filtered.length, pg * per + per)} of ${filtered.length}`}</span>
+              <span className="sub">{`${pg * per + 1} to ${Math.min(groups.length, pg * per + per)} of ${groups.length}`}</span>
               <div className="acts pg">
                 <button className="o" disabled={pg <= 0} onClick={() => { setPage(pg - 1); window.scrollTo({ top: 0 }); }}>Previous</button>
                 <button className="o" disabled={pg >= pages - 1} onClick={() => { setPage(pg + 1); window.scrollTo({ top: 0 }); }}>Next</button>

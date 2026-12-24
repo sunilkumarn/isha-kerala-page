@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { canTemplates, centreHistoryLine, isCentreOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { canTemplates, centreHistoryLine, dateLabel, isCentreOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { busyOnRequests, crewErrorText, saveCrew, type CrewDb } from "@/lib/requestCrew";
@@ -54,13 +54,8 @@ function dayWord(s: string, withYear = false) {
   return `${DAY[dt.getUTCDay()]} ${d} ${MON[m - 1]}${withYear ? ` ${y}` : ""}`;
 }
 const tm = (x: string) => { const [h, m] = x.split(":").map(Number); if (Number.isNaN(h)) return x; return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`; };
-function shortRange(a?: string | null, b?: string | null) {
-  if (!a) return "";
-  const [, m1, d1] = a.split("-").map(Number);
-  if (!b || b === a) return `${d1} ${MON[m1 - 1]}`;
-  const [, m2, d2] = b.split("-").map(Number);
-  return m1 === m2 ? `${d1}–${d2} ${MON[m1 - 1]}` : `${d1} ${MON[m1 - 1]}–${d2} ${MON[m2 - 1]}`;
-}
+/** "3 Jan", "6–12 Jan" or "30 Dec–5 Jan": the one date label (lib/scheduling). */
+const shortRange = (a?: string | null, b?: string | null) => (a ? dateLabel(a, b).dayMon : "");
 const S = (x: unknown) => flat(x);
 // A link typed without http(s):// would open as a page of this site; add https:// when it is missing.
 const fixUrl = (u: string) => { const t = u.trim(); return t && !/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? `https://${t}` : t; };

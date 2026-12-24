@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { useNavBadges } from "../NavBadges";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { creativeReworking, isoAddDays } from "@/lib/scheduling";
+import { dateLabel, creativeReworking, isoAddDays } from "@/lib/scheduling";
 import { fillMessage, messageContext, type MsgRequest, type Variant } from "@/lib/messageTags";
 import { commItem, commList, type CardRequest, type CommItem, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
 import WaText from "../WaText";
@@ -45,12 +45,9 @@ const isCentral = (r: Row) => r.status === "Central" && r.details?.kind !== "cus
 const liveLinks = (r: Row) => (isoAddDays(r.end_date ?? r.start_date ?? todayIso(), 1) >= todayIso() ? r.creative_links ?? [] : []);
 
 function Tile({ r }: { r: Row }) {
-  if (!r.start_date) return <div className="tile"><b>TBD</b><div className="d">–</div><div className="w">&nbsp;</div></div>;
-  const e = r.end_date ?? r.start_date, a = ymd(r.start_date), b = ymd(e);
-  if (isCentral(r)) return <div className="tile"><b>{MON[a[1] - 1]}</b><div className="d"><Ic n="image" /></div><div className="w">{a[0]}</div></div>;
-  const same = r.start_date === e;
-  const mm = a[1] === b[1] ? MON[a[1] - 1] : `${b[2]} ${MON[b[1] - 1]}`;
-  return <div className="tile"><b>{mm}</b><div className={`d${a[1] !== b[1] ? " x" : ""}`}>{same ? a[2] : a[1] !== b[1] ? `${a[2]} ${MON[a[1] - 1]} –` : `${a[2]}–${b[2]}`}</div><div className="w">{same ? wd(r.start_date) : `${wd(r.start_date)}–${wd(e)}`}</div></div>;
+  if (r.start_date && isCentral(r)) { const a = ymd(r.start_date); return <div className="tile"><b>{MON[a[1] - 1]}</b><div className="d"><Ic n="image" /></div><div className="w">{a[0]}</div></div>; }
+  const l = dateLabel(r.start_date, r.end_date);   // the one date label (lib/scheduling): one day is one date, never "3–3"
+  return <div className="tile"><b>{l.head}</b><div className={`d${l.cross ? " x" : ""}`}>{l.day}</div><div className="w">{l.wday || "\u00a0"}</div></div>;
 }
 
 /** A request's filled message (lib/messageTags), for Copy and the preview. */

@@ -136,6 +136,11 @@
 .sch.sch .setsec button{min-height:44px!important;white-space:nowrap}
 .sch .setsec button.on{background:var(--card);color:var(--ac);box-shadow:0 1px 2px rgba(11,36,71,.12)}
 
+/* Requests list: one row for the same program and dates at several centres; each centre opens its own request */
+.sch .cen.cenm,.sch .rqlist .rq.cmp:not(.sel) .mid>.cen.cenm{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.sch.sch .cenb{display:inline;min-height:0!important;padding:0!important;border:0;border-radius:0!important;background:transparent;color:inherit;font:inherit;font-weight:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.sch.sch .cenb:hover,.sch.sch .cenb:focus-visible{color:var(--ac);text-decoration-color:var(--ac);outline:none}
+
 /* Creatives: a creative sent back after delivery shows its previous delivered version under the note */
 .sch .chgprev{display:block;margin-top:4px}
 
