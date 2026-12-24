@@ -7,9 +7,9 @@ const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const row = src("app/scheduling/communication/CommRow.tsx");
 const comm = src("app/scheduling/communication/page.tsx");
 
-test("who it goes to: the person who raised the request, else the centre's coordinator(s); names, never email", () => {
-  assert.match(comm, /const raised = persons\(s\(d0\.sender\), s\(d0\.senderPhone\)\)/);
-  assert.match(comm, /const people = raised\.length \? raised : coords\.filter\(\(x\) => x\.city_id === r\.city_id\)\.flatMap\(\(x\) => persons\(x\.name, x\.phone\)\);/);
+test("who it goes to: always the centre's coordinator(s) from Settings, Centres, whoever raised the request; names, never email", () => {
+  assert.match(comm, /const people = coords\.filter\(\(x\) => x\.city_id === r\.city_id\)\.flatMap\(\(x\) => persons\(x\.name, x\.phone\)\);/);
+  assert.doesNotMatch(comm, /senderPhone/);
   assert.match(comm, /supabase\.from\("centre_people"\)\.select\("city_id, name, phone"\)\.eq\("kind", "coordinator"\)/);   // once, with the page's load
   assert.match(comm, /status\.push\(`Coordinator: \$\{contacts\.map\(\(x\) => x\.name\)\.join\(", "\)\}`\)/);
   assert.doesNotMatch(comm, /Coordinator: \$\{[^}]*email/);

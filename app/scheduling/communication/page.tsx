@@ -336,10 +336,8 @@ function CommunicationInner() {
     const when = r.message_delivered_at ? new Date(r.message_delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
     const status: (string | { clock: true; text: string })[] = [];
     if (r.status !== "Central") status.push(reqChip(r.status, !!r.details?.webSubmittedAt).label);
-    // Who the message goes to: the person who raised the request (their name and number are kept on it), else the centre's coordinator(s).
-    const d0 = r.details ?? {};
-    const raised = persons(s(d0.sender), s(d0.senderPhone)).filter((x) => x.name || x.phones.length);
-    const people = raised.length ? raised : coords.filter((x) => x.city_id === r.city_id).flatMap((x) => persons(x.name, x.phone));
+    // Who the message goes to: always the centre's coordinator(s) from Settings, Centres, whoever raised the request.
+    const people = coords.filter((x) => x.city_id === r.city_id).flatMap((x) => persons(x.name, x.phone));
     const contacts = people.filter((x) => x.name || x.phones.length).map((x) => ({ name: x.name || "Coordinator", phone: x.phones[0] ?? "" }));
     if (done) status.push(`Delivered${r.message_delivered_by_name ? ` by ${r.message_delivered_by_name}` : ""}${when ? ` · ${when}` : ""}`);
     else if (it?.list === "ready") status.push(track ? "Message ready" : "Approved");
