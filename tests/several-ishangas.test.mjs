@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
   addIshanga, calendarCells, confirmWord, coverage, coverOf, extraSpans, extrasByRequest, historyChanges, mainIshanga, matchMark, noFullCover,
-  partialNote, pickGroup, planRuns, preselectCrew, plannedFor, requestMatches, sheetState, dayRange,
+  partialNote, pickGroup, planRuns, preselectCrew, plannedFor, requestMatches, takenOn, sheetState, dayRange,
 } from "../lib/ishangaSheet.ts";
 import { busyOnRequests, crewErrorText, extrasDiff, saveCrew } from "../lib/requestCrew.ts";
 import { labelForRequest } from "../lib/scheduling.ts";
@@ -97,7 +97,9 @@ test("(2c) an extra Ishanga on ANOTHER active request is taken: not in Free on t
   assert.equal(groupOf("KV", { busy }), "taken");                      // "Confirmed for another program", cannot be picked
   assert.equal(freeCount(["KV", "AB"], { busy }), 1);
   // the panel builds its busy list this way, and Confirm's check reads request_ishangas too
-  assert.match(panel, /setBusyReq\(busyOnRequests\(/);
+  assert.match(panel, /setBusyReq\(taken\)/);
+  assert.match(panel, /const taken = datesKnown \? await reallyTaken\(/);
+  assert.match(panel, /const rows = busyOnRequests\(/);
   assert.match(panel, /from\("request_ishangas"\)\.select\("request_id"\)\.eq\("teacher_id", teacherId\)/);
   // a repeated row or the main Ishanga again is listed once
   assert.equal(busyOnRequests(other, [...rows, ...rows, { request_id: "wy", teacher_id: "BS" }]).length, 2);
@@ -200,7 +202,7 @@ test("(7) postponed, cancelled or deleted: extras are not busy and not on the ca
   assert.equal(cells.get("EB|2027-01-07"), undefined);
   assert.equal(busyOnRequests([], [{ request_id: "gone", teacher_id: "EB" }]).length, 0);
   assert.match(calendarPage, /from\("requests"\)\.select\([^\n]{0,300}?\.in\("status", ACTIVE_STATUSES\)/);
-  assert.match(panel, /from\("requests"\)\.select\("id, teacher_id, program_name, start_date, end_date"\)\.in\("status", ACTIVE_STATUSES\)/);
+  assert.match(panel, /from\("requests"\)\.select\(BUSY_COLS\)\.in\("status", ACTIVE_STATUSES\)/);
 });
 
 // (8) ----------------------------------------------------------------------------------------------------------------------------------
@@ -261,6 +263,26 @@ test("(10) Confirm when the request update fails: the extra rows written are und
   assert.deepEqual([st.request, [...st.rows]], [{ status: "Submitted", teacher_id: "AA" }, ["mv|EB"]]);
   assert.ok(!st.calls.includes("revertRequest"));                            // nothing to put back on the request
   assert.equal(await saveCrew(memDb().db({}, {}), [], [], false), null);    // one Ishanga, no table: only the request is written
+});
+
+// (10b) --------------------------------------------------------------------------------------------------------------------------------
+test("(10b) someone there for part of a program can take another that starts after their days; the main Ishanga cannot", () => {
+  const mv = req({ id: "mv", teacher_id: "BS", status: "Web updated" });                                        // 6–12 Jan, Mavelikara
+  const wy = req({ id: "wy", city_id: "WY", start_date: "2027-01-12", end_date: "2027-01-18" });                // starts on its last day
+  const sheet = new Map([...ieDays("BS", ["06", "07", "08", "09", "10", "11", "12"]), ...ieDays("EB", ["06", "07", "08"])]);
+  const rows = [{ request_id: "mv", teacher_id: "EB" }, { request_id: "mv", teacher_id: "KV" }];
+  const taken = (r, others, extra, { s = sheet, main = () => false } = {}) => takenOn(busyOnRequests(others, extra), r, runsOf(s), fitFor, (id) => others.find((x) => x.id === id)?.teacher_id ?? null, main).map((x) => x.teacher_id);
+  assert.deepEqual(taken(wy, [mv], rows), ["BS", "KV"]);                            // EB is there on 6–8 Jan only; KV has no plan, so every day
+  assert.deepEqual(taken({ ...wy, start_date: "2027-01-08" }, [mv], rows), ["BS", "EB", "KV"]);   // one shared day is enough
+  // the sheet has EB at the other program from the 12th: still free for it
+  assert.deepEqual(taken(wy, [mv], rows, { s: new Map([...sheet, ...ieDays("EB", ["12"], "Wayanad")]) }), ["BS", "KV"]);
+  // the other way round: EB is now the main one at Wayanad, and the first request can still be saved with EB as an extra, not as its main one
+  const wyEB = { ...wy, teacher_id: "EB", status: "Submitted" };
+  assert.deepEqual(taken(mv, [wyEB], []), []);
+  assert.deepEqual(taken(mv, [wyEB], [], { main: (t) => t === "EB" }), ["EB"]);
+  // Confirm and Reassign say who the main one is
+  assert.match(panel, /clear\(t, release, true, t === main\)/);
+  assert.match(panel, /clear\(t, release, multi, !multi \|\| t === main\)/);
 });
 
 // (11) ---------------------------------------------------------------------------------------------------------------------------------

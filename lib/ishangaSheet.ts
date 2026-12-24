@@ -709,6 +709,17 @@ export function coverOf(teacherId: string, runs: PlanRun[], r: FitReq, reqLabel:
   return { teacher_id: teacherId, days, partial: days.length < all.length };
 }
 
+/** Which of the other requests' Ishangas (busyOnRequests rows) are really taken on this request's days. An Ishanga is on a request for the days their
+ *  plans for it cover, so someone there for 16–18 Feb of a 16–22 Feb program can take another from the 22nd. The main Ishanga of a request, and
+ *  anyone with no plan for it, is on it every day. isMain: whether an Ishanga would be the main one here. */
+export function takenOn<B extends FitReq & { teacher_id: string }>(rows: B[], r: FitReq, runs: PlanRun[], reqLabel: (r: FitReq) => FitLabel | null, mainOf: (requestId: string) => string | null, isMain: (teacherId: string) => boolean): B[] {
+  return rows.filter((b) => {
+    const there = mainOf(b.id) === b.teacher_id ? requestDays(b.start_date, b.end_date) : coverOf(b.teacher_id, runs, b, reqLabel(b)).days;
+    const here = new Set(isMain(b.teacher_id) ? requestDays(r.start_date, r.end_date) : coverOf(b.teacher_id, runs, r, reqLabel(r)).days);
+    return there.some((d) => here.has(d));
+  });
+}
+
 /** Who is there for the whole program. full: the Ishangas with no partial note, in list order. gaps: the request's days nobody covers. */
 export type Coverage = { crew: Cover[]; full: string[]; gaps: string[]; days: string[] };
 export function coverage(ids: string[], runs: PlanRun[], r: FitReq, reqLabel: FitLabel | null): Coverage {
@@ -777,7 +788,8 @@ export type Span = { teacher_id: string; start: string; end: string };
 export function extraSpans<R extends FitReq & { place?: string | null; cities?: { name: string } | null }>(reqs: R[], extras: Map<string, string[]>, runs: PlanRun[], reqLabel: (r: R) => FitLabel | null,
   against?: { sheet: Map<string, { program_text: string; place_text: string }>; labels: SheetLabel[]; places: PlaceMap; cleared?: Set<string> }): Map<string, Span[]> {
   const out = new Map<string, Span[]>();
-  const on = (r: R, id: string, d: string) => (r.teacher_id === id || !!extras.get(r.id)?.includes(id)) && !!r.start_date && r.start_date <= d && d <= (r.end_date ?? r.start_date);
+  const on = (r: R, id: string, d: string) => !!r.start_date && r.start_date <= d && d <= (r.end_date ?? r.start_date)
+    && (r.teacher_id === id || (!!extras.get(r.id)?.includes(id) && coverOf(id, runs, r, reqLabel(r)).days.includes(d)));
   for (const r of reqs) {
     const ids = (extras.get(r.id) ?? []).filter((t) => t !== r.teacher_id);
     if (!ids.length || !r.start_date) continue;

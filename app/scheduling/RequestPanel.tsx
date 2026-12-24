@@ -8,7 +8,7 @@ import { canTemplates, centreHistoryLine, dateLabel, isCentreOnly, baseName, ACT
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { busyOnRequests, crewErrorText, saveCrew, type CrewDb } from "@/lib/requestCrew";
-import { addIshanga, appRuns, confirmWord, coverage, dateRuns, dayRange, mainIshanga, noFullCover, partialNote, pickGroup, plannedFor, preselectCrew, sheetRuns, sheetState, type PlaceMap } from "@/lib/ishangaSheet";
+import { addIshanga, appRuns, confirmWord, coverage, dateRuns, dayRange, mainIshanga, noFullCover, partialNote, pickGroup, plannedFor, preselectCrew, sheetRuns, takenOn, sheetState, type PlaceMap } from "@/lib/ishangaSheet";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import ChangeRow, { LINK_BTN } from "./ChangeRow";
@@ -29,7 +29,7 @@ type Hist = { id: number; at: string; by_email: string | null; by_name?: string 
 type Teacher = { id: string; name: string; capabilities: string[]; tags: string[]; full_time?: boolean | null };
 type SheetRow = { teacher_id: string; entry_date: string; program_text: string; place_text: string };
 type Venue = { id: string; name: string };
-type Busy = { id?: string; teacher_id: string | null; program_name: string; start_date: string | null; end_date: string | null };
+type Busy = { id?: string; teacher_id: string | null; program_name: string; start_date: string | null; end_date: string | null; language?: string | null; city_id?: string | null; cities?: { name: string } | null };
 type Plan = { teacher_id: string; start_date: string; end_date: string | null; place?: string | null; label_id?: string | null };
 type PlanLabel = { id: string; label: string; program_name: string | null; days?: number | null; language?: string | null; kind?: string | null };
 
@@ -96,6 +96,30 @@ function Seg({ opts, value, onPick, disabled }: { opts: [string, string][]; valu
       ))}
     </span>
   );
+}
+
+const BUSY_COLS = "id, teacher_id, program_name, start_date, end_date, language, city_id, cities(name)";
+/** The Ishangas on these other requests (main ones, and rows of extra ones) who are taken on this request's days (lib/ishangaSheet takenOn): an extra
+ *  Ishanga only on the days they cover. When the plans or the sheet cannot be read, everyone on an overlapping request counts as taken. */
+async function reallyTaken(r: RequestRow, others: Busy[], extraRows: { request_id: string; teacher_id: string }[] | null, isMain: (teacherId: string) => boolean) {
+  const rows = busyOnRequests(others.map((x) => ({ ...x, id: x.id ?? "" })), extraRows);
+  if (!rows.length || !extraRows || !r.start_date) return rows;
+  const ids = Array.from(new Set(rows.map((x) => x.teacher_id))), rEnd = r.end_date ?? r.start_date;
+  const from = rows.reduce((m, x) => (x.start_date && x.start_date < m ? x.start_date : m), r.start_date);
+  const to = rows.reduce((m, x) => { const e = x.end_date ?? x.start_date; return e && e > m ? e : m; }, rEnd);
+  const [pl, sh, lb, pm] = await Promise.all([
+    supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").in("teacher_id", ids).lte("start_date", to).or(`end_date.gte.${from},and(end_date.is.null,start_date.gte.${from})`),
+    supabase.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").in("teacher_id", ids).gte("entry_date", from).lte("entry_date", to),
+    supabase.from("plan_labels").select("id, label, program_name, days, language, kind"),
+    supabase.from("ishanga_calendar_place_map").select("place_key, kind, city_id"),
+  ]);
+  if (pl.error || sh.error || lb.error || pm.error) return rows;
+  const labels = ((lb.data ?? []) as PlanLabel[]).map((l) => ({ id: l.id, name: l.label, program: l.program_name ?? "", progDays: l.days ?? 0, language: l.language ?? "", kind: l.kind ?? "c" }));
+  const places = Object.fromEntries(((pm.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }])) as PlaceMap;
+  const cityOf = new Map([...others, r].map((x) => [(x.cities?.name ?? "").trim().toLowerCase(), x.city_id ?? null]));
+  const runs = [...appRuns((pl.data ?? []) as Plan[], labels, (p) => cityOf.get(p.toLowerCase()) ?? null), ...sheetRuns((sh.data ?? []) as SheetRow[], labels, places)];
+  const mainOf = new Map(others.map((x) => [x.id ?? "", x.teacher_id]));
+  return takenOn(rows.map((x) => ({ ...x, language: x.language ?? null })), { id: r.id, program_name: r.program_name, start_date: r.start_date, end_date: rEnd, language: r.language, city_id: r.city_id, teacher_id: r.teacher_id }, runs, (x) => labelForRequest(x, labels), (id) => mainOf.get(id) ?? null, isMain);
 }
 
 export default function RequestPanel({ r, onChanged, creative = false, extra }: { r: RequestRow; onChanged: () => void; creative?: boolean; extra?: React.ReactNode }) {
@@ -238,7 +262,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         if (x.error) throw new Error(x.error.message);
         return (x.data ?? []) as PlanLabel[];
       }).catch(() => null) : Promise.resolve(null),
-      datesKnown ? supabase.from("requests").select("id, teacher_id, program_name, start_date, end_date").in("status", ACTIVE_STATUSES).neq("id", id).lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
+      datesKnown ? supabase.from("requests").select(BUSY_COLS).in("status", ACTIVE_STATUSES).neq("id", id).lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
       datesKnown ? supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
       datesKnown ? supabase.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", r.start_date!).lte("entry_date", end!) : Promise.resolve(null),
       datesKnown ? cached("ish-cal-map", async () => {
@@ -250,9 +274,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       staff ? supabase.from("request_ishangas").select("teacher_id, added_at").eq("request_id", id).order("added_at").then((x) => (x.error ? null : ((x.data ?? []) as { teacher_id: string }[]).map((y) => y.teacher_id)), () => null) : Promise.resolve(null),
     ]);
     // The extra Ishangas on those other requests are taken too (never "Free on these dates"). Unreadable: main Ishangas only, as before.
-    const others = ((rq?.data ?? []) as Busy[]).filter((x) => (x.end_date ?? x.start_date ?? "") >= (r.start_date ?? ""));
+    const others = ((rq?.data ?? []) as unknown as Busy[]).filter((x) => (x.end_date ?? x.start_date ?? "") >= (r.start_date ?? ""));
     const oIds = others.map((x) => x.id!).filter(Boolean);
     const oRows = ex !== null && oIds.length ? await supabase.from("request_ishangas").select("request_id, teacher_id").in("request_id", oIds).then((x) => (x.error ? null : (x.data ?? []) as { request_id: string; teacher_id: string }[]), () => null) : null;
+    const taken = datesKnown ? await reallyTaken(r, others, oRows, () => false) : [];
     const ps = { data: setup?.find((x) => x.name === r.program_name) ?? null };
     setHasPriv(!!setup?.some((x) => x.name === `${baseName(r.program_name)} (Private institution)`));
     setHist((h.data ?? []) as Hist[]);
@@ -272,7 +297,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       setTeachers(teachersList ?? []);
       if (datesKnown && rq && pl) {
         setPlanLabels(labels ?? []);
-        setBusyReq(busyOnRequests(others.map((x) => ({ ...x, id: x.id ?? "" })), oRows));
+        setBusyReq(taken);
         setPlans(((pl.data ?? []) as Plan[]).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!));
         // Before the sheet sync exists (or when it cannot be read) the picker works as before.
         setSheetRows(sh && !sh.error ? ((sh.data ?? []) as SheetRow[]) : []);
@@ -495,11 +520,11 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   };
 
   /** Blocked if already confirmed elsewhere on those dates; asks first if only planned elsewhere. Returns true when it is clear to assign. */
-  const clear = async (teacherId: string, release: boolean, keepOwn = false) => {
+  const clear = async (teacherId: string, release: boolean, keepOwn = false, isMain = true) => {
     if (!teacherId || !r.start_date) return true;
     const e = end!;
     const [rq, pl, lb] = await Promise.all([
-      supabase.from("requests").select("id, program_name, start_date, end_date").eq("teacher_id", teacherId).in("status", ACTIVE_STATUSES).neq("id", id).lte("start_date", e),
+      supabase.from("requests").select(BUSY_COLS).eq("teacher_id", teacherId).in("status", ACTIVE_STATUSES).neq("id", id).lte("start_date", e),
       supabase.from("teacher_plans").select("id, label_id, start_date, end_date, place").eq("teacher_id", teacherId).lte("start_date", e),
       cached("plan-labels-basic", async () => {
         const x = await supabase.from("plan_labels").select("id, label, program_name, days, language");
@@ -509,9 +534,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     ]);
     // Also taken as an extra Ishanga on another active request (request_ishangas). Unreadable: main Ishangas only, as before.
     const xr = await supabase.from("request_ishangas").select("request_id").eq("teacher_id", teacherId).neq("request_id", id).then((x) => (x.error ? [] : ((x.data ?? []) as { request_id: string }[]).map((y) => y.request_id)), () => [] as string[]);
-    const xq = xr.length ? await supabase.from("requests").select("id, program_name, start_date, end_date").in("id", xr).in("status", ACTIVE_STATUSES).lte("start_date", e) : null;
-    type Clash = { program_name: string; start_date: string; end_date: string | null };
-    const clash = [...((rq.data ?? []) as Clash[]), ...((xq?.data ?? []) as Clash[])].filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
+    const xq = xr.length ? await supabase.from("requests").select(BUSY_COLS).in("id", xr).in("status", ACTIVE_STATUSES).lte("start_date", e) : null;
+    // On the days they are really there, on both requests: here every day when they would be the main Ishanga.
+    const near = [...((rq.data ?? []) as unknown as Busy[]), ...((xq?.data ?? []) as unknown as Busy[])].filter((x) => (x.end_date ?? x.start_date ?? "") >= r.start_date!);
+    const clash = (await reallyTaken(r, near, xr.map((x) => ({ request_id: x, teacher_id: teacherId })), () => isMain)).filter((x) => x.teacher_id === teacherId);
     if (clash.length) { setError(`Already confirmed on ${clash[0].program_name} (${clash[0].start_date}). Change the person on that request first.`); return false; }
     const labs = new Map((lb.data ?? []).map((l) => [l.id as string, l as { label: string; program_name: string | null; days?: number | null; language?: string | null }]));
     const over = (pl.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
@@ -548,7 +574,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       return;
     }
     const main = cov ? mainIshanga(cov) : "", others = crew.filter((t) => t !== main);
-    for (const t of crew) if (!(await clear(t, release, true))) { setBusy(false); return; }
+    for (const t of crew) if (!(await clear(t, release, true, t === main))) { setBusy(false); return; }
     // The main Ishanga and the extra ones in one save; any failure puts both back as they were.
     const patch = { teacher_id: main || null, updated_at: new Date().toISOString() };
     const xe = await saveCrew(crewDb(patch, { teacher_id: r.teacher_id ?? null }), others, extras, true);
@@ -630,7 +656,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     // Several Ishangas: the main one is the first who is there for the whole program, else the first; the others go in request_ishangas.
     const multi = extras !== null;
     const main = multi && cov ? mainIshanga(cov) : pick, others = multi ? crew.filter((t) => t !== main) : [];
-    for (const t of multi ? crew : [pick]) if (!(await clear(t, release, multi))) { setBusy(false); return; }
+    for (const t of multi ? crew : [pick]) if (!(await clear(t, release, multi, !multi || t === main))) { setBusy(false); return; }
     const patch = { teacher_id: main || null, status: toWeb || direct ? "Awaiting Web Update" : "Web updated", details: { ...d, schedBy: by, ...(canSayVol ? { schedVol: volAssigned } : {}), ...(setupPub ? { webOff: !pubOn } : { webOn: pubOn }) }, updated_at: new Date().toISOString() };
     const overrides = overrideNotes.length ? `. Scheduler choices: ${overrideNotes.join(" ")}` : "";
     // One save: the request and its extra Ishangas together. Any part failing puts back what this save did (the request's status, Ishanga
