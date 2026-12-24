@@ -492,8 +492,9 @@ export function calendarCells<P extends CalPlan, R extends CalReq, L extends Cal
   return map;
 }
 
-/** Every Ishanga-day with an app item compared with the synced sheet (the calendar's ≠ marks). Nothing before the first sync. */
-export function calendarMarks<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: { cells: Map<string, CalEntry<P, R>>; labels: L[]; reqLabel: (r: R) => L | null; synced: boolean; syncDay: string; coveredTo: string; sheet: Map<string, { program_text: string; place_text: string }>; cityIds: Map<string, string>; places: PlaceMap }): Map<string, DayMark> {
+/** Every Ishanga-day with an app item compared with the synced sheet (the calendar's ≠ marks). Nothing before the first sync.
+ *  cleared (clearedDays): days a sync took away from a request, marked when blank even after the sheet's last filled day. */
+export function calendarMarks<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: { cells: Map<string, CalEntry<P, R>>; labels: L[]; reqLabel: (r: R) => L | null; synced: boolean; syncDay: string; coveredTo: string; sheet: Map<string, { program_text: string; place_text: string }>; cityIds: Map<string, string>; places: PlaceMap; cleared?: Set<string> }): Map<string, DayMark> {
   const m = new Map<string, DayMark>();
   if (!o.synced) return m;
   const byId = new Map(o.labels.map((l) => [l.id, l]));
@@ -501,7 +502,7 @@ export function calendarMarks<P extends CalPlan, R extends CalReq, L extends Cal
     const d = k.slice(k.indexOf("|") + 1);
     const expected = x.plan ? (x.plan.label_id ? byId.get(x.plan.label_id)?.name ?? null : null) : x.req ? o.reqLabel(x.req)?.name ?? null : null;
     const city = x.req ? x.req.city_id ?? null : x.plan?.place ? o.cityIds.get(x.plan.place.trim().toLowerCase()) ?? null : null;
-    const mk = compareDay({ sheet: o.sheet.get(k), covered: d >= o.syncDay && !!o.coveredTo && d <= o.coveredTo, expectedLabel: expected, appCityId: city, labels: o.labels, places: o.places, appPlaces: x.req ? [x.req.cities?.name, x.req.place] : [x.plan?.place] });
+    const mk = compareDay({ sheet: o.sheet.get(k), covered: (d >= o.syncDay && !!o.coveredTo && d <= o.coveredTo) || (!!x.req && !!o.cleared?.has(`${x.req.id}|${k}`)), expectedLabel: expected, appCityId: city, labels: o.labels, places: o.places, appPlaces: x.req ? [x.req.cities?.name, x.req.place] : [x.plan?.place] });
     if (mk) m.set(k, mk);
   });
   return m;
@@ -748,14 +749,33 @@ export function preselectCrew(planned: { teacher_id: string }[], ok: (teacherId:
   return planned.reduce<string[]>((a, x) => (ok(x.teacher_id) ? addIshanga(a, x.teacher_id) : a), []);
 }
 
+/** The changed days on which the earlier sheet entry stood for this request (saved with the sync's notice as changes.days). */
+export function plannedBefore<L extends FitLabel>(changes: Pick<Change, "teacher_id" | "entry_date" | "was">[], r: FitReq, reqLabel: FitLabel | null, labels: L[], places: PlaceMap): string[] {
+  return changes.filter((x) => x.was && sheetRuns([{ teacher_id: x.teacher_id, entry_date: x.entry_date, program_text: x.was.program, place_text: x.was.place }], labels, places).some((run) => runFitsRequest(run, r, reqLabel))).map((x) => x.entry_date);
+}
+
+/** The days a sync took away from an Ishanga on a request, "<request_id>|<teacher_id>|<date>", from the sync's notices ("Ishanga calendar changed").
+ *  Blank in the sheet, such a day shows ≠; a day that was never planned stays unmarked. For an extra Ishanga only notices since they were added count. */
+export type SyncNotice = { request_id: string; at: string; changes: { teacher_id?: string; days?: string[] } | null };
+export function clearedDays(notices: SyncNotice[] | null | undefined, extraRows: { request_id: string; teacher_id: string; added_at?: string | null }[] | null | undefined): Set<string> {
+  const added = new Map((extraRows ?? []).map((x) => [`${x.request_id}|${x.teacher_id}`, x.added_at ?? ""]));
+  const out = new Set<string>();
+  for (const n of notices ?? []) {
+    const t = n.changes?.teacher_id, since = added.get(`${n.request_id}|${t}`);
+    if (!t || !Array.isArray(n.changes?.days) || (since && Date.parse(n.at) < Date.parse(since))) continue;
+    for (const d of n.changes.days) out.add(`${n.request_id}|${t}|${d}`);
+  }
+  return out;
+}
+
 /** For the calendar: each extra Ishanga on a request over the days they cover (consecutive runs), so their chip shows the request and they count as busy.
  *  With sheet given, also the request's days on which the synced sheet has them on something else (compareDay: another program or centre), so a sheet
- *  that changes after they were assigned shows ≠ on the calendar, as for the main Ishanga. A blank day is not added: they may be there for part of
- *  the program only. Nor is a day with another app plan or another request of theirs, which keeps its own chip.
+ *  that changes after they were assigned shows ≠ on the calendar, as for the main Ishanga. A blank day is added only when a sync took it away
+ *  (cleared: clearedDays), else they may be there for part of the program only. Nor is a day with another app plan or another request of theirs, which keeps its own chip.
  *  The main Ishanga keeps the request's own dates, as before. Keyed by request id. */
 export type Span = { teacher_id: string; start: string; end: string };
 export function extraSpans<R extends FitReq & { place?: string | null; cities?: { name: string } | null }>(reqs: R[], extras: Map<string, string[]>, runs: PlanRun[], reqLabel: (r: R) => FitLabel | null,
-  against?: { sheet: Map<string, { program_text: string; place_text: string }>; labels: SheetLabel[]; places: PlaceMap }): Map<string, Span[]> {
+  against?: { sheet: Map<string, { program_text: string; place_text: string }>; labels: SheetLabel[]; places: PlaceMap; cleared?: Set<string> }): Map<string, Span[]> {
   const out = new Map<string, Span[]>();
   const on = (r: R, id: string, d: string) => (r.teacher_id === id || !!extras.get(r.id)?.includes(id)) && !!r.start_date && r.start_date <= d && d <= (r.end_date ?? r.start_date);
   for (const r of reqs) {
@@ -765,7 +785,7 @@ export function extraSpans<R extends FitReq & { place?: string | null; cities?: 
     for (const id of ids) {
       const cover = new Set(coverOf(id, runs, r, lab).days);
       const elsewhere = (d: string) => !!against
-        && compareDay({ sheet: against.sheet.get(`${id}|${d}`), covered: false, expectedLabel: lab?.name ?? null, appCityId: r.city_id ?? null, labels: against.labels, places: against.places, appPlaces: [r.cities?.name, r.place] })?.kind === "differs"
+        && !!compareDay({ sheet: against.sheet.get(`${id}|${d}`), covered: !!against.cleared?.has(`${r.id}|${id}|${d}`), expectedLabel: lab?.name ?? null, appCityId: r.city_id ?? null, labels: against.labels, places: against.places, appPlaces: [r.cities?.name, r.place] })
         && !runs.some((x) => x.src === "app" && x.teacher_id === id && x.start <= d && d <= x.end)
         && !reqs.some((x) => x.id !== r.id && on(x, id, d));
       for (const d of requestDays(r.start_date, r.end_date)) {

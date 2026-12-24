@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
-import { CAL_DAYS, CHIP_INK, canSyncRoles, chipCols, dragColumns, dragRelease, dragSpan, dragStarts, edgeScroll, syncStatus, calendarCells, calendarMarks, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, CHIP_INK, canSyncRoles, chipCols, dragColumns, dragRelease, dragSpan, dragStarts, edgeScroll, syncStatus, calendarCells, calendarMarks, clearedDays, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type SyncNotice, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useRouter } from "next/navigation";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
@@ -102,6 +102,7 @@ export default function IshangaScheduling() {
   // ?at=<date>: back from Sync now, scroll the grid to the day that was at the top (no highlight, no "from the request" bar).
   const [atDay, setAtDay] = useState<string | null>(null);
   const [lastSync, setLastSync] = useState<{ at: string; by_name: string; age: number } | null>(null);   // age: whole days since the sync, worked out when loaded
+  const [cleared, setCleared] = useState<Set<string>>(new Set());   // days a sync took away from a request
   const [coveredTo, setCoveredTo] = useState("");      // the last date with any sheet entry in view: blanks after it are not "missing"
   const [cityIds, setCityIds] = useState<Map<string, string>>(new Map());
   // Extra Ishangas on requests (SQL 174). Null when the table cannot be read: then each request has only its main Ishanga, as before.
@@ -189,7 +190,7 @@ export default function IshangaScheduling() {
 
   const load = useCallback(async () => {
     invalidate("teachers-", "plan-labels");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
-    const [t, l, p, r, c, g, se, sl, sp, ri] = await Promise.all([
+    const [t, l, p, r, c, g, se, sl, sp, ri, nt] = await Promise.all([
       supabase.from("teachers").select("id, name, capabilities, full_time, tags").eq("active", true).order("name"),
       supabase.from("plan_labels").select("id, label, colour, kind, default_days, program_name, days, language").order("label"),
       supabase.from("teacher_plans").select("id, teacher_id, label_id, start_date, end_date, place, status").lte("start_date", last),
@@ -200,9 +201,12 @@ export default function IshangaScheduling() {
       supabase.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", today).lte("entry_date", last).order("entry_date").limit(5000),
       supabase.from("ishanga_calendar_sync_log").select("at, by_name").eq("kind", "sync").order("at", { ascending: false }).limit(1),
       supabase.from("ishanga_calendar_place_map").select("place_key, kind, city_id"),
-      supabase.from("request_ishangas").select("request_id, teacher_id").limit(10000),
+      supabase.from("request_ishangas").select("request_id, teacher_id, added_at").limit(10000),
+      // The days earlier syncs took away from a request (clearedDays); unreadable means none.
+      supabase.from("request_history").select("request_id, at, changes").eq("action", "Ishanga calendar changed").not("changes->days", "is", null).order("at", { ascending: false }).limit(1000),
     ]);
     setIshRows(ri.error ? null : ((ri.data ?? []) as { request_id: string; teacher_id: string }[]));
+    setCleared(clearedDays(nt.error ? null : (nt.data as SyncNotice[] | null), ri.error ? null : ri.data));
     const e = t.error ?? l.error ?? p.error ?? r.error ?? c.error ?? g.error;
     setErr(e ? e.message : null);
     setTeachers(((t.data ?? []) as Teacher[]).filter(onCalendar));
@@ -234,15 +238,15 @@ export default function IshangaScheduling() {
 
 
   const synced = !!lastSync;
-  // Extra Ishangas on a request: each is assigned on the days their plan for it covers (all its days with no such plan), and on days the sheet has them on something else (≠). The main one as before.
+  // Extra Ishangas on a request: each is assigned on the days their plan for it covers (all its days with no such plan), and on days the sheet has them on something else or no longer has them (≠). The main one as before.
   const extras = useMemo(() => extrasByRequest(ishRows, new Map(reqs.map((r) => [r.id, r.teacher_id]))), [ishRows, reqs]);
-  const spans = useMemo(() => (extras.size ? extraSpans(reqs, extras, planRuns({ plans, sheet: synced ? sheet : new Map(), labels, places: placeMap, cityIds }), (r: Req) => labelForRequest(r, labels), { sheet: synced ? sheet : new Map(), labels, places: placeMap }) : new Map()), [extras, reqs, plans, synced, sheet, labels, placeMap, cityIds]);
+  const spans = useMemo(() => (extras.size ? extraSpans(reqs, extras, planRuns({ plans, sheet: synced ? sheet : new Map(), labels, places: placeMap, cityIds }), (r: Req) => labelForRequest(r, labels), { sheet: synced ? sheet : new Map(), labels, places: placeMap, cleared }) : new Map()), [cleared, extras, reqs, plans, synced, sheet, labels, placeMap, cityIds]);
   // one entry per Ishanga per day: assigned requests (Confirmed) replace the plan they fulfil (shared with the dashboard's count)
   const cells = useMemo(() => calendarCells({ plans, reqs, labels, reqLabel: (r: Req) => labelForRequest(r, labels), today, last, inApp: (p) => inApp.has(p), spans }), [plans, reqs, labels, today, last, inApp, spans]);
 
   // Every Ishanga-day with an app plan or an assigned request, compared with the sheet (the sheet is the source of truth).
   const syncDay = lastSync ? iso(new Date(lastSync.at)) : "";
-  const marks = useMemo(() => calendarMarks({ cells, labels, reqLabel: (r: Req) => labelForRequest(r, labels), synced, syncDay, coveredTo, sheet, cityIds, places: placeMap }), [synced, syncDay, cells, labels, cityIds, sheet, coveredTo, placeMap]);
+  const marks = useMemo(() => calendarMarks({ cells, labels, reqLabel: (r: Req) => labelForRequest(r, labels), synced, syncDay, coveredTo, sheet, cityIds, places: placeMap, cleared }), [cleared, synced, syncDay, cells, labels, cityIds, sheet, coveredTo, placeMap]);
   // Each sheet entry as a chip: its plan label's name and colour (raw text in neutral grey when none matches), the centre's own name when mapped.
   const sheetChips = useMemo(() => {
     const m = new Map<string, SheetChip>();

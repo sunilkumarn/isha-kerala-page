@@ -4,7 +4,7 @@ import { readTab, sheetClientEmail } from "@/lib/googleSheets";
 import { SHEET_ERROR, caller, canSync, todayIst } from "@/lib/ishangaServer";
 import { ACTIVE_STATUSES, labelForRequest, onCalendar } from "@/lib/scheduling";
 import {
-  centreRemark, changeWords, compareDay, dateRuns, diffEntries, entryWords, fingerprint, fingerprintChanges, historyChanges, historyMissing, historySummary, matchSheetLabel, NEUTRAL_CHIP, parseEntries, placeKey, placeText, readColumns,
+  centreRemark, changeWords, compareDay, dateRuns, diffEntries, entryWords, fingerprint, fingerprintChanges, historyChanges, historyMissing, historySummary, matchSheetLabel, NEUTRAL_CHIP, parseEntries, placeKey, placeText, plannedBefore, readColumns,
   type CityName, type Layout, type PlaceKind, type PlaceMap, type SheetEntry, type ShowCtx,
 } from "@/lib/ishangaSheet";
 
@@ -82,7 +82,7 @@ export async function POST(req: Request) {
   // 4) Requests already assigned to these Ishangas on the changed dates (programs the app schedules itself are left out).
   //    A request is notified only when the new sheet entry no longer fits it, by the same rule the calendar marks days with:
   //    the label differs, the place is another centre or not a centre, or the entry became blank.
-  const notes: { request_id: string; title: string; teacher: string; teacher_id: string; program: string; centre: string; start: string; end: string; lines: string[] }[] = [];
+  const notes: { request_id: string; title: string; teacher: string; teacher_id: string; program: string; centre: string; start: string; end: string; lines: string[]; days: string[] }[] = [];
   if (diff.changes.length) {
     const changedIds = Array.from(new Set(diff.changes.map((x) => x.teacher_id)));
     const last = diff.changes[diff.changes.length - 1].entry_date;
@@ -122,7 +122,8 @@ export async function POST(req: Request) {
       // A different-centre remark only for a real centre other than the request's; nothing for places that are not a centre.
       const groups = new Map<string, string[]>();
       for (const x of mine) { const k = changeWords(x, ctx) + centreRemark(x.now, r.city_id, ctx); groups.set(k, [...(groups.get(k) ?? []), x.entry_date]); }
-      notes.push({ request_id: r.id, title: `${base(r.program_name)} · ${centre}`, teacher: who, teacher_id: tid, program: base(r.program_name), centre: at, start: r.start_date, end, lines: Array.from(groups, ([k, d]) => `${who}: ${k} on ${dateRuns(d)} (request at ${at}, ${base(r.program_name)})`) });
+      notes.push({ request_id: r.id, title: `${base(r.program_name)} · ${centre}`, teacher: who, teacher_id: tid, program: base(r.program_name), centre: at, start: r.start_date, end, lines: Array.from(groups, ([k, d]) => `${who}: ${k} on ${dateRuns(d)} (request at ${at}, ${base(r.program_name)})`),
+        days: plannedBefore(mine, r, labelForRequest(r, labels), labels, placeObj) });   // the days they were planned for this request until now: the calendar marks them ≠ when blank
     }
   }
 
@@ -172,7 +173,7 @@ export async function POST(req: Request) {
   }
   let warn: string | null = null;
   if (notes.length) {
-    const h = await db.from("request_history").insert(notes.map((n) => ({ request_id: n.request_id, by_email: c.email, by_name: c.name, action: "Ishanga calendar changed", changes: { teacher: n.teacher, lines: n.lines } })));
+    const h = await db.from("request_history").insert(notes.map((n) => ({ request_id: n.request_id, by_email: c.email, by_name: c.name, action: "Ishanga calendar changed", changes: { teacher: n.teacher, teacher_id: n.teacher_id, lines: n.lines, days: n.days } })));
     if (h.error) warn = `The calendar was synced, but the notifications could not be added: ${h.error.message}`;
   }
   const log = await db.from("ishanga_calendar_sync_log").insert({ by_name: c.name, kind: "sync", changed_days: changedDays, skipped_rows: skipped, note: `${diff.changes.length} change${diff.changes.length === 1 ? "" : "s"}, ${notes.length} request${notes.length === 1 ? "" : "s"} notified` });

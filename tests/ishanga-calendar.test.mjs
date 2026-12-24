@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
-  calendarCells, calendarMarks, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, chipCols, CHIP_COLS, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, historyRange, historyRow, clockTime, HISTORY_CAP, canSyncRoles, safeBack, CALENDAR_PATH, syncStatus, SYNC_STALE_DAYS, takeRunFlag, runGuard, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
+  calendarCells, calendarMarks, clearedDays, plannedBefore, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, chipCols, CHIP_COLS, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, historyRange, historyRow, clockTime, HISTORY_CAP, canSyncRoles, safeBack, CALENDAR_PATH, syncStatus, SYNC_STALE_DAYS, takeRunFlag, runGuard, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
 import { labelForRequest, onCalendar } from "../lib/scheduling.ts";
 
@@ -733,6 +733,30 @@ test("several Ishangas: an extra Ishanga's day shows ≠ when the sheet now has 
   assert.equal(at({ "10": ["Training", "IYC"] }, [req], [plan("9", "EB", "tr", "2027-01-10", "2027-01-10")])("10")[0], "p9");
   const other = { ...mvReq({ id: "wy", city_id: "WY", teacher_id: "EB", start_date: "2027-01-10", end_date: "2027-01-11" }), cities: { name: "Wayanad" } };
   assert.equal(at({ "10": ["Training", "IYC"] }, [req, other])("10")[0], "rwy");
+});
+
+test("a planned day taken out of the sheet shows ≠ for main and extra Ishangas; a day that was never planned does not", () => {
+  const req = { ...mvReq({ teacher_id: "BS" }), cities: { name: "Mavelikara" } };
+  const ie = { program: "IEP/Mal 7days", place: "Mavelikara" };
+  const ch = (d, was) => ({ teacher_id: "EB", entry_date: `2027-01-${d}`, was });
+  // what the sync saves: only the days that stood for this request before
+  assert.deepEqual(plannedBefore([ch("07", ie), ch("08", { program: "Training", place: "IYC" }), ch("09", null), ch("10", { ...ie, place: "Wayanad" })], req, fitFor(req), ML, MV), ["2027-01-07"]);
+  const rows = [{ request_id: "mv", teacher_id: "EB", added_at: "2026-12-20T10:00:00+00:00" }];
+  const note = (at, teacher_id, ...days) => ({ request_id: "mv", at, changes: { teacher_id, days: days.map((d) => `2027-01-${d}`) } });
+  assert.deepEqual([...clearedDays([note("2026-12-21T10:00:00Z", "EB", "08"), note("2026-12-19T10:00:00Z", "EB", "07"), { request_id: "mv", at: "2026-12-21T10:00:00Z", changes: { teacher: "Old", lines: [] } }], rows)], ["mv|EB|2027-01-08"]);   // before they were added, and older notices: nothing
+  const see = (sheet, cleared) => {
+    const runs = planRuns({ plans: [], sheet, labels: ML, places: MV, cityIds: new Map() });
+    const cells = calendarCells({ plans: [], reqs: [req], labels: ML, reqLabel: fitFor, today: "2027-01-01", last: "2027-03-01", spans: extraSpans([req], new Map([["mv", ["EB"]]]), runs, fitFor, { sheet, labels: ML, places: MV, cleared }) });
+    const marks = calendarMarks({ cells, labels: ML, reqLabel: fitFor, synced: true, syncDay: "2027-01-01", coveredTo: "2027-01-11", sheet, cityIds: new Map(), places: MV, cleared });
+    return (k) => [cells.get(k)?.key ?? null, marks.get(k)?.kind ?? null];
+  };
+  const sheet = crewSheet(); sheet.delete("EB|2027-01-08"); sheet.delete("BS|2027-01-12");
+  const cleared = clearedDays([note("2026-12-21T10:00:00Z", "EB", "08"), note("2026-12-21T10:00:00Z", "BS", "12")], rows);
+  const at = see(sheet, cleared);
+  assert.deepEqual(at("EB|2027-01-08"), ["rmv", "missing"]);
+  assert.deepEqual(at("EB|2027-01-09"), [null, null]);              // never planned
+  assert.deepEqual(at("BS|2027-01-12"), ["rmv", "missing"]);        // after the sheet's last filled day, but it was taken away
+  assert.deepEqual(see(crewSheet(), cleared)("EB|2027-01-08"), ["rmv", null]);   // put back in the sheet: no mark
 });
 
 // ---------- Planning in the app from a sheet card ----------
