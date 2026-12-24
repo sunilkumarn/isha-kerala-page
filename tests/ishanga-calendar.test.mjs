@@ -708,6 +708,31 @@ test("several Ishangas: an extra Ishanga shows ● on the days they cover and is
   assert.equal(planned({ plans: p, reqs: [rq("r1", "A", "Inner Engineering", "2027-01-06", "2027-01-12")] }).length, 0);
 });
 
+test("several Ishangas: an extra Ishanga's day shows ≠ when the sheet now has something else; blank days stay unmarked", () => {
+  const req = { ...mvReq({ teacher_id: "BS" }), cities: { name: "Mavelikara" } }, extras = new Map([["mv", ["EB"]]]);
+  const at = (o = {}, reqs = [req], plans = [], ex = extras) => {
+    const sheet = crewSheet();   // EB: this program on 6–8 Jan
+    for (const [d, e] of Object.entries(o)) if (e) sheet.set(`EB|2027-01-${d}`, { program_text: e[0], place_text: e[1] }); else sheet.delete(`EB|2027-01-${d}`);
+    const runs = planRuns({ plans, sheet, labels: ML, places: MV, cityIds: new Map() });
+    const cells = calendarCells({ plans, reqs, labels: ML, reqLabel: fitFor, today: "2027-01-01", last: "2027-03-01", spans: extraSpans(reqs, ex, runs, fitFor, { sheet, labels: ML, places: MV }) });
+    const marks = calendarMarks({ cells, labels: ML, reqLabel: fitFor, synced: true, syncDay: "2027-01-01", coveredTo: "2027-01-12", sheet, cityIds: new Map(), places: MV });
+    return (d) => [cells.get(`EB|2027-01-${d}`)?.key ?? null, marks.get(`EB|2027-01-${d}`)?.kind ?? null];
+  };
+  const asPlanned = at();
+  assert.deepEqual(["06", "08", "09", "12"].map(asPlanned), [["rmv", null], ["rmv", null], [null, null], [null, null]]);   // part-time cover: nothing marked
+  // the middle day, then the last planned day, moved to another program
+  assert.deepEqual(["06", "07", "08"].map(at({ "07": ["Training", "IYC"] })), [["rmv", null], ["rmv", "differs"], ["rmv", null]]);
+  assert.deepEqual(["07", "08"].map(at({ "08": ["Training", "IYC"] })), [["rmv", null], ["rmv", "differs"]]);
+  assert.deepEqual(at({ "07": ["IEP/Mal 7days", "Wayanad"] })("07"), ["rmv", "differs"]);     // the same program at another centre
+  assert.deepEqual(at({ "07": ["IEP/Mal 7days", "Somewhere"] })("07"), [null, null]);         // a place not matched yet is not a difference
+  assert.deepEqual(at({ "07": null })("07"), [null, null]);                                   // blank: there for part of the dates
+  assert.deepEqual(at({ "13": ["Training", "IYC"] })("13"), [null, null]);                    // after the program
+  // a day with another app plan, or another request of theirs, keeps its own chip
+  assert.equal(at({ "10": ["Training", "IYC"] }, [req], [plan("9", "EB", "tr", "2027-01-10", "2027-01-10")])("10")[0], "p9");
+  const other = { ...mvReq({ id: "wy", city_id: "WY", teacher_id: "EB", start_date: "2027-01-10", end_date: "2027-01-11" }), cities: { name: "Wayanad" } };
+  assert.equal(at({ "10": ["Training", "IYC"] }, [req, other])("10")[0], "rwy");
+});
+
 // ---------- Planning in the app from a sheet card ----------
 const PFL = [...ML, { id: "tr", name: "Training", colour: "#FFE59A", kind: "r", program: "", progDays: 0, language: "" }];
 const PFP = { ...MV, iyc: { kind: "other", city_id: null } };

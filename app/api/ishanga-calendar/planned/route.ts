@@ -71,7 +71,7 @@ export async function GET(req: Request) {
   const reqLabel = (x: CalReq) => labelForRequest(x, labels);
   const extras = extrasByRequest(ri.error ? null : ((ri.data ?? []) as { request_id: string; teacher_id: string }[]), new Map(reqs.map((x) => [x.id, x.teacher_id])));
   const runs = planRuns({ plans, sheet: lastSync ? sheet : new Map(), labels, places, cityIds });
-  const spans = extras.size ? extraSpans(reqs, extras, runs, reqLabel) : undefined;
+  const spans = extras.size ? extraSpans(reqs, extras, runs, reqLabel, { sheet, labels, places }) : undefined;
   const cells = calendarCells({ plans, reqs, labels, reqLabel, today, last, inApp: (x) => inApp.has(x), spans });
   const marks = calendarMarks({ cells, labels, reqLabel, synced: !!lastSync, syncDay, coveredTo, sheet, cityIds, places });
   const sheetChips = new Map<string, SheetChip>();

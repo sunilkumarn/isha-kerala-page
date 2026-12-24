@@ -234,9 +234,9 @@ export default function IshangaScheduling() {
 
 
   const synced = !!lastSync;
-  // Extra Ishangas on a request: each is assigned on the days their plan for it covers (all its days with no such plan). The main one as before.
+  // Extra Ishangas on a request: each is assigned on the days their plan for it covers (all its days with no such plan), and on days the sheet has them on something else (≠). The main one as before.
   const extras = useMemo(() => extrasByRequest(ishRows, new Map(reqs.map((r) => [r.id, r.teacher_id]))), [ishRows, reqs]);
-  const spans = useMemo(() => (extras.size ? extraSpans(reqs, extras, planRuns({ plans, sheet: synced ? sheet : new Map(), labels, places: placeMap, cityIds }), (r: Req) => labelForRequest(r, labels)) : new Map()), [extras, reqs, plans, synced, sheet, labels, placeMap, cityIds]);
+  const spans = useMemo(() => (extras.size ? extraSpans(reqs, extras, planRuns({ plans, sheet: synced ? sheet : new Map(), labels, places: placeMap, cityIds }), (r: Req) => labelForRequest(r, labels), { sheet: synced ? sheet : new Map(), labels, places: placeMap }) : new Map()), [extras, reqs, plans, synced, sheet, labels, placeMap, cityIds]);
   // one entry per Ishanga per day: assigned requests (Confirmed) replace the plan they fulfil (shared with the dashboard's count)
   const cells = useMemo(() => calendarCells({ plans, reqs, labels, reqLabel: (r: Req) => labelForRequest(r, labels), today, last, inApp: (p) => inApp.has(p), spans }), [plans, reqs, labels, today, last, inApp, spans]);
 

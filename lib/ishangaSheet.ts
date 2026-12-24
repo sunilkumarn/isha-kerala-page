@@ -746,16 +746,27 @@ export function preselectCrew(planned: { teacher_id: string }[], ok: (teacherId:
 }
 
 /** For the calendar: each extra Ishanga on a request over the days they cover (consecutive runs), so their chip shows the request and they count as busy.
+ *  With sheet given, also the request's days on which the synced sheet has them on something else (compareDay: another program or centre), so a sheet
+ *  that changes after they were assigned shows ≠ on the calendar, as for the main Ishanga. A blank day is not added: they may be there for part of
+ *  the program only. Nor is a day with another app plan or another request of theirs, which keeps its own chip.
  *  The main Ishanga keeps the request's own dates, as before. Keyed by request id. */
 export type Span = { teacher_id: string; start: string; end: string };
-export function extraSpans<R extends FitReq>(reqs: R[], extras: Map<string, string[]>, runs: PlanRun[], reqLabel: (r: R) => FitLabel | null): Map<string, Span[]> {
+export function extraSpans<R extends FitReq>(reqs: R[], extras: Map<string, string[]>, runs: PlanRun[], reqLabel: (r: R) => FitLabel | null,
+  against?: { sheet: Map<string, { program_text: string; place_text: string }>; labels: SheetLabel[]; places: PlaceMap }): Map<string, Span[]> {
   const out = new Map<string, Span[]>();
+  const on = (r: R, id: string, d: string) => (r.teacher_id === id || !!extras.get(r.id)?.includes(id)) && !!r.start_date && r.start_date <= d && d <= (r.end_date ?? r.start_date);
   for (const r of reqs) {
     const ids = (extras.get(r.id) ?? []).filter((t) => t !== r.teacher_id);
     if (!ids.length || !r.start_date) continue;
     const lab = reqLabel(r), spans: Span[] = [];
     for (const id of ids) {
-      for (const d of coverOf(id, runs, r, lab).days) {
+      const cover = new Set(coverOf(id, runs, r, lab).days);
+      const elsewhere = (d: string) => !!against
+        && compareDay({ sheet: against.sheet.get(`${id}|${d}`), covered: false, expectedLabel: lab?.name ?? null, appCityId: r.city_id ?? null, labels: against.labels, places: against.places })?.kind === "differs"
+        && !runs.some((x) => x.src === "app" && x.teacher_id === id && x.start <= d && d <= x.end)
+        && !reqs.some((x) => x.id !== r.id && on(x, id, d));
+      for (const d of requestDays(r.start_date, r.end_date)) {
+        if (!cover.has(d) && !elsewhere(d)) continue;
         const last = spans[spans.length - 1];
         if (last && last.teacher_id === id && addDays(last.end, 1) === d) last.end = d; else spans.push({ teacher_id: id, start: d, end: d });
       }
