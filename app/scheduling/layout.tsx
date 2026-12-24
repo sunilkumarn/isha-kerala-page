@@ -102,7 +102,23 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     };
     const t = [setTimeout(show, 60), setTimeout(show, 600)];
     return () => t.forEach(clearTimeout);
-  }, [pathname, state]);
+  }, [pathname, search, state]);   // search: some tabs are a query on their page
+
+  // A row that scrolls sideways fades at the side that has more (phones, scheduling.css), so a cut label reads as "scroll".
+  useEffect(() => {
+    if (state !== "ok") return;
+    const rows = [...document.querySelectorAll<HTMLElement>(".sch .bar .tools, #sch-tbar > .inr")];
+    const mark = (row: HTMLElement) => {
+      row.classList.toggle("morel", row.scrollLeft > 4);
+      row.classList.toggle("morer", row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
+    };
+    const all = () => rows.forEach(mark);
+    const on = (e: Event) => mark(e.currentTarget as HTMLElement);
+    rows.forEach((x) => x.addEventListener("scroll", on, { passive: true }));
+    window.addEventListener("resize", all);
+    const t = setTimeout(all, 60);
+    return () => { clearTimeout(t); rows.forEach((x) => x.removeEventListener("scroll", on)); window.removeEventListener("resize", all); };
+  }, [pathname, search, state, badges]);
 
   // Someone on the creative or communication team (and not scheduling staff) starts on their own page, even if they also raise requests for a centre.
   useEffect(() => {
@@ -189,7 +205,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
             {centreOnly && <CentrePicker className="ccp-d" />}
             {newReq && (centreOnly
               ? <CentreNewRequest on={newReq[3]} go={(h) => router.push(h)} />
-              : <button className={`tcta${newReq[3] ? " on" : ""}`} onClick={() => router.push(newReq[2])}><Ic n={newReq[0]} />{newReq[1]}</button>)}
+              : <button className={`tcta${newReq[3] ? " on" : ""}`} aria-label={newReq[1]} onClick={() => router.push(newReq[2])}><Ic n={newReq[0]} /><span className="tcl">{newReq[1]}</span><span className="tcs">New</span></button>)}
           </div>
         </header>
         <div id="sch-tbar" className={`tbar${pathname === "/scheduling" ? " home" : ""}`}>

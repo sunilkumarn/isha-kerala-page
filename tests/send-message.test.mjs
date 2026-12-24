@@ -39,3 +39,11 @@ test("sql/184: read only, for communication and admin, on centre_people", () => 
   assert.match(q, /create policy centre_people_comm_read on public\.centre_people for select to authenticated\s+using \(has_role\('communication'\) or has_role\('admin'\)\);/);
   assert.doesNotMatch(q, /enable row level security|disable row level security|for (insert|update|delete|all)/i);
 });
+
+test("Communication on phones: half-width buttons, a line that does not repeat the tab, desktop rules untouched", () => {
+  const css = readFileSync(new URL("../app/scheduling/scheduling.css", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../app/scheduling/communication/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.cmdel,[^{]*\{grid-column:1\/-1\}/);
+  assert.match(page, /const inTab = phone && !past;/);
+  assert.match(page, /it\?\.list === "ready" && !inTab\) status\.push\(track \? "Message ready" : "Approved"\)/);
+});

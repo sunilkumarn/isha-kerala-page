@@ -43,7 +43,7 @@ test("menu: a centre coordinator alone gets Home (their requests), Venues and Co
   assert.deepEqual(nav(["requester"]), [["Home", ["Home"]], ["Venues", ["Venues"]], ["Contacts", ["Contacts"]]]);
   // Everybody else keeps what they see (tests/nav-two-levels.test.mjs compares every role before and after).
   assert.equal(nav(["scheduling"])[0][0], "Home");
-  assert.match(layout, /: <button className=\{`tcta\$\{newReq\[3\] \? " on" : ""\}`\} onClick=\{\(\) => router\.push\(newReq\[2\]\)\}>/);
+  assert.match(layout, /: <button className=\{`tcta\$\{newReq\[3\] \? " on" : ""\}`\} aria-label=\{newReq\[1\]\} onClick=\{\(\) => router\.push\(newReq\[2\]\)\}>/);
   // No Settings for them; no bell (unchanged: staff, communication and the creative coordinator only).
   assert.ok(!nav(["requester"]).some(([a]) => a === "Settings"));
   assert.match(layout, /\(isStaff\(me\) \|\| me\.roles\.includes\("communication"\) \|\| isCreativeCoordinator\(me\)\) && <Bell/);

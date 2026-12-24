@@ -332,12 +332,17 @@ function CommunicationInner() {
     const done = track && !!r.message_delivered_at;
     const when = r.message_delivered_at ? new Date(r.message_delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
     const status: (string | { clock: true; text: string })[] = [];
-    if (r.status !== "Central") status.push(reqChip(r.status, !!r.details?.webSubmittedAt).label);
+    // Phones: one short line. What the open tab already says is left out: every message to deliver (or delivered) is Web updated and
+    // ready, and one still waiting for the web update gives that as its reason.
+    const inTab = phone && !past;
+    const known = inTab && (tab === "share" || tab === "delivered" || (!!it?.why && r.status !== "Web updated"));
+    if (r.status !== "Central" && !known) status.push(reqChip(r.status, !!r.details?.webSubmittedAt).label);
     // Who the message goes to: always the centre's coordinator(s) from Settings, Centres, whoever raised the request.
     const people = coords.filter((x) => x.city_id === r.city_id).flatMap((x) => persons(x.name, x.phone));
     const contacts = people.filter((x) => x.name || x.phones.length).map((x) => ({ name: x.name || "Coordinator", phone: x.phones[0] ?? "" }));
-    if (done) status.push(`Delivered${r.message_delivered_by_name ? ` by ${r.message_delivered_by_name}` : ""}${when ? ` · ${when}` : ""}`);
-    else if (it?.list === "ready") status.push(track ? "Message ready" : "Approved");
+    if (done && inTab) status.push([r.message_delivered_by_name ? `By ${r.message_delivered_by_name}` : "", when].filter(Boolean).join(" · "));
+    else if (done) status.push(`Delivered${r.message_delivered_by_name ? ` by ${r.message_delivered_by_name}` : ""}${when ? ` · ${when}` : ""}`);
+    else if (it?.list === "ready" && !inTab) status.push(track ? "Message ready" : "Approved");
     if (track && it?.list === "ready" && contacts.length) status.push(`Coordinator: ${contacts.map((x) => x.name).join(", ")}`);
     else if (it?.list === "past") status.push("Event ended");
     else if (it?.why) status.push({ clock: true, text: it.why });
@@ -346,7 +351,7 @@ function CommunicationInner() {
     else if (r.creative_state === "Shared") status.push("Creative delivered");
     else if (r.creative_state === "Ready") status.push("Creative ready");
     else if (r.creative_state || track) status.push({ clock: true, text: "Creative pending" });
-    if (r.creative_assignee) status.push(r.creative_assignee);
+    if (r.creative_assignee && !phone) status.push(r.creative_assignee);   // phones: who makes it is on the Creatives page
     return (
       <CommRow key={r.id} id={r.id} stripe={prog === "Monthly Satsang" ? "SA" : "IE"} centre={centreLabel(r)} program={prog} meta={[r.language, days].filter(Boolean).join(" · ")}
         start={r.start_date} end={r.end_date} status={status} links={links} text={text} tracked={track} contacts={contacts} delivered={done} busy={busy} open={isOpen} phone={phone}
@@ -440,7 +445,7 @@ function CommunicationInner() {
       <div className="pghd"><h1>Communication</h1><div className="sub">Copy each program&apos;s announcement message once it is ready, and the creative links when the creative is ready.</div></div>
       {inMsgs && (
         <>
-          <div className="kpis" style={{ marginBottom: 12 }}>
+          <div className="kpis cmk" style={{ marginBottom: 12 }}>
             {kpi(shareList.length, "to deliver", "web updated, approved message", "share", "chat")}
             {kpi(lists.wait.length, "not ready yet", "the reason is on each one", "wait", "clock")}
             {kpi(lists.delivered.length, "delivered", "marked by the team", "delivered", "checkc")}
@@ -460,7 +465,7 @@ function CommunicationInner() {
               {attn.length > 6 && <div className="sub" style={{ marginTop: 8 }}>And {attn.length - 6} more.</div>}
             </div>
           )}
-          <div className="seg" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
+          <div className="seg cmtabs" role="tablist" style={{ flexWrap: "wrap", marginBottom: 10 }}>
             {tabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}{n != null ? ` ${n}` : ""}</button>)}
           </div>
         </>

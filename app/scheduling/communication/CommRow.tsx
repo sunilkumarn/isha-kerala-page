@@ -174,7 +174,7 @@ export default function CommRow(p: CommRowProps) {
         <div className="cmmid" role="button" tabIndex={0} aria-expanded={p.open} onClick={p.onToggle} onKeyDown={(e) => { if (e.key === "Enter") p.onToggle(); }}>
           <div className="cmc"><b>{p.centre}</b><span className="cmdp">{d1}{d2 ? ` · ${d2}` : ""}</span></div>
           <div className="cmpr"><i aria-hidden="true" />{p.program}{p.meta ? <span> · {p.meta}</span> : null}</div>
-          <div className="cmsl">{status.flatMap((s, i) => (i ? [<span key={`d${i}`} aria-hidden="true"> · </span>, s] : [s]))}</div>
+          {status.length > 0 && <div className="cmsl">{status.flatMap((s, i) => (i ? [<span key={`d${i}`} aria-hidden="true"> · </span>, s] : [s]))}</div>}
         </div>
         {(p.text || p.links.length > 0 || p.delivered) && (
           <div className={`cmact${p.links.length ? "" : " one"}`}>
