@@ -3,7 +3,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { greeting } from "../lib/scheduling.ts";
+import { canTemplates, greeting, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff } from "../lib/scheduling.ts";
+import { navTree } from "../lib/navTree.ts";
+const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly };
+const me = (roles, centre_ids = ["c1"]) => ({ email: "x@y.z", full_name: "X", roles, centre_ids });
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const layout = src("app/scheduling/layout.tsx");
@@ -21,16 +24,20 @@ test("greeting: Namaskaram with the person's name; just Namaskaram without one; 
 });
 
 test("menu: Home for the centre coordinator, on the same route, highlighted on the list and on an open request", () => {
-  assert.match(layout, /centreOnly \? \[\s*\["inbox", "Home", "\/scheduling", pathname === "\/scheduling"\]/);
+  const home = (p) => navTree(me(["requester"]), p, H)[0];
+  assert.deepEqual([home("/scheduling").label, home("/scheduling").items[0].href, home("/scheduling").items[0].on], ["Home", "/scheduling", true]);
+  assert.equal(home("/scheduling/venues").items[0].on, false);
   // An open request is the same page (/scheduling?open=<id>), so Home stays highlighted there.
   assert.match(list, /const openId = sp\.get\("open"\);/);
   assert.match(list, /back="Back to Home"/);
 });
 
 test("other roles keep their menu: staff Home or My requests, nobody else gets a renamed item", () => {
-  assert.match(layout, /\["home", isStaff\(me\) \? "Home" : "My requests", "\/scheduling"/);
-  assert.match(layout, /if \(teamOnly && me\.roles\.includes\("requester"\)\) items\.push\(\["home", "My requests", "\/scheduling"/);
-  assert.equal((layout.match(/"inbox", "Home"/g) ?? []).length, 1);
+  const top = (roles) => navTree(me(roles), "/scheduling", H).map((a) => a.label);
+  assert.equal(top(["scheduling"])[0], "Home");
+  assert.ok(top(["creative_volunteer", "requester"]).includes("My requests"));
+  assert.equal(top(["requester", "scheduling"])[0], "Home");
+  assert.match(layout, /navTree\(me, pathname,/);
 });
 
 test("the greeting and the view toggle share one line; the subtitle sits under the greeting; the toggle wraps under it on a phone", () => {

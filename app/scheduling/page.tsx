@@ -194,7 +194,7 @@ function Home() {
     return () => { live = false; };
   }, [seesPlanned, onDash]);
 
-  useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
+  useEffect(() => { setSlot(document.getElementById("sch-tabs") ?? document.getElementById("sch-tbar")); }, []);   // the start of the area's sub-bar row when it has one
   useEffect(() => {
     const f = () => { setWide(window.innerWidth >= 1280); setNarrow(window.innerWidth < 720); };
     f(); window.addEventListener("resize", f);

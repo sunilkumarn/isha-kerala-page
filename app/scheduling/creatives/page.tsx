@@ -178,7 +178,7 @@ export default function CreativesPage() {
   }, []);
   const PAGE = wide ? 8 : 20;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
+  useEffect(() => { setSlot(document.getElementById("sch-tabs") ?? document.getElementById("sch-tbar")); }, []);   // the start of the area's sub-bar row when it has one
 
   const load = useCallback(async () => {
     await supabase.rpc("spawn_central_creatives");   // a repeating central creative gets this month's request the first time the page opens

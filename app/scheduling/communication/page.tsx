@@ -144,7 +144,7 @@ export default function CommunicationPage() {
   const can = !!me?.roles.some((r) => r === "communication" || r === "admin");
   const [tab, setTab] = useState<Tab>("share");
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setSlot(document.getElementById("sch-tbar")); }, []);
+  useEffect(() => { setSlot(document.getElementById("sch-tabs") ?? document.getElementById("sch-tbar")); }, []);   // the start of the area's sub-bar row when it has one
   const [rows, setRows] = useState<Row[]>([]);
   const [tpls, setTpls] = useState<MsgTemplate[]>([]);
   const [mvers, setMvers] = useState<MsgVersion[]>([]);

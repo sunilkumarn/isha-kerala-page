@@ -4,10 +4,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { navTree } from "../lib/navTree.ts";
 import {
+  canTemplates, isAdmin, isCreative, isCreativeCoordinator, isStaff,
   contactCells, isCentreOnly, missingContactTypes, pickCentre, readyCreatives,
 } from "../lib/scheduling.ts";
 
+const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly };
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const layout = src("app/scheduling/layout.tsx");
 const home = src("app/scheduling/page.tsx");
@@ -36,14 +39,13 @@ test("menu: a centre coordinator alone gets Home (their requests), Venues and Co
     assert.equal(isCentreOnly(me(r)), false, r.join("+"));
   }
   assert.equal(isCentreOnly(null), false);
-  assert.match(layout, /centreOnly \? \[\s*\["inbox", "Home", "\/scheduling"[^\]]*\],\s*\["pin", "Venues", "\/scheduling\/venues"[^\]]*\],\s*\["phone", "Contacts", "\/scheduling\/contacts"/);
-  // Everybody else: the menu code is as it was.
-  assert.match(layout, /\["home", isStaff\(me\) \? "Home" : "My requests", "\/scheduling"/);
-  assert.match(layout, /const cal: \[string, string, string, boolean\]\[\] = isStaff\(me\)/);
-  assert.match(layout, /const more: \[string, string, string, boolean\]\[\] = isStaff\(me\)/);
+  const nav = (roles, c = ["c1"]) => navTree(me(roles, c), "/scheduling", H).map((a) => [a.label, a.items.map((x) => x.label)]);
+  assert.deepEqual(nav(["requester"]), [["Home", ["Home"]], ["Venues", ["Venues"]], ["Contacts", ["Contacts"]]]);
+  // Everybody else keeps what they see (tests/nav-two-levels.test.mjs compares every role before and after).
+  assert.equal(nav(["scheduling"])[0][0], "Home");
   assert.match(layout, /: <button className=\{`tcta\$\{newReq\[3\] \? " on" : ""\}`\} onClick=\{\(\) => router\.push\(newReq\[2\]\)\}>/);
   // No Settings for them; no bell (unchanged: staff, communication and the creative coordinator only).
-  assert.match(layout, /!centreOnly && me\.roles\.includes\("requester"\) && me\.centre_ids\.length > 0\)\) sets\.push\(\["phone", "Contacts"/);
+  assert.ok(!nav(["requester"]).some(([a]) => a === "Settings"));
   assert.match(layout, /\(isStaff\(me\) \|\| me\.roles\.includes\("communication"\) \|\| isCreativeCoordinator\(me\)\) && <Bell/);
   // The look is scoped to this role's page root, so no other role's page changes.
   assert.match(layout, /sch \$\{hanken\.variable\}\$\{centreOnly \? " cco" : ""\}/);

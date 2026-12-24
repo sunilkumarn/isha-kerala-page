@@ -129,6 +129,13 @@
 .sch .tbar .inr + .inr{border-top:1px solid var(--line)}
 .sch .tbar .inr + .inr .tb{min-height:40px;font-size:13px}
 
+/* ==== Menu: two levels. The area's own page tabs sit at the start of the sub-bar row; Places and Website pages are a filter in the page. */
+.sch .tbar .tbslot,.sch .tbar .tbslot>.inr{display:contents}
+.sch .setsec{display:flex;align-self:flex-start;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.sch .setsec::-webkit-scrollbar{display:none}
+.sch.sch .setsec button{min-height:44px!important;white-space:nowrap}
+.sch .setsec button.on{background:var(--card);color:var(--ac);box-shadow:0 1px 2px rgba(11,36,71,.12)}
+
 /* ==== Messages (Settings) and the announcement card on a request ==== */
 .sch .msgs{padding-bottom:84px}
 .sch .msgtop{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap}
