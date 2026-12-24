@@ -113,7 +113,7 @@ export async function POST(req: Request) {
       const end = r.end_date ?? r.start_date;
       const expected = labelForRequest(r, labels)?.name ?? null;
       const mine = diff.changes.filter((x) => x.teacher_id === tid && x.entry_date >= r.start_date! && x.entry_date <= end
-        && !!compareDay({ sheet: x.now ? { program_text: x.now.program, place_text: x.now.place } : null, covered: true, expectedLabel: expected, appCityId: r.city_id, labels, places: placeObj }));
+        && !!compareDay({ sheet: x.now ? { program_text: x.now.program, place_text: x.now.place } : null, covered: true, expectedLabel: expected, appCityId: r.city_id, labels, places: placeObj, appPlaces: [cities[r.city_id]?.name ?? r.cities?.name, cities[r.city_id]?.short_name, String(r.details?.place ?? "")] }));
       if (!mine.length) continue;
       const who = teachers.get(tid)?.name ?? "The Ishanga";
       const centre = cities[r.city_id] ? (cities[r.city_id].short_name ?? "").trim() || cities[r.city_id].name : r.cities?.name ?? "";

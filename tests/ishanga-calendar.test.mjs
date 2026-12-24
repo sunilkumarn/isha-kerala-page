@@ -194,8 +194,10 @@ test("blank sheet entry inside the synced range: not in the sheet", () => {
   assert.deepEqual(cmp(undefined), { kind: "missing", label: false, place: false });
 });
 
-test("unmapped place: the place part is skipped", () => {
-  assert.equal(cmp(S("IEP/Mal 7days", "Kanghangad")), null);
+test("a place not matched to a centre yet differs, unless it is the app item's own centre or place name", () => {
+  assert.deepEqual(cmp(S("IEP/Mal 7days", "Kanghangad")), { kind: "differs", label: false, place: true });
+  assert.equal(cmp(S("IEP/Mal 7days", "kanghangad "), { appPlaces: ["Pandalam", "Kanghangad"] }), null);
+  assert.equal(cmp(S("IEP/Mal 7days", "")), null);   // no place in the sheet: nothing to compare
   assert.equal(cmp(S("IEP/Mal 7days", "Pandalam"), { appCityId: null }), null);
 });
 
@@ -724,7 +726,7 @@ test("several Ishangas: an extra Ishanga's day shows ≠ when the sheet now has 
   assert.deepEqual(["06", "07", "08"].map(at({ "07": ["Training", "IYC"] })), [["rmv", null], ["rmv", "differs"], ["rmv", null]]);
   assert.deepEqual(["07", "08"].map(at({ "08": ["Training", "IYC"] })), [["rmv", null], ["rmv", "differs"]]);
   assert.deepEqual(at({ "07": ["IEP/Mal 7days", "Wayanad"] })("07"), ["rmv", "differs"]);     // the same program at another centre
-  assert.deepEqual(at({ "07": ["IEP/Mal 7days", "Somewhere"] })("07"), [null, null]);         // a place not matched yet is not a difference
+  assert.deepEqual(at({ "07": ["IEP/Mal 7days", "Somewhere"] })("07"), ["rmv", "differs"]);   // a place not matched to a centre yet
   assert.deepEqual(at({ "07": null })("07"), [null, null]);                                   // blank: there for part of the dates
   assert.deepEqual(at({ "13": ["Training", "IYC"] })("13"), [null, null]);                    // after the program
   // a day with another app plan, or another request of theirs, keeps its own chip
