@@ -31,7 +31,7 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
 
-    const { data, error: signInError } = await supabase.auth.signInWithPassword({
+    const { error: signInError } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
@@ -44,32 +44,13 @@ export default function LoginPage() {
 
     setLoading(false);
 
-    // Smart Routing based on who is logging in
-    const loggedInEmail = data.user?.email;
-    
-    // Program scheduling users (set up in the app_users table) go to the scheduling app.
-    if (loggedInEmail) {
-      const { data: schedUser } = await supabase
-        .from("app_users")
-        .select("roles, active")
-        .eq("email", loggedInEmail.toLowerCase())
-        .maybeSingle();
-      if (schedUser?.active && schedUser.roles?.length) {
-        router.push("/scheduling");
-        return;
-      }
-    }
-
-    if (loggedInEmail === "kavitha@ishakerala.com") {
-      router.push("/schedule"); // Direct Kavitha to her schedule management page
-    } else {
-      router.push("/admin/sessions"); // Direct regular admins to the backend management dashboard
-    }
+    // One place for everyone: /scheduling opens the page for the person's role, or says they have no access yet.
+    router.push("/scheduling");
   };
 
   return (
     <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col justify-center px-6 py-16">
-      <h1 className="mb-6 text-2xl font-semibold text-[#1F2A63]">Admin Login</h1>
+      <h1 className="mb-6 text-2xl font-semibold text-[#1F2A63]">Sign in</h1>
       <form
         onSubmit={handleSubmit}
         className="flex flex-col gap-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"

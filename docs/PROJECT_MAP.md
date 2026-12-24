@@ -36,13 +36,10 @@ Two databases: staging and production (production is reached only through `main`
 | `/login` | Sign-in. People in `app_users` go to the scheduling app. |
 | `/reset-password` | Landing page of the "Forgot password" email. |
 
-### Old admin site (`/admin/*`) and `/schedule`
+### `/schedule` and the old `/admin` addresses
 
-`middleware.ts` only requires a signed-in user for `/admin/*` and `/api/admin/*`; there is no role check in
-`app/admin/layout.tsx`, so what a person can change there depends on RLS (unclear).
-- `/admin` redirects to `/admin/sessions`.
-- `/admin/sessions`, `/admin/programs`, `/admin/venues`, `/admin/cities`, `/admin/contacts`, `/admin/volunteering`:
-  edit the public site's `sessions`, `programs`, `venues`, `cities`, `contacts`, and read `volunteering_interests`.
+The old `/admin` site is gone; its pages are the Website pages under Settings. `next.config.ts` sends each old `/admin/...` address to the
+matching page. Everyone signs in at `/login` and lands on `/scheduling`. `middleware.ts` only guards `/api/admin/*` (signed in).
 - `/schedule`: an internal schedule list (`internal_schedules`) for signed-in users. Whether it is still used is unclear.
 
 ### Scheduling app (`/scheduling/*`)
@@ -83,6 +80,10 @@ but the real write rules are in RLS (unclear for most).
 | `/scheduling/settings/short-links` | Short links | Website | `short_links` (registration short link by centre, kind and place). | isStaff. |
 | `/scheduling/settings/contacts` | Contacts | Website | `contacts` (phone by centre and program type). | isStaff, or a requester with centres. |
 | `/scheduling/settings/source-files` | Source files | Website | `creative_sources`. | Creative coordinator (and admin). |
+| `/scheduling/settings/website-sessions` | Website sessions | Website | `sessions`. One that a request published is changed in the request (`request_sessions`). | admin or `website_admin`. |
+| `/scheduling/settings/website-programs` | Website programs | Website | `programs` (name, text, image, parent, colour, details link); deletes through `delete_website_program`. | admin or `website_admin`. |
+| `/scheduling/settings/centre-images` | Centre images | Website | `cities.image_url`, through `set_city_image`. | admin or `website_admin`. |
+| `/scheduling/settings/volunteering` | Volunteering interest | Website | `volunteering_interests` (list, status, download). | admin or `website_admin`. |
 
 ### Server routes (`app/api`)
 
@@ -93,7 +94,6 @@ but the real write rules are in RLS (unclear for most).
 | `POST /api/ishanga-calendar/sync` | Sync now: a plan first, then apply with the plan's key. | admin or `scheduling` (`canSync`). |
 | `GET /api/ishanga-calendar/planned` | The dashboard's "Planned, no request yet" count. Kept in memory for 5 minutes. | admin or `scheduling`. |
 | `POST /api/admin/people-login` | Creates or resets a sign-in. Uses the service role key (`createSupabaseAdminServerClient`, `lib/supabase-server.ts`). The only service-role use in the app. | admin (checked in `app_users`). |
-| `POST /api/admin/delete` | Deletes a row from `cities`, `venues`, `contacts`, `programs` or `sessions`. | Signed in (RLS decides). |
 | `POST /api/suggest-ml` | Suggests a Malayalam venue name and address (Sarvam AI, `SARVAM_API_KEY`). Saves nothing. | `scheduling`, `web_update`, `creative_coordinator`. |
 | `GET /api/programs` | Public programs list. | Anyone. |
 
@@ -205,7 +205,7 @@ primary key is shown as "id (inferred)" when the code uses `id`.
 - **`centre_people`**: people per centre. Columns: `id`, `city_id`, `kind`, `name`, `phone`. Purpose partly unclear (used through `save_centre_contacts`).
 - **`venues`**: where programs are held.
   - Columns: `id`, `city_id`, `name`, `address`, `pincode`, `google_maps_url`, `name_ml`, `address_ml`, `ml_source` (for example `pending`), `active`, `slug` (unique, not null).
-  - Edited in Venues and the old admin.
+  - Edited in Venues.
 - **`temples`**: temples for temple offerings. Columns: `id`, `city_id`, `name`, `address`, `pincode`, `google_maps_url`, `name_ml`, `address_ml`, `active`.
 - **`institutions`**: private institutions. Columns: `id`, `city_id`, `name`, `address`, `pincode`, `map_url`, `name_ml`, `address_ml`, `contact_name`, `contact_phone`, `active`.
 - **`contacts`**: phone numbers. Columns: `id`, `name` (for example "Kollam - Satsang"), `contact_group` (its contact row, sql/178; empty for a centre default number), `phone`, `email`, `city_id`, `is_center_specific`, `place`.
@@ -261,6 +261,7 @@ Roles are stored in `app_users.roles`. The `Role` type is in `lib/scheduling.ts`
 | `scheduling` | Program Scheduling | Requests pipeline, plan on both calendars (only Ishangas their `plans_for` allows), sync the sheet. Satsang slots need `plans_for` to include `Satsang`. |
 | `hatha_scheduling` | Hatha Scheduling | Staff views; counts as able to plan "Hatha teacher" Ishangas in `canPlanFor`. But the calendar pages require admin or `scheduling` to plan at all, so in practice they only view them. |
 | `web_update` | Web update | Staff views; moves Awaiting web update → Web updated; short links. Cannot plan. |
+| `website_admin` | Website admin | The Website pages: sessions, programs, centre images, volunteering interest (`sql/186`). Nothing else. |
 | `communication` | Communication | Communication page, Templates, Centre communication in People. |
 | `creative_coordinator` | Creative coordinator | Creatives (assign, review), Custom creatives, Source files, Program setup's Creatives tab. |
 | `creative_volunteer` | Creative volunteer | Creatives assigned to them. |
@@ -455,7 +456,7 @@ From the dashboard, `?nrq=1&prog=…` highlights the ○ chips of those programs
    - The Plan labels page (Days only for Inner Engineering; Language also for Free Inner Engineering Intro).
    - `PLAN_GROUPS` and `CAPS`.
    - `onCalendar` (full-time / 90 day / IE / Guru Pooja).
-8. **Old admin site:** `/admin/*` checks only that someone is signed in. `/api/admin/delete` likewise relies on RLS. Whether RLS stops a non-admin there is unclear.
+8. **Website tables:** writing `programs`, `sessions` and the two image folders, and reading `volunteering_interests`, need `website_admin` or admin once `sql/186` is run. Before that, any signed-in person can change them.
 9. **Dashboard numbers differ in kind:** Planned counts planned items (runs of days), while the request stages count requests. The Planned number on staging has not been checked by a signed-in run.
 10. **`teacher_plans.place` is free text:** it is matched to a centre by name (case-insensitive), so a renamed centre or a typo breaks the centre comparison with the sheet.
 11. **Missing columns are tolerated silently:** when a newer column is missing, saves drop the field instead of failing. Saving Program setup before `scheduled_in_app` or `audience` exists quietly drops those fields.

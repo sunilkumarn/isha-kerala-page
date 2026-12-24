@@ -3,7 +3,7 @@
 // Run with: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { navTree } from "../lib/navTree.ts";
 import {
   canTemplates, isAdmin, isCreative, isCreativeCoordinator, isStaff,
@@ -25,7 +25,6 @@ const dialog = src("app/scheduling/ContactDialog.tsx");
 const form = src("app/scheduling/RequestForm.tsx");
 const vform = src("app/scheduling/VenueForm.tsx");
 const sql = src("sql/176_centre_coordinator_access.sql");
-const del = src("app/api/admin/delete/route.ts");
 const css = src("app/scheduling/scheduling.css");
 
 const me = (roles, centre_ids = ["c1"]) => ({ email: "x@example.org", full_name: "X", roles, centre_ids });
@@ -178,7 +177,7 @@ test("database: another centre's request, venue, contact, creative or a forged c
   assert.match(sql, /^begin;$/m);
   assert.match(sql, /^commit;$/m);
   assert.match(sql, /not p\.prosecdef/);
-  assert.match(del, /if \(!\(await mayDelete\(supabase\)\)\) \{\s*return NextResponse\.json\(\{ error: "You are not allowed to delete this" \}, \{ status: 403 \}\);/);
+  assert.equal(existsSync(new URL("../app/api/admin/delete/route.ts", import.meta.url)), false);   // the old admin's delete route is gone
 });
 
 test("phone first: compact cards, 36px targets, no sideways page scroll", () => {

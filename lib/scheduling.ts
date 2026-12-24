@@ -1,4 +1,4 @@
-export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "communication" | "creative_coordinator" | "creative_volunteer" | "requester";
+export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "communication" | "creative_coordinator" | "creative_volunteer" | "requester" | "website_admin";
 
 export type Me = {
   email: string;
@@ -176,6 +176,16 @@ export function isAdmin(me: Me | null) {
   return !!me && me.roles.includes("admin");
 }
 
+/** The website admin (and admin): website sessions, website programs, centre images and the volunteering list. */
+export function isWebsiteAdmin(me: Me | null) {
+  return !!me && (me.roles.includes("admin") || me.roles.includes("website_admin"));
+}
+
+/** Someone who is only a website admin: they raise no requests, so they have no Home and no New request. */
+export function isWebsiteOnly(me: Me | null) {
+  return !!me && me.roles.length > 0 && me.roles.every((r) => r === "website_admin");
+}
+
 /** The communication coordinator (and admin) manage message templates. */
 export function canTemplates(me: Me | null) {
   return !!me && (me.roles.includes("admin") || me.roles.includes("communication"));
@@ -341,7 +351,7 @@ export const baseName = (n: string) => n.replace(/\s*\(Private institution\)\s*$
 /** A centre coordinator and nothing else: they raise and follow their own centres' requests, and keep their venues and contacts.
  *  Someone who is also staff, on the creative team or communication keeps that role's menus. */
 export function isCentreOnly(me: Me | null): boolean {
-  return !!me && me.roles.includes("requester") && !isStaff(me) && !isCreative(me) && !me.roles.includes("communication");
+  return !!me && me.roles.includes("requester") && !isStaff(me) && !isCreative(me) && !me.roles.includes("communication") && !me.roles.includes("website_admin");
 }
 
 /** A creative's links that still show. They stop the day after the program ends, except a link added after the program's last day: that is

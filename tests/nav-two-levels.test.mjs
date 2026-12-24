@@ -10,6 +10,7 @@ const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, i
 const me = (roles, centre_ids = ["c1"]) => ({ email: "x@y.z", full_name: "X", roles, centre_ids });
 const layout = readFileSync(new URL("../app/scheduling/layout.tsx", import.meta.url), "utf8");
 
+const WEB = ["/scheduling/settings/website-sessions", "/scheduling/settings/website-programs", "/scheduling/settings/centre-images", "/scheduling/settings/volunteering"];
 /** The menu before (the layout's code up to this change): top items, the Calendars and More menus, the Settings tabs. */
 function before(m) {
   const r = (x) => m.roles.includes(x);
@@ -32,6 +33,7 @@ function before(m) {
   if (staff) out.push("/scheduling/settings/short-links");
   if (staff || (!centreOnly && r("requester") && m.centre_ids.length > 0)) out.push("/scheduling/settings/contacts");
   if (cc) out.push("/scheduling/settings/source-files");
+  if (admin) out.push(...WEB);   // the old /admin site's pages, moved here
   return [...new Set(out)].sort();
 }
 
@@ -122,6 +124,10 @@ test("route → area > item, for the pages that moved and every Settings page", 
     "/scheduling/settings/short-links": "Settings > Website",
     "/scheduling/settings/contacts": "Settings > Website",
     "/scheduling/settings/source-files": "Settings > Website",
+    "/scheduling/settings/website-sessions": "Settings > Website",
+    "/scheduling/settings/website-programs": "Settings > Website",
+    "/scheduling/settings/centre-images": "Settings > Website",
+    "/scheduling/settings/volunteering": "Settings > Website",
   };
   for (const [p, w] of Object.entries(want)) assert.equal(map(p), w, p);
 });

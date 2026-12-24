@@ -41,7 +41,8 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
       { key: "contacts", icon: "phone", label: "Contacts", items: [it("phone", "Contacts", "/scheduling/contacts")] },
     ];
   }
-  if (!teamOnly) areas.push({ key: "home", icon: "home", label: h.isStaff(me) ? "Home" : "My requests", items: [{ icon: "home", label: h.isStaff(me) ? "Home" : "My requests", href: "/scheduling", on: pathname === "/scheduling" }] });
+  const webOnly = me.roles.every((x) => x === "website_admin");   // no requests of their own: no Home
+  if (!teamOnly && !webOnly) areas.push({ key: "home", icon: "home", label: h.isStaff(me) ? "Home" : "My requests", items: [{ icon: "home", label: h.isStaff(me) ? "Home" : "My requests", href: "/scheduling", on: pathname === "/scheduling" }] });
 
   const cal: NavItem[] = [];
   if (h.isStaff(me)) {
@@ -78,6 +79,8 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
   if (h.isStaff(me)) web.push(it("ext", "Short links", "/scheduling/settings/short-links"));
   if (h.isStaff(me) || (!centreOnly && r("requester") && me.centre_ids.length > 0)) web.push(it("phone", "Contacts", "/scheduling/settings/contacts"));
   if (h.isCreativeCoordinator(me)) web.push(it("folder", "Source files", "/scheduling/settings/source-files"));
+  if (h.isAdmin(me) || r("website_admin")) web.push(it("calendar", "Website sessions", "/scheduling/settings/website-sessions"), it("sliders", "Website programs", "/scheduling/settings/website-programs"),
+    it("image", "Centre images", "/scheduling/settings/centre-images"), it("users", "Volunteering interest", "/scheduling/settings/volunteering"));
   if (web.length) st.push(it("ext", "Website", "", web));
   if (st.length) areas.push({ key: "set", icon: "gear", label: "Settings", items: st, right: true });
   return areas;

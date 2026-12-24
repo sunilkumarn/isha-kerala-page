@@ -366,6 +366,12 @@
 .sch.sch .anmc{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px}
 @media(max-width:719px){.sch.sch .anmc{align-self:stretch;justify-content:center}}
 
+/* ==== Website pages (sessions, programs, centre images) ==== */
+.sch .wck{display:flex;flex-wrap:wrap;gap:8px 20px;margin:12px 0}
+.sch .wck label{display:inline-flex;align-items:center;gap:8px;min-height:36px;font-size:14px}
+.sch .wimg{display:block;width:56px;height:40px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.sch input[type=color].wcol{width:44px;height:38px;padding:2px;border-radius:8px}
+
 /* ==== Centre coordinator (requester only): every rule below is scoped to .sch.cco, so other roles look exactly as before ==== */
 /* Main menu: the navy bar stays; items are pills, the active one a soft accent tint (no solid fill, no border), New request the one solid (white) pill.
    It stays on one row and scrolls sideways inside itself on a narrow phone; the page never scrolls sideways. */

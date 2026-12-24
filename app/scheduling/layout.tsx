@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Hanken_Grotesk } from "next/font/google";
 import { supabase } from "@/lib/supabase";
-import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff, type Me } from "@/lib/scheduling";
+import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff, isWebsiteOnly, type Me } from "@/lib/scheduling";
 import { MeContext } from "./MeContext";
 import { Ic } from "./Icons";
 import { Logo } from "./Logo";
@@ -120,6 +120,11 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     return () => { clearTimeout(t); rows.forEach((x) => x.removeEventListener("scroll", on)); window.removeEventListener("resize", all); };
   }, [pathname, search, state, badges]);
 
+  // Someone who is only a website admin has no requests: their start page is the website's sessions.
+  useEffect(() => {
+    if (state === "ok" && isWebsiteOnly(me) && pathname === "/scheduling") router.replace("/scheduling/settings/website-sessions");
+  }, [state, me, pathname, router]);
+
   // Someone on the creative or communication team (and not scheduling staff) starts on their own page, even if they also raise requests for a centre.
   useEffect(() => {
     if (state === "ok" && me && !isStaff(me) && pathname === "/scheduling" && (isCreative(me) || me.roles.includes("communication"))) {
@@ -149,12 +154,12 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   const creativeOnly = !isStaff(me) && (isCreative(me) || me.roles.includes("communication")) && !me.roles.includes("requester");
   // A centre coordinator (and nothing else) has three places: Home (their requests list, same route), their venues and their contact numbers.
   const centreOnly = isCentreOnly(me);
-  const newReq: [string, string, string, boolean] | null = creativeOnly ? null : ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"];
+  const newReq: [string, string, string, boolean] | null = creativeOnly || isWebsiteOnly(me) ? null : ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"];
   // Two levels only (lib/navTree): the top bar's areas, and one sub-bar with the open area's items. Who sees what is unchanged.
   const areas = navTree(me, pathname, { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly }, search);
   const openArea = areas.find((a) => a.items.some((x) => x.on)) ?? null;
   const sub = openArea && openArea.items.length > 1 ? openArea : null;
-  const subPage = sub?.items.find((x) => x.on)?.pages ?? null;   // Places or Website: their pages are a filter inside the page
+  const subPage = openArea?.items.find((x) => x.on)?.pages ?? null;   // Places or Website: their pages are a filter inside the page
   const goHome = (href: string) => {
     // From another page, Home returns to the tab, filters and page you left. Tapped while on Home, it goes to the dashboard.
     if (pathname === "/scheduling") { window.dispatchEvent(new Event("sch:dash")); return; }
@@ -220,7 +225,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
         </div>
         <div className="w">
           {subPage && subPage.length > 1 && (
-            <div className="seg setsec" role="group" aria-label={sub!.items.find((x) => x.on)!.label}>
+            <div className="seg setsec" role="group" aria-label={openArea!.items.find((x) => x.on)!.label}>
               {subPage.map((x) => <button key={x.href} type="button" className={x.on ? "on" : ""} aria-pressed={x.on} onClick={() => router.push(x.href)}>{x.label}</button>)}
             </div>
           )}
