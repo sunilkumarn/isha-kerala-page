@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { dateLabel, groupRequests } from "../lib/scheduling.ts";
+import { combineUpcoming, dateLabel, groupRequests } from "../lib/scheduling.ts";
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const req = (id, city, o = {}) => ({ id, city_id: city, program_name: "Inner Engineering", language: "Malayalam", start_date: "2027-01-06", end_date: "2027-01-12", status: "Awaiting Web Update", details: {}, ...o });
@@ -54,4 +54,13 @@ test("every request date renderer uses the one label", () => {
   for (const f of ["app/scheduling/RowCard.tsx", "app/scheduling/creatives/page.tsx", "app/scheduling/communication/page.tsx", "app/scheduling/communication/CommRow.tsx", "app/scheduling/RequestPanel.tsx"])
     assert.match(src(f), /dateLabel\(/, f);
   assert.match(src("lib/upcoming-whatsapp.ts"), /if \(!b \|\| b\.slice\(0, 10\) <= a\.slice\(0, 10\)\) return/);
+});
+
+test("the public link: the same program, dates and status at several centres is one line", () => {
+  const it = (location_name, o = {}) => ({ location_name, program_name: "Inner Engineering", start_date: "2027-01-06", end_date: "2027-01-12", status: "confirmed", ...o });
+  const out = combineUpcoming([it("Wayanad"), it("Attingal"), it("Kannur", { status: "cancelled" }), it("Mavelikara"), it("Kochi", { program_name: "Hatha Yoga" }), it("Attingal")]);
+  assert.deepEqual(out.map((x) => [x.location_name, x.program_name, x.status]), [["Attingal, Mavelikara, Wayanad", "Inner Engineering", "confirmed"], ["Kannur", "Inner Engineering", "cancelled"],
+    ["Kochi", "Hatha Yoga", "confirmed"], ["Attingal", "Inner Engineering", "confirmed"]]);
+  assert.match(src("app/upcoming/[token]/UpcomingList.tsx"), /combineUpcoming\(view\)/);
+  assert.match(src("app/scheduling/share/page.tsx"), /combineUpcoming\(rows/);
 });

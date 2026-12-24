@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { isStaff } from "@/lib/scheduling";
+import { combineUpcoming, isStaff } from "@/lib/scheduling";
 import { formatUpcomingWhatsapp } from "@/lib/upcoming-whatsapp";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
@@ -59,9 +59,9 @@ export default function SharePage() {
     if (error) return setError(error.message);
     const rows = (data ?? []) as { centre: string; program: string; start_date: string; end_date: string | null; state: string }[];
     const text = formatUpcomingWhatsapp(
-      rows
+      combineUpcoming(rows
         .map((r) => ({ location_name: r.centre, program_name: r.program, start_date: r.start_date, end_date: r.end_date, status: r.state }))
-        .sort((a, b) => Number(a.status === "cancelled") - Number(b.status === "cancelled") || a.start_date.localeCompare(b.start_date))
+        .sort((a, b) => Number(a.status === "cancelled") - Number(b.status === "cancelled") || a.start_date.localeCompare(b.start_date)))
     );
     setWaText(text);
     try {

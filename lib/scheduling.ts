@@ -500,3 +500,10 @@ export function groupRequests<T extends Groupable>(rows: T[]): T[][] {
   }
   return out;
 }
+
+/** The shared upcoming list (public link and its WhatsApp text): the same program, dates and status at several centres is one line, its
+ *  centres comma-separated and alphabetical. The same rule as the Requests list; language is not part of it, as the list does not show it. */
+export function combineUpcoming<T extends { location_name: string; program_name: string; start_date: string; end_date?: string | null; status: string }>(items: T[]): T[] {
+  return groupRequests(items.map((x, i) => ({ id: String(i), city_id: x.location_name, program_name: x.program_name, start_date: x.start_date, end_date: x.end_date ?? null, status: x.status, x })))
+    .map((g) => ({ ...g[0].x, location_name: g.map((y) => y.x.location_name).sort((a, b) => a.localeCompare(b)).join(", ") }));
+}
