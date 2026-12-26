@@ -168,6 +168,7 @@ function CreativesInner() {
   const [ln, setLn] = useState({ name: "", url: "" });
   const [dtab, setDtab] = useState<"creative" | "source">("creative");
   const [chg, setChg] = useState<string | null>(null);
+  const [more, setMore] = useState("");   // the creative whose "Add another creative" form is open
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [wide, setWide] = useState(false);
@@ -208,6 +209,7 @@ function CreativesInner() {
     if (k === "cx") return r.creative_state !== null || (r.creative_links ?? []).length > 0;
     if (k === "ready") return end >= isoAddDays(today, -30);
     if (creativeReworking(r)) return true;   // sent back after delivery: its maker still has to finish it, even when the program is over
+    if (k === "review" && liveCreativeLinks(r, today).length) return true;   // another creative added once the program ended (sql/189): still to approve
     return end >= today;
   }), [rows, today]);
   const counts = useMemo(() => {
@@ -300,9 +302,12 @@ function CreativesInner() {
     setBusy(true); setErr(null);
     const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: action, p_text: extra.text ?? null, p_url: extra.url ?? null, p_idx: extra.idx ?? null });
     if (error) setErr(error.message);
-    else { setNote(""); setChg(null); setLn({ name: "", url: "" }); await load(); }
+    else { setNote(""); setChg(null); setMore(""); setLn({ name: "", url: "" }); await load(); }
     setBusy(false);
+    return !error;
   };
+  // A link that is typed but not added yet goes along, so "Send for review" never drops it.
+  const sendForReview = async (id: string) => { if (ln.url.trim() && !(await act(id, "add_link", { text: ln.name, url: ln.url.trim() }))) return; await act(id, "review"); };
   const selRow = list.find((x) => x.id === open) ?? null;
   const detail = (r: Row) => isCustom(r) ? (
     <div className={`rq pdp ${PK[baseName(r.program_name)] ?? "IE"}`} style={{ display: "grid", gap: 10 }}>
@@ -430,6 +435,11 @@ function CreativesInner() {
     // a creative being reworked after delivery always takes new links; the expired ones are only under the note
     const expired = isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today && !links.length && !creativeReworking(r);
     const editable = canWork(r) && k === "assigned";
+    // Creatives can be added at every stage (sql/189): once the first ones have gone for review, behind "Add another creative".
+    const canAdd = canWork(r) && k !== "make" && k !== "cx" && !expired;
+    const adding = canAdd && (editable || more === r.id);
+    const canRemove = editable || (canAdd && links.length > 1 && (k === "review" || coord));
+    const again = !coord && k === "ready";   // the maker's addition after approval is reviewed first
     const viaComm = !isCustom(r) && COMM.includes(prog);
     const to = viaComm ? { name: "", phone: s(d.contact1) } : { name: s(d.creativeName), phone: s(d.creativePhone) };
     const notes = (r.creative_changes ?? []).slice().reverse();
@@ -444,18 +454,19 @@ function CreativesInner() {
           </div>
         ))}
         {k !== "make" && (
-        <div className={editable ? "pn" : ""}>
+        <div className={editable || adding ? "pn" : ""}>
           {expired ? <div className="sub">The creative links have expired.</div> : links.length === 0 ? <div className="sub">No delivery links yet.</div> : (
             <div className="fl">
               {links.map((l, i) => (
                 <div key={i} className="fi">
                   <span className="fv"><a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a><span className="sub">Opens in a new tab</span></span>
-                  {editable && <button className="o s" disabled={busy} onClick={() => act(r.id, "remove_link", { idx: i })}>Remove</button>}
+                  {canRemove && <button className="o s" disabled={busy} onClick={() => act(r.id, "remove_link", { idx: (r.creative_links ?? []).indexOf(l) })}>Remove</button>}
                 </div>
               ))}
             </div>
           )}
-          {editable && !expired && links.length < 12 && (
+          {canAdd && !adding && <div className="acts" style={{ marginTop: 8 }}><button type="button" className="o" disabled={busy} onClick={() => { setLn({ name: "", url: "" }); setMore(r.id); }}>Add another creative</button></div>}
+          {adding && (
             <>
               <div className="f">
                 <div><label className="lb" htmlFor={`lu_${r.id}`}>Delivery link: paste the Google Drive link of the finished creative (share it as “anyone with the link”)</label>
@@ -464,10 +475,10 @@ function CreativesInner() {
                   <input id={`ln_${r.id}`} value={ln.name} onChange={(e) => setLn({ ...ln, name: e.target.value })} placeholder="e.g. Reel video, Poster" maxLength={100} /></div>
               </div>
               <div className="acts">
-                <button className="o" disabled={busy || !ln.url.trim()} onClick={() => act(r.id, "add_link", { text: ln.name, url: ln.url.trim() })}>Add delivery link</button>
-                <button disabled={busy || links.length === 0} onClick={() => act(r.id, "review")}>Send for review</button>
+                <button className="o" disabled={busy || !ln.url.trim()} onClick={() => act(r.id, "add_link", { text: ln.name, url: ln.url.trim() })}>{again ? "Add and send for review" : links.length ? "Add another link" : "Add delivery link"}</button>
+                {editable ? <button disabled={busy || (links.length === 0 && !ln.url.trim())} onClick={() => sendForReview(r.id)}>Send for review</button> : <button type="button" className="o" disabled={busy} onClick={() => setMore("")}>Close</button>}
               </div>
-              <div className="sub">Links you paste are not removed automatically. They are hidden here the day after the program ends.</div>
+              <div className="sub">{again ? "The creative coordinator approves it before it is delivered. Until then the links above are not shown to the centre either." : "Add as many as you need, one link at a time."} Links you paste are not removed automatically. They are hidden here the day after the program ends.</div>
             </>
           )}
         </div>
