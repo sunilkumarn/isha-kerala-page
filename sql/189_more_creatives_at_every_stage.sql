@@ -8,8 +8,10 @@
 --       approved or delivered, added by the coordinator: added at once, nothing else changes;
 --       approved or delivered, added by the maker: the creative goes for review again WITH the links it has, so nothing is shown unapproved;
 --   - remove_link also works under review (coordinator and maker) and after approval (coordinator only), but never takes the last link;
+--   - "Request changes" can name the files that need the change (p_url, one link per line): only those leave the list and stay with the
+--       note, the others stay in the list. Called without them, it works as in 183;
 --   - additions and removals after the first review are written in the request's history; the limit is 50 links instead of 12.
--- Everything else in creative_action is as 183 left it, "Request changes" on a delivered creative included.
+-- Everything else in creative_action is as 183 left it.
 --
 -- It stops, changing nothing, if the live function is not the one from 183 (or this one).
 
@@ -28,7 +30,7 @@ begin
   end if;
 
   v_body := $body$
-declare r requests%rowtype; me text := auth.jwt()->>'email'; links jsonb; nm text; coord boolean; vol boolean; pn text; pe text; who text;
+declare r requests%rowtype; me text := auth.jwt()->>'email'; links jsonb; nm text; keep jsonb; back jsonb; coord boolean; vol boolean; pn text; pe text; who text;
 begin
   select * into r from requests where id = p_request for update;
   if not found then raise exception 'Request not found'; end if;
@@ -89,19 +91,28 @@ begin
     -- a delivered creative ('Shared') can be sent back too
     if r.creative_state is null or r.creative_state not in ('Review','Ready','Shared') then raise exception 'Only a creative that is under review, ready or delivered can be sent back'; end if;
     who := coalesce((select nullif(btrim(full_name),'') from app_users where lower(email)=lower(me)), me);
+    links := coalesce(links, '[]'::jsonb);
+    -- 189: p_url names the files that need the change, one link per line. They leave the list and stay with the note; the others stay
+    -- in the list. Without p_url it works as in 183: before delivery every link stays, after delivery every link goes with the note.
+    if nullif(btrim(coalesce(p_url, '')), '') is null then
+      back := case when r.creative_state = 'Shared' then links else '[]'::jsonb end;
+      keep := case when r.creative_state = 'Shared' then '[]'::jsonb else links end;
+    else
+      select coalesce(jsonb_agg(x order by n) filter (where x->>'url' = any (regexp_split_to_array(btrim(p_url), '\s+'))), '[]'::jsonb),
+             coalesce(jsonb_agg(x order by n) filter (where not coalesce(x->>'url' = any (regexp_split_to_array(btrim(p_url), '\s+')), false)), '[]'::jsonb)
+        into back, keep from jsonb_array_elements(links) with ordinality e(x, n);
+      if jsonb_array_length(back) = 0 then raise exception 'The selected files are not on this creative any more. Reload the page and select again'; end if;
+    end if;
+    update requests set creative_state = 'Assigned', creative_links = keep, creative_delivered_at = null,
+      creative_changes = coalesce(r.creative_changes, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('by', who, 'note', left(btrim(p_text), 500), 'at', now(), 'done', false)
+        || case when jsonb_array_length(back) > 0 or r.creative_state = 'Shared' then jsonb_build_object('previous_links', back) else '{}'::jsonb end
+        || case when r.creative_state = 'Shared' then jsonb_build_object('after_delivery', true, 'delivered_at', r.creative_delivered_at) else '{}'::jsonb end),
+      updated_at = now() where id = p_request;
     if r.creative_state = 'Shared' then
-      -- back to the person making it, without the delivered links (the new version gets fresh ones); the old links stay with the note
-      update requests set creative_state = 'Assigned', creative_links = '[]'::jsonb, creative_delivered_at = null,
-        creative_changes = coalesce(r.creative_changes, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('by', who, 'note', left(btrim(p_text), 500), 'at', now(), 'done', false,
-          'after_delivery', true, 'delivered_at', r.creative_delivered_at, 'previous_links', coalesce(r.creative_links, '[]'::jsonb))),
-        updated_at = now() where id = p_request;
       insert into request_history(request_id, by_email, by_name, action, changes)
       values (p_request, me, who, 'Creative sent back after delivery: ' || left(btrim(p_text), 300),
-              jsonb_build_object('delivered_at', r.creative_delivered_at, 'previous_links', coalesce(r.creative_links, '[]'::jsonb)));
+              jsonb_build_object('delivered_at', r.creative_delivered_at, 'previous_links', back));
     else
-      update requests set creative_state = 'Assigned',
-        creative_changes = r.creative_changes || jsonb_build_array(jsonb_build_object('by', who, 'note', left(btrim(p_text), 500), 'at', now(), 'done', false)),
-        updated_at = now() where id = p_request;
       insert into request_history(request_id, by_email, action) values (p_request, me, 'Creative sent back: ' || left(btrim(p_text), 300));
     end if;
   elsif p_action = 'ready' then

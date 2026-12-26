@@ -170,6 +170,7 @@ function CreativesInner() {
   const [chg, setChg] = useState<string | null>(null);
   const [more, setMore] = useState("");   // the creative whose "Add another creative" form is open
   const [note, setNote] = useState("");
+  const [pick, setPick] = useState<string[]>([]);   // Request changes: the links of the files that need the change
   const [loading, setLoading] = useState(true);
   const [wide, setWide] = useState(false);
   useEffect(() => {
@@ -447,10 +448,13 @@ function CreativesInner() {
       <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
         {notes.map((c, i) => (
           <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"}{c.after_delivery ? " after delivery" : ""} · <Who email={c.by} /></b>{c.note}
-            {/* sent back after delivery (sql/183): the previous delivered version, for reference; the new version gets fresh links */}
-            {c.after_delivery && (c.previous_links ?? []).length > 0 && (
-              <span className="sub chgprev">Previous version{c.delivered_at ? `, delivered ${new Date(c.delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}: {(c.previous_links ?? []).map((l, j) => <Fragment key={j}>{j ? ", " : ""}<a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></Fragment>)}</span>
+            {/* the files the change is about (sql/189; after delivery, the previous delivered version): out of the list until they are added again */}
+            {(c.previous_links ?? []).length > 0 && (
+              <span className="sub chgprev">{c.after_delivery ? "Previous version" : c.done ? "Files changed" : "Files to change"}{c.delivered_at ? `, delivered ${new Date(c.delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}: {(c.previous_links ?? []).map((l, j) => <Fragment key={j}>{j ? ", " : ""}<a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></Fragment>)}</span>
             )}
+            {!c.done && editable && (c.previous_links ?? []).filter((l) => !links.some((x) => x.url === l.url)).map((l, j) => (
+              <span key={j} className="acts" style={{ marginTop: 6 }}><button type="button" className="o s" disabled={busy} title="The Drive file itself was updated, so its link is the same" onClick={() => act(r.id, "add_link", { text: l.name, url: l.url })}>Same link, file updated: {l.name || "Creative"}</button></span>
+            ))}
           </div>
         ))}
         {k !== "make" && (
@@ -501,17 +505,27 @@ function CreativesInner() {
 
         <div className="acts">
           {coord && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Confirm</button>}
-          {coord && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => setChg(chg === r.id ? null : r.id)}>Request changes</button>}
+          {coord && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => { setPick(links.length === 1 ? [links[0].url] : []); setChg(chg === r.id ? null : r.id); }}>Request changes</button>}
           {canWork(r) && r.creative_state === "Ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>{viaComm || (r.status === "Central" && !isCustom(r)) ? "Mark delivered to communication team" : "Mark delivered to creative contact"}</button>}
           {r.creative_state === "Shared" && <span className="sub">{viaComm || (r.status === "Central" && !isCustom(r)) ? "Delivered to the communication team." : "Delivered to the creative contact."}</span>}
         </div>
         {err && open === r.id && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
         {chg === r.id && (
           <div className="cxp">
+            {links.length > 0 && (
+              <div role="group" aria-label="Which files need the change?">
+                <div className="sub" style={{ fontWeight: 700 }}>{links.length === 1 ? "File that needs the change" : "Which files need the change? The others stay as they are."}</div>
+                {links.map((l, i) => (
+                  <label key={i} style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 40, fontSize: 14, fontWeight: 400, color: "var(--ink)", cursor: links.length === 1 ? "default" : "pointer" }}>
+                    <input type="checkbox" style={{ width: 18, height: 18, minHeight: 0, flex: "none" }} checked={pick.includes(l.url)} disabled={links.length === 1 || busy}
+                      onChange={(e) => setPick(e.target.checked ? [...pick, l.url] : pick.filter((u) => u !== l.url))} />{l.name || "Creative"}</label>
+                ))}
+              </div>
+            )}
             <label htmlFor={`cn_${r.id}`}>What needs to change? (the person making it will see this)</label>
             <textarea id={`cn_${r.id}`} rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
             <div className="acts">
-              <button disabled={busy || !note.trim()} onClick={() => act(r.id, "changes", { text: note.trim() })}>Request changes</button>
+              <button disabled={busy || !note.trim() || (links.length > 0 && !pick.length)} onClick={() => act(r.id, "changes", { text: note.trim(), url: pick.join("\n") || undefined })}>Request changes</button>
               <button className="o" onClick={() => setChg(null)}>Close</button>
             </div>
           </div>
