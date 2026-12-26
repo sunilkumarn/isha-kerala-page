@@ -299,11 +299,16 @@ function CreativesInner() {
   }, [wide, view, list.length]);
   const shown = list.slice(page * PAGE, page * PAGE + PAGE);
 
+  const acting = useRef(false);   // one action at a time: a quick second click does nothing
   const act = async (id: string, action: string, extra: { text?: string; url?: string; idx?: number } = {}) => {
+    if (acting.current) return false;
+    acting.current = true;
     setBusy(true); setErr(null);
     const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: action, p_text: extra.text ?? null, p_url: extra.url ?? null, p_idx: extra.idx ?? null });
-    if (error) setErr(error.message);
+    // Refused: usually someone else moved this creative on since the page was opened, so show where it stands now. What was typed is kept.
+    if (error) { await load(); setErr(`${error.message}. The list has been refreshed.`); }
     else { setNote(""); setChg(null); setMore(""); setLn({ name: "", url: "" }); await load(); }
+    acting.current = false;
     setBusy(false);
     return !error;
   };
