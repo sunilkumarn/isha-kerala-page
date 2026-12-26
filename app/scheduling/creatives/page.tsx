@@ -168,7 +168,9 @@ function CreativesInner() {
   const [ln, setLn] = useState({ name: "", url: "" });
   const [dtab, setDtab] = useState<"creative" | "source">("creative");
   const [chg, setChg] = useState<string | null>(null);
+  const [more, setMore] = useState("");   // the creative whose "Add another creative" form is open
   const [note, setNote] = useState("");
+  const [pick, setPick] = useState<string[]>([]);   // Request changes: the links of the files that need the change
   const [loading, setLoading] = useState(true);
   const [wide, setWide] = useState(false);
   useEffect(() => {
@@ -208,6 +210,7 @@ function CreativesInner() {
     if (k === "cx") return r.creative_state !== null || (r.creative_links ?? []).length > 0;
     if (k === "ready") return end >= isoAddDays(today, -30);
     if (creativeReworking(r)) return true;   // sent back after delivery: its maker still has to finish it, even when the program is over
+    if (k === "review" && liveCreativeLinks(r, today).length) return true;   // another creative added once the program ended (sql/189): still to approve
     return end >= today;
   }), [rows, today]);
   const counts = useMemo(() => {
@@ -296,13 +299,21 @@ function CreativesInner() {
   }, [wide, view, list.length]);
   const shown = list.slice(page * PAGE, page * PAGE + PAGE);
 
+  const acting = useRef(false);   // one action at a time: a quick second click does nothing
   const act = async (id: string, action: string, extra: { text?: string; url?: string; idx?: number } = {}) => {
+    if (acting.current) return false;
+    acting.current = true;
     setBusy(true); setErr(null);
     const { error } = await supabase.rpc("creative_action", { p_request: id, p_action: action, p_text: extra.text ?? null, p_url: extra.url ?? null, p_idx: extra.idx ?? null });
-    if (error) setErr(error.message);
-    else { setNote(""); setChg(null); setLn({ name: "", url: "" }); await load(); }
+    // Refused: usually someone else moved this creative on since the page was opened, so show where it stands now. What was typed is kept.
+    if (error) { await load(); setErr(`${error.message}. The list has been refreshed.`); }
+    else { setNote(""); setChg(null); setMore(""); setLn({ name: "", url: "" }); await load(); }
+    acting.current = false;
     setBusy(false);
+    return !error;
   };
+  // A link that is typed but not added yet goes along, so "Send for review" never drops it.
+  const sendForReview = async (id: string) => { if (ln.url.trim() && !(await act(id, "add_link", { text: ln.name, url: ln.url.trim() }))) return; await act(id, "review"); };
   const selRow = list.find((x) => x.id === open) ?? null;
   const detail = (r: Row) => isCustom(r) ? (
     <div className={`rq pdp ${PK[baseName(r.program_name)] ?? "IE"}`} style={{ display: "grid", gap: 10 }}>
@@ -430,6 +441,11 @@ function CreativesInner() {
     // a creative being reworked after delivery always takes new links; the expired ones are only under the note
     const expired = isoAddDays(r.end_date ?? r.start_date ?? today, 1) < today && !links.length && !creativeReworking(r);
     const editable = canWork(r) && k === "assigned";
+    // Creatives can be added at every stage (sql/189): once the first ones have gone for review, behind "Add another creative".
+    const canAdd = canWork(r) && k !== "make" && k !== "cx" && !expired;
+    const adding = canAdd && (editable || more === r.id);
+    const canRemove = editable || (canAdd && links.length > 1 && (k === "review" || coord));
+    const again = !coord && k === "ready";   // the maker's addition after approval is reviewed first
     const viaComm = !isCustom(r) && COMM.includes(prog);
     const to = viaComm ? { name: "", phone: s(d.contact1) } : { name: s(d.creativeName), phone: s(d.creativePhone) };
     const notes = (r.creative_changes ?? []).slice().reverse();
@@ -437,25 +453,29 @@ function CreativesInner() {
       <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
         {notes.map((c, i) => (
           <div key={i} className="chg" style={c.done ? { opacity: 0.6 } : undefined}><b>{c.done ? "Changes requested earlier" : "Changes requested"}{c.after_delivery ? " after delivery" : ""} · <Who email={c.by} /></b>{c.note}
-            {/* sent back after delivery (sql/183): the previous delivered version, for reference; the new version gets fresh links */}
-            {c.after_delivery && (c.previous_links ?? []).length > 0 && (
-              <span className="sub chgprev">Previous version{c.delivered_at ? `, delivered ${new Date(c.delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}: {(c.previous_links ?? []).map((l, j) => <Fragment key={j}>{j ? ", " : ""}<a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></Fragment>)}</span>
+            {/* the files the change is about (sql/189; after delivery, the previous delivered version): out of the list until they are added again */}
+            {(c.previous_links ?? []).length > 0 && (
+              <span className="sub chgprev">{c.after_delivery ? "Previous version" : c.done ? "Files changed" : "Files to change"}{c.delivered_at ? `, delivered ${new Date(c.delivered_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}: {(c.previous_links ?? []).map((l, j) => <Fragment key={j}>{j ? ", " : ""}<a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a></Fragment>)}</span>
             )}
+            {!c.done && editable && (c.previous_links ?? []).filter((l) => !links.some((x) => x.url === l.url)).map((l, j) => (
+              <span key={j} className="acts" style={{ marginTop: 6 }}><button type="button" className="o s" disabled={busy} title="The Drive file itself was updated, so its link is the same" onClick={() => act(r.id, "add_link", { text: l.name, url: l.url })}>Same link, file updated: {l.name || "Creative"}</button></span>
+            ))}
           </div>
         ))}
         {k !== "make" && (
-        <div className={editable ? "pn" : ""}>
+        <div className={editable || adding ? "pn" : ""}>
           {expired ? <div className="sub">The creative links have expired.</div> : links.length === 0 ? <div className="sub">No delivery links yet.</div> : (
             <div className="fl">
               {links.map((l, i) => (
                 <div key={i} className="fi">
                   <span className="fv"><a className="lk2" href={l.url} target="_blank" rel="noreferrer">{l.name || "Creative"}</a><span className="sub">Opens in a new tab</span></span>
-                  {editable && <button className="o s" disabled={busy} onClick={() => act(r.id, "remove_link", { idx: i })}>Remove</button>}
+                  {canRemove && <button className="o s" disabled={busy} onClick={() => act(r.id, "remove_link", { idx: (r.creative_links ?? []).indexOf(l) })}>Remove</button>}
                 </div>
               ))}
             </div>
           )}
-          {editable && !expired && links.length < 12 && (
+          {canAdd && !adding && <div className="acts" style={{ marginTop: 8 }}><button type="button" className="o" disabled={busy} onClick={() => { setLn({ name: "", url: "" }); setMore(r.id); }}>Add another creative</button></div>}
+          {adding && (
             <>
               <div className="f">
                 <div><label className="lb" htmlFor={`lu_${r.id}`}>Delivery link: paste the Google Drive link of the finished creative (share it as “anyone with the link”)</label>
@@ -464,10 +484,10 @@ function CreativesInner() {
                   <input id={`ln_${r.id}`} value={ln.name} onChange={(e) => setLn({ ...ln, name: e.target.value })} placeholder="e.g. Reel video, Poster" maxLength={100} /></div>
               </div>
               <div className="acts">
-                <button className="o" disabled={busy || !ln.url.trim()} onClick={() => act(r.id, "add_link", { text: ln.name, url: ln.url.trim() })}>Add delivery link</button>
-                <button disabled={busy || links.length === 0} onClick={() => act(r.id, "review")}>Send for review</button>
+                <button className="o" disabled={busy || !ln.url.trim()} onClick={() => act(r.id, "add_link", { text: ln.name, url: ln.url.trim() })}>{again ? "Add and send for review" : links.length ? "Add another link" : "Add delivery link"}</button>
+                {editable ? <button disabled={busy || (links.length === 0 && !ln.url.trim())} onClick={() => sendForReview(r.id)}>Send for review</button> : <button type="button" className="o" disabled={busy} onClick={() => setMore("")}>Close</button>}
               </div>
-              <div className="sub">Links you paste are not removed automatically. They are hidden here the day after the program ends.</div>
+              <div className="sub">{again ? "The creative coordinator approves it before it is delivered. Until then the links above are not shown to the centre either." : "Add as many as you need, one link at a time."} Links you paste are not removed automatically. They are hidden here the day after the program ends.</div>
             </>
           )}
         </div>
@@ -490,17 +510,27 @@ function CreativesInner() {
 
         <div className="acts">
           {coord && k === "review" && <button disabled={busy} onClick={() => act(r.id, "ready")}>Confirm</button>}
-          {coord && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => setChg(chg === r.id ? null : r.id)}>Request changes</button>}
+          {coord && (k === "review" || k === "ready") && <button className="o" disabled={busy} onClick={() => { setPick(links.length === 1 ? [links[0].url] : []); setChg(chg === r.id ? null : r.id); }}>Request changes</button>}
           {canWork(r) && r.creative_state === "Ready" && <button disabled={busy} onClick={() => act(r.id, "shared")}>{viaComm || (r.status === "Central" && !isCustom(r)) ? "Mark delivered to communication team" : "Mark delivered to creative contact"}</button>}
           {r.creative_state === "Shared" && <span className="sub">{viaComm || (r.status === "Central" && !isCustom(r)) ? "Delivered to the communication team." : "Delivered to the creative contact."}</span>}
         </div>
         {err && open === r.id && <div className="why" style={{ marginTop: 8 }}><div>{err}</div></div>}
         {chg === r.id && (
           <div className="cxp">
+            {links.length > 0 && (
+              <div role="group" aria-label="Which files need the change?">
+                <div className="sub" style={{ fontWeight: 700 }}>{links.length === 1 ? "File that needs the change" : "Which files need the change? The others stay as they are."}</div>
+                {links.map((l, i) => (
+                  <label key={i} style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 40, fontSize: 14, fontWeight: 400, color: "var(--ink)", cursor: links.length === 1 ? "default" : "pointer" }}>
+                    <input type="checkbox" style={{ width: 18, height: 18, minHeight: 0, flex: "none" }} checked={pick.includes(l.url)} disabled={links.length === 1 || busy}
+                      onChange={(e) => setPick(e.target.checked ? [...pick, l.url] : pick.filter((u) => u !== l.url))} />{l.name || "Creative"}</label>
+                ))}
+              </div>
+            )}
             <label htmlFor={`cn_${r.id}`}>What needs to change? (the person making it will see this)</label>
             <textarea id={`cn_${r.id}`} rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
             <div className="acts">
-              <button disabled={busy || !note.trim()} onClick={() => act(r.id, "changes", { text: note.trim() })}>Request changes</button>
+              <button disabled={busy || !note.trim() || (links.length > 0 && !pick.length)} onClick={() => act(r.id, "changes", { text: note.trim(), url: pick.join("\n") || undefined })}>Request changes</button>
               <button className="o" onClick={() => setChg(null)}>Close</button>
             </div>
           </div>

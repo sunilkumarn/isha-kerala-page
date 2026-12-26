@@ -37,9 +37,9 @@ test("Being reworked: only while a creative sent back after delivery is being ma
 test("Creatives: Request changes shows for a delivered creative (the Approved stage holds Ready and delivered); the previous version stays visible", () => {
   const cr = src("app/scheduling/creatives/page.tsx");
   assert.match(cr, /return r\.creative_state === "Shared" \|\| r\.creative_state === "Ready" \? "ready"/);
-  assert.match(cr, /\{coord && \(k === "review" \|\| k === "ready"\) && <button className="o" disabled=\{busy\} onClick=\{\(\) => setChg\(chg === r\.id \? null : r\.id\)\}>Request changes<\/button>\}/);
+  assert.match(cr, /\{coord && \(k === "review" \|\| k === "ready"\) && <button className="o" disabled=\{busy\} onClick=\{\(\) => \{ setPick\(links\.length === 1 \? \[links\[0\]\.url\] : \[\]\); setChg\(chg === r\.id \? null : r\.id\); \}\}>Request changes<\/button>\}/);
   assert.match(cr, /\{c\.after_delivery \? " after delivery" : ""\}/);
-  assert.match(cr, /Previous version\{c\.delivered_at \?/);
+  assert.match(cr, /"Previous version" : c\.done \? "Files changed" : "Files to change"\}\{c\.delivered_at \?/);
 });
 
 test("sql/183: rebuilt with the live argument list (defaults kept), so it cannot fail on the defaults", () => {
@@ -58,4 +58,23 @@ test("a program that already ended: old links stay expired, the reworked version
   const cr = src("app/scheduling/creatives/page.tsx");
   assert.match(cr, /if \(creativeReworking\(r\)\) return true;/);
   assert.match(cr, /&& !links\.length && !creativeReworking\(r\);/);
+});
+
+test("sql/189 and Creatives: more creatives at every stage, never unapproved, never losing the last or a typed link", () => {
+  const s9 = src("sql/189_more_creatives_at_every_stage.sql"), cr = src("app/scheduling/creatives/page.tsx");
+  assert.doesNotMatch(s9.split("$body$")[1], /Links can only be changed before the creative goes for review/);
+  assert.match(s9, /creative_state = case when r\.creative_state in \('Ready','Shared'\) and not coord then 'Review' else r\.creative_state end/);
+  assert.match(s9, /This is the only link\./);
+  assert.match(s9, /creative_action is not the version from sql\/183/);
+  assert.match(cr, /const canAdd = canWork\(r\) && k !== "make" && k !== "cx" && !expired;/);
+  assert.doesNotMatch(cr, /links\.length < 12/);
+  assert.match(cr, /idx: \(r\.creative_links \?\? \[\]\)\.indexOf\(l\)/);   // the place in the saved list, not in the shown one
+  assert.match(cr, /onClick=\{\(\) => sendForReview\(r\.id\)\}/);
+});
+
+test("Request changes names the files: one file is selected by itself, several need a choice, the others stay in the list", () => {
+  const s9 = src("sql/189_more_creatives_at_every_stage.sql"), cr = src("app/scheduling/creatives/page.tsx");
+  assert.match(s9, /creative_links = keep, creative_delivered_at = null/);
+  assert.match(cr, /links\.length > 0 && !pick\.length/);
+  assert.match(cr, /act\(r\.id, "changes", \{ text: note\.trim\(\), url: pick\.join\("\\n"\) \|\| undefined \}\)/);
 });

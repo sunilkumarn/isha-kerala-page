@@ -306,9 +306,12 @@ function CommunicationInner() {
 
   if (!can) return <div className="card"><p className="sub">The Communication page is for the communication coordinator.</p></div>;
 
-  const kpi = (v: number, t: string, sub: string, to: Tab, icon: string) => (
-    <button key={t} className={`kpi cl${v ? "" : " zero"}${tab === to ? " on" : ""}`} onClick={() => (to === "central" ? router.push("/scheduling/communication?tab=central") : setTab(to))}><Ic n={icon} /><b>{v}</b><span className="t">{t}</span><span className="sb">{sub}</span></button>
+  // The numbers card, as on Overview and Creatives.
+  const stat = (v: number, t: string, sub: string, to: Tab, cls: string) => (
+    <button key={t} type="button" className={`ovs ${cls}${v ? "" : " zero"}`} onClick={() => (to === "central" ? router.push("/scheduling/communication?tab=central") : setTab(to))}><span className="ovn">{v}</span><span className="ovl">{t}</span><span className="ovsb">{sub}</span></button>
   );
+  const bar = ([[shareList.length, "s1"], [lists.wait.length, "s2"], [lists.delivered.length, "s3"]] as [number, string][]).filter(([n]) => n > 0);
+  const barTotal = bar.reduce((n, [v]) => n + v, 0);
   const tabs: [Tab, string, number][] = [["share", "To deliver", shareList.length], ["wait", "Not ready yet", lists.wait.length], ["delivered", "Delivered", lists.delivered.length]];
   const inMsgs = tab === "share" || tab === "wait" || tab === "delivered";
   const chips = (r: Row) => {
@@ -445,11 +448,15 @@ function CommunicationInner() {
       <div className="pghd"><h1>Communication</h1><div className="sub">Copy each program&apos;s announcement message once it is ready, and the creative links when the creative is ready.</div></div>
       {inMsgs && (
         <>
-          <div className="kpis cmk" style={{ marginBottom: 12 }}>
-            {kpi(shareList.length, "to deliver", "web updated, approved message", "share", "chat")}
-            {kpi(lists.wait.length, "not ready yet", "the reason is on each one", "wait", "clock")}
-            {kpi(lists.delivered.length, "delivered", "marked by the team", "delivered", "checkc")}
-            {kpi(lists.central.filter((r) => !r.message_delivered_at).length, "central creatives", "made by the team", "central", "image")}
+          <div className="card ovc cmk" style={{ marginBottom: 12 }}>
+            <div className="cardh"><h2>Announcements</h2><span className="sub">Select a number to see that list</span></div>
+            <div className="ovst">
+              {stat(shareList.length, "To deliver", "web updated, approved message", "share", "s1")}
+              {stat(lists.wait.length, "Not ready yet", "the reason is on each one", "wait", "s2")}
+              {stat(lists.delivered.length, "Delivered", "marked by the team", "delivered", "s3")}
+              {stat(lists.central.filter((r) => !r.message_delivered_at).length, "Central creatives", "made by the team", "central", "s4")}
+            </div>
+            {barTotal > 0 && <div className="ovseg3" aria-hidden="true">{bar.map(([n, c]) => <i key={c} className={c} style={{ width: `${(n / barTotal) * 100}%` }} />)}</div>}
           </div>
           {attn.length > 0 && (
             <div className="card" style={{ marginBottom: 12 }}>
