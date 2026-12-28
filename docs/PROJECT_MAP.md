@@ -259,7 +259,7 @@ Roles are stored in `app_users.roles`. The `Role` type is in `lib/scheduling.ts`
 |---|---|---|
 | `admin` | Admin | Everything: all settings, People, confirm the sheet mapping, sync, plan for anyone. |
 | `scheduling` | Program Scheduling | Requests pipeline, plan on both calendars (only Ishangas their `plans_for` allows), sync the sheet. Satsang slots need `plans_for` to include `Satsang`. |
-| `hatha_scheduling` | Hatha Scheduling | Staff views; counts as able to plan "Hatha teacher" Ishangas in `canPlanFor`. But the calendar pages require admin or `scheduling` to plan at all, so in practice they only view them. |
+| `hatha_scheduling` | Hatha Scheduling | Without `scheduling` or admin (`isHathaOnly`): only the Hatha programs' requests, in Home, search, counts, the bell and by link, and no calendars (menu, pages or `/api/ishanga-calendar`). A Hatha program is one whose `program_setup.capabilities` include `Hatha teacher` (`isHathaProgram`). New request also offers every program the public link does: a request for another program goes in through `submit_open_request`, as on the public link, and then belongs to Program Scheduling. The database enforces it (`sql/191`: `hatha_only()`, `is_hatha_program()`). With `scheduling` or admin: everything those roles have. |
 | `web_update` | Web update | Staff views; moves Awaiting web update → Web updated; short links. Cannot plan. |
 | `website_admin` | Website admin | The Website pages: sessions, programs, centre images, volunteering interest (`sql/186`). Nothing else. |
 | `communication` | Communication | Communication page, Templates, Centre communication in People. |
@@ -448,7 +448,7 @@ From the dashboard, `?nrq=1&prog=…` highlights the ○ chips of those programs
    - The older orange "No request yet" text on app chips and in the plan editor needs Kind = Centre asks, a 30-day window, and a same-program request overlap. That text is still drawn under the chip.
    - So a plan can show one signal and not the other.
 5. **Key wording vs behaviour:** the Key says "dashed: request not confirmed", but every assigned request is drawn solid with ● (even `Submitted`). Dashed means a plan with status `Planned`.
-6. **`hatha_scheduling` and planning:** `canPlanFor` lets `hatha_scheduling` plan Hatha teachers, but the calendar pages require admin or `scheduling` to plan at all.
+6. **`hatha_scheduling` and planning:** `canPlanFor` lets `hatha_scheduling` plan Hatha teachers, but there is no Hatha calendar: Hatha Scheduling alone has no calendar pages (`sql/191`).
 7. **Hardcoded program names:**
    - The dashboard (`SEP`, `PGTYPE`, `PK`, `CLS`).
    - `creativeForCentre` (Inner Engineering and Monthly Satsang go through communication).

@@ -3,9 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canTemplates, greeting, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff } from "../lib/scheduling.ts";
+import { canTemplates, greeting, isAdmin, isCentreOnly, isHathaOnly, isCreative, isCreativeCoordinator, isStaff } from "../lib/scheduling.ts";
 import { navTree } from "../lib/navTree.ts";
-const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly };
+const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly };
 const me = (roles, centre_ids = ["c1"]) => ({ email: "x@y.z", full_name: "X", roles, centre_ids });
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");

@@ -19,7 +19,7 @@ export default function RequestTabs({ open = false }: { open?: boolean }) {
         const o = (data ?? {}) as { custom_programs?: unknown[] };
         setCustomOn(!error && (o.custom_programs ?? []).length > 0);
       } else {
-        const { data, error } = await supabase.from("program_setup").select("name").eq("custom_creatives", true).limit(1);
+        const { data, error } = await supabase.from("program_setup").select("name").eq("custom_creatives", true);
         setCustomOn(!error && (data ?? []).length > 0);
       }
     })();

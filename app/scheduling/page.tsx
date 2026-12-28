@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { centreLabel, isAdmin, isCentreOnly, isCreative, isStaff, venueChangeOf, contactChangeOf, progTitle, isoAddDays, isUuid, REQUEST_COLS } from "@/lib/scheduling";
+import { centreLabel, isAdmin, isCentreOnly, isCreative, isHathaOnly, isStaff, venueChangeOf, contactChangeOf, progTitle, isoAddDays, isUuid, REQUEST_COLS } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
@@ -15,6 +15,8 @@ import RowCard, { MON, ago, ymd, type Row } from "./RowCard";
 import CentreRequests from "./CentreRequests";
 import { hathaCheck, ieCheck, loadFeeCtx, type FeeCtx } from "@/lib/feecheck";
 import { cached } from "@/lib/refcache";
+import { loadHathaTest } from "@/lib/hathaPrograms";
+import HathaNotAvailable from "./HathaNotAvailable";
 
 type Act = { id: number; at: string; by_email: string | null; by_name?: string | null; action: string | null };
 type Tab = "dash" | "req" | "conf" | "live" | "cx";
@@ -70,6 +72,7 @@ function Home() {
   const me = useMe();
   const staff = isStaff(me);
   const admin = isAdmin(me);
+  const hathaOnly = isHathaOnly(me);   // Hatha programs' requests only, in every list, count and search
   const nav = useRouter();
   // "Planned, no request yet": the Ishanga Calendar's ○ items, counted on the server (scheduling and admins). If it cannot load, the cards are as before.
   const seesPlanned = !!me && (admin || me.roles.includes("scheduling"));
@@ -152,12 +155,15 @@ function Home() {
       return ((r.data ?? []) as { name: string; fee: string | null; audience?: string | null; internal_portal?: boolean | null; assignment: string | null; form_group?: string | null; capabilities?: string[] | null; centre_can_say_assigned?: boolean | null; ask_language?: boolean | null }[]).map((x) => ({ name: x.name, need: (x.capabilities ?? []).length > 0, say: !!x.centre_can_say_assigned, lang: (x as { ask_language?: boolean | null }).ask_language !== false, fee: x.fee, audience: x.audience ?? null, internal_portal: !!x.internal_portal, assignment: x.assignment, form_group: x.form_group ?? null }));
     }).catch(() => null);
     const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, by_name, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
-    const [{ data, error }, setup, a] = await Promise.all([reqQ, setupQ, actQ]);
+    const hathaQ = hathaOnly ? loadHathaTest().then((f) => ({ f, e: "" }), (e: Error) => ({ f: null, e: e.message })) : Promise.resolve(null);
+    const [res, setup, a, hatha] = await Promise.all([reqQ, setupQ, actQ, hathaQ]);
+    const data = res.data, error = res.error ?? (hatha?.e ? { message: hatha.e } : null);
     if (setup) { PGOVR = {}; setup.forEach((x) => { if (x.form_group) { const i = PGROUPS.indexOf(x.form_group); PGOVR[x.name] = i >= 0 ? i : 5; } }); }
     if (error) { console.error("Requests did not load:", error.message); setError(error.message); }
     else {
       setError(null);
-      const list = (data ?? []) as unknown as (Row & { sender?: string | null; place?: string | null; vc?: unknown; cc?: unknown; cxr?: string | null })[];
+      const all = (data ?? []) as unknown as (Row & { sender?: string | null; place?: string | null; vc?: unknown; cc?: unknown; cxr?: string | null })[];
+      const list = hatha?.f ? all.filter((x) => hatha.f(x.program_name)) : all;
       setRows(slim ? list.map((x) => ({ ...x, details: { ...(x.sender ? { sender: x.sender } : {}), ...(x.place ? { place: x.place } : {}), ...(x.vc ? { venueChange: x.vc } : {}), ...(x.cc ? { contactChange: x.cc } : {}), ...(x.cxr ? { cxReason: x.cxr } : {}) } })) : list);
       setFull(!slim);
     }
@@ -176,7 +182,7 @@ function Home() {
       setActs(((a?.data ?? []) as Act[]));
     }
     setLoading(false);
-  }, [admin, slim, showPast]);
+  }, [admin, slim, showPast, hathaOnly]);
   useEffect(() => { load(); }, [load]);
   // The Planned read: the Overview's Planned stage, and on every list the requests with no Ishanga for the whole program. Read again on the Overview.
   const onDash = tab === "dash";
@@ -689,6 +695,9 @@ function Home() {
       </>
     );
   };
+
+  // A link to a request a Hatha-only person may not see. The load above asks for the linked request by its id, so once loaded it is here or not theirs.
+  if (hathaOnly && openId && !loading && !error && !rows.some((r) => r.id === openId)) return <HathaNotAvailable go={() => nav.replace("/scheduling")} />;
 
   return (
     <>

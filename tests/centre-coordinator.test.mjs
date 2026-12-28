@@ -7,10 +7,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { navTree } from "../lib/navTree.ts";
 import {
   canTemplates, isAdmin, isCreative, isCreativeCoordinator, isStaff,
-  contactCells, isCentreOnly, missingContactTypes, pickCentre, readyCreatives,
+  contactCells, isCentreOnly, isHathaOnly, missingContactTypes, pickCentre, readyCreatives,
 } from "../lib/scheduling.ts";
 
-const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly };
+const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly };
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const layout = src("app/scheduling/layout.tsx");
 const home = src("app/scheduling/page.tsx");

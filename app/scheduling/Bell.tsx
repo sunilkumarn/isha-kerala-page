@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Who } from "./whoName";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { loadHathaTest } from "@/lib/hathaPrograms";
 import { Ic } from "./Icons";
 
 type Hist = { id: number; at: string; by_email: string | null; by_name?: string | null; action: string | null; changes: Record<string, unknown> | null; request_id: string; requests: { program_name: string; start_date: string | null; creative_state: string | null; place: string | null; cities: { name: string } | null } | null };
@@ -25,7 +26,7 @@ const base = (n: string) => n.replace(/\s*\(Private institution\)\s*$/i, "");
 
 /** A very light notification bell. It reads the request history (cancelled with its reason, and venue changed) of the last two weeks,
  *  leaves out what the person did themselves, and remembers in this browser when they last looked. No extra tables, no polling. */
-export default function Bell({ email, to, seenAt, startedOnly, teams }: { email: string; to: string; seenAt?: string | null; startedOnly?: boolean; teams?: string[] | "all" }) {
+export default function Bell({ email, to, seenAt, startedOnly, teams, hathaOnly = false }: { hathaOnly?: boolean; email: string; to: string; seenAt?: string | null; startedOnly?: boolean; teams?: string[] | "all" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [evs, setEvs] = useState<Ev[]>([]);
@@ -67,9 +68,12 @@ export default function Bell({ email, to, seenAt, startedOnly, teams }: { email:
       .order("at", { ascending: false })
       .limit(20);
     if (error) return;
+    // Hatha Scheduling alone hears about Hatha programs only; if they cannot be told apart, about none.
+    const mine = hathaOnly ? await loadHathaTest().catch(() => () => false) : null;
     const out: Ev[] = [];
     ((data ?? []) as unknown as Hist[]).forEach((h) => {
       if (!h.action || !h.requests || (h.by_email ?? "").toLowerCase() === email.toLowerCase()) return;
+      if (mine && !mine(h.requests.program_name)) return;
       // The creative coordinator hears about a request only once its creative is under way (assigned or beyond), not while it is still to make.
       if (startedOnly && !h.requests.creative_state) return;
       const place = `${base(h.requests.program_name)} · ${[h.requests.cities?.name, h.requests.place?.trim()].filter(Boolean).join(" · ")}`;
@@ -106,7 +110,7 @@ export default function Bell({ email, to, seenAt, startedOnly, teams }: { email:
     setEvs(evs);
     fetchedAt.current = Date.now();
     try { sessionStorage.setItem(CACHE, JSON.stringify({ t: fetchedAt.current, e: email, evs })); } catch { /* not cached */ }
-  }, [email, startedOnly, teams]);
+  }, [email, startedOnly, teams, hathaOnly]);
 
   useEffect(() => { load(); }, [load]);
 

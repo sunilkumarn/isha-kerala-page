@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { canTemplates, centreHistoryLine, dateLabel, isCentreOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { canTemplates, centreHistoryLine, dateLabel, isCentreOnly, isHathaOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { busyOnRequests, crewErrorText, saveCrew, type CrewDb } from "@/lib/requestCrew";
@@ -98,6 +98,12 @@ function Seg({ opts, value, onPick, disabled }: { opts: [string, string][]; valu
   );
 }
 
+/** For Hatha Scheduling alone, which cannot see other programs' requests: who is on one of them on these dates, and when, never which program
+ *  or centre (sql/191 hatha_busy_elsewhere). They count as taken on all of its days. Nothing before that SQL is run. */
+async function busyElsewhere(from: string, to: string): Promise<(Busy & { teacher_id: string })[]> {
+  const x = await supabase.rpc("hatha_busy_elsewhere", { p_from: from, p_to: to });
+  return x.error ? [] : ((x.data ?? []) as { teacher_id: string; start_date: string; end_date: string }[]).map((b) => ({ ...b, program_name: "Another program" }));
+}
 const BUSY_COLS = "id, teacher_id, program_name, start_date, end_date, language, city_id, cities(name)";
 /** The Ishangas on these other requests (main ones, and rows of extra ones) who are taken on this request's days (lib/ishangaSheet takenOn): an extra
  *  Ishanga only on the days they cover. When the plans or the sheet cannot be read, everyone on an overlapping request counts as taken. */
@@ -128,6 +134,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const [showMl, setShowMl] = useState(false);
   useEffect(() => { setShowMl(false); }, [r.id]);   // the Malayalam card opens only for the request where it was asked for
   const sched = staff && !!me?.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling");
+  const hathaOnly = isHathaOnly(me);   // no calendars, and other programs' requests are not theirs to see
   const id = r.id;
   const d = (r.details ?? {}) as Record<string, unknown>;
   const [hist, setHist] = useState<Hist[]>([]);
@@ -277,7 +284,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const others = ((rq?.data ?? []) as unknown as Busy[]).filter((x) => (x.end_date ?? x.start_date ?? "") >= (r.start_date ?? ""));
     const oIds = others.map((x) => x.id!).filter(Boolean);
     const oRows = ex !== null && oIds.length ? await supabase.from("request_ishangas").select("request_id, teacher_id").in("request_id", oIds).then((x) => (x.error ? null : (x.data ?? []) as { request_id: string; teacher_id: string }[]), () => null) : null;
-    const taken = datesKnown ? await reallyTaken(r, others, oRows, () => false) : [];
+    const taken = datesKnown ? (await Promise.all([reallyTaken(r, others, oRows, () => false), hathaOnly ? busyElsewhere(r.start_date!, end!) : []])).flat() : [];
     const ps = { data: setup?.find((x) => x.name === r.program_name) ?? null };
     setHasPriv(!!setup?.some((x) => x.name === `${baseName(r.program_name)} (Private institution)`));
     setHist((h.data ?? []) as Hist[]);
@@ -305,7 +312,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       }
     }
     setLoadedFor(id);
-  }, [id, r.city_id, r.program_name, r.language, r.start_date, end, staff, me]);
+  }, [id, r.city_id, r.program_name, r.language, r.start_date, end, staff, me, hathaOnly]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setPending(null); setCx(null); setCxOpen(false); setError(null); setDelAsk(false); }, [r.id, r.teacher_id]);
   // The saved Ishangas: the main one, then the extra ones. The chosen list starts from them, and again whenever they change.
@@ -539,6 +546,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const near = [...((rq.data ?? []) as unknown as Busy[]), ...((xq?.data ?? []) as unknown as Busy[])].filter((x) => (x.end_date ?? x.start_date ?? "") >= r.start_date!);
     const clash = (await reallyTaken(r, near, xr.map((x) => ({ request_id: x, teacher_id: teacherId })), () => isMain)).filter((x) => x.teacher_id === teacherId);
     if (clash.length) { setError(`Already confirmed on ${clash[0].program_name} (${clash[0].start_date}). Change the person on that request first.`); return false; }
+    const other = hathaOnly ? (await busyElsewhere(r.start_date, e)).find((x) => x.teacher_id === teacherId) : undefined;
+    if (other) { setError(`Already confirmed on another program (${shortRange(other.start_date, other.end_date)}). Choose someone else, or ask Program Scheduling to change it first.`); return false; }
     const labs = new Map((lb.data ?? []).map((l) => [l.id as string, l as { label: string; program_name: string | null; days?: number | null; language?: string | null }]));
     const over = (pl.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
     const centreName = (r.cities?.name ?? "").trim().toLowerCase();
@@ -1066,7 +1075,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
               {mine && pick ? <><b>{lookup(pick)}</b> is booked for this on the Ishanga calendar, {shortRange(mine.start_date, mine.end_date)}. </> : null}
               {optional && !pick ? `No ${who.toLowerCase()} is needed unless you choose one. ` : ""}
               {!(mine && pick) && free.length ? <>Free{r.start_date ? ` on ${r.start_date === end ? dayWord(r.start_date).slice(4) : `${dayWord(r.start_date).slice(4)} to ${dayWord(end!).slice(4)}`}` : ""}: {free.slice(0, 5).map((t) => t.name).join(", ")}{free.length > 5 ? ` and ${free.length - 5} more` : ""}. </> : null}
-              {baseName(r.program_name) === "Monthly Satsang"
+              {hathaOnly ? null : baseName(r.program_name) === "Monthly Satsang"
                 ? <Link href={`/scheduling/satsang?${new URLSearchParams({ ...(r.start_date ? { date: r.start_date } : {}), ...(r.cities?.name ? { centre: r.cities.name } : {}) }).toString()}`} className="lk">Plan in Satsang Ishanga Calendar</Link>
                 : <Link href={`/scheduling/ishangas?${new URLSearchParams({ ...(r.start_date ? { date: r.start_date } : {}), ...(r.end_date ? { to: r.end_date } : {}), ...(pick ? { teacher: pick } : {}) }).toString()}`} className="lk">View in Ishanga Calendar</Link>}
             </div></div>

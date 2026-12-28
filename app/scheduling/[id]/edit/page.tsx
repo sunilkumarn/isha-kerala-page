@@ -4,7 +4,9 @@ import { useParams, useRouter } from "next/navigation";
 import { Who } from "../../whoName";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { centreLabel, isStaff, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { centreLabel, isStaff, venueAddr, isHathaOnly, type RequestRow } from "@/lib/scheduling";
+import { loadHathaTest } from "@/lib/hathaPrograms";
+import HathaNotAvailable from "../../HathaNotAvailable";
 import { useMe } from "../../MeContext";
 import { Ic } from "../../Icons";
 import { baseName } from "../../RequestPanel";
@@ -30,6 +32,8 @@ export default function EditRequestPage() {
   const [v, setV] = useState<Vals | null>(null);
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const hathaOnly = isHathaOnly(me);
+  const [gone, setGone] = useState(false);   // Hatha Scheduling alone: another program's request, or none
   const [busy, setBusy] = useState(false);
   const [ctx, setCtx] = useState<FeeCtx | null>(null);
   const [paid, setPaid] = useState(false);   // the program is a Paid program
@@ -40,7 +44,12 @@ export default function EditRequestPage() {
     (async () => {
       const { data, error } = await supabase.from("requests").select("*, cities(name), venues(name)").eq("id", id).maybeSingle();
       if (error) return setErr(error.message);
-      if (!data) return;
+      if (!data) return setGone(hathaOnly);
+      if (hathaOnly) {
+        const mine = await loadHathaTest().catch((e: Error) => { setErr(e.message); return null; });
+        if (!mine) return;
+        if (!mine((data as { program_name: string }).program_name)) return setGone(true);
+      }
       const row = data as unknown as RequestRow & { venues?: { name: string } | null };
       const d = (row.details ?? {}) as Record<string, unknown>;
       setR(row);
@@ -61,7 +70,7 @@ export default function EditRequestPage() {
       const ins = await supabase.from("institutions").select("id, name, address, pincode, map_url, name_ml, address_ml, contact_name, contact_phone").eq("city_id", row.city_id).eq("active", true).order("name");
       setInsts((ins.data ?? []) as InstRow[]);
     })();
-  }, [id]);
+  }, [id, hathaOnly]);
 
   const d = (r?.details ?? {}) as Record<string, unknown>;
   const sent = (d.sent ?? {}) as Record<string, string>;
@@ -186,6 +195,7 @@ export default function EditRequestPage() {
   }, [v, r, venues, ctx]);
 
   if (!isStaff(me)) return <p className="sub">Only the scheduling team can edit a request.</p>;
+  if (gone) return <HathaNotAvailable go={() => router.push("/scheduling")} />;
   if (!r || !v || !was) return err ? <div className="err" role="alert">{err}</div> : <p className="sub">Loading…</p>;
 
   const back = () => router.push(`/scheduling?open=${id}`);

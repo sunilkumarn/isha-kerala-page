@@ -8,6 +8,7 @@ import type { Me } from "./scheduling";
 export type Helpers = {
   isStaff: (m: Me | null) => boolean; isAdmin: (m: Me | null) => boolean; isCreative: (m: Me | null) => boolean;
   isCreativeCoordinator: (m: Me | null) => boolean; canTemplates: (m: Me | null) => boolean; isCentreOnly: (m: Me | null) => boolean;
+  isHathaOnly: (m: Me | null) => boolean;
 };
 export type NavItem = { icon: string; label: string; href: string; on: boolean; pages?: NavItem[] };
 export type Area = { key: string; icon: string; label: string; items: NavItem[]; right?: boolean };
@@ -32,6 +33,7 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
   const r = (x: string) => me.roles.includes(x as Me["roles"][number]);
   const areas: Area[] = [];
   const centreOnly = h.isCentreOnly(me);
+  const hathaOnly = h.isHathaOnly(me);   // Hatha programs only: no Calendars area, and no Short links (no Hatha program has one)
   const teamOnly = !h.isStaff(me) && (h.isCreative(me) || r("communication"));
 
   if (centreOnly) {
@@ -45,7 +47,7 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
   if (!teamOnly && !webOnly) areas.push({ key: "home", icon: "home", label: h.isStaff(me) ? "Home" : "My requests", items: [{ icon: "home", label: h.isStaff(me) ? "Home" : "My requests", href: "/scheduling", on: pathname === "/scheduling" }] });
 
   const cal: NavItem[] = [];
-  if (h.isStaff(me)) {
+  if (h.isStaff(me) && !hathaOnly) {
     cal.push(it("calendar", "Ishanga Calendar", "/scheduling/ishangas"), it("users", "Satsang Ishanga Calendar", "/scheduling/satsang"),
       it("calendar", "Ishanga calendar sync", "/scheduling/settings/ishanga-sync"), it("share", "Share upcoming programs", "/scheduling/share"));
   }
@@ -76,7 +78,7 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
   if (me.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling")) places.push(it("building", "Private institutions", "/scheduling/settings/institutions"));
   if (places.length) st.push(it("map", "Places", "", places));
   const web: NavItem[] = [];
-  if (h.isStaff(me)) web.push(it("ext", "Short links", "/scheduling/settings/short-links"));
+  if (h.isStaff(me) && (!hathaOnly || r("web_update"))) web.push(it("ext", "Short links", "/scheduling/settings/short-links"));
   if (h.isStaff(me) || (!centreOnly && r("requester") && me.centre_ids.length > 0)) web.push(it("phone", "Contacts", "/scheduling/settings/contacts"));
   if (h.isCreativeCoordinator(me)) web.push(it("folder", "Source files", "/scheduling/settings/source-files"));
   if (h.isAdmin(me) || r("website_admin")) web.push(it("calendar", "Website sessions", "/scheduling/settings/website-sessions"), it("sliders", "Website programs", "/scheduling/settings/website-programs"),

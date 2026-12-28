@@ -98,7 +98,7 @@ test("(2c) an extra Ishanga on ANOTHER active request is taken: not in Free on t
   assert.equal(freeCount(["KV", "AB"], { busy }), 1);
   // the panel builds its busy list this way, and Confirm's check reads request_ishangas too
   assert.match(panel, /setBusyReq\(taken\)/);
-  assert.match(panel, /const taken = datesKnown \? await reallyTaken\(/);
+  assert.match(panel, /const taken = datesKnown \? \(await Promise\.all\(\[reallyTaken\(/);
   assert.match(panel, /const rows = busyOnRequests\(/);
   assert.match(panel, /from\("request_ishangas"\)\.select\("request_id"\)\.eq\("teacher_id", teacherId\)/);
   // a repeated row or the main Ishanga again is listed once

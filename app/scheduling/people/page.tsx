@@ -26,7 +26,7 @@ type T = { id: string; name: string; capabilities: string[]; full_time: boolean;
 const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["website_admin", "Website admin"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["admin", "Admin"]];
 const PERM_HELP: Record<string, string> = {
   scheduling: "Confirms requests for every program type, edits or cancels them, and assigns ishangas. Plans on the Ishanga and Satsang calendars for the groups ticked under Can plan. Can raise requests for any centre, manage private institutions and share the upcoming programs list.",
-  hatha_scheduling: "Confirms, edits or cancels requests of any program type and assigns Hatha teachers. Can see the whole Ishanga Calendar and manage private institutions.",
+  hatha_scheduling: "Sees and handles only Hatha Yoga requests: confirms, edits or cancels them, and assigns Hatha teachers. Manages private institutions. Has no calendar.",
   web_update: "Updates confirmed programs on the website, publishes or unpublishes them, and adds the registration link and the venue in Malayalam. Can see all requests and the Ishanga Calendar.",
   website_admin: "Manages the public website: its sessions, programs, centre images and the volunteering interest list. Dates that came from a request are still changed in the request.",
   communication: "Sends the program messages, marks them as delivered, and edits the message templates.",

@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { canSyncRoles } from "@/lib/ishangaSheet";
+import { hathaOnlyRoles } from "@/lib/scheduling";
 
 /**
  * Who is calling an Ishanga calendar route. The database is reached with the person's own sign-in token and the public key,
@@ -33,7 +34,8 @@ export async function caller(req: Request): Promise<Caller | null> {
   return { db, email, name: full || nameFromEmail(email), roles: new Set(checks.filter((x): x is (typeof ROLES)[number] => !!x)) };
 }
 
-export const canRead = (c: Caller) => c.roles.size > 0;
+// A Hatha-only person has no calendars. hatha_scheduling stays in ROLES so that they are recognised here.
+export const canRead = (c: Caller) => c.roles.size > 0 && !hathaOnlyRoles(c.roles);
 // The same check the calendar's Sync now button uses (lib/ishangaSheet canSyncRoles).
 export const canSync = (c: Caller) => canSyncRoles(c.roles);
 export const canMap = (c: Caller) => c.roles.has("admin");
