@@ -8,7 +8,7 @@ import { useMe } from "../MeContext";
 import { NotAvailableCard } from "../NotAvailableCard";
 import Pager, { usePageSize, useUrlState } from "../Pager";
 import { CardH, SetPage } from "../SetPage";
-import { errText, loadCoordinators, loadGroups } from "../waData";
+import { errText, loadContacts, loadGroups } from "../waData";
 import GroupForm from "./GroupForm";
 
 type Count = { id: string; members: number; counted_on: string; by_name: string | null };
@@ -45,7 +45,7 @@ export default function GroupsPage() {
   useEffect(() => { if (allowed) void loadKinds(); }, [allowed, loadKinds]);
   useEffect(() => {
     if (!manager) return;
-    loadCoordinators().then(setCoordinators, (e) => setMsg(errText(e)));
+    loadContacts().then((c) => setCoordinators(c.coordinators), (e) => setMsg(errText(e)));
     void Promise.all([supabase.from("cities").select("id, name").order("name"), supabase.rpc("centre_districts")]).then(([c, d]) => {
       const list = (c.data ?? []) as { id: string; name: string }[], by = new Map(((d.data ?? []) as { city_id: string; district: string | null }[]).map((x) => [x.city_id, x.district]));
       setCities(list);

@@ -56,7 +56,7 @@ export default function MandalaSettingsPage() {
     setBusy(false); setMsg(res.map((r) => r.error?.message ?? refused(r.data)).find(Boolean) ?? "Saved.");
   };
   return (
-    <SetPage title="Mandala" sub="Which programs start a WhatsApp group, how long it runs, and the message to the group's point of contact.">
+    <SetPage title="Mandala" sub="Which programs start a WhatsApp group, how long it runs, and the welcome message to the centre's coordinator.">
       <div className="card">
         <CardH title="Programs that start a WhatsApp group when they end" sub="Group name: centre, word, month and year" />
         {d.rules.length === 0 && <div className="sub">No program starts a group yet. Add a rule.</div>}

@@ -28,8 +28,8 @@ export type MandalaProgram = {
   main_id: string | null; main_name: string | null; supporter_ids: string[] | null; supporter_names: string[] | null;
   offerings?: string[] | null; place?: string | null;   // sql/196
 };
-/** A centre coordinator (Team). The email is only the key it is saved by, never shown. */
-export type Coordinator = { email: string; full_name: string | null; phone: string | null; centre_ids: string[] | null };
+/** A centre coordinator: from Team (the email is only the key it is saved by, never shown), or, with no login, from Settings > Centres (no email). */
+export type Coordinator = { email: string | null; full_name: string | null; phone: string | null; centre_ids: string[] | null };
 export type Ishanga = { id: string; name: string; capabilities: string[] | null; centre?: string | null };
 
 /** What starts a group when it ends (wa_settings mandala_programs): a program, or one of its offerings; how many days its group runs; and
@@ -84,12 +84,38 @@ export function normalisePhone(v: string | null | undefined): string | null {
 
 /** "98765 43210", for reading. */
 export const showPhone = (v: string | null | undefined) => { const p = normalisePhone(v); return p ? `${p.slice(3, 8)} ${p.slice(8)}` : String(v ?? "").trim(); };
+/** A person of a centre in Settings > Centres: a name and phone, not a login. */
+export type CentrePerson = { city_id: string; kind: string; name: string | null; phone: string | null };
+/** Who a welcome message can go to. */
+export type Recipient = { id: string; role: string; name: string; phone: string | null };
+/** Two people or two numbers typed in one box ("Anu / Binu", "98… / 97…"): one entry per number, each with its own name when there are as many names. */
+function perNumber<T extends { name: string; phone: string | null }>(x: T): T[] {
+  const phones = String(x.phone ?? "").split(/[,/;]/).map((v) => v.trim()).filter((v) => normalisePhone(v)), names = x.name.split(/[,/;&]/).map((v) => v.trim()).filter(Boolean);
+  return phones.length < 2 ? [phones.length ? { ...x, phone: phones[0] } : x] : phones.map((phone, i) => ({ ...x, phone, name: names.length === phones.length ? names[i] : x.name }));
+}
+/** Who a centre's welcome message can go to, in the order they are tried: the communication coordinator for Meditators, the one for Potential
+ *  meditators, then the centre coordinator(s). The same person (same phone) is listed once, with every role. */
+export function recipientsOf(people: CentrePerson[], coordinators: Coordinator[], cityId: string | null): Recipient[] {
+  const of = (kind: string, role: string) => people.filter((x) => x.city_id === cityId && x.kind === kind).map((x) => ({ role, name: x.name?.trim() ?? "", phone: x.phone }));
+  const all = [...of("meditators", "Meditators"), ...of("potential_meditators", "Potential meditators"), ...coordinatorsOf(coordinators, cityId).map((c) => ({ role: "Centre coordinator", name: c.full_name?.trim() ?? "", phone: c.phone }))];
+  const out: Recipient[] = [];
+  for (const x of all.filter((y) => y.name).flatMap(perNumber)) {
+    const p = normalisePhone(x.phone), same = p ? out.find((y) => normalisePhone(y.phone) === p) : undefined;
+    if (same) { if (!same.role.split(", ").includes(x.role)) same.role += `, ${x.role}`; } else out.push({ ...x, id: String(out.length) });
+  }
+  return out;
+}
+/** The one chosen, else the first who can be reached on WhatsApp, else the first. */
+export const recipientFor = (list: Recipient[], chosen: string | null) => list.find((x) => x.id === chosen) ?? list.find((x) => normalisePhone(x.phone)) ?? list[0] ?? null;
+/** The coordinators of Team, and for each centre that has none there, the name and phone saved in Settings > Centres. */
+export const withSavedCoordinators = (team: Coordinator[], saved: CentrePerson[]): Coordinator[] =>
+  [...team, ...saved.filter((s) => s.kind === "coordinator" && s.name?.trim() && !coordinatorsOf(team, s.city_id).length).map((s) => ({ email: null, full_name: s.name, phone: s.phone, centre_ids: [s.city_id] }))];
 /** A centre's coordinators, the only people who can be a group's point of contact. */
 export const coordinatorsOf = (all: Coordinator[], cityId: string | null) => (cityId ? all.filter((c) => (c.centre_ids ?? []).includes(cityId)) : []);
 /** The point of contact: the coordinator chosen for the group while they coordinate its centre, otherwise the centre's first one. */
 export function contactOf(all: Coordinator[], cityId: string | null, chosen: string | null | undefined): Coordinator | null {
   const list = coordinatorsOf(all, cityId);
-  return list.find((c) => c.email.toLowerCase() === chosen?.toLowerCase()) ?? list[0] ?? null;
+  return list.find((c) => c.email?.toLowerCase() === chosen?.toLowerCase()) ?? list[0] ?? null;
 }
 /** Who may change a group's member count: these roles for every group, a centre coordinator for their own centres' groups. The database decides. */
 export const canCountGroup = (me: { roles: string[]; centre_ids: string[] }, g: { city_id: string | null }) =>
@@ -145,8 +171,8 @@ export const programTitle = (p: MandalaProgram) => [p.program_name, (p.offerings
 /** "Kollam · Temple name": the centre, and the place or temple the request names (sql/196), as centreLabel writes it elsewhere. */
 export const placeLabel = (p: MandalaProgram) => { const x = p.place?.trim(); return x && x !== p.centre ? `${p.centre} · ${x}` : p.centre; };
 /** The welcome message for one program and its group. */
-export const welcomeText = (template: string, p: MandalaProgram, g: WaGroup, days: number, contact: Coordinator | null) => fillWelcome(template, {
-  contact: contact?.full_name?.trim() || "", program: programTitle(p), centre: p.centre, end: longDate(p.end_date ?? p.start_date), group: g.name, days: String(days),
+export const welcomeText = (template: string, p: MandalaProgram, g: WaGroup, days: number, contact: Recipient | null) => fillWelcome(template, {
+  contact: contact?.name?.trim() || "", program: programTitle(p), centre: p.centre, end: longDate(p.end_date ?? p.start_date), group: g.name, days: String(days),
   main: p.main_name?.trim() || "Not decided yet", supporters: (p.supporter_names ?? []).join(", ") || "Not decided yet",
 });
 /** The link that opens WhatsApp with the message ready; null when the phone is not usable. */

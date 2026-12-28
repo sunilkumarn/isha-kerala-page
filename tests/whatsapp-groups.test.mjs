@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { PROGRAM_OFFERINGS, canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isHathaOnly, isStaff } from "../lib/scheduling.ts";
 import { groupsOnly, landing, navTree, noRequests, outsideGroups, reachable } from "../lib/navTree.ts";
-import { buildVcf, canCountGroup, changedCounts, contactName, contactOf, coordinatorsOf, defaultGroupName, endingWithin, fillWelcome, filterGroups, filterIshangas, ishangaLabel, firstTask, isRepeated, isWebLink, MANDALA_TASKS, mandalaDay, mandalaRows, mandalaStart, mandalaTasks, mergeTargets, programTitle, parseDays, placeLabel, readRules, ruleFor, ruleProblem, newRule, normalisePhone, parseContacts, parseCount, supporterChoices, supporterLabels, toDrafts, toSaved, vcfName, waLink } from "../lib/waGroups.ts";
+import { withSavedCoordinators, recipientsOf, recipientFor, buildVcf, canCountGroup, changedCounts, contactName, contactOf, coordinatorsOf, defaultGroupName, endingWithin, fillWelcome, filterGroups, filterIshangas, ishangaLabel, firstTask, isRepeated, isWebLink, MANDALA_TASKS, mandalaDay, mandalaRows, mandalaStart, mandalaTasks, mergeTargets, programTitle, parseDays, placeLabel, readRules, ruleFor, ruleProblem, newRule, normalisePhone, parseContacts, parseCount, supporterChoices, supporterLabels, toDrafts, toSaved, vcfName, waLink } from "../lib/waGroups.ts";
 
 const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly };
 const me = (roles) => ({ email: "x@example.org", full_name: "X", roles, centre_ids: ["c1"] });
@@ -270,13 +270,40 @@ test("the point of contact is one of the centre's coordinators, by name, and no 
   assert.equal(contactOf(all, "c2", "a@x").full_name, "Binu");     // no longer that centre's coordinator
   assert.equal(contactOf(all, "c3", "a@x"), null);
   const w = src("app/scheduling/mandala/Welcome.tsx");
-  assert.match(w, /waLink\(contact\?\.phone, message\)/);
-  assert.match(src("lib/waGroups.ts"), /contact: contact\?\.full_name/);
+  assert.match(w, /waLink\(to\?\.phone, message\)/);
+  assert.match(src("lib/waGroups.ts"), /contact: contact\?\.name/);
   const f = src("app/scheduling/PointOfContact.tsx");
   assert.match(f, />Point of contact</);
   assert.doesNotMatch(f, /<input|>\{(c|now)\.email\}</);          // chosen by name, no email shown or typed
-  for (const p of ["groups/GroupForm.tsx", "mandala/AssignPanel.tsx", "mandala/CreateGroup.tsx"]) assert.match(src(`app/scheduling/${p}`), /<PointOfContact/, p);
+  for (const p of ["groups/GroupForm.tsx"]) assert.match(src(`app/scheduling/${p}`), /<PointOfContact/, p);
   for (const p of ["groups/GroupForm.tsx", "groups/page.tsx", "mandala/AssignPanel.tsx", "mandala/CreateGroup.tsx", "mandala/TaskRow.tsx", "PointOfContact.tsx", "people/page.tsx"]) assert.doesNotMatch(src(`app/scheduling/${p}`), /Can update the count|Contact name"|Contact phone<|group_contact\b/, p);
+});
+
+test("a centre with no coordinator in Team uses the name and phone of Settings > Centres", () => {
+  const team = [co("a@x", "Anu", ["c1"])], saved = (city_id, name, phone = "9000000001") => ({ city_id, kind: "coordinator", name, phone });
+  const all = withSavedCoordinators(team, [saved("c1", "Old Name"), saved("c2", "Chitra"), saved("c3", " ")]);
+  assert.deepEqual(["c1", "c2", "c3"].map((c) => contactOf(all, c, null)?.full_name ?? null), ["Anu", "Chitra", null]);   // Team first; a blank name is nobody
+  assert.deepEqual([contactOf(all, "c2", "a@x").full_name, contactOf(all, "c2", null).email, contactOf(all, "c2", null).phone], ["Chitra", null, "9000000001"]);
+  assert.equal(contactOf(withSavedCoordinators([co("n@x", "New", ["c2"])], [saved("c2", "Chitra")]), "c2", null).full_name, "New");   // once they get a login
+  const q = src("sql/200_mandala_reads_centre_people.sql").replace(/--.*/g, "");
+  assert.match(q, /for select to authenticated\s+using \(has_role\('mandala_scheduling'\)\)/);
+});
+
+test("the welcome message goes to the Meditators coordinator first; Potential meditators and the centre coordinator can be chosen", () => {
+  const per = (kind, name, phone, city_id = "c1") => ({ city_id, kind, name, phone });
+  const people = [per("coordinator", "Chitra", "9000000003"), per("potential_meditators", "Pia", "9000000002"), per("meditators", "Mani", "9000000001"), per("meditators", "Far", "9000000009", "c2")];
+  const list = recipientsOf(people, withSavedCoordinators([], people), "c1");
+  assert.deepEqual(list.map((x) => [x.name, x.role]), [["Mani", "Meditators"], ["Pia", "Potential meditators"], ["Chitra", "Centre coordinator"]]);
+  assert.equal(recipientFor(list, null).name, "Mani");
+  assert.equal(recipientFor(list, list[2].id).name, "Chitra");
+  const one = recipientsOf([per("meditators", "Mani", "9000000001"), per("potential_meditators", "Mani K", "+91 90000 00001")], [], "c1");
+  assert.deepEqual(one.map((x) => [x.name, x.role]), [["Mani", "Meditators, Potential meditators"]]);       // the same phone: listed once
+  assert.equal(recipientFor(recipientsOf([per("meditators", "Mani", ""), per("potential_meditators", "Pia", "9000000002")], [], "c1"), null).name, "Pia");   // no phone: the next one
+  assert.equal(recipientFor(recipientsOf(people, [], null), null), null);
+  const two = (name, phone) => recipientsOf([per("meditators", name, phone)], [], "c1").map((x) => [x.name, x.phone]);
+  assert.deepEqual(two("Anu / Binu", "9000000001 / +919000000002"), [["Anu", "9000000001"], ["Binu", "+919000000002"]]);   // two people in one box
+  assert.deepEqual(two("Anu", "9000000001, 9000000002"), [["Anu", "9000000001"], ["Anu", "9000000002"]]);
+  assert.deepEqual(two("Anu", "12"), [["Anu", "12"]]);
 });
 
 test("supporting Ishangas: name and centre, searched by either, SPS or Satsang only, never the main one", () => {

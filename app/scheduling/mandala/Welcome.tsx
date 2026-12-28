@@ -1,17 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { buildVcf, contactName, monYY, parseContacts, vcfName, waLink, welcomeText, type Coordinator, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
+import { buildVcf, contactName, monYY, parseContacts, recipientFor, showPhone, vcfName, waLink, welcomeText, type MandalaProgram, type Recipient, type WaGroup } from "@/lib/waGroups";
 
 /** One program's welcome message, its WhatsApp link and its contacts file: used by the row's buttons and by the open details.
  *  The pasted contacts stay in this browser: nothing is stored or sent. */
-export function useWelcome(p: MandalaProgram, g: WaGroup | null, template: string, days: number, contact: Coordinator | null) {
+export function useWelcome(p: MandalaProgram, g: WaGroup | null, template: string, days: number, list: Recipient[]) {
+  const [pick, setPick] = useState<string | null>(null);
+  const to = recipientFor(list, pick);
   const [text, setText] = useState("");
   const [prefix, setPrefix] = useState(`${p.centre} ${monYY(p.end_date ?? p.start_date)}`);
   const { ok, fix } = useMemo(() => parseContacts(text), [text]);
   const name = g?.name ?? "";
   const file = useMemo(() => (ok.length ? new File([buildVcf(ok, prefix)], vcfName(name), { type: "text/vcard" }) : null), [ok, prefix, name]);
-  const message = g ? welcomeText(template, p, g, days, contact) : "", wa = waLink(contact?.phone, message);
+  const message = g ? welcomeText(template, p, g, days, to) : "", wa = waLink(to?.phone, message);
   const send = () => { if (wa) window.open(wa, "_blank", "noopener,noreferrer"); };
   const download = () => {
     if (!file) return;
@@ -19,7 +21,7 @@ export function useWelcome(p: MandalaProgram, g: WaGroup | null, template: strin
     const a = document.createElement("a"); a.href = url; a.download = file.name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  return { id: `wm_${p.id}`, text, setText, prefix, setPrefix, ok, fix, file, message, wa, send, download };
+  return { id: `wm_${p.id}`, list, to, setPick, text, setText, prefix, setPrefix, ok, fix, file, message, wa, send, download };
 }
 
 /** The message and the contacts, inside the open row. children: the buttons the row itself does not show. */
@@ -34,6 +36,10 @@ export default function Welcome({ w, children }: { w: ReturnType<typeof useWelco
   return (
     <div className="wmw">
       <h3>Welcome message</h3>
+      {w.to && <div className="f"><div><label htmlFor={`${w.id}_s`}>Send to</label>
+        <select id={`${w.id}_s`} value={w.to.id} onChange={(e) => w.setPick(e.target.value)}>{w.list.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.role}){w.list.some((y) => y !== x && y.name === x.name && y.role === x.role) ? ` ${showPhone(x.phone)}` : ""}</option>)}</select>
+        <div className="sub">{showPhone(w.to.phone) || "No phone"}</div>
+      </div></div>}
       <div className="wmt">{w.message}</div>
       <div className="f">
         <div><label htmlFor={`${w.id}_t`}>Contacts</label>
@@ -55,7 +61,7 @@ export default function Welcome({ w, children }: { w: ReturnType<typeof useWelco
           <ul className="wmx">{fix.map((x) => <li key={x.line}>Line {x.line}: {x.why}. <span className="sub">{x.text}</span></li>)}</ul>
         </div>
       )}
-      {!w.wa && <div className="sub">To send it on WhatsApp, the centre needs a coordinator with a phone in Team.</div>}
+      {!w.wa && <div className="sub">{w.to ? `${w.to.name} has no phone number that WhatsApp can use. Choose someone else, or correct it in Settings, Centres.` : "This centre has no coordinators yet. They are added in Settings, Centres."}</div>}
       <div className="acts">{children}{canShare && <button className="o" onClick={share}>Share message and file</button>}</div>
       {msg && <div className="sub" role="status">{msg}</div>}
     </div>

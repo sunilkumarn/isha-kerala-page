@@ -2,18 +2,16 @@
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { contactOf, defaultGroupName, filterIshangas, ishangaLabel, stateLabel, supporterLabels, supporterChoices, type Coordinator, type Ishanga, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
+import { defaultGroupName, filterIshangas, ishangaLabel, stateLabel, supporterLabels, supporterChoices, type Ishanga, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
 import { saveMandalaGroup } from "../waData";
-import PointOfContact from "../PointOfContact";
 
-type Props = { program: MandalaProgram; group: WaGroup | null; ishangas: Ishanga[]; coordinators: Coordinator[]; cityId: string | null; districtOf: Record<string, string>; word?: string; onSaved: () => Promise<void> };
+type Props = { program: MandalaProgram; group: WaGroup | null; ishangas: Ishanga[]; cityId: string | null; districtOf: Record<string, string>; word?: string; onSaved: () => Promise<void> };
 
-/** One program's supporting Ishangas, its mandala group and its point of contact, with one Save. */
-export default function AssignPanel({ program: p, group, ishangas, coordinators, cityId, districtOf, word, onSaved }: Props) {
+/** One program's supporting Ishangas and its mandala group, with one Save. */
+export default function AssignPanel({ program: p, group, ishangas, cityId, districtOf, word, onSaved }: Props) {
   const [sup, setSup] = useState<string[]>(p.supporter_ids ?? []);
   const [q, setQ] = useState("");
   const [name, setName] = useState(group?.name ?? defaultGroupName(p.centre, p.end_date ?? p.start_date, word));
-  const [contact, setContact] = useState(group?.contact_email ?? null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const choices = supporterChoices(ishangas, p.main_id);
@@ -27,7 +25,7 @@ export default function AssignPanel({ program: p, group, ishangas, coordinators,
     const fail = (m: string) => { setBusy(false); setMsg(m); };
     const s = await supabase.rpc("set_request_supporters", { p_request: p.id, p_teachers: sup });
     if (s.error) return fail(s.error.message);
-    const bad = await saveMandalaGroup(p, { name, contact: contactOf(coordinators, cityId, contact)?.email ?? null, cityId, district: districtOf[p.centre] ?? null });
+    const bad = await saveMandalaGroup(p, { name, cityId, district: districtOf[p.centre] ?? null });
     if (bad) return fail(`The supporters are saved. The group is not: ${bad}`);
     await onSaved();
     setBusy(false); setMsg("Saved.");
@@ -48,7 +46,6 @@ export default function AssignPanel({ program: p, group, ishangas, coordinators,
         </div>
         <div className="wmcol">
           <div><label htmlFor={id("n")}>Group name</label><input id={id("n")} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></div>
-          <PointOfContact id={id("c")} cityId={cityId} chosen={contact} coordinators={coordinators} onChange={setContact} />
           {group && group.state !== "active" && <div className="sub">This group is {stateLabel(group.state).toLowerCase()}.</div>}
         </div>
       </div>

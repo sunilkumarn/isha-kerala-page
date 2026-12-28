@@ -205,7 +205,7 @@ primary key is shown as "id (inferred)" when the code uses `id`.
 - **`centre_settings`**: centre details for scheduling. Columns: `city_id` (PK, inferred), `tier` int, `district`, `group_email`, `active`. Edited in Centres.
 - **`centre_towns`**: towns per centre. Columns: `city_id`, `name`. Used by the request form (unclear exactly how).
 - **`centre_coordinators`**: people without a login. Columns: `id`, `city_id`, `city_ids`, `name`, `phone`, `sort_order`, `vertical`. Edited in People.
-- **`centre_people`**: people per centre. Columns: `id`, `city_id`, `kind`, `name`, `phone`. Purpose partly unclear (used through `save_centre_contacts`).
+- **`centre_people`**: people per centre. Columns: `id`, `city_id`, `kind` (`coordinator`, or the communication coordinators `meditators` and `potential_meditators`), `name`, `phone`. Not logins. Mandala Home sends its welcome message to one of them, `meditators` first (`recipientsOf` in `lib/waGroups.ts`, sql/200); Groups shows the `coordinator` when the centre has none in Team.
 - **`venues`**: where programs are held.
   - Columns: `id`, `city_id`, `name`, `address`, `pincode`, `google_maps_url`, `name_ml`, `address_ml`, `ml_source` (for example `pending`), `active`, `slug` (unique, not null).
   - Edited in Venues.
