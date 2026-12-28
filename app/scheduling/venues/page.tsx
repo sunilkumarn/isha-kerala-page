@@ -73,7 +73,8 @@ function Venues() {
   const saved = () => { lists.delete(key); void load(true); };
   // One card per venue: the name and Edit, then the address (and pincode) as plain text.
   const card = (v: V) => {
-    const line = [venueAddr(v.name, v.address), v.pincode ?? ""].filter(Boolean).join(" · ");
+    const a = venueAddr(v.name, v.address), pin = (v.pincode ?? "").trim();
+    const line = [a, a.includes(pin) ? "" : pin].filter(Boolean).join(" · ");   // a pincode already in the address is not repeated
     return (
       <div className="cccard" key={v.id}>
         <div className="cccardh">
