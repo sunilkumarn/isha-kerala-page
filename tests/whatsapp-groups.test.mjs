@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { PROGRAM_OFFERINGS, canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isHathaOnly, isStaff } from "../lib/scheduling.ts";
 import { groupsOnly, landing, navTree, noRequests, outsideGroups, reachable } from "../lib/navTree.ts";
-import { buildVcf, changedCounts, contactColumns, contactName, contactOf, contactProblem, defaultGroupName, endingWithin, fillWelcome, filterGroups, firstTask, isRepeated, isWebLink, MANDALA_TASKS, mandalaDay, mandalaRows, mandalaStart, mandalaTasks, mergeTargets, programTitle, parseDays, placeLabel, readRules, ruleFor, ruleProblem, newRule, normalisePhone, parseContacts, parseCount, showPhone, supporterChoices, toDrafts, toSaved, vcfName, waLink } from "../lib/waGroups.ts";
+import { buildVcf, canCountGroup, changedCounts, contactName, contactOf, coordinatorsOf, defaultGroupName, endingWithin, fillWelcome, filterGroups, filterIshangas, ishangaLabel, firstTask, isRepeated, isWebLink, MANDALA_TASKS, mandalaDay, mandalaRows, mandalaStart, mandalaTasks, mergeTargets, programTitle, parseDays, placeLabel, readRules, ruleFor, ruleProblem, newRule, normalisePhone, parseContacts, parseCount, supporterChoices, supporterLabels, toDrafts, toSaved, vcfName, waLink } from "../lib/waGroups.ts";
 
 const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly };
 const me = (roles) => ({ email: "x@example.org", full_name: "X", roles, centre_ids: ["c1"] });
@@ -14,35 +14,32 @@ const HOME = "/scheduling/mandala", GROUPS = "/scheduling/groups", SET = "/sched
 const menu = (roles, at = "/scheduling") => navTree(me(roles), at, H).map((a) => [a.label, a.items.map((i) => i.label)]);
 const pages = (roles) => reachable(navTree(me(roles), "/scheduling", H));
 
-test("Mandala Scheduling has Mandala Home, Groups and the Mandala settings only; a point of contact My groups only", () => {
+test("Mandala Scheduling has Mandala Home, Groups and the Mandala settings only; a centre coordinator also My groups", () => {
   assert.deepEqual(menu(["mandala_scheduling"]), [["Groups", ["Mandala Home", "Groups"]], ["Settings", ["Mandala"]]]);
   assert.deepEqual(menu(["requester", "mandala_scheduling"]).slice(-2), [["Groups", ["Mandala Home", "Groups"]], ["Settings", ["Mandala"]]]);
-  assert.deepEqual(menu(["group_contact"]), [["My groups", ["My groups"]]]);
+  assert.deepEqual(menu(["requester"]).at(-1), ["My groups", ["My groups"]]);
+  assert.ok(!reachable(navTree({ ...me(["requester"]), centre_ids: [] }, "/scheduling", H)).includes(GROUPS));   // no centre, no groups
   assert.deepEqual(pages(["mandala_scheduling"]), [GROUPS, HOME, SET]);
-  assert.deepEqual(pages(["group_contact"]), [GROUPS]);
 });
 
 test("admin has both pages, communication the list; no other role gains them", () => {
   assert.ok([HOME, GROUPS, SET].every((p) => pages(["admin"]).includes(p)));
   assert.ok(pages(["communication"]).includes(GROUPS) && !pages(["communication"]).includes(HOME));
-  for (const r of ["scheduling", "hatha_scheduling", "web_update", "website_admin", "creative_coordinator", "creative_volunteer", "requester"]) {
+  for (const r of ["scheduling", "hatha_scheduling", "web_update", "website_admin", "creative_coordinator", "creative_volunteer"]) {
     assert.ok(!pages([r]).some((p) => [HOME, GROUPS, SET].includes(p)), r);
     // Together with a groups role the person keeps their own pages and gains the groups ones.
-    const both = pages([r, "group_contact"]);
+    const both = pages([r, "mandala_scheduling"]);
     assert.ok(both.includes(GROUPS) && pages([r]).every((p) => both.includes(p)), r);
   }
 });
 
 test("people with only these roles start on their own page, have no New request, and no other page by a link", () => {
   assert.equal(landing(me(["mandala_scheduling"])), HOME);
-  assert.equal(landing(me(["mandala_scheduling", "group_contact"])), HOME);
-  assert.equal(landing(me(["group_contact"])), GROUPS);
   assert.equal(landing(me(["website_admin"])), "/scheduling/settings/website-sessions");   // as before
-  for (const r of ["admin", "scheduling", "requester", "communication"]) { assert.equal(landing(me([r, "group_contact"])), null, r); assert.equal(noRequests(me([r, "group_contact"])), false, r); }
+  for (const r of ["admin", "scheduling", "requester", "communication"]) { assert.equal(landing(me([r, "mandala_scheduling"])), null, r); assert.equal(noRequests(me([r, "mandala_scheduling"])), false, r); }
   assert.equal(groupsOnly(me([])), false);
   for (const p of ["/scheduling/ishangas", "/scheduling/new", "/scheduling/people", "/scheduling/settings/fees", "/scheduling/groupsx"]) assert.equal(outsideGroups(me(["mandala_scheduling"]), p), true, p);
   for (const p of [HOME, GROUPS, SET, "/scheduling/account"]) assert.equal(outsideGroups(me(["mandala_scheduling"]), p), false, p);
-  for (const p of [HOME, SET]) assert.equal(outsideGroups(me(["group_contact"]), p), true, p);
   assert.match(src("app/scheduling/settings/layout.tsx"), /settings\/mandala"\) \? !!me\?\.roles\.some\(\(r\) => r === "admin" \|\| r === "mandala_scheduling"\)/);
   assert.equal(outsideGroups(me(["scheduling"]), "/scheduling/ishangas"), false);
   const l = src("app/scheduling/layout.tsx");
@@ -50,9 +47,9 @@ test("people with only these roles start on their own page, have no New request,
   assert.match(l, /outsideGroups\(me, pathname\) \? <NotAvailableCard \/>/);
 });
 
-test("Team offers both roles, each with a description", () => {
+test("Team offers the role, with a description", () => {
   const p = src("app/scheduling/people/page.tsx");
-  for (const [r, l] of [["mandala_scheduling", "Mandala Scheduling"], ["group_contact", "Group contact"]]) {
+  for (const [r, l] of [["mandala_scheduling", "Mandala Scheduling"]]) {
     assert.ok(p.includes(`["${r}", "${l}"]`), l);
     assert.match(p, new RegExp(`\\n  ${r}: "[^"]{20,}"`), r);
   }
@@ -90,7 +87,7 @@ test("the welcome message: every word filled once, unknown words left, and the W
 
 const T = "2026-12-28";
 const prog = (id, centre, start_date, end_date) => ({ id, program_name: "P", centre, start_date, end_date, main_id: null, main_name: null, supporter_ids: [], supporter_names: [] });
-const grp = (x) => ({ id: "g", name: "G", group_type: "Mandala", kind: null, district: null, centre: "Kollam", language: null, members: 0, link: null, contact_email: null, request_id: "r1", started_on: "2026-12-20", state: "active", merge_into: null, merged_on: null, counted_at: null, contact_name: null, contact_phone: null, welcome_sent_at: null, ...x });
+const grp = (x) => ({ id: "g", name: "G", group_type: "Mandala", kind: null, district: null, centre: "Kollam", language: null, members: 0, link: null, contact_email: null, request_id: "r1", started_on: "2026-12-20", state: "active", merge_into: null, merged_on: null, counted_at: null, city_id: null, welcome_sent_at: null, ...x });
 
 test("the assign window: ends today up to the days set, soonest first", () => {
   const list = [prog("late", "A", "2027-01-05", "2027-01-08"), prog("in", "A", "2027-01-01", "2027-01-07"), prog("past", "A", "2026-12-20", "2026-12-27"), prog("today", "A", "2026-12-28", null), prog("none", "A", null, null)];
@@ -262,24 +259,48 @@ test("merge targets: the centre's running Meditators groups, largest first; its 
   assert.deepEqual(mergeTargets(grp({}), near), []);
 });
 
-test("the point of contact is a typed name and phone; a login is optional and only for the count", () => {
-  assert.deepEqual(contactColumns({ name: "  Anu  K ", phone: "098765 43210", email: "" }), { contact_name: "Anu K", contact_phone: "+919876543210", contact_email: null });
-  assert.deepEqual(contactColumns({ name: "", phone: "", email: "" }), { contact_name: null, contact_phone: null, contact_email: null });
-  assert.equal(contactProblem({ name: "", phone: "", email: "" }), null);
-  assert.equal(contactProblem({ name: "Anu", phone: "", email: "" }), null);
-  assert.match(contactProblem({ name: "Anu", phone: "123", email: "" }), /not a valid/);
-  assert.match(contactProblem({ name: " ", phone: "9876543210", email: "" }), /name/);
-  assert.deepEqual(contactOf(grp({ contact_name: "Anu", contact_phone: "+919876543210" })), { name: "Anu", phone: "98765 43210", email: "" });
-  assert.equal(showPhone(null), "");
+const co = (email, full_name, centre_ids, phone = "9876543210") => ({ email, full_name, phone, centre_ids });
+
+test("the point of contact is one of the centre's coordinators, by name, and no one else is picked", () => {
+  const all = [co("a@x", "Anu", ["c1"]), co("b@x", "Binu", ["c1", "c2"]), co("d@x", "Devi", null)];
+  assert.deepEqual(coordinatorsOf(all, "c1").map((x) => x.full_name), ["Anu", "Binu"]);
+  assert.deepEqual([coordinatorsOf(all, "c3"), coordinatorsOf(all, null)], [[], []]);
+  assert.equal(contactOf(all, "c1", null).full_name, "Anu");       // none chosen: the centre's first
+  assert.equal(contactOf(all, "c1", "B@x").full_name, "Binu");
+  assert.equal(contactOf(all, "c2", "a@x").full_name, "Binu");     // no longer that centre's coordinator
+  assert.equal(contactOf(all, "c3", "a@x"), null);
   const w = src("app/scheduling/mandala/Welcome.tsx");
-  assert.match(w, /waLink\(g\?\.contact_phone, message\)/);
-  assert.match(src("lib/waGroups.ts"), /contact: g\.contact_name/);
-  const f = src("app/scheduling/WaContactFields.tsx");
-  for (const l of ["Contact name", "Contact phone", "Can update the count (login)"]) assert.ok(f.includes(l), l);
-  assert.doesNotMatch(f, />\{(c|v)\.email\}</);   // names, never emails
-  for (const p of ["groups/GroupForm.tsx", "mandala/AssignPanel.tsx", "mandala/CreateGroup.tsx"]) assert.match(src(`app/scheduling/${p}`), /<WaContactFields/, p);
-  const sql = src("sql/195_group_contact_name_phone.sql");
-  for (const c of ["contact_name", "contact_phone"]) assert.match(sql, new RegExp(`add column if not exists ${c} text;`));
+  assert.match(w, /waLink\(contact\?\.phone, message\)/);
+  assert.match(src("lib/waGroups.ts"), /contact: contact\?\.full_name/);
+  const f = src("app/scheduling/PointOfContact.tsx");
+  assert.match(f, />Point of contact</);
+  assert.doesNotMatch(f, /<input|>\{(c|now)\.email\}</);          // chosen by name, no email shown or typed
+  for (const p of ["groups/GroupForm.tsx", "mandala/AssignPanel.tsx", "mandala/CreateGroup.tsx"]) assert.match(src(`app/scheduling/${p}`), /<PointOfContact/, p);
+  for (const p of ["groups/GroupForm.tsx", "groups/page.tsx", "mandala/AssignPanel.tsx", "mandala/CreateGroup.tsx", "mandala/TaskRow.tsx", "PointOfContact.tsx", "people/page.tsx"]) assert.doesNotMatch(src(`app/scheduling/${p}`), /Can update the count|Contact name"|Contact phone<|group_contact\b/, p);
+});
+
+test("supporting Ishangas: name and centre, searched by either, SPS or Satsang only, never the main one", () => {
+  const t = (id, name, centre, capabilities = ["SPS"]) => ({ id, name, centre, capabilities });
+  const all = [t("1", "Anu", "Kollam"), t("2", "Binu", null, ["satsang"]), t("3", "Devi", "Thrissur"), t("4", "Eby", "Kollam", ["IE"])];
+  assert.deepEqual(all.slice(0, 2).map(ishangaLabel), ["Anu · Kollam", "Binu"]);
+  assert.equal(ishangaLabel({ name: "Anu" }), "Anu");          // before the database gives the centre
+  assert.equal(ishangaLabel({ name: "Anu", centre: " " }), "Anu");
+  const choices = supporterChoices(all, "3");
+  assert.deepEqual(choices.map((x) => x.id), ["1", "2"]);
+  assert.deepEqual(["", " KOLL ", "bin", "zz"].map((q) => filterIshangas(choices, q).map((x) => x.id)), [["1", "2"], ["1"], ["2"], []]);
+  assert.deepEqual(supporterLabels({ ...prog("p", "A", null, null), supporter_ids: ["3", "9"], supporter_names: ["Devi", "Old Name"] }, all), ["Devi · Thrissur", "Old Name"]);
+  const f = src("app/scheduling/mandala/AssignPanel.tsx");
+  assert.ok(f.indexOf('className="wsc"') < f.indexOf("Search a name or centre") && f.indexOf("Search a name or centre") < f.indexOf('className="wsl"'));   // chosen, search, list
+  assert.match(src("app/scheduling/mandala/TaskRow.tsx"), /supporterLabels\(p, ishangas\)/);
+});
+
+test("counts go by role: admin, Mandala Scheduling and communication for every group, a centre coordinator for their own centres", () => {
+  const own = { city_id: "c1" }, other = { city_id: "c2" };
+  for (const r of ["admin", "mandala_scheduling", "communication"]) assert.ok(canCountGroup(me([r]), own) && canCountGroup(me([r]), other), r);
+  assert.deepEqual([own, other, { city_id: null }].map((g) => canCountGroup(me(["requester"]), g)), [true, false, false]);
+  for (const r of ["scheduling", "hatha_scheduling", "web_update", "website_admin", "creative_coordinator", "creative_volunteer"]) assert.equal(canCountGroup(me([r]), own), false, r);
+  assert.match(src("app/scheduling/waData.ts"), /city_id: v\.cityId/);             // a new group belongs to its centre, or its coordinator would not see it
+  assert.match(src("app/scheduling/groups/GroupForm.tsx"), /city_id: cityId/);
 });
 
 test("sql/194: confirmed requests only, and nothing for anon", () => {
@@ -326,4 +347,11 @@ test("sql/193: the names only for Mandala Scheduling and admin, the count guard,
   assert.match(body, /before update of members on public\.wa_groups/);
   assert.match(body, /where group_type = 'Mandala' and state = 'active' and request_id is null and started_on is null/);
   assert.match(sql, /-- ROLLBACK/);
+});
+
+test("sql/198: the database's own check on a changed count follows the same roles as the page", () => {
+  const q = src("sql/198_group_counts_by_role.sql").replace(/--.*/g, "");
+  for (const r of ["admin", "mandala_scheduling", "communication", "requester"]) assert.ok(q.includes(`has_role('${r}')`), r);
+  assert.match(q, /old\.city_id::text = any \(u\.centre_ids::text\[\]\)/);
+  assert.doesNotMatch(q, /contact_email/);
 });

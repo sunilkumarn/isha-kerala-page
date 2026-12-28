@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { csvCell } from "@/lib/website";
-import { changedCounts, filterGroups, GROUP_LANGUAGES, GROUP_STATES, GROUP_TYPES, isWebLink, KIND_TYPE, longDate, showPhone, stateLabel, todayIst, type GroupContact, type WaGroup } from "@/lib/waGroups";
+import { canCountGroup, changedCounts, contactOf, filterGroups, GROUP_LANGUAGES, GROUP_STATES, GROUP_TYPES, isWebLink, KIND_TYPE, longDate, showPhone, stateLabel, todayIst, type Coordinator, type WaGroup } from "@/lib/waGroups";
 import { useMe } from "../MeContext";
 import { NotAvailableCard } from "../NotAvailableCard";
 import Pager, { usePageSize, useUrlState } from "../Pager";
 import { CardH, SetPage } from "../SetPage";
-import { contactLabel, errText, loadContacts, loadGroups } from "../waData";
+import { errText, loadCoordinators, loadGroups } from "../waData";
 import GroupForm from "./GroupForm";
 
 type Count = { id: string; members: number; counted_on: string; by_name: string | null };
@@ -18,10 +18,10 @@ export default function GroupsPage() {
   const me = useMe();
   const manager = !!me?.roles.some((r) => r === "admin" || r === "mandala_scheduling");
   const reads = manager || !!me?.roles.includes("communication");
-  const allowed = reads || !!me?.roles.includes("group_contact");
+  const allowed = reads || (!!me?.roles.includes("requester") && me.centre_ids.length > 0);
   const [rows, setRows] = useState<WaGroup[] | null>(null);
   const [kinds, setKinds] = useState<string[]>([]);
-  const [contacts, setContacts] = useState<GroupContact[]>([]);
+  const [coordinators, setCoordinators] = useState<Coordinator[]>([]);
   const [cities, setCities] = useState<{ id: string; name: string }[]>([]);
   const [districtOf, setDistrictOf] = useState<Record<string, string>>({});
   const [u, setU, clearU, filtered] = useUrlState({ q: "", t: "", k: "", c: "", l: "", s: "active", p: "0" });
@@ -45,7 +45,7 @@ export default function GroupsPage() {
   useEffect(() => { if (allowed) void loadKinds(); }, [allowed, loadKinds]);
   useEffect(() => {
     if (!manager) return;
-    loadContacts().then(setContacts, (e) => setMsg(errText(e)));
+    loadCoordinators().then(setCoordinators, (e) => setMsg(errText(e)));
     void Promise.all([supabase.from("cities").select("id, name").order("name"), supabase.rpc("centre_districts")]).then(([c, d]) => {
       const list = (c.data ?? []) as { id: string; name: string }[], by = new Map(((d.data ?? []) as { city_id: string; district: string | null }[]).map((x) => [x.city_id, x.district]));
       setCities(list);
@@ -59,8 +59,8 @@ export default function GroupsPage() {
   const shown = useMemo(() => filterGroups(groups, u), [groups, u]);
   if (!allowed) return <NotAvailableCard />;
 
-  const mine = (g: WaGroup) => !!g.contact_email && g.contact_email.toLowerCase() === me!.email.toLowerCase();
-  const canCount = (g: WaGroup) => manager || mine(g);
+  const canCount = (g: WaGroup) => canCountGroup(me!, g);
+  const contact = (g: WaGroup) => contactOf(coordinators, g.city_id, g.contact_email), contactName = (g: WaGroup) => contact(g)?.full_name?.trim() ?? "";
   const changes = changedCounts(typed, groups);
   const pg = Math.min(Number(u.p) || 0, Math.max(0, Math.ceil(shown.length / size) - 1));
   const members = shown.reduce((n, g) => n + g.members, 0);
@@ -96,13 +96,13 @@ export default function GroupsPage() {
     await loadKinds();
   };
   const download = () => {
-    const head = ["Group", "Type", "Kind", "Centre", "District", "Language", "Contact name", "Contact phone", "Members", "Updated", "Status", "Invite link"];
-    const body = shown.map((g) => [g.name, g.group_type, g.kind ?? "", g.centre ?? "", g.district ?? "", g.language ?? "", contactLabel(g, contacts), showPhone(g.contact_phone), String(g.members), day(g.counted_at), stateLabel(g.state), g.link ?? ""]);
+    const head = ["Group", "Type", "Kind", "Centre", "District", "Language", "Point of contact", "Phone", "Members", "Updated", "Status", "Invite link"];
+    const body = shown.map((g) => [g.name, g.group_type, g.kind ?? "", g.centre ?? "", g.district ?? "", g.language ?? "", contactName(g), showPhone(contact(g)?.phone), String(g.members), day(g.counted_at), stateLabel(g.state), g.link ?? ""]);
     const url = URL.createObjectURL(new Blob(["\uFEFF" + [head, ...body].map((r) => r.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url; a.download = `whatsapp-groups-${todayIst()}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const form = (g: WaGroup | null) => <GroupForm key={g?.id ?? "new"} group={g} kinds={kinds} contacts={contacts} centres={formCentres} districtOf={districtOf} onKind={addKind} onCancel={() => setEdit(null)} onDone={(m) => { setEdit(null); setMsg(m); void load(); }} />;
+  const form = (g: WaGroup | null) => <GroupForm key={g?.id ?? "new"} group={g} kinds={kinds} coordinators={coordinators} cityOf={Object.fromEntries(cities.map((x) => [x.name, x.id]))} centres={formCentres} districtOf={districtOf} onKind={addKind} onCancel={() => setEdit(null)} onDone={(m) => { setEdit(null); setMsg(m); void load(); }} />;
   const pick = (label: string, value: string, on: (v: string) => void, list: readonly string[], all: string) => (
     <select aria-label={label} value={value} onChange={(e) => on(e.target.value)}><option value="">{all}</option>{list.map((x) => <option key={x}>{x}</option>)}</select>
   );
@@ -141,13 +141,13 @@ export default function GroupsPage() {
         {msg && <div className="sub wgx" role="status">{msg}</div>}
         <Pager total={shown.length} page={pg} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="groups" />
         <div className="rqlist">
-          {rows && shown.length === 0 && <div className="sub" style={{ padding: 12 }}>{groups.length === 0 && !reads ? "No group has you as its point of contact yet." : "No groups match."}</div>}
+          {rows && shown.length === 0 && <div className="sub" style={{ padding: 12 }}>{groups.length === 0 && !reads ? "Your centre has no WhatsApp groups here yet." : "No groups match."}</div>}
           {shown.slice(pg * size, pg * size + size).map((g) => (
             <div key={g.id} className={`rq cmp cmrow IE${open === g.id ? " wop" : ""}`}>
               <div className="cmgrid wag one">
                 <div className="cmmid" role="button" tabIndex={0} aria-expanded={open === g.id} onClick={() => toggle(g.id)} onKeyDown={(e) => { if (e.key === "Enter") toggle(g.id); }}>
                   <div className="cmc"><b>{g.name}</b></div>
-                  <div className="cmsl">{[g.group_type, g.kind, g.centre, manager ? [contactLabel(g, contacts) || "No contact", showPhone(g.contact_phone)].filter(Boolean).join(", ") : "", g.counted_at ? `Counted ${day(g.counted_at)}` : "Not counted yet"].filter(Boolean).join(" · ")}</div>
+                  <div className="cmsl">{[g.group_type, g.kind, g.centre, manager ? [contactName(g) || "No coordinator", showPhone(contact(g)?.phone)].filter(Boolean).join(", ") : "", g.counted_at ? `Counted ${day(g.counted_at)}` : "Not counted yet"].filter(Boolean).join(" · ")}</div>
                 </div>
                 <label className="wgm">{canCount(g) ? <input aria-label={`Members of ${g.name}`} inputMode="numeric" maxLength={6} value={typed[g.id] ?? String(g.members)} onChange={(e) => setTyped((t) => ({ ...t, [g.id]: e.target.value }))} /> : <b>{num(g.members)}</b>}<span className="sub">members</span></label>
               </div>

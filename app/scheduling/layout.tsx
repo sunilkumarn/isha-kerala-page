@@ -122,7 +122,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     return () => { clearTimeout(t); rows.forEach((x) => x.removeEventListener("scroll", on)); window.removeEventListener("resize", all); };
   }, [pathname, search, state, badges]);
 
-  // Someone without requests (a website admin, Mandala Scheduling, a point of contact) starts on their own page (lib/navTree landing).
+  // Someone without requests (a website admin, Mandala Scheduling) starts on their own page (lib/navTree landing).
   useEffect(() => {
     const start = state === "ok" && pathname === "/scheduling" ? landing(me) : null;
     if (start) router.replace(start);

@@ -23,7 +23,7 @@ function before(m) {
   if (creative || r("communication")) out.push("/scheduling/creatives");
   if (r("communication") || admin) out.push("/scheduling/communication");
   if (admin) out.push("/scheduling/mandala", "/scheduling/settings/mandala");
-  if (admin || r("communication")) out.push("/scheduling/groups");   // WhatsApp groups
+  if (admin || r("communication") || (r("requester") && m.centre_ids.length)) out.push("/scheduling/groups");   // WhatsApp groups
   if (teamOnly && r("requester")) out.push("/scheduling");
   if (admin || r("communication")) out.push("/scheduling/people");
   if (staff || cc) out.push("/scheduling/settings/program-setup");
@@ -85,7 +85,7 @@ test("the open area and item are highlighted, deep links and detail pages includ
   assert.deepEqual(open("/scheduling/creatives", ["creative_volunteer"]), ["Creatives", "Creatives"]);
   assert.deepEqual(open("/scheduling/mandala"), ["Groups", "Mandala Home"]);
   assert.deepEqual(open("/scheduling/groups?t=Mandala"), ["Groups", "Groups"]);
-  assert.deepEqual(open("/scheduling/groups", ["group_contact"]), ["My groups", "My groups"]);
+  assert.deepEqual(open("/scheduling/groups", ["requester"]), ["My groups", "My groups"]);
   assert.deepEqual(open("/scheduling"), ["Home", "Home"]);
   assert.deepEqual(open("/scheduling/settings/venues"), ["Settings", "Places"]);           // not the centre coordinator's Venues
   assert.deepEqual(open("/scheduling/venues", ["requester"]), ["Venues", "Venues"]);
@@ -109,8 +109,8 @@ test("never more than two levels: no dropdown menus; Places and Website pages ar
   assert.doesNotMatch(readFileSync(new URL("../app/scheduling/settings/templates/page.tsx", import.meta.url), "utf8"), /Back to home|SetPage/);
 });
 
-test("the centre coordinator's menu is untouched: Home, Venues, Contacts and the centre picker", () => {
-  assert.deepEqual(navTree(me(["requester"], ["c1", "c2"]), "/scheduling", H).map((a) => a.label), ["Home", "Venues", "Contacts"]);
+test("the centre coordinator's menu: Home, Venues, Contacts, My groups and the centre picker", () => {
+  assert.deepEqual(navTree(me(["requester"], ["c1", "c2"]), "/scheduling", H).map((a) => a.label), ["Home", "Venues", "Contacts", "My groups"]);
   assert.match(layout, /\{centreOnly && <CentrePicker className="ccp-d" \/>\}/);
 });
 

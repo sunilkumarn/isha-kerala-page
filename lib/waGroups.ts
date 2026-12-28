@@ -21,17 +21,16 @@ export type WaGroup = {
   id: string; name: string; group_type: string; kind: string | null; district: string | null; centre: string | null; language: string | null;
   members: number; link: string | null; contact_email: string | null; request_id: string | null; started_on: string | null;
   state: string; merge_into: string | null; merged_on: string | null; counted_at: string | null;
-  contact_name: string | null; contact_phone: string | null; welcome_sent_at: string | null;
+  city_id: string | null; welcome_sent_at: string | null;
 };
-/** A group's point of contact as typed: a name and a phone. email: only for a person whose login may update the group's count. */
-export type PointOfContact = { name: string; phone: string; email: string };
 export type MandalaProgram = {
   id: string; program_name: string; centre: string; start_date: string | null; end_date: string | null;
   main_id: string | null; main_name: string | null; supporter_ids: string[] | null; supporter_names: string[] | null;
   offerings?: string[] | null; place?: string | null;   // sql/196
 };
-export type GroupContact = { email: string; full_name: string | null; phone: string | null };
-export type Ishanga = { id: string; name: string; capabilities: string[] | null };
+/** A centre coordinator (Team). The email is only the key it is saved by, never shown. */
+export type Coordinator = { email: string; full_name: string | null; phone: string | null; centre_ids: string[] | null };
+export type Ishanga = { id: string; name: string; capabilities: string[] | null; centre?: string | null };
 
 /** What starts a group when it ends (wa_settings mandala_programs): a program, or one of its offerings; how many days its group runs; and
  *  the word in the group's name. A plain name in the setting is a whole program with the defaults. */
@@ -85,14 +84,16 @@ export function normalisePhone(v: string | null | undefined): string | null {
 
 /** "98765 43210", for reading. */
 export const showPhone = (v: string | null | undefined) => { const p = normalisePhone(v); return p ? `${p.slice(3, 8)} ${p.slice(8)}` : String(v ?? "").trim(); };
-export const contactOf = (g: WaGroup | null): PointOfContact => ({ name: g?.contact_name ?? "", phone: showPhone(g?.contact_phone), email: g?.contact_email ?? "" });
-/** What is wrong with the point of contact, or null. Both can be empty: a group may have no contact yet. */
-export function contactProblem(c: PointOfContact): string | null {
-  if (c.phone.trim() && !normalisePhone(c.phone)) return "The contact's phone is not a valid mobile number.";
-  return c.phone.trim() && !c.name.trim() ? "Enter the contact's name." : null;
+/** A centre's coordinators, the only people who can be a group's point of contact. */
+export const coordinatorsOf = (all: Coordinator[], cityId: string | null) => (cityId ? all.filter((c) => (c.centre_ids ?? []).includes(cityId)) : []);
+/** The point of contact: the coordinator chosen for the group while they coordinate its centre, otherwise the centre's first one. */
+export function contactOf(all: Coordinator[], cityId: string | null, chosen: string | null | undefined): Coordinator | null {
+  const list = coordinatorsOf(all, cityId);
+  return list.find((c) => c.email.toLowerCase() === chosen?.toLowerCase()) ?? list[0] ?? null;
 }
-/** The point of contact as it is saved. */
-export const contactColumns = (c: PointOfContact) => ({ contact_name: c.name.trim().replace(/\s+/g, " ") || null, contact_phone: normalisePhone(c.phone), contact_email: c.email || null });
+/** Who may change a group's member count: these roles for every group, a centre coordinator for their own centres' groups. The database decides. */
+export const canCountGroup = (me: { roles: string[]; centre_ids: string[] }, g: { city_id: string | null }) =>
+  me.roles.some((r) => ["admin", "mandala_scheduling", "communication"].includes(r)) || (me.roles.includes("requester") && !!g.city_id && me.centre_ids.includes(g.city_id));
 
 export type ParsedContact = { name: string; phone: string };
 export type BadLine = { line: number; text: string; why: string };
@@ -144,8 +145,8 @@ export const programTitle = (p: MandalaProgram) => [p.program_name, (p.offerings
 /** "Kollam · Temple name": the centre, and the place or temple the request names (sql/196), as centreLabel writes it elsewhere. */
 export const placeLabel = (p: MandalaProgram) => { const x = p.place?.trim(); return x && x !== p.centre ? `${p.centre} · ${x}` : p.centre; };
 /** The welcome message for one program and its group. */
-export const welcomeText = (template: string, p: MandalaProgram, g: WaGroup, days: number) => fillWelcome(template, {
-  contact: g.contact_name?.trim() || "", program: programTitle(p), centre: p.centre, end: longDate(p.end_date ?? p.start_date), group: g.name, days: String(days),
+export const welcomeText = (template: string, p: MandalaProgram, g: WaGroup, days: number, contact: Coordinator | null) => fillWelcome(template, {
+  contact: contact?.full_name?.trim() || "", program: programTitle(p), centre: p.centre, end: longDate(p.end_date ?? p.start_date), group: g.name, days: String(days),
   main: p.main_name?.trim() || "Not decided yet", supporters: (p.supporter_names ?? []).join(", ") || "Not decided yet",
 });
 /** The link that opens WhatsApp with the message ready; null when the phone is not usable. */
@@ -235,6 +236,14 @@ export function mergeTargets(g: { centre: string | null; district: string | null
 /** Who can support: Ishangas with SPS or Satsang, never the program's main Ishanga. */
 export const supporterChoices = (all: Ishanga[], mainId: string | null) =>
   all.filter((t) => t.id !== mainId && (t.capabilities ?? []).some((c) => SUPPORTER_CAPS.some((x) => x.toLowerCase() === c.toLowerCase())));
+
+/** "Name · Centre"; only the name when the centre is not known. */
+export const ishangaLabel = (t: { name: string; centre?: string | null }) => [t.name, t.centre?.trim()].filter(Boolean).join(" · ");
+/** The loaded list, narrowed by name or centre as it is typed. */
+export const filterIshangas = (list: Ishanga[], q: string) => { const s = q.trim().toLowerCase(); return s ? list.filter((t) => `${t.name} ${t.centre ?? ""}`.toLowerCase().includes(s)) : list; };
+/** A program's saved supporters with their centres; one who is not in the list any more keeps the saved name. */
+export const supporterLabels = (p: MandalaProgram, all: Ishanga[]) =>
+  (p.supporter_ids ?? []).map((id, i) => { const t = all.find((x) => x.id === id); return t ? ishangaLabel(t) : p.supporter_names?.[i] ?? "Ishanga"; });
 
 /** A member count as typed: a whole number, or null. */
 export const parseCount = (v: string) => (/^\d{1,6}$/.test(v.trim()) ? Number(v.trim()) : null);

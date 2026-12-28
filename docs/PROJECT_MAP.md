@@ -61,7 +61,7 @@ Role helpers are explained in section 3: isStaff means admin, scheduling, hatha_
 | `/scheduling/people` | People (admin) / Centre communication (communication) | Logins (`app_users`), teachers/Ishangas (`teachers`) and people without a login (`centre_coordinators`), by vertical. | admin; `communication` sees the Centre communication part. |
 | `/scheduling/account` | (account) | Change own password. | Everyone signed in. |
 | `/scheduling/mandala` | Mandala Home | Five numbers (`MANDALA_TASKS`), each a list of programs from the confirmed requests (`mandalaTasks` in `lib/waGroups.ts`): Assign supporters, Create group, Send welcome message, To merge, Running. `?t=` keeps the list. An imported group has no `request_id` and never shows. Day 1 is the Sunday within the program's dates (`mandalaStart`). | admin, `mandala_scheduling`. |
-| `/scheduling/groups` | Groups / My groups (a point of contact) | All WhatsApp groups (`wa_groups`), member counts and their history. | admin and `mandala_scheduling` manage; `communication` reads; `group_contact` sees their own groups and changes only the count. |
+| `/scheduling/groups` | Groups / My groups (a centre coordinator) | All WhatsApp groups (`wa_groups`), member counts and their history. The point of contact is one of the centre's coordinators (`group_contacts()`, `contactOf` in `lib/waGroups.ts`), saved in `contact_email`, shown by name. | admin and `mandala_scheduling` manage; `communication` reads and counts; a `requester` sees and counts their own centres' groups (`wa_groups.city_id`). |
 
 Settings (the gear). `/scheduling/settings` itself only redirects to the first settings page the person may see.
 All settings pages use `SetPage`. The code says "visible to every volunteer role; only the admin can change them",
@@ -270,7 +270,6 @@ Roles are stored in `app_users.roles`. The `Role` type is in `lib/scheduling.ts`
 | `creative_volunteer` | Creative volunteer | Creatives assigned to them. |
 | `requester` | Centre coordinator | Raises and follows requests for their `centre_ids`; Contacts for their centres. |
 | `mandala_scheduling` | Mandala Scheduling | Mandala Home and Groups, nothing else (`groupsOnly` in `lib/navTree.ts`). Reads requests only through `mandala_confirmed_programs()` (`sql/194`). |
-| `group_contact` | Group contact | "My groups" only: the groups whose `contact_email` is theirs, and their count through `set_group_count` (`sql/193` guards it). A group's point of contact is `contact_name` and `contact_phone` (`sql/195`) and needs no login. |
 
 `has_role(r)` is a database function (definition not in the repo). The server routes ask it about `scheduling`,
 `hatha_scheduling`, `web_update` and `admin`.

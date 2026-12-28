@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { DEFAULT_WINDOW, firstTask, MANDALA_TASKS, mandalaTasks, programTitle, readRules, todayIst, type GroupContact, type Ishanga, type MandalaProgram, type MandalaRule, type MandalaTask, type TaskItem, type WaGroup } from "@/lib/waGroups";
+import { DEFAULT_WINDOW, firstTask, MANDALA_TASKS, mandalaTasks, programTitle, readRules, todayIst, type Coordinator, type Ishanga, type MandalaProgram, type MandalaRule, type MandalaTask, type TaskItem, type WaGroup } from "@/lib/waGroups";
 import { useMe } from "../MeContext";
 import { NotAvailableCard } from "../NotAvailableCard";
 import Pager, { usePageSize, useUrlState } from "../Pager";
-import { errText, loadContacts, loadGroups, refused } from "../waData";
+import { errText, loadCoordinators, loadGroups, refused } from "../waData";
 import TaskRow from "./TaskRow";
 
-type Data = { programs: MandalaProgram[]; groups: WaGroup[]; ishangas: Ishanga[]; contacts: GroupContact[]; rules: MandalaRule[]; days: number; template: string; districtOf: Record<string, string> };
+type Data = { programs: MandalaProgram[]; groups: WaGroup[]; ishangas: Ishanga[]; coordinators: Coordinator[]; rules: MandalaRule[]; days: number; template: string; cityOf: Record<string, string>; districtOf: Record<string, string> };
 
 async function rows<T>(q: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const { data, error } = await q;
@@ -18,14 +18,15 @@ async function rows<T>(q: PromiseLike<{ data: unknown; error: { message: string 
   return (data ?? []) as T[];
 }
 async function loadAll(): Promise<Data> {
-  const [programs, groups, ishangas, contacts, st, cities, ds] = await Promise.all([
-    rows<MandalaProgram>(supabase.rpc("mandala_confirmed_programs")), loadGroups(), rows<Ishanga>(supabase.rpc("mandala_ishangas")), loadContacts(),
+  const [programs, groups, ishangas, coordinators, st, cities, ds] = await Promise.all([
+    rows<MandalaProgram>(supabase.rpc("mandala_confirmed_programs")), loadGroups(), rows<Ishanga>(supabase.rpc("mandala_ishangas")), loadCoordinators(),
     rows<{ key: string; value: unknown }>(supabase.from("wa_settings").select("key, value")),
     rows<{ id: string; name: string }>(supabase.from("cities").select("id, name")), supabase.rpc("centre_districts"),
   ]);
   const v = Object.fromEntries(st.map((x) => [x.key, x.value])), by = new Map(((ds.data ?? []) as { city_id: string; district: string | null }[]).map((x) => [x.city_id, x.district]));
   return {
-    programs, groups, ishangas, contacts, rules: readRules(v.mandala_programs), days: Number(v.window_days) || DEFAULT_WINDOW, template: String(v.welcome_template ?? ""),
+    programs, groups, ishangas, coordinators, rules: readRules(v.mandala_programs), days: Number(v.window_days) || DEFAULT_WINDOW, template: String(v.welcome_template ?? ""),
+    cityOf: Object.fromEntries(cities.map((c) => [c.name, c.id])),
     districtOf: Object.fromEntries(cities.filter((c) => by.get(c.id)).map((c) => [c.name, by.get(c.id)!])),
   };
 }
@@ -65,7 +66,7 @@ export default function MandalaHomePage() {
   };
   const row = (x: TaskItem, isDone = false) => (
     <TaskRow key={`${task}${x.program.id}`} item={x} task={task} assigned={isDone} open={open === x.program.id} phone={phone} busy={busy} onToggle={() => setOpen(open === x.program.id ? null : x.program.id)} onSaved={async () => { await load(); }}
-      onChange={change} groups={d!.groups} ishangas={d!.ishangas} contacts={d!.contacts} districtOf={d!.districtOf} rules={d!.rules} template={d!.template} />
+      onChange={change} groups={d!.groups} ishangas={d!.ishangas} coordinators={d!.coordinators} cityOf={d!.cityOf} districtOf={d!.districtOf} rules={d!.rules} template={d!.template} />
   );
   // One array, so an open row keeps what was typed when saving moves it under Assigned.
   const body = !d ? [<div key="wait" className="sub" style={{ padding: 12 }}>{err ? "" : "Loading…"}</div>]

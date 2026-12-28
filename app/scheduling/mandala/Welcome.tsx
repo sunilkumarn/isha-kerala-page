@@ -1,17 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { buildVcf, contactName, monYY, parseContacts, vcfName, waLink, welcomeText, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
+import { buildVcf, contactName, monYY, parseContacts, vcfName, waLink, welcomeText, type Coordinator, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
 
 /** One program's welcome message, its WhatsApp link and its contacts file: used by the row's buttons and by the open details.
  *  The pasted contacts stay in this browser: nothing is stored or sent. */
-export function useWelcome(p: MandalaProgram, g: WaGroup | null, template: string, days: number) {
+export function useWelcome(p: MandalaProgram, g: WaGroup | null, template: string, days: number, contact: Coordinator | null) {
   const [text, setText] = useState("");
   const [prefix, setPrefix] = useState(`${p.centre} ${monYY(p.end_date ?? p.start_date)}`);
   const { ok, fix } = useMemo(() => parseContacts(text), [text]);
   const name = g?.name ?? "";
   const file = useMemo(() => (ok.length ? new File([buildVcf(ok, prefix)], vcfName(name), { type: "text/vcard" }) : null), [ok, prefix, name]);
-  const message = g ? welcomeText(template, p, g, days) : "", wa = waLink(g?.contact_phone, message);
+  const message = g ? welcomeText(template, p, g, days, contact) : "", wa = waLink(contact?.phone, message);
   const send = () => { if (wa) window.open(wa, "_blank", "noopener,noreferrer"); };
   const download = () => {
     if (!file) return;
@@ -55,7 +55,7 @@ export default function Welcome({ w, children }: { w: ReturnType<typeof useWelco
           <ul className="wmx">{fix.map((x) => <li key={x.line}>Line {x.line}: {x.why}. <span className="sub">{x.text}</span></li>)}</ul>
         </div>
       )}
-      {!w.wa && <div className="sub">Add a contact phone and save, to send the message.</div>}
+      {!w.wa && <div className="sub">To send it on WhatsApp, the centre needs a coordinator with a phone in Team.</div>}
       <div className="acts">{children}{canShare && <button className="o" onClick={share}>Share message and file</button>}</div>
       {msg && <div className="sub" role="status">{msg}</div>}
     </div>

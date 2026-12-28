@@ -16,21 +16,21 @@ export type Area = { key: string; icon: string; label: string; items: NavItem[];
 export const CREATIVE_STAGES: [string, string][] = [["make", "To make"], ["assigned", "Assigned"], ["review", "Under review"], ["ready", "Approved"], ["cx", "Cancelled"]];
 
 /** Roles with no requests of their own: no Home, no New request. */
-const NO_REQUEST_ROLES = ["website_admin", "mandala_scheduling", "group_contact"];
-const GROUP_ROLES = ["mandala_scheduling", "group_contact"];
+const NO_REQUEST_ROLES = ["website_admin", "mandala_scheduling"];
+const GROUP_ROLES = ["mandala_scheduling"];
 const only = (me: Me | null, list: string[]) => !!me && me.roles.length > 0 && me.roles.every((x) => list.includes(x));
 export const noRequests = (me: Me | null) => only(me, NO_REQUEST_ROLES);
-/** Mandala Scheduling or a point of contact, and nothing else: the groups pages are all they have. */
+/** Mandala Scheduling and nothing else: the groups pages are all they have. */
 export const groupsOnly = (me: Me | null) => only(me, GROUP_ROLES);
 /** Where a person without requests starts instead of /scheduling; null: they start on Home. */
 export function landing(me: Me | null): string | null {
   if (!me || !noRequests(me)) return null;
-  return me.roles.includes("mandala_scheduling") ? "/scheduling/mandala" : me.roles.includes("group_contact") ? "/scheduling/groups" : "/scheduling/settings/website-sessions";
+  return me.roles.includes("mandala_scheduling") ? "/scheduling/mandala" : "/scheduling/settings/website-sessions";
 }
 const inPage = (p: string, h: string) => p === h || p.startsWith(`${h}/`);
 /** A page typed or linked that a groups-only person does not have. */
 export const outsideGroups = (me: Me | null, path: string) =>
-  groupsOnly(me) && !["/scheduling", "/scheduling/groups", "/scheduling/account", ...(me!.roles.includes("mandala_scheduling") ? ["/scheduling/mandala", "/scheduling/settings/mandala"] : [])].some((h) => (h === "/scheduling" ? path === h : inPage(path, h)));
+  groupsOnly(me) && !["/scheduling", "/scheduling/groups", "/scheduling/account", "/scheduling/mandala", "/scheduling/settings/mandala"].some((h) => (h === "/scheduling" ? path === h : inPage(path, h)));
 
 const starts = (p: string, h: string) => p === h || p.startsWith(`${h}/`) || p.startsWith(`${h}?`);
 
@@ -53,11 +53,11 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
   const hathaOnly = h.isHathaOnly(me);   // Hatha programs only: no Calendars area, and no Short links (no Hatha program has one)
   const teamOnly = !h.isStaff(me) && (h.isCreative(me) || r("communication"));
 
-  // WhatsApp groups: Mandala Scheduling and admin have both pages, communication reads the list, a point of contact has their own groups.
+  // WhatsApp groups: Mandala Scheduling and admin have both pages, communication reads the list and keeps the counts, a centre coordinator has their own centres' groups.
   const manages = r("mandala_scheduling") || h.isAdmin(me), gr: NavItem[] = [];
   if (manages) gr.push(it("lotus", "Mandala Home", "/scheduling/mandala"));
   if (manages || r("communication")) gr.push(it("users", "Groups", "/scheduling/groups"));
-  else if (r("group_contact")) gr.push(it("users", "My groups", "/scheduling/groups"));
+  else if (r("requester") && me.centre_ids.length > 0) gr.push(it("users", "My groups", "/scheduling/groups"));
   const groups: Area[] = gr.length ? [{ key: "gr", icon: "users", label: gr[gr.length - 1].label, items: gr }] : [];
   const mandalaSet: NavItem[] = manages ? [it("lotus", "Mandala", "/scheduling/settings/mandala")] : [];
 
