@@ -73,3 +73,11 @@ test("sql/191 narrows every request table with restrictive rules, guards changes
   assert.match(sql, /-- BEFORE YOU RUN IT: a read-only check/);
   assert.match(sql, /-- ROLLBACK/);
 });
+
+test("sql/192: Hatha Scheduling may publish a Hatha request only, and stops when a function is not as expected", () => {
+  const sql = src("sql/192_hatha_scheduling_can_publish_hatha.sql"), body = sql.split("begin;")[1].split("commit;")[0];
+  for (const f of ["publish_request", "sync_venue_from_request", "adopt_typed_venue"]) assert.match(body, new RegExp(`\\('${f}', true\\)`), f);
+  assert.match(body, /has_role\(''hatha_scheduling''\) and public\.is_hatha_request\(p_request\)/);
+  assert.match(body, /run sql\/191 first/);
+  assert.match(sql, /-- ROLLBACK/);
+});
