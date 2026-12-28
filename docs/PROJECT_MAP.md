@@ -60,7 +60,7 @@ Role helpers are explained in section 3: isStaff means admin, scheduling, hatha_
 | `/scheduling/communication` | Communication | Messages to send to groups for each program. | `communication` or admin. |
 | `/scheduling/people` | People (admin) / Centre communication (communication) | Logins (`app_users`), teachers/Ishangas (`teachers`) and people without a login (`centre_coordinators`), by vertical. | admin; `communication` sees the Centre communication part. |
 | `/scheduling/account` | (account) | Change own password. | Everyone signed in. |
-| `/scheduling/mandala` | Mandala Home | Supporting Ishangas, point of contact and the 40-day group of each program about to end; groups to merge; running groups; its settings (`wa_settings`). Day 1 is the program's Sunday (`mandalaStart`). | admin, `mandala_scheduling`. |
+| `/scheduling/mandala` | Mandala Home | Supporting Ishangas, point of contact and the 40-day group of each program about to end; the programs whose 40 days are running and the ones to merge (`mandalaRows`, from the requests only: an imported group has no `request_id` and never shows); its settings (`wa_settings`). Day 1 is the program's end date (`mandalaStart`). | admin, `mandala_scheduling`. |
 | `/scheduling/groups` | Groups / My groups (a point of contact) | All WhatsApp groups (`wa_groups`), member counts and their history. | admin and `mandala_scheduling` manage; `communication` reads; `group_contact` sees their own groups and changes only the count. |
 
 Settings (the gear). `/scheduling/settings` itself only redirects to the first settings page the person may see.

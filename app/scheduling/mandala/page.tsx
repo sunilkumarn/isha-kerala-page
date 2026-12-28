@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { DEFAULT_WINDOW, endedWithoutGroup, endingWithin, isRunningMandala, longDate, MANDALA_DAYS, mandalaDay, mergeReason, mergeTargets, todayIst, type GroupContact, type Ishanga, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
+import { DEFAULT_WINDOW, endingWithin, longDate, MANDALA_DAYS, mandalaRows, mergeTargets, todayIst, type GroupContact, type Ishanga, type MandalaProgram, type MandalaRow, type WaGroup } from "@/lib/waGroups";
 import { useMe } from "../MeContext";
 import { NotAvailableCard } from "../NotAvailableCard";
 import { CardH, SetPage } from "../SetPage";
-import { errText, loadContacts, loadGroups, refused } from "../waData";
+import { errText, loadContacts, loadGroups, personName, refused } from "../waData";
 import AssignPanel from "./AssignPanel";
+import CreateGroup from "./CreateGroup";
 import MandalaSettings, { type WaSettings } from "./MandalaSettings";
 
 type Data = { programs: MandalaProgram[]; groups: WaGroup[]; ishangas: Ishanga[]; contacts: GroupContact[]; settings: WaSettings; choices: string[]; districtOf: Record<string, string> };
@@ -55,11 +56,7 @@ export default function MandalaHomePage() {
   const today = todayIst();
   const groupOf = (p: MandalaProgram) => d.groups.find((g) => g.request_id === p.id) ?? null;
   const soon = endingWithin(d.programs, today, d.settings.days);
-  const past = endedWithoutGroup(d.programs, d.groups, today);
-  // A program opened here stays in its place after Save, when it has a group and would leave the second list.
-  const kept = open && !soon.some((p) => p.id === open) && !past.some((p) => p.id === open) ? d.programs.find((p) => p.id === open) ?? null : null;
-  const running = d.groups.filter(isRunningMandala).sort((a, b) => a.started_on!.localeCompare(b.started_on!));
-  const due = running.map((g) => ({ g, why: mergeReason(g, d.programs, today) })).filter((x): x is { g: WaGroup; why: string } => !!x.why);
+  const { running, merge: due } = mandalaRows(d.programs, d.groups, today);
 
   const merge = async (g: WaGroup, target: string) => {
     setBusy(true); setMsg(null);
@@ -68,15 +65,38 @@ export default function MandalaHomePage() {
     if (!bad) await load();
     setBusy(false); setMsg(bad ?? `“${g.name}” is marked merged.`);
   };
-  const row = (p: MandalaProgram, label: string) => {
+  const toggle = (id: string) => setOpen(open === id ? null : id);
+  const row = (p: MandalaProgram) => {
     const g = groupOf(p);
     return (
       <div className="wmr" key={p.id}>
         <div className="wmh">
           <div><b>{p.program_name}</b> · {p.centre}<div className="sub">Ends {longDate(p.end_date ?? p.start_date)} · Main: {p.main_name || "not decided"}{p.supporter_names?.length ? ` · Supporting: ${p.supporter_names.join(", ")}` : ""}</div>{g && <div className="sub">Group: {g.name}</div>}</div>
-          <button className={g ? "o" : ""} aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? "Close" : label}</button>
+          <button className={g ? "o" : ""} aria-expanded={open === p.id} onClick={() => toggle(p.id)}>{open === p.id ? "Close" : "Assign and message"}</button>
         </div>
-        {open === p.id && <AssignPanel program={p} group={g} groups={d.groups} ishangas={d.ishangas} contacts={d.contacts} districtOf={d.districtOf} template={d.settings.template} onSaved={load} />}
+        {open === p.id && <AssignPanel program={p} group={g} ishangas={d.ishangas} contacts={d.contacts} districtOf={d.districtOf} template={d.settings.template} onSaved={load} />}
+      </div>
+    );
+  };
+  // A program that has ended, in Running or To merge. Its members and point of contact are its own group's.
+  const ended = ({ program: p, group: g }: MandalaRow, line: string, act: React.ReactNode) => (
+    <div className="wmr" key={p.id}>
+      <div className="wmh">
+        <div><b>{p.program_name}</b> · {p.centre}<div className="sub">Ended {longDate(p.end_date ?? p.start_date)} · {line}</div>
+          <div className="sub">{g ? `${g.name} · ${g.members} members · Point of contact: ${personName(d.contacts, g.contact_email) || "not set"}` : "Group not created"}</div></div>
+        {g ? act : <button className={open === p.id ? "o" : ""} aria-expanded={open === p.id} onClick={() => toggle(p.id)}>{open === p.id ? "Close" : "Create group"}</button>}
+      </div>
+      {!g && open === p.id && <CreateGroup program={p} contacts={d.contacts} district={d.districtOf[p.centre] ?? null} onSaved={load} />}
+    </div>
+  );
+  const mergeAct = ({ program: p, group: g }: MandalaRow) => {
+    if (!g) return null;
+    const district = g.district ?? d.districtOf[p.centre] ?? null;
+    const targets = mergeTargets({ centre: p.centre, district }, d.groups), to = targets.some((t) => t.id === into[g.id]) ? into[g.id] : targets[0]?.id ?? "";
+    return targets.length === 0 ? <span className="sub">No running Meditators group in {district ?? p.centre}.</span> : (
+      <div className="acts">
+        <select aria-label={`Merge ${g.name} into`} value={to} onChange={(e) => setInto({ ...into, [g.id]: e.target.value })}>{targets.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.members})</option>)}</select>
+        <button disabled={busy} onClick={() => merge(g, to)}>Mark merged</button>
       </div>
     );
   };
@@ -87,42 +107,18 @@ export default function MandalaHomePage() {
       <div className="card">
         <CardH title={`Assign supporters, ends within ${d.settings.days} days`} />
         {soon.length === 0 && <div className="sub">{d.settings.programs.length === 0 ? "Choose which programs create a mandala group, in Settings below." : `No program ends in the next ${d.settings.days} days.`}</div>}
-        {soon.map((p) => row(p, "Assign and message"))}
+        {soon.map(row)}
       </div>
-      {(past.length > 0 || kept) && (
-        <div className="card">
-          <CardH title="Already ended, no group marked" sub={`Programs whose ${MANDALA_DAYS} days are not over. If the mandala group is already running, mark it here.`} />
-          {(kept ? [kept, ...past] : past).map((p) => row(p, "Mark group"))}
-        </div>
-      )}
       <div className="card">
         <CardH title="To merge into main group" />
         {msg && <div className="sub" role="status">{msg}</div>}
         {due.length === 0 && <div className="sub">Nothing to merge.</div>}
-        {due.map(({ g, why }) => {
-          const targets = mergeTargets(g, d.groups), to = targets.some((t) => t.id === into[g.id]) ? into[g.id] : targets[0]?.id ?? "";
-          return (
-            <div className="wmr" key={g.id}>
-              <div className="wmh">
-                <div><b>{g.name}</b><div className="sub">{[g.centre, `${g.members} members`, why].filter(Boolean).join(" · ")}</div></div>
-                {targets.length > 0 ? (
-                  <div className="acts">
-                    <select aria-label={`Merge ${g.name} into`} value={to} onChange={(e) => setInto({ ...into, [g.id]: e.target.value })}>{targets.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.members})</option>)}</select>
-                    <button disabled={busy} onClick={() => merge(g, to)}>Mark merged</button>
-                  </div>
-                ) : <span className="sub">No running Meditators group in {g.district ?? g.centre}.</span>}
-              </div>
-            </div>
-          );
-        })}
+        {due.map((x) => ended(x, x.why ?? "", mergeAct(x)))}
       </div>
       <div className="card">
         <CardH title="Running" />
-        {running.length === 0 && <div className="sub">No mandala group is running.</div>}
-        {running.map((g) => {
-          const n = mandalaDay(g.started_on!, today);
-          return <div className="wmr wmh" key={g.id}><div><b>{g.name}</b><div className="sub">{g.centre}</div></div><div className="wmd"><div>{n < 1 ? `Starts ${longDate(g.started_on)}` : n > MANDALA_DAYS ? `Day ${MANDALA_DAYS} is over` : `Day ${n} of ${MANDALA_DAYS}`}</div><div className="sub">{g.members} members</div></div></div>;
-        })}
+        {running.length === 0 && <div className="sub">No mandala is running.</div>}
+        {running.map((x) => ended(x, `Day ${x.day} of ${MANDALA_DAYS}`, null))}
       </div>
       <MandalaSettings key={JSON.stringify(d.settings)} value={d.settings} choices={d.choices} onSaved={load} />
     </SetPage>

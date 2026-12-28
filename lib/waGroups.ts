@@ -97,45 +97,39 @@ export function waLink(phone: string | null | undefined, text: string): string |
 export const defaultGroupName = (centre: string, end: string | null) => `${centre} mandala ${monYY(end)}`.trim();
 
 const endOf = (p: { start_date: string | null; end_date: string | null }) => p.end_date ?? p.start_date;
-/** The day a program's mandala counts from: the (last) Sunday within its dates. A program with no Sunday in it: its last day. */
-export function mandalaStart(p: { start_date: string | null; end_date: string | null }): string | null {
-  const e = endOf(p);
-  if (!e) return null;
-  const [y, m, d] = parts(e), back = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  const sun = new Date(Date.UTC(y, m - 1, d - back)).toISOString().slice(0, 10);
-  return sun >= (p.start_date ?? e) ? sun : e;
-}
+/** The day a program's mandala counts from (day 1), saved as the group's started_on: the program's end date. Change the rule here only. */
+export const mandalaStart = (p: { start_date: string | null; end_date: string | null }): string | null => endOf(p);
 /** Programs that end today or in the next n days, soonest first. */
 export function endingWithin<P extends { start_date: string | null; end_date: string | null }>(programs: P[], today: string, days: number): P[] {
   return programs.filter((p) => { const e = endOf(p); return !!e && gap(today, e) >= 0 && gap(today, e) <= days; })
     .sort((a, b) => endOf(a)!.localeCompare(endOf(b)!));
 }
-/** Programs that have ended, whose 40 days are not over, and that have no group yet: a group that is already running can be marked on them. Latest first. */
-export function endedWithoutGroup(programs: MandalaProgram[], groups: WaGroup[], today: string): MandalaProgram[] {
-  const has = new Set(groups.map((g) => g.request_id));
-  return programs.filter((p) => { const e = endOf(p); return !!e && gap(e, today) >= 1 && mandalaDay(mandalaStart(p)!, today) <= MANDALA_DAYS && !has.has(p.id); })
-    .sort((a, b) => endOf(b)!.localeCompare(endOf(a)!));
-}
-/** Mandala groups not yet marked on a program (the imported ones), the program's own centre first. */
-export const unmarkedGroups = (groups: WaGroup[], centre: string) =>
-  groups.filter((g) => g.group_type === "Mandala" && !g.request_id && g.state !== "merged")
-    .sort((a, b) => Number(b.centre === centre) - Number(a.centre === centre) || a.name.localeCompare(b.name));
 /** The day of the 40: the start day (mandalaStart) is day 1. 0 or less: not started. */
 export const mandalaDay = (startedOn: string, today: string) => gap(startedOn, today) + 1;
-/** A running mandala group made from a program. The groups imported before this page have no program and no start day: they count as ended, until one is marked on its program. */
-export const isRunningMandala = (g: WaGroup) => g.group_type === "Mandala" && g.state === "active" && !!g.request_id && !!g.started_on;
-/** Why a mandala group is due to join the centre's main group, or null: the centre's next program has started, or day 40 is over. */
-export function mergeReason(g: WaGroup, programs: MandalaProgram[], today: string): string | null {
-  if (!isRunningMandala(g)) return null;
-  const centre = programs.find((p) => p.id === g.request_id)?.centre ?? g.centre;   // the program's own centre: an imported group may spell it differently
-  const next = programs.filter((p) => p.id !== g.request_id && p.centre === centre && !!p.start_date && p.start_date > g.started_on! && p.start_date <= today)
-    .sort((a, b) => a.start_date!.localeCompare(b.start_date!))[0];
-  if (next) return `Next ${next.program_name} started on ${longDate(next.start_date)}`;
-  return mandalaDay(g.started_on!, today) > MANDALA_DAYS ? `Day ${MANDALA_DAYS} is over` : null;
+export type MandalaRow = { program: MandalaProgram; group: WaGroup | null; day: number; why: string | null };
+/** The programs whose mandala is going on, and the ones due to join the centre's main group. Only the requests decide: a program's group is
+ *  the one with its request_id, so the imported groups (which have none) never show, and a program without a group still does.
+ *  Running: the program has ended and today is within its 40 days. To merge: the centre's next program has started, or day 40 is over;
+ *  such a program is listed there only. One whose group is merged or closed is finished and shows in neither. Longest running first. */
+export function mandalaRows(programs: MandalaProgram[], groups: WaGroup[], today: string): { running: MandalaRow[]; merge: MandalaRow[] } {
+  const running: MandalaRow[] = [], merge: MandalaRow[] = [];
+  for (const p of programs) {
+    const end = endOf(p);
+    if (!end || end >= today) continue;
+    const group = groups.find((g) => g.request_id === p.id) ?? null;
+    if (group && group.state !== "active") continue;
+    const next = programs.filter((x) => x.id !== p.id && x.centre === p.centre && !!x.start_date && x.start_date > end && x.start_date <= today)
+      .sort((a, b) => a.start_date!.localeCompare(b.start_date!))[0];
+    const day = mandalaDay(mandalaStart(p)!, today);
+    const why = next ? `Next ${next.program_name} started on ${longDate(next.start_date)}` : day > MANDALA_DAYS ? `Day ${MANDALA_DAYS} is over` : null;
+    (why ? merge : running).push({ program: p, group, day, why });
+  }
+  const old = (a: MandalaRow, b: MandalaRow) => endOf(a.program)!.localeCompare(endOf(b.program)!) || a.program.centre.localeCompare(b.program.centre);
+  return { running: running.sort(old), merge: merge.sort(old) };
 }
 /** Where it can be merged: the centre's running Meditators groups, the largest first. A centre with none of its own (or whose groups are
  *  saved under another name, "Kollam / Kottarakara") gets its district's. */
-export function mergeTargets(g: WaGroup, groups: WaGroup[]): WaGroup[] {
+export function mergeTargets(g: { centre: string | null; district: string | null }, groups: WaGroup[]): WaGroup[] {
   const all = groups.filter((x) => x.group_type === "Meditators" && x.state === "active").sort((a, b) => b.members - a.members || a.name.localeCompare(b.name));
   const own = all.filter((x) => x.centre === g.centre);
   return own.length ? own : all.filter((x) => !!g.district && x.district === g.district);

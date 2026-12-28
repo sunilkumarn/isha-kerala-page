@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import type { GroupContact, WaGroup } from "@/lib/waGroups";
+import { mandalaStart, type GroupContact, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
 
 const COLS = "id, name, group_type, kind, district, centre, language, members, link, contact_email, request_id, started_on, state, merge_into, merged_on, counted_at";
 
@@ -25,3 +25,13 @@ export const personName = (contacts: GroupContact[], email: string | null) =>
 /** The database answers "fine" to a change its rules did not allow: no row comes back. */
 export const refused = (rows: unknown[] | null) => (rows && rows.length ? null : "Nothing was saved: your login may not change this.");
 export const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Please try again.");
+/** Makes a program's mandala group, or changes the one it has (it may have been made in another window). Returns what went wrong, or null. */
+export async function saveMandalaGroup(p: MandalaProgram, v: { name: string; contact: string; district: string | null }): Promise<string | null> {
+  const had = await supabase.from("wa_groups").select("id").eq("request_id", p.id).limit(1);
+  if (had.error) return had.error.message;
+  const id = (had.data?.[0] as { id: string } | undefined)?.id;
+  const row = { name: v.name.trim(), contact_email: v.contact || null, group_type: "Mandala", request_id: p.id, started_on: mandalaStart(p), updated_at: new Date().toISOString() };
+  const r = id ? await supabase.from("wa_groups").update(row).eq("id", id).select("id")
+    : await supabase.from("wa_groups").insert({ ...row, centre: p.centre, district: v.district, state: "active" }).select("id");
+  return r.error?.message ?? refused(r.data);
+}

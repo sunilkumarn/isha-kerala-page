@@ -371,7 +371,6 @@
 .sch .wmh{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap}
 .sch .wmh>div:first-child{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
 .sch .wmh>.acts{flex:0 1 420px}
-.sch .wmd{text-align:right}
 .sch .wmp2,.sch .wmw,.sch .wmcol{display:flex;flex-direction:column;gap:10px}
 .sch .wmp2{background:var(--sel);border-radius:10px;padding:12px;margin:8px 0}
 .sch .wmw{border-top:1px solid var(--line);padding-top:10px}

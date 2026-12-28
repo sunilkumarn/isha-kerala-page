@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isHathaOnly, isStaff } from "../lib/scheduling.ts";
 import { groupsOnly, landing, navTree, noRequests, outsideGroups, reachable } from "../lib/navTree.ts";
-import { buildVcf, changedCounts, contactName, defaultGroupName, endedWithoutGroup, endingWithin, fillWelcome, filterGroups, isRunningMandala, isWebLink, mandalaDay, mandalaStart, mergeReason, mergeTargets, normalisePhone, parseContacts, parseCount, supporterChoices, unmarkedGroups, vcfName, waLink } from "../lib/waGroups.ts";
+import { buildVcf, changedCounts, contactName, defaultGroupName, endingWithin, fillWelcome, filterGroups, isWebLink, mandalaDay, mandalaRows, mandalaStart, mergeTargets, normalisePhone, parseContacts, parseCount, supporterChoices, vcfName, waLink } from "../lib/waGroups.ts";
 
 const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly };
 const me = (roles) => ({ email: "x@example.org", full_name: "X", roles, centre_ids: ["c1"] });
@@ -95,25 +95,38 @@ test("the assign window: ends today up to the days set, soonest first", () => {
   assert.deepEqual(endingWithin(list, T, 10).map((p) => p.id), ["today", "in"]);
 });
 
-test("the 40 days count from the program's Sunday", () => {
-  assert.equal(mandalaStart(prog("a", "A", "2026-12-30", "2027-01-05")), "2027-01-03");   // Wednesday to Tuesday
-  assert.equal(mandalaStart(prog("a", "A", "2026-12-31", "2027-01-03")), "2027-01-03");   // ends on the Sunday
-  assert.equal(mandalaStart(prog("a", "A", "2026-12-28", "2026-12-29")), "2026-12-29");   // no Sunday in it: its last day
+test("the 40 days count from the program's end date, which is day 1", () => {
+  assert.equal(mandalaStart(prog("a", "A", "2026-12-30", "2027-01-05")), "2027-01-05");
   assert.equal(mandalaStart(prog("a", "A", "2026-12-28", null)), "2026-12-28");
   assert.equal(mandalaStart(prog("a", "A", null, null)), null);
   assert.equal(mandalaDay("2026-12-27", "2026-12-27"), 1);
   assert.equal(mandalaDay("2026-12-27", "2027-02-04"), 40);
-  assert.equal(mandalaDay("2027-01-03", T), -5);
 });
 
-test("due to merge: the centre's next program has started, or day 40 is over; imported groups with no program count as ended", () => {
+const rowsOf = (programs, groups = [], today = T) => { const r = mandalaRows(programs, groups, today); return { running: r.running.map((x) => [x.program.id, x.day, x.group?.id ?? null]), merge: r.merge.map((x) => [x.program.id, x.why, x.group?.id ?? null]) }; };
+
+test("running: a program that has ended, up to day 40, with or without a group", () => {
+  const list = [prog("d40", "A", "2026-11-13", "2026-11-19"), prog("yesterday", "B", "2026-12-21", "2026-12-27"), prog("today", "C", "2026-12-22", "2026-12-28"), prog("later", "D", "2026-12-23", "2026-12-29"), prog("none", "E", null, null)];
+  assert.deepEqual(rowsOf(list, [grp({ id: "g1", request_id: "d40" })]), { running: [["d40", 40, "g1"], ["yesterday", 2, null]], merge: [] });
+});
+
+test("to merge: day 40 is over, or the centre's next program has started; then it is not in Running too", () => {
+  assert.deepEqual(rowsOf([prog("d41", "A", "2026-11-12", "2026-11-18")]), { running: [], merge: [["d41", "Day 40 is over", null]] });
   const own = prog("r1", "Kollam", "2026-12-16", "2026-12-22");
-  assert.equal(mergeReason(grp({}), [own, prog("r2", "Kollam", "2026-12-28", "2027-01-03")], T), "Next P started on 28 Dec 2026");
-  assert.equal(mergeReason(grp({}), [own, prog("r2", "Kollam", "2026-12-29", "2027-01-03"), prog("r3", "Kochi", "2026-12-24", "2026-12-30")], T), null);
-  assert.equal(mergeReason(grp({ centre: "Kollam City" }), [own, prog("r2", "Kollam", "2026-12-28", null)], T), "Next P started on 28 Dec 2026");   // the program's own centre
-  assert.equal(mergeReason(grp({ started_on: "2026-11-19" }), [], T), null);              // day 40
-  assert.equal(mergeReason(grp({ started_on: "2026-11-18" }), [], T), "Day 40 is over");
-  for (const x of [{ request_id: null, started_on: null }, { state: "merged" }, { group_type: "Meditators" }]) { assert.equal(isRunningMandala(grp(x)), false); assert.equal(mergeReason(grp({ ...x, }), [], "2027-12-01"), null); }
+  assert.deepEqual(rowsOf([own, prog("r2", "Kollam", "2026-12-28", "2027-01-03")], [grp({})]), { running: [], merge: [["r1", "Next P started on 28 Dec 2026", "g"]] });
+  // not started yet, another centre, or one that was going on at the same time: not the next one
+  assert.deepEqual(rowsOf([own, prog("r2", "Kollam", "2026-12-29", "2027-01-04"), prog("r3", "Kochi", "2026-12-24", "2026-12-30"), prog("r4", "Kollam", "2026-12-18", "2026-12-30")]).running.map((x) => x[0]), ["r1"]);
+});
+
+test("a merged or closed program is finished; an imported group is never listed or matched", () => {
+  const p = [prog("r1", "Kollam", "2026-12-16", "2026-12-22")];
+  for (const state of ["merged", "closed"]) assert.deepEqual(rowsOf(p, [grp({ state })]), { running: [], merge: [] }, state);
+  const imported = grp({ id: "imp", request_id: null, started_on: null });
+  assert.deepEqual(rowsOf([], [imported]), { running: [], merge: [] });
+  assert.deepEqual(rowsOf(p, [imported]).running, [["r1", 7, null]]);   // the same centre: still "Group not created"
+  const page = src("app/scheduling/mandala/page.tsx");
+  assert.match(page, /"Group not created"/);
+  assert.match(page, /"Create group"/);
 });
 
 test("merge targets: the centre's running Meditators groups, largest first; its district's when it has none", () => {
@@ -122,14 +135,6 @@ test("merge targets: the centre's running Meditators groups, largest first; its 
   const near = [m("d1", { centre: "Kollam / Kottarakara", district: "Kollam", members: 3 }), m("d2", { centre: "X", district: "Kollam", members: 9 }), m("e", { centre: "Y", district: "Idukki" })];
   assert.deepEqual(mergeTargets(grp({ district: "Kollam" }), near).map((g) => g.id), ["d2", "d1"]);
   assert.deepEqual(mergeTargets(grp({}), near), []);
-});
-
-test("a group that already exists can be marked on its program", () => {
-  const ended = prog("e", "Kollam", "2026-12-16", "2026-12-22"), old = prog("o", "Kollam", "2026-10-14", "2026-10-20"), marked = prog("r1", "Kollam", "2026-12-09", "2026-12-15");
-  assert.deepEqual(endedWithoutGroup([old, ended, marked, prog("n", "Kollam", "2026-12-30", "2027-01-05")], [grp({})], T).map((p) => p.id), ["e"]);
-  const g = (id, x) => grp({ id, name: id, request_id: null, started_on: null, ...x });
-  assert.deepEqual(unmarkedGroups([g("b", { centre: "Kochi" }), g("c", { state: "closed" }), g("a", { state: "merged" }), g("d", { group_type: "Volunteers" }), grp({})], "Kollam").map((x) => x.id), ["c", "b"]);
-  assert.match(src("app/scheduling/mandala/AssignPanel.tsx"), /started_on: mandalaStart\(p\)/);
 });
 
 test("names, supporters, counts, filters and links", () => {
@@ -146,7 +151,7 @@ test("names, supporters, counts, filters and links", () => {
 });
 
 test("the pages: no program named, never the word sender, counts saved with one button", () => {
-  const files = ["groups/page.tsx", "groups/GroupForm.tsx", "mandala/page.tsx", "mandala/AssignPanel.tsx", "mandala/Welcome.tsx", "mandala/MandalaSettings.tsx"].map((f) => `app/scheduling/${f}`);
+  const files = ["groups/page.tsx", "groups/GroupForm.tsx", "mandala/page.tsx", "mandala/AssignPanel.tsx", "mandala/CreateGroup.tsx", "mandala/Welcome.tsx", "mandala/MandalaSettings.tsx"].map((f) => `app/scheduling/${f}`);
   for (const f of [...files, "lib/waGroups.ts"]) { assert.doesNotMatch(src(f), /Inner Engineering/, f); assert.doesNotMatch(src(f), /\bsender/i, f); }
   assert.equal((src(files[0]).match(/rpc\("set_group_count"/g) ?? []).length, 1);
   assert.match(src(files[0]), /onClick=\{saveCounts\}>Save counts/);
