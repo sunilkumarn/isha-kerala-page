@@ -339,10 +339,14 @@ export function splitPhones(v: string | null | undefined): string[] {
   return (v ?? "").split(/&|,|\/|\band\b/i).map((x) => { let d = x.replace(/\D/g, ""); if (d.length === 12 && d.startsWith("91")) d = d.slice(2); return d; }).filter((x) => x.length >= 10 && x.length <= 11);
 }
 
-/** A venue's address for display. Venues added from a typed request keep "name and address" in one text, so an address that only repeats the name is not shown twice. */
+/** A venue's address for display, under or after its name. Many addresses are saved with the name in front ("Heritage Hotel, near Main Post Office"):
+ *  only that repeated name is left out, the rest always shows. Nothing is left when the address is just the name. When the name runs on into
+ *  more words ("Town Hall Road, Kochi" for "Town Hall") it is part of the address, which then shows whole. */
 export const venueAddr = (name: string | null | undefined, address: string | null | undefined): string => {
-  const a = (address ?? "").trim(), n = (name ?? "").trim();
-  return a && !(n && a.toLowerCase().startsWith(n.toLowerCase())) ? a : "";
+  const a = (address ?? "").trim(), n = (name ?? "").trim().replace(/[\s,;.\-]+$/, "");
+  if (!n || !a.toLowerCase().startsWith(n.toLowerCase())) return a;
+  const rest = a.slice(n.length);
+  return !rest || /^\s*[,;:.\-\u2013\u2014|\n]/.test(rest) ? rest.replace(/^[\s,;:.\-\u2013\u2014|]+/, "") : a;
 };
 
 /** A program name without the " (Private institution)" ending. */
