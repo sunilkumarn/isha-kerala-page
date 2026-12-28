@@ -1,4 +1,4 @@
-export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "communication" | "creative_coordinator" | "creative_volunteer" | "requester" | "website_admin";
+export type Role = "scheduling" | "hatha_scheduling" | "web_update" | "admin" | "communication" | "creative_coordinator" | "creative_volunteer" | "requester" | "website_admin" | "mandala_scheduling" | "group_contact";
 
 export type Me = {
   email: string;

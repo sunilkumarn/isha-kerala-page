@@ -19,11 +19,11 @@ const VLABEL: Record<string, string> = { "Centre coordination": "Centre coordina
 const CENTRE_V = ["Centre coordination", "Centre communication", "Centre program coordination"];   // grouped and filled by centre; add future centre verticals here too
 const SUB_V = ["Centre communication", "Centre program coordination"];   // the Verticals menu: information-only groups. Add a new one here and in VERTICALS
 const FROM_ROLES = ["Team"];   // comes only from sign-in roles, never picked by hand
-const vertOfRoles = (roles: string[]) => VERTICALS.filter((v) => (v === "Team" && roles.some((r) => ["admin", "scheduling", "hatha_scheduling", "web_update", "communication", "creative_coordinator", "website_admin"].includes(r))) || (v === "Creatives" && roles.includes("creative_volunteer")) || (v === "Centre coordination" && roles.includes("requester")));
+const vertOfRoles = (roles: string[]) => VERTICALS.filter((v) => (v === "Team" && roles.some((r) => ["admin", "scheduling", "hatha_scheduling", "web_update", "communication", "creative_coordinator", "website_admin", "mandala_scheduling", "group_contact"].includes(r))) || (v === "Creatives" && roles.includes("creative_volunteer")) || (v === "Centre coordination" && roles.includes("requester")));
 type Row = { key: string; name: string; kind: "user" | "cc" | "ish" | "comm"; city?: string; verts: string[]; login: boolean; hatha?: boolean; text: string };
 type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[]; active: boolean; email?: string | null; phone?: string | null; centre_id?: string | null };
 
-const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["website_admin", "Website admin"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["admin", "Admin"]];
+const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["website_admin", "Website admin"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["mandala_scheduling", "Mandala Scheduling"], ["group_contact", "Group contact"], ["admin", "Admin"]];
 const PERM_HELP: Record<string, string> = {
   scheduling: "Confirms requests for every program type, edits or cancels them, and assigns ishangas. Plans on the Ishanga and Satsang calendars for the groups ticked under Can plan. Can raise requests for any centre, manage private institutions and share the upcoming programs list.",
   hatha_scheduling: "Sees and handles only Hatha Yoga requests: confirms, edits or cancels them, and assigns Hatha teachers. Manages private institutions. Has no calendar.",
@@ -33,6 +33,8 @@ const PERM_HELP: Record<string, string> = {
   creative_coordinator: "Assigns creatives to volunteers, approves them, delivers them to the centre or the communication team, and manages the source files.",
   creative_volunteer: "Sees and makes the creatives assigned to them, and sends them for approval.",
   requester: "Raises requests for the centres chosen below and follows their status. Sees only those centres.",
+  mandala_scheduling: "Assigns supporting Ishangas and a point of contact to each 40-day mandala group, and manages all WhatsApp groups. Sees no requests or calendars.",
+  group_contact: "Point of contact of WhatsApp groups: sees only their own groups and updates the member count. Add their mobile number, the welcome message goes to it.",
   admin: "Everything above, plus People, Centres, Venues, Fees, Plan labels and Program setup, and all centres.",
 };
 const CAPS = ["IE", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];

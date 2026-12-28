@@ -6,14 +6,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Hanken_Grotesk } from "next/font/google";
 import { supabase } from "@/lib/supabase";
-import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff, isWebsiteOnly, type Me, isHathaOnly, isCalendarPage } from "@/lib/scheduling";
+import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff, type Me, isHathaOnly, isCalendarPage } from "@/lib/scheduling";
 import { NotAvailableCard } from "./NotAvailableCard";
 import { MeContext } from "./MeContext";
 import { Ic } from "./Icons";
 import { Logo } from "./Logo";
 import Bell from "./Bell";
 import { CentreChoiceProvider, CentreNewRequest, CentrePicker } from "./CentreChoice";
-import { navTree, type Area } from "@/lib/navTree";
+import { landing, navTree, noRequests, outsideGroups, type Area } from "@/lib/navTree";
 import { NavBadgeContext, type Badges } from "./NavBadges";
 
 const hanken = Hanken_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-hanken", display: "swap" });
@@ -122,9 +122,10 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
     return () => { clearTimeout(t); rows.forEach((x) => x.removeEventListener("scroll", on)); window.removeEventListener("resize", all); };
   }, [pathname, search, state, badges]);
 
-  // Someone who is only a website admin has no requests: their start page is the website's sessions.
+  // Someone without requests (a website admin, Mandala Scheduling, a point of contact) starts on their own page (lib/navTree landing).
   useEffect(() => {
-    if (state === "ok" && isWebsiteOnly(me) && pathname === "/scheduling") router.replace("/scheduling/settings/website-sessions");
+    const start = state === "ok" && pathname === "/scheduling" ? landing(me) : null;
+    if (start) router.replace(start);
   }, [state, me, pathname, router]);
 
   // Someone on the creative or communication team (and not scheduling staff) starts on their own page, even if they also raise requests for a centre.
@@ -156,7 +157,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   const creativeOnly = !isStaff(me) && (isCreative(me) || me.roles.includes("communication")) && !me.roles.includes("requester");
   // A centre coordinator (and nothing else) has three places: Home (their requests list, same route), their venues and their contact numbers.
   const centreOnly = isCentreOnly(me);
-  const newReq: [string, string, string, boolean] | null = creativeOnly || isWebsiteOnly(me) ? null : ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"];
+  const newReq: [string, string, string, boolean] | null = creativeOnly || noRequests(me) ? null : ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"];
   // Two levels only (lib/navTree): the top bar's areas, and one sub-bar with the open area's items. Who sees what is unchanged.
   const areas = navTree(me, pathname, { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly }, search);
   const openArea = areas.find((a) => a.items.some((x) => x.on)) ?? null;
@@ -232,7 +233,9 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
             </div>
           )}
           {/* a calendar page opened by a link: the page itself never loads for a Hatha-only person */}
+          {outsideGroups(me, pathname) ? <NotAvailableCard /> : pathname === "/scheduling" && landing(me) ? null : (<>
           {isHathaOnly(me) && isCalendarPage(pathname) ? <NotAvailableCard /> : children}
+          </>)}
         </div>
       </div>
       </Wrap>

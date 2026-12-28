@@ -22,6 +22,8 @@ function before(m) {
   if (staff && !hatha) out.push("/scheduling/ishangas", "/scheduling/satsang", "/scheduling/share");
   if (creative || r("communication")) out.push("/scheduling/creatives");
   if (r("communication") || admin) out.push("/scheduling/communication");
+  if (admin) out.push("/scheduling/mandala");
+  if (admin || r("communication")) out.push("/scheduling/groups");   // WhatsApp groups
   if (teamOnly && r("requester")) out.push("/scheduling");
   if (admin || r("communication")) out.push("/scheduling/people");
   if (staff || cc) out.push("/scheduling/settings/program-setup");
@@ -49,7 +51,8 @@ test("every role reaches exactly the same pages as before (Hatha Scheduling alon
 
 test("the new grouping: Calendars, Creatives, Communication and Settings hold what the mapping says", () => {
   const a = Object.fromEntries(navTree(me(["admin"]), "/scheduling", H).map((x) => [x.label, x.items.map((i) => i.label)]));
-  assert.deepEqual(Object.keys(a), ["Home", "Calendars", "Creatives", "Communication", "Settings"]);
+  assert.deepEqual(Object.keys(a), ["Home", "Calendars", "Creatives", "Communication", "Groups", "Settings"]);
+  assert.deepEqual(a.Groups, ["Mandala Home", "Groups"]);
   assert.deepEqual(a.Calendars, ["Ishanga Calendar", "Satsang Ishanga Calendar", "Ishanga calendar sync", "Share upcoming programs"]);
   assert.deepEqual(a.Creatives, ["Dashboard", "To make", "Assigned", "Under review", "Approved", "Cancelled", "Custom creatives"]);
   assert.deepEqual(a.Communication, ["Dashboard", "Central creatives", "Messages"]);
@@ -59,7 +62,7 @@ test("the new grouping: Calendars, Creatives, Communication and Settings hold wh
 
 test("an area shows only with an item in it; with one item it is a plain link (no sub-bar)", () => {
   const t = navTree(me(["communication"]), "/scheduling/creatives", H);
-  assert.deepEqual(t.map((x) => [x.label, x.items.length]), [["Creatives", 1], ["Communication", 3], ["Settings", 1]]);
+  assert.deepEqual(t.map((x) => [x.label, x.items.length]), [["Creatives", 1], ["Communication", 3], ["Groups", 1], ["Settings", 1]]);
   const v = navTree(me(["creative_volunteer"]), "/scheduling", H);
   assert.deepEqual(v.map((x) => x.label), ["Creatives"]);
   assert.match(layout, /const sub = openArea && openArea\.items\.length > 1 \? openArea : null;/);
@@ -80,6 +83,9 @@ test("the open area and item are highlighted, deep links and detail pages includ
   assert.deepEqual(open("/scheduling/creatives"), ["Creatives", "Dashboard"]);
   assert.deepEqual(open("/scheduling/creatives?t=review&q=Kollam"), ["Creatives", "Under review"]);   // other filters in the address do not matter
   assert.deepEqual(open("/scheduling/creatives", ["creative_volunteer"]), ["Creatives", "Creatives"]);
+  assert.deepEqual(open("/scheduling/mandala"), ["Groups", "Mandala Home"]);
+  assert.deepEqual(open("/scheduling/groups?t=Mandala"), ["Groups", "Groups"]);
+  assert.deepEqual(open("/scheduling/groups", ["group_contact"]), ["My groups", "My groups"]);
   assert.deepEqual(open("/scheduling"), ["Home", "Home"]);
   assert.deepEqual(open("/scheduling/settings/venues"), ["Settings", "Places"]);           // not the centre coordinator's Venues
   assert.deepEqual(open("/scheduling/venues", ["requester"]), ["Venues", "Venues"]);

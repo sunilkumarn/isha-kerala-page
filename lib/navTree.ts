@@ -15,6 +15,23 @@ export type Area = { key: string; icon: string; label: string; items: NavItem[];
 /** The creative stages, the Creatives page's tabs (?t=<key>). */
 export const CREATIVE_STAGES: [string, string][] = [["make", "To make"], ["assigned", "Assigned"], ["review", "Under review"], ["ready", "Approved"], ["cx", "Cancelled"]];
 
+/** Roles with no requests of their own: no Home, no New request. */
+const NO_REQUEST_ROLES = ["website_admin", "mandala_scheduling", "group_contact"];
+const GROUP_ROLES = ["mandala_scheduling", "group_contact"];
+const only = (me: Me | null, list: string[]) => !!me && me.roles.length > 0 && me.roles.every((x) => list.includes(x));
+export const noRequests = (me: Me | null) => only(me, NO_REQUEST_ROLES);
+/** Mandala Scheduling or a point of contact, and nothing else: the groups pages are all they have. */
+export const groupsOnly = (me: Me | null) => only(me, GROUP_ROLES);
+/** Where a person without requests starts instead of /scheduling; null: they start on Home. */
+export function landing(me: Me | null): string | null {
+  if (!me || !noRequests(me)) return null;
+  return me.roles.includes("mandala_scheduling") ? "/scheduling/mandala" : me.roles.includes("group_contact") ? "/scheduling/groups" : "/scheduling/settings/website-sessions";
+}
+const inPage = (p: string, h: string) => p === h || p.startsWith(`${h}/`);
+/** A page typed or linked that a groups-only person does not have. */
+export const outsideGroups = (me: Me | null, path: string) =>
+  groupsOnly(me) && !["/scheduling", "/scheduling/groups", "/scheduling/account", ...(me!.roles.includes("mandala_scheduling") ? ["/scheduling/mandala"] : [])].some((h) => (h === "/scheduling" ? path === h : inPage(path, h)));
+
 const starts = (p: string, h: string) => p === h || p.startsWith(`${h}/`) || p.startsWith(`${h}?`);
 
 /** The one place that says which area and item a page belongs to. A query in an item's href (?t=make) must match the address too;
@@ -36,15 +53,22 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
   const hathaOnly = h.isHathaOnly(me);   // Hatha programs only: no Calendars area, and no Short links (no Hatha program has one)
   const teamOnly = !h.isStaff(me) && (h.isCreative(me) || r("communication"));
 
+  // WhatsApp groups: Mandala Scheduling and admin have both pages, communication reads the list, a point of contact has their own groups.
+  const manages = r("mandala_scheduling") || h.isAdmin(me), gr: NavItem[] = [];
+  if (manages) gr.push(it("lotus", "Mandala Home", "/scheduling/mandala"));
+  if (manages || r("communication")) gr.push(it("users", "Groups", "/scheduling/groups"));
+  else if (r("group_contact")) gr.push(it("users", "My groups", "/scheduling/groups"));
+  const groups: Area[] = gr.length ? [{ key: "gr", icon: "users", label: gr[gr.length - 1].label, items: gr }] : [];
+
   if (centreOnly) {
     return [
       { key: "home", icon: "inbox", label: "Home", items: [{ icon: "inbox", label: "Home", href: "/scheduling", on: pathname === "/scheduling" }] },
       { key: "venues", icon: "pin", label: "Venues", items: [it("pin", "Venues", "/scheduling/venues")] },
       { key: "contacts", icon: "phone", label: "Contacts", items: [it("phone", "Contacts", "/scheduling/contacts")] },
+      ...groups,
     ];
   }
-  const webOnly = me.roles.every((x) => x === "website_admin");   // no requests of their own: no Home
-  if (!teamOnly && !webOnly) areas.push({ key: "home", icon: "home", label: h.isStaff(me) ? "Home" : "My requests", items: [{ icon: "home", label: h.isStaff(me) ? "Home" : "My requests", href: "/scheduling", on: pathname === "/scheduling" }] });
+  if (!teamOnly && !noRequests(me)) areas.push({ key: "home", icon: "home", label: h.isStaff(me) ? "Home" : "My requests", items: [{ icon: "home", label: h.isStaff(me) ? "Home" : "My requests", href: "/scheduling", on: pathname === "/scheduling" }] });
 
   const cal: NavItem[] = [];
   if (h.isStaff(me) && !hathaOnly) {
@@ -66,6 +90,8 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
   if (r("communication") || h.isAdmin(me)) cm.push(it("chart", "Dashboard", "/scheduling/communication?tab="), it("image", "Central creatives", "/scheduling/communication?tab=central"));
   if (h.canTemplates(me)) cm.push(it("mail", "Messages", "/scheduling/settings/templates"));
   if (cm.length) areas.push({ key: "cm", icon: "chat", label: "Communication", items: cm });
+
+  areas.push(...groups);
 
   if (teamOnly && r("requester")) areas.push({ key: "mine", icon: "home", label: "My requests", items: [{ icon: "home", label: "My requests", href: "/scheduling", on: pathname === "/scheduling" }] });
 

@@ -60,6 +60,8 @@ Role helpers are explained in section 3: isStaff means admin, scheduling, hatha_
 | `/scheduling/communication` | Communication | Messages to send to groups for each program. | `communication` or admin. |
 | `/scheduling/people` | People (admin) / Centre communication (communication) | Logins (`app_users`), teachers/Ishangas (`teachers`) and people without a login (`centre_coordinators`), by vertical. | admin; `communication` sees the Centre communication part. |
 | `/scheduling/account` | (account) | Change own password. | Everyone signed in. |
+| `/scheduling/mandala` | Mandala Home | Supporting Ishangas, point of contact and the 40-day group of each program about to end; groups to merge; running groups; its settings (`wa_settings`). Day 1 is the program's Sunday (`mandalaStart`). | admin, `mandala_scheduling`. |
+| `/scheduling/groups` | Groups / My groups (a point of contact) | All WhatsApp groups (`wa_groups`), member counts and their history. | admin and `mandala_scheduling` manage; `communication` reads; `group_contact` sees their own groups and changes only the count. |
 
 Settings (the gear). `/scheduling/settings` itself only redirects to the first settings page the person may see.
 All settings pages use `SetPage`. The code says "visible to every volunteer role; only the admin can change them",
@@ -266,6 +268,8 @@ Roles are stored in `app_users.roles`. The `Role` type is in `lib/scheduling.ts`
 | `creative_coordinator` | Creative coordinator | Creatives (assign, review), Custom creatives, Source files, Program setup's Creatives tab. |
 | `creative_volunteer` | Creative volunteer | Creatives assigned to them. |
 | `requester` | Centre coordinator | Raises and follows requests for their `centre_ids`; Contacts for their centres. |
+| `mandala_scheduling` | Mandala Scheduling | Mandala Home and Groups, nothing else (`groupsOnly` in `lib/navTree.ts`). Reads requests only through `mandala_programs()`. |
+| `group_contact` | Group contact | "My groups" only: the groups whose `contact_email` is theirs, and their count through `set_group_count` (`sql/193` guards it). |
 
 `has_role(r)` is a database function (definition not in the repo). The server routes ask it about `scheduling`,
 `hatha_scheduling`, `web_update` and `admin`.
