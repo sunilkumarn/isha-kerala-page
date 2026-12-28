@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { formatDateRange, isCentreOnly, isHathaOnly, isHathaProgram, isStaff } from "@/lib/scheduling";
+import { formatDateRange, isCentreOnly, isStaff } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { useCentreChoice } from "./CentreChoice";
 import { CityOptions, useDistricts } from "./CityOptions";
@@ -18,7 +18,6 @@ const digits = (v: string) => v.replace(/\D/g, "").slice(-10);
 export default function CustomCreativeForm({ open = false }: { open?: boolean }) {
   const me = useMe();
   const staff = isStaff(me);
-  const hathaOnly = !open && isHathaOnly(me);   // Hatha Scheduling alone: Hatha programs only
   // A centre coordinator's custom creative is for the centre chosen in the menu bar: its requests only, read by centre, and no Centre choice.
   const cco = isCentreOnly(me) && !open;
   const { sel: pickedCentre } = useCentreChoice();   // the centre is the one in the menu bar, not named again here
@@ -61,18 +60,18 @@ export default function CustomCreativeForm({ open = false }: { open?: boolean })
         return;
       }
       const [p, i, c] = await Promise.all([
-        supabase.from("program_setup").select("name, custom_items, custom_languages, capabilities").eq("custom_creatives", true),
+        supabase.from("program_setup").select("name, custom_items, custom_languages").eq("custom_creatives", true),
         supabase.from("custom_creative_items").select("name").eq("active", true).order("sort_order"),
         supabase.from("cities").select("id, name").order("name"),
       ]);
       const err = p.error ?? i.error ?? c.error;
       if (err) setMsg(err.message);
-      setProgs(((p.data ?? []) as { name: string; custom_items: string[]; custom_languages: Record<string, string[]> | null; capabilities: string[] | null }[]).filter((x, _, all) => !hathaOnly || isHathaProgram(x.name, all)).map((x) => ({ name: x.name, custom_items: x.custom_items, languages: x.custom_languages })));
+      setProgs(((p.data ?? []) as { name: string; custom_items: string[]; custom_languages: Record<string, string[]> | null }[]).map((x) => ({ name: x.name, custom_items: x.custom_items, languages: x.custom_languages })));
       setItems(((i.data ?? []) as { name: string }[]).map((x) => x.name));
       setCities(((c.data ?? []) as City[]).filter((x) => x.name !== "All Kerala"));
       setReady(true);
     })();
-  }, [open, hathaOnly]);
+  }, [open]);
   // The requests a custom creative can be for: one read, by the chosen centre for a centre coordinator.
   const reqCentre = cco ? pickedCentre : "";
   useEffect(() => {

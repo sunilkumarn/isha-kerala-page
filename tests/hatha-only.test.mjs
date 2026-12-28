@@ -56,13 +56,18 @@ test("the calendar routes refuse a Hatha-only person", () => {
   for (const r of ["planned", "sync"]) assert.match(src(`app/api/ishanga-calendar/${r}/route.ts`), /!canSync\(c\)/, r);   // scheduling and admin only
 });
 
-test("Home, the bell, edit and the forms keep to Hatha programs", () => {
+test("Home, the bell and edit keep to Hatha programs", () => {
   assert.match(src("app/scheduling/page.tsx"), /const list = hatha\?\.f \? all\.filter\(\(x\) => hatha\.f\(x\.program_name\)\) : all;/);
   assert.match(src("app/scheduling/page.tsx"), /hathaOnly && openId && !loading && !error && !rows\.some/);
   assert.match(src("app/scheduling/Bell.tsx"), /if \(mine && !mine\(h\.requests\.program_name\)\) return;/);
   assert.match(src("app/scheduling/[id]/edit/page.tsx"), /if \(gone\) return <HathaNotAvailable/);
-  assert.match(src("app/scheduling/RequestForm.tsx"), /\(!hathaOnly \|\| isHathaProgram\(p\.name, programs\)\)/);
-  assert.match(src("app/scheduling/CustomCreativeForm.tsx"), /!hathaOnly \|\| isHathaProgram\(x\.name, all\)/);
+});
+
+test("New request offers other programs too, as the public link does; editing stays with Hatha programs", () => {
+  const f = src("app/scheduling/RequestForm.tsx");
+  assert.match(f, /hathaOnly \? isHathaProgram\(p\.name, programs\) \|\| \(!initial && p\.centre_requestable\) : staff \|\| p\.centre_requestable/);
+  assert.match(f, /if \(open \|\| \(hathaOnly && !isHathaProgram\(program, programs\)\)\) \{\s*const r = await supabase\.rpc\("submit_open_request"/);
+  for (const p of ["CustomCreativeForm", "RequestTabs"]) assert.doesNotMatch(src(`app/scheduling/${p}.tsx`), /hathaOnly/, p);
 });
 
 test("sql/191 narrows every request table with restrictive rules, guards changes, and says how to undo it", () => {

@@ -139,7 +139,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const fixedCentre = cco && !open;
   const router = useRouter();
   const staff = isStaff(me);
-  const hathaOnly = !open && isHathaOnly(me);   // Hatha Scheduling alone raises Hatha requests only
+  const hathaOnly = !open && isHathaOnly(me);   // Hatha Scheduling alone: another program is raised as anyone can on the public link
   const who = staff || open;   // name and contact are typed, not taken from a profile
   const [done, setDone] = useState<string | null>(null);
   const [cities, setCities] = useState<City[]>([]);
@@ -185,7 +185,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   }, []);
 
   // Programs this person may raise; everything else is hidden from the tiles.
-  const allowed = useMemo(() => new Set(programs.filter((p) => (staff || p.centre_requestable) && (!hathaOnly || isHathaProgram(p.name, programs))).map((p) => p.name)), [programs, staff, hathaOnly]);
+  const allowed = useMemo(() => new Set(programs.filter((p) => (hathaOnly ? isHathaProgram(p.name, programs) || (!initial && p.centre_requestable) : staff || p.centre_requestable)).map((p) => p.name)), [programs, staff, hathaOnly, initial]);
   const has = (n: string) => allowed.has(n);
   // Tiles and groups come from Program setup. Until the program setup columns exist (older database), the built-in lists are used.
   const driven = programs.some((p) => p.form_group !== undefined);
@@ -447,7 +447,8 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       }
       return router.push(`/scheduling/${initial.id}`);
     }
-    if (open) {
+    // Hatha Scheduling alone cannot read another program's request (sql/191), so it goes in by the public form's own function.
+    if (open || (hathaOnly && !isHathaProgram(program, programs))) {
       const r = await supabase.rpc("submit_open_request", { p: { row, details, website: trap } });
       setSaving(false);
       const res = r.data as { ok: boolean; ref?: string; error?: string } | null;
@@ -469,6 +470,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       <h1>Request received</h1>
       <p className="sub" style={{ fontSize: 15 }}>Thank you, {s.sender.trim()}. The scheduling team will check it and call {s.sphone.trim()} if they need anything more. Nothing is announced until they confirm it.</p>
       {done && <p className="sub">Your reference: <b>{done}</b></p>}
+      {hathaOnly && <p className="sub">It is with Program Scheduling, so it is not in your own list, which has only Hatha requests.</p>}
       <div><button type="button" className="o" onClick={() => { setDone(null); setS(EMPTY); setTrap(""); }}>Send another request</button></div>
     </div>
   );
