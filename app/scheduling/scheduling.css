@@ -386,12 +386,12 @@
 .sch .wsl{max-height:200px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:4px 10px;margin-top:6px}
 .sch .wsl label{display:flex;align-items:center;gap:8px;min-height:34px;margin:0;font-weight:400;font-size:14px;cursor:pointer}
 /* one rule of the Mandala settings: a row of fields, a card on phones */
-.sch .wru{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) 130px minmax(0,2fr) auto;gap:4px 10px;align-items:end;padding:10px 0;border-top:1px solid var(--line)}
+.sch .wru{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,2fr) 120px minmax(0,3fr) auto;gap:4px 10px;align-items:end;padding:10px 0;border-top:1px solid var(--line)}
 .sch .wru label{font-size:13px;color:var(--mut);margin:0 0 2px}
 .sch .wru select,.sch .wru input{width:100%}
 .sch .wrp{grid-column:1}.sch .wro{grid-column:2}.sch .wrd{grid-column:3}.sch .wrw{grid-column:4}
 .sch.sch .wrx{grid-column:5;height:36px;min-height:36px}
-.sch .wrk{grid-column:1}
+.sch .wrk{grid-column:1}.sch .wrn{grid-column:4/-1;align-self:start;overflow-wrap:anywhere}
 .sch .wre{grid-column:1/-1;font-size:13px;color:var(--no)}
 .sch .wsc{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;margin-bottom:6px}
 .sch.sch .wsx{background:none;border:0;padding:0 6px;min-height:28px;color:var(--mut);font-size:16px}
@@ -405,7 +405,7 @@
   .sch .wal>b{flex-shrink:0;max-width:100%}
   .sch .wgm .sub{display:none}
   .sch .wru{grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
-  .sch .wrp{grid-column:1/-1}.sch .wrp{padding-top:12px}.sch .wro{grid-column:1/-1}.sch .wrd{grid-column:1}.sch .wrw{grid-column:2}.sch .wrk{grid-column:1/-1}
+  .sch .wrp{grid-column:1/-1}.sch .wrp{padding-top:12px}.sch .wro{grid-column:1/-1}.sch .wrd{grid-column:1}.sch .wrw,.sch .wrn,.sch .wrk{grid-column:1/-1}
   .sch .wru{position:relative}
   .sch.sch .wrx{position:absolute;top:6px;right:12px;height:30px;min-height:30px!important;padding:0 10px}
   .sch .wgs{position:sticky;top:0;background:var(--card);z-index:2;padding-top:6px}

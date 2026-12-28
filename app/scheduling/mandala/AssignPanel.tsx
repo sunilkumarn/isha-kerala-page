@@ -5,13 +5,13 @@ import { supabase } from "@/lib/supabase";
 import { defaultGroupName, filterIshangas, ishangaLabel, stateLabel, supporterLabels, supporterChoices, type Ishanga, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
 import { saveMandalaGroup } from "../waData";
 
-type Props = { program: MandalaProgram; group: WaGroup | null; ishangas: Ishanga[]; cityId: string | null; districtOf: Record<string, string>; word?: string; onSaved: () => Promise<void> };
+type Props = { program: MandalaProgram; group: WaGroup | null; ishangas: Ishanga[]; cityId: string | null; districtOf: Record<string, string>; nameFormat?: string; onSaved: () => Promise<void> };
 
 /** One program's supporting Ishangas and its mandala group, with one Save. */
-export default function AssignPanel({ program: p, group, ishangas, cityId, districtOf, word, onSaved }: Props) {
+export default function AssignPanel({ program: p, group, ishangas, cityId, districtOf, nameFormat, onSaved }: Props) {
   const [sup, setSup] = useState<string[]>(p.supporter_ids ?? []);
   const [q, setQ] = useState("");
-  const [name, setName] = useState(group?.name ?? defaultGroupName(p.centre, p.end_date ?? p.start_date, word));
+  const [name, setName] = useState(group?.name ?? defaultGroupName(p, nameFormat));
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const choices = supporterChoices(ishangas, p.main_id);

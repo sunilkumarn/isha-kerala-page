@@ -11,7 +11,9 @@ export const stateLabel = (s: string) => GROUP_STATES.find(([k]) => k === s)?.[1
 export const KIND_TYPE = "Potential Meditators";
 /** Only for a rule that does not say its own (wa_settings mandala_programs): how long the group runs, and the word in its name. */
 export const DEFAULT_DAYS = 40;
-export const DEFAULT_WORD = "mandala";
+/** How a new group is named when its rule does not say; NAME_WORDS are filled in ({place}: the temple, else the centre). */
+export const DEFAULT_NAME = "{centre} {month} Mandala";
+export const NAME_WORDS = ["centre", "place", "month"];
 export const MAX_DAYS = 120;
 export const DEFAULT_WINDOW = 10;
 /** Supporting Ishangas are the ones with one of these capabilities. */
@@ -33,14 +35,14 @@ export type Coordinator = { email: string | null; full_name: string | null; phon
 export type Ishanga = { id: string; name: string; capabilities: string[] | null; centre?: string | null };
 
 /** What starts a group when it ends (wa_settings mandala_programs): a program, or one of its offerings; how many days its group runs; and
- *  the word in the group's name. keep: the group stays for good, it is never merged into the centre's main group. A plain name in the setting is a whole program with the defaults. */
-export type MandalaRule = { program: string; offering?: string; days: number; word: string; keep?: true };
+ *  how the group is named (an older rule has only a word for it). keep: the group stays for good, it is never merged into the centre's main group. A plain name in the setting is a whole program with the defaults. */
+export type MandalaRule = { program: string; offering?: string; days: number; name: string; keep?: true };
 /** A number of days as typed or saved: whole, 1 to MAX_DAYS; null when it is not. */
 export const parseDays = (v: unknown) => { const n = parseCount(String(v ?? "")); return n !== null && n >= 1 && n <= MAX_DAYS ? n : null; };
 export const readRules = (v: unknown): MandalaRule[] => (Array.isArray(v) ? v : []).flatMap((x): MandalaRule[] => {
   const r = typeof x === "string" ? { program: x } : x;
   if (typeof r?.program !== "string") return [];
-  return [{ program: r.program, ...(typeof r.offering === "string" ? { offering: r.offering } : {}), days: parseDays(r.days) ?? DEFAULT_DAYS, word: (typeof r.word === "string" && r.word.trim()) || DEFAULT_WORD, ...(r.keep === true ? { keep: true as const } : {}) }];
+  return [{ program: r.program, ...(typeof r.offering === "string" ? { offering: r.offering } : {}), days: parseDays(r.days) ?? DEFAULT_DAYS, name: (typeof r.name === "string" && r.name.trim()) || (typeof r.word === "string" && r.word.trim() ? `{centre} ${r.word.trim()} {month}` : DEFAULT_NAME), ...(r.keep === true ? { keep: true as const } : {}) }];
 });
 /** The rule for a request: the first of its program's rules that matches. A rule with an offering matches only a request that has that
  *  offering; the program's own rule is for the rest. offerings null: the database did not say (before sql/196), but it only gives
@@ -50,9 +52,9 @@ export function ruleFor(rules: MandalaRule[], program: string, offerings: string
   return own.find((r) => r.offering !== undefined && (!offerings || offerings.includes(r.offering))) ?? own.find((r) => r.offering === undefined) ?? null;
 }
 /** A rule as it is typed on the settings page. offering "": any. */
-export type RuleDraft = { program: string; offering: string; days: string; word: string; keep?: boolean };
-export const newRule = (): RuleDraft => ({ program: "", offering: "", days: String(DEFAULT_DAYS), word: DEFAULT_WORD });
-export const toDrafts = (v: unknown): RuleDraft[] => readRules(v).map((r) => ({ program: r.program, offering: r.offering ?? "", days: String(r.days), word: r.word, ...(r.keep ? { keep: true } : {}) }));
+export type RuleDraft = { program: string; offering: string; days: string; name: string; keep?: boolean };
+export const newRule = (): RuleDraft => ({ program: "", offering: "", days: String(DEFAULT_DAYS), name: DEFAULT_NAME });
+export const toDrafts = (v: unknown): RuleDraft[] => readRules(v).map((r) => ({ program: r.program, offering: r.offering ?? "", days: String(r.days), name: r.name, ...(r.keep ? { keep: true } : {}) }));
 /** The program and offering of row i are already in a row above it. */
 export const isRepeated = (rows: RuleDraft[], i: number) => !!rows[i].program && rows.slice(0, i).some((r) => r.program === rows[i].program && r.offering === rows[i].offering);
 /** What is wrong with row i, or null. */
@@ -63,7 +65,7 @@ export function ruleProblem(rows: RuleDraft[], i: number): string | null {
 }
 /** The rows as they are saved; null when a row has a problem. */
 export const toSaved = (rows: RuleDraft[]): MandalaRule[] | null => (rows.some((_, i) => ruleProblem(rows, i)) ? null
-  : rows.map((r) => ({ program: r.program, ...(r.offering ? { offering: r.offering } : {}), days: parseDays(r.days)!, word: r.word.trim() || DEFAULT_WORD, ...(r.keep ? { keep: true as const } : {}) })));
+  : rows.map((r) => ({ program: r.program, ...(r.offering ? { offering: r.offering } : {}), days: parseDays(r.days)!, name: r.name.trim() || DEFAULT_NAME, ...(r.keep ? { keep: true as const } : {}) })));
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const parts = (d: string) => d.slice(0, 10).split("-").map(Number);
@@ -181,7 +183,13 @@ export function waLink(phone: string | null | undefined, text: string): string |
   return p ? `https://wa.me/${p.slice(1)}?text=${encodeURIComponent(text)}` : null;
 }
 
-export const defaultGroupName = (centre: string, end: string | null, word = DEFAULT_WORD) => `${centre} ${word} ${monYY(end)}`.trim();
+/** "Jan 2027" */
+export const monYear = (d: string | null | undefined) => { if (!d) return ""; const [y, m] = parts(d); return `${MON[m - 1]} ${y}`; };
+/** A new group's name, from its rule's format: "IE {centre} {month} Mandala" is "IE Kollam Jan 2027 Mandala". The month is the one it ends in. */
+export const defaultGroupName = (p: Pick<MandalaProgram, "centre" | "place" | "start_date" | "end_date">, format = DEFAULT_NAME) => {
+  const v: Record<string, string> = { centre: p.centre, place: p.place?.trim() || p.centre, month: monYear(p.end_date ?? p.start_date) };
+  return format.replace(/\{(\w+)\}/g, (all, k: string) => v[k] ?? all).replace(/\s+/g, " ").trim();
+};
 
 const endOf = (p: { start_date: string | null; end_date: string | null }) => p.end_date ?? p.start_date;
 /** The day a program's mandala counts from (day 1), saved as the group's started_on: the (last) Sunday within the program's dates. A

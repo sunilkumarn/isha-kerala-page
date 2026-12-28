@@ -5,8 +5,8 @@ import { defaultGroupName, type MandalaProgram } from "@/lib/waGroups";
 import { saveMandalaGroup } from "../waData";
 
 /** The group of a program that has ended and has none yet: its name, with one Save. */
-export default function CreateGroup({ program: p, cityId, district, word, onSaved }: { program: MandalaProgram; cityId: string | null; district: string | null; word?: string; onSaved: () => Promise<void> }) {
-  const [name, setName] = useState(defaultGroupName(p.centre, p.end_date ?? p.start_date, word));
+export default function CreateGroup({ program: p, cityId, district, nameFormat, onSaved }: { program: MandalaProgram; cityId: string | null; district: string | null; nameFormat?: string; onSaved: () => Promise<void> }) {
+  const [name, setName] = useState(defaultGroupName(p, nameFormat));
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const save = async () => {

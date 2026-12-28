@@ -134,7 +134,7 @@ test("to merge: another program, or another offering, starting at the centre doe
 });
 
 test("a rule whose group stays: it runs its days, is never to merge, and then leaves the lists", () => {
-  const raw = [{ program: "P", days: 21, word: "RD", keep: true }], rules = readRules(raw);
+  const raw = [{ program: "P", days: 21, name: "RD {place}", keep: true }], rules = readRules(raw);
   assert.deepEqual(toSaved(toDrafts(raw)), raw);
   assert.ok(!("keep" in toSaved([{ ...toDrafts(raw)[0], keep: false }])[0]) && !("keep" in readRules(["P"])[0]));
   const p = prog("r1", "Kollam", "2026-12-20", "2026-12-20"), again = prog("n", "Kollam", "2026-12-27", "2026-12-28"), old = prog("r1", "Kollam", "2026-12-01", "2026-12-02");
@@ -197,12 +197,13 @@ test("Mandala Home reuses the dashboards' card, tiles, rows, filter bar and page
 });
 
 const T1 = "Temple offerings", RD = "Rudraksha Diksha", LS = "Live streaming";
-const rule = (program, days = 40, offering, word = "mandala") => ({ program, ...(offering ? { offering } : {}), days, word });
+const NAME = "{centre} {month} Mandala";
+const rule = (program, days = 40, offering, name = NAME) => ({ program, ...(offering ? { offering } : {}), days, name });
 
-test("the rules: a plain name means 40 days and mandala; an object says its own", () => {
+test("the rules: a plain name means 40 days and the default group name; an object says its own", () => {
   assert.deepEqual(PROGRAM_OFFERINGS[T1], [RD, LS]);
   assert.deepEqual(readRules(["P", { program: T1, offering: RD, days: 48, word: " diksha " }, { program: "Q", offerings: [] }, { program: "R", days: "21", word: "" }, 5, null, {}]),
-    [rule("P"), rule(T1, 48, RD, "diksha"), rule("Q"), rule("R", 21)]);
+    [rule("P"), rule(T1, 48, RD, "{centre} diksha {month}"), rule("Q"), rule("R", 21)]);
   assert.deepEqual(readRules(null), []);
   for (const bad of [0, 121, 1.5, -3, "x", null]) assert.equal(readRules([{ program: "P", days: bad }])[0].days, 40, String(bad));
   assert.deepEqual(["1", "120", "0", "121", "", "4.5"].map(parseDays), [1, 120, null, null, null, null]);
@@ -235,10 +236,10 @@ test("two rules with different days give different results for the same dates", 
 });
 
 test("the rules list: read into rows and saved back; a repeated program and offering is refused", () => {
-  const d = (program, offering = "", days = "40", word = "mandala") => ({ program, offering, days, word });
-  const saved = ["P", { program: T1, offering: RD, days: 48, word: "diksha" }, { program: T1, days: 21 }];
-  assert.deepEqual(toDrafts(saved), [d("P"), d(T1, RD, "48", "diksha"), d(T1, "", "21")]);
-  assert.deepEqual(toSaved(toDrafts(saved)), [rule("P"), rule(T1, 48, RD, "diksha"), rule(T1, 21)]);   // Any is saved with no offering
+  const d = (program, offering = "", days = "40", name = NAME) => ({ program, offering, days, name });
+  const saved = ["P", { program: T1, offering: RD, days: 48, name: "RD {place}" }, { program: T1, days: 21 }];
+  assert.deepEqual(toDrafts(saved), [d("P"), d(T1, RD, "48", "RD {place}"), d(T1, "", "21")]);
+  assert.deepEqual(toSaved(toDrafts(saved)), [rule("P"), rule(T1, 48, RD, "RD {place}"), rule(T1, 21)]);   // Any is saved with no offering
   assert.ok(!("offering" in toSaved([d("P")])[0]));
   assert.deepEqual(toDrafts([]), []);
   assert.deepEqual(toSaved([]), []);
@@ -256,9 +257,12 @@ test("the rules list: read into rows and saved back; a repeated program and offe
   assert.deepEqual(["Shiva Temple", " ", null, "A"].map((place) => placeLabel({ ...prog("a", "A", null, null), place })), ["A · Shiva Temple", "A", "A", "A"]);
   assert.match(src("app/scheduling/RequestForm.tsx"), /PROGRAM_OFFERINGS\["Temple offerings"\]/);   // one list for the form and the setting
   const page = src("app/scheduling/settings/mandala/page.tsx");
-  for (const l of ["Programs that start a WhatsApp group when they end", "No program starts a group yet. Add a rule.", "Add rule", "Runs for (days)", "Group name word", "Remove", ">Any<"]) assert.ok(page.includes(l), l);
+  for (const l of ["Programs that start a WhatsApp group when they end", "No program starts a group yet. Add a rule.", "Add rule", "Runs for (days)", ">Group name<", "Remove", ">Any<"]) assert.ok(page.includes(l), l);
   assert.doesNotMatch(page, /type="checkbox"|Temple|Rudraksha/);
-  assert.equal(defaultGroupName("Kollam", "2027-01-05", "diksha"), "Kollam diksha Jan 27");
+  const p = prog("a", "Pathanamthitta", "2026-12-30", "2027-01-05");
+  assert.equal(defaultGroupName(p, "IE {centre} {month} Mandala"), "IE Pathanamthitta Jan 2027 Mandala");   // the user's format; the month it ends in
+  assert.deepEqual([{ ...p, place: "Shiva Temple" }, p].map((x) => defaultGroupName(x, "RD {place} {x}")), ["RD Shiva Temple {x}", "RD Pathanamthitta {x}"]);
+  assert.equal(defaultGroupName({ ...p, start_date: null, end_date: null }), "Pathanamthitta Mandala");
 });
 
 test("Temple offerings has its own tile on the request form", () => {
@@ -365,7 +369,7 @@ test("sql/194: confirmed requests only, and nothing for anon", () => {
 });
 
 test("names, supporters, counts, filters and links", () => {
-  assert.equal(defaultGroupName("Kollam", "2027-01-05"), "Kollam mandala Jan 27");
+  assert.equal(defaultGroupName(prog("a", "Kollam", "2027-01-05", null)), "Kollam Jan 2027 Mandala");
   const t = [{ id: "1", name: "A", capabilities: ["SPS"] }, { id: "2", name: "B", capabilities: ["satsang", "IE"] }, { id: "3", name: "C", capabilities: ["IE"] }, { id: "4", name: "D", capabilities: null }];
   assert.deepEqual(supporterChoices(t, "1").map((x) => x.id), ["2", "3"]);
   assert.deepEqual(["12", " 0 ", "", "-1", "1.5", "x"].map(parseCount), [12, 0, null, null, null, null]);

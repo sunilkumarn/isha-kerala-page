@@ -23,7 +23,7 @@ export default function TaskRow({ item, task, assigned = false, open, phone, bus
   const [into, setInto] = useState("");
   const [edit, setEdit] = useState(false);
   const cityId = g?.city_id ?? cityOf[p.centre] ?? null;
-  const w = useWelcome(p, g, template, daysOf(rules, p), recipientsOf(people, coordinators, cityId)), word = ruleFor(rules, p.program_name, p.offerings)?.word;
+  const w = useWelcome(p, g, template, daysOf(rules, p), recipientsOf(people, coordinators, cityId)), nameFormat = ruleFor(rules, p.program_name, p.offerings)?.name;
   const end = p.end_date ?? p.start_date, [d1, d2] = dateLines(end, end), place = placeLabel(p);
   const district = g?.district ?? districtOf[p.centre] ?? null;
   const targets = task === "merge" ? mergeTargets({ centre: p.centre, district }, groups) : [];
@@ -46,7 +46,7 @@ export default function TaskRow({ item, task, assigned = false, open, phone, bus
     : null;
 
   const sent = g?.welcome_sent_at ? <div className="sub">Welcome message sent on {longDate(todayIst(Date.parse(g.welcome_sent_at)))} <button type="button" className="wgb" disabled={busy} onClick={() => onChange(g, { welcome_sent_at: null }, `The message of “${g.name}” is marked not sent.`)}>Undo</button></div> : null;
-  const panel = <AssignPanel program={p} group={g} ishangas={ishangas} cityId={cityId} districtOf={districtOf} word={word} onSaved={onSaved} />;
+  const panel = <AssignPanel program={p} group={g} ishangas={ishangas} cityId={cityId} districtOf={districtOf} nameFormat={nameFormat} onSaved={onSaved} />;
   const status = item.waiting ? <span className="cmck"><Ic n="clock" />{item.line}</span> : item.line;
   const details = (
     <div className="cmpv">
@@ -56,7 +56,7 @@ export default function TaskRow({ item, task, assigned = false, open, phone, bus
         {g && <div>{g.name} · {g.members} members</div>}
       </div>
       {task === "merge" && (targets.length === 0 ? <div className="sub">No running Meditators group in {district ?? p.centre}.</div> : phone && <div className="acts">{mergeSel}{mergeB()}</div>)}
-      {!g && task !== "assign" && <CreateGroup program={p} cityId={cityId} district={district} word={word} onSaved={onSaved} />}
+      {!g && task !== "assign" && <CreateGroup program={p} cityId={cityId} district={district} nameFormat={nameFormat} onSaved={onSaved} />}
       {task === "assign" && panel}
       {g && sent}
       {g && (task === "assign" || task === "welcome") && <Welcome w={w}>{(task === "assign" || phone) && <>{w.wa && sendB()}{fileB("o")}{!g.welcome_sent_at && sentB("o")}</>}</Welcome>}

@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { PROGRAM_OFFERINGS } from "@/lib/scheduling";
-import { DEFAULT_WINDOW, DEFAULT_WORD, isRepeated, MAX_DAYS, newRule, ruleProblem, toDrafts, toSaved, WELCOME_WORDS, type RuleDraft } from "@/lib/waGroups";
+import { DEFAULT_WINDOW, DEFAULT_NAME, defaultGroupName, isRepeated, MAX_DAYS, NAME_WORDS, newRule, ruleProblem, toDrafts, toSaved, WELCOME_WORDS, type RuleDraft } from "@/lib/waGroups";
 import { CardH, SetPage } from "../../SetPage";
 import { refused } from "../../waData";
 
 type Draft = { rules: RuleDraft[]; days: string; template: string };
 
-/** Which programs start a group, for how many days and with which word in its name; the days window and the welcome message (table wa_settings), with one Save. */
+/** Which programs start a group, for how many days and how it is named; the days window and the welcome message (table wa_settings), with one Save. */
 export default function MandalaSettingsPage() {
   const [d, setD] = useState<Draft | null>(null);
   const [names, setNames] = useState<string[]>([]);
@@ -38,9 +38,10 @@ export default function MandalaSettingsPage() {
         <div className="wrp"><label htmlFor={`${id}_p`}>Program</label><select id={`${id}_p`} value={r.program} onChange={(e) => set(i, { program: e.target.value, offering: "" })}><option value="">Choose the program</option>{names.map((n) => <option key={n}>{n}</option>)}</select></div>
         {offers.length > 0 && <div className="wro"><label htmlFor={`${id}_o`}>Offering</label><select id={`${id}_o`} value={r.offering} onChange={(e) => set(i, { offering: e.target.value })}><option value="">Any</option>{[...new Set([...offers, ...(r.offering ? [r.offering] : [])])].map((o) => <option key={o}>{o}</option>)}</select></div>}
         <div className="wrd"><label htmlFor={`${id}_d`}>Runs for (days)</label><input id={`${id}_d`} type="number" inputMode="numeric" min={1} max={MAX_DAYS} value={r.days} onChange={(e) => set(i, { days: e.target.value })} /></div>
-        <div className="wrw"><label htmlFor={`${id}_w`}>Group name word</label><input id={`${id}_w`} maxLength={30} placeholder={DEFAULT_WORD} value={r.word} onChange={(e) => set(i, { word: e.target.value })} /></div>
+        <div className="wrw"><label htmlFor={`${id}_w`}>Group name</label><input id={`${id}_w`} maxLength={80} placeholder={DEFAULT_NAME} value={r.name} onChange={(e) => set(i, { name: e.target.value })} /></div>
         <button type="button" className="o sm wrx" aria-label={`Remove ${r.program || "this rule"}`} onClick={() => { setMsg(null); setD({ ...d, rules: d.rules.filter((_, n) => n !== i) }); }}>Remove</button>
         <div className="wrk"><label htmlFor={`${id}_k`}>After the last day</label><select id={`${id}_k`} value={r.keep ? "keep" : "merge"} onChange={(e) => set(i, { keep: e.target.value === "keep" })}><option value="merge">Merge into the main group</option><option value="keep">The group stays</option></select></div>
+        <div className="wrn sub">For example: {defaultGroupName({ centre: "Kollam", start_date: "2027-01-05", end_date: null }, r.name.trim() || undefined)}</div>
         {bad && <div className="wre" role="alert">{bad}</div>}
       </div>
     );
@@ -59,7 +60,7 @@ export default function MandalaSettingsPage() {
   return (
     <SetPage title="Mandala" sub="Which programs start a WhatsApp group, how long it runs, and the welcome message to the centre's coordinator.">
       <div className="card">
-        <CardH title="Programs that start a WhatsApp group when they end" sub="Group name: centre, word, month and year" />
+        <CardH title="Programs that start a WhatsApp group when they end" sub={`Filled in the group name: ${NAME_WORDS.map((w) => `{${w}}`).join(" ")}`} />
         {d.rules.length === 0 && <div className="sub">No program starts a group yet. Add a rule.</div>}
         {d.rules.map(row)}
         <div className="acts"><button type="button" className="o" onClick={() => { setMsg(null); setTried(false); setD({ ...d, rules: [...d.rules, newRule()] }); }}>Add rule</button></div>
