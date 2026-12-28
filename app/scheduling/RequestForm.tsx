@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cached } from "@/lib/refcache";
 import { supabase } from "@/lib/supabase";
-import { CONTACT_COLS, contactGroupForProgram, contactRowOf, isCentreOnly, isHathaOnly, isHathaProgram, type ContactGroupSource, type ContactRow, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { CONTACT_COLS, contactGroupForProgram, contactRowOf, isCentreOnly, isHathaOnly, isHathaProgram, type ContactGroupSource, type ContactRow, isStaff, PROGRAM_OFFERINGS, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
 import { loadContactSetups } from "./contactGroups";
 import { useMe } from "./MeContext";
 import { useCentreChoice } from "./CentreChoice";
@@ -699,7 +699,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             <Field label="Occasion" req><Seg name="toc" list={["Maha Shivaratri", "Other occasion"]} value={s.temple.toc ?? ""} onChange={(v) => setIn("temple", "toc", v)} /></Field>
             <Field label="Occasion name" req hide={s.temple.toc !== "Other occasion"}><input maxLength={80} value={s.temple.ton ?? ""} onChange={(e) => setIn("temple", "ton", e.target.value)} /></Field>
             <Field label="Offerings" req hint="Pick every offering you want, for Maha Shivaratri or any other occasion.">
-              <Multi list={["Rudraksha Diksha", "Live streaming"]} value={s.tof} onChange={(v) => set("tof", v)} />
+              <Multi list={PROGRAM_OFFERINGS["Temple offerings"]} value={s.tof} onChange={(v) => set("tof", v)} />
             </Field>
             <div className="f two">
               <Field label="Participants expected (Rudraksha Diksha)" hide={!s.tof.includes("Rudraksha Diksha")}><input inputMode="numeric" maxLength={5} value={s.temple.tpe ?? ""} onChange={(e) => setIn("temple", "tpe", e.target.value)} /></Field>

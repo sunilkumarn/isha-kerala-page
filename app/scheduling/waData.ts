@@ -1,7 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { contactColumns, contactProblem, mandalaStart, type GroupContact, type MandalaProgram, type PointOfContact, type WaGroup } from "@/lib/waGroups";
 
-const COLS = "id, name, group_type, kind, district, centre, language, members, link, contact_email, request_id, started_on, state, merge_into, merged_on, counted_at";
+const COLS = "id, name, group_type, kind, district, centre, language, members, link, contact_email, request_id, started_on, state, merge_into, merged_on, counted_at, welcome_sent_at";
 const CONTACT_COLS = ", contact_name, contact_phone";   // sql/195
 
 /** Every group this login may see (the database decides), read in pages of 1000. */

@@ -5,12 +5,11 @@ import { supabase } from "@/lib/supabase";
 import { contactOf, contactProblem, defaultGroupName, stateLabel, supporterChoices, type GroupContact, type Ishanga, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
 import { saveMandalaGroup } from "../waData";
 import WaContactFields from "../WaContactFields";
-import Welcome from "./Welcome";
 
-type Props = { program: MandalaProgram; group: WaGroup | null; ishangas: Ishanga[]; contacts: GroupContact[]; districtOf: Record<string, string>; template: string; onSaved: () => Promise<void> };
+type Props = { program: MandalaProgram; group: WaGroup | null; ishangas: Ishanga[]; contacts: GroupContact[]; districtOf: Record<string, string>; onSaved: () => Promise<void> };
 
 /** One program's supporting Ishangas, its mandala group and its point of contact, with one Save. */
-export default function AssignPanel({ program: p, group, ishangas, contacts, districtOf, template, onSaved }: Props) {
+export default function AssignPanel({ program: p, group, ishangas, contacts, districtOf, onSaved }: Props) {
   const [sup, setSup] = useState<string[]>(p.supporter_ids ?? []);
   const [q, setQ] = useState("");
   const [name, setName] = useState(group?.name ?? defaultGroupName(p.centre, p.end_date ?? p.start_date));
@@ -57,7 +56,6 @@ export default function AssignPanel({ program: p, group, ishangas, contacts, dis
         </div>
       </div>
       <div className="acts"><button disabled={busy} onClick={save}>Save</button>{msg && <span className="sub" role="status">{msg}</span>}</div>
-      {group && <Welcome program={p} group={group} template={template} />}
     </div>
   );
 }

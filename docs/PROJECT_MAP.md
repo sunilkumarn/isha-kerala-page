@@ -60,7 +60,7 @@ Role helpers are explained in section 3: isStaff means admin, scheduling, hatha_
 | `/scheduling/communication` | Communication | Messages to send to groups for each program. | `communication` or admin. |
 | `/scheduling/people` | People (admin) / Centre communication (communication) | Logins (`app_users`), teachers/Ishangas (`teachers`) and people without a login (`centre_coordinators`), by vertical. | admin; `communication` sees the Centre communication part. |
 | `/scheduling/account` | (account) | Change own password. | Everyone signed in. |
-| `/scheduling/mandala` | Mandala Home | Supporting Ishangas, point of contact and the 40-day group of each program about to end; the programs whose 40 days are running and the ones to merge (`mandalaRows`, from the requests only: an imported group has no `request_id` and never shows); its settings (`wa_settings`). Day 1 is the Sunday within the program's dates (`mandalaStart`). | admin, `mandala_scheduling`. |
+| `/scheduling/mandala` | Mandala Home | Five numbers (`MANDALA_TASKS`), each a list of programs from the confirmed requests (`mandalaTasks` in `lib/waGroups.ts`): Assign supporters, Create group, Send welcome message, To merge, Running. `?t=` keeps the list. An imported group has no `request_id` and never shows. Day 1 is the Sunday within the program's dates (`mandalaStart`). | admin, `mandala_scheduling`. |
 | `/scheduling/groups` | Groups / My groups (a point of contact) | All WhatsApp groups (`wa_groups`), member counts and their history. | admin and `mandala_scheduling` manage; `communication` reads; `group_contact` sees their own groups and changes only the count. |
 
 Settings (the gear). `/scheduling/settings` itself only redirects to the first settings page the person may see.
@@ -73,6 +73,7 @@ but the real write rules are in RLS (unclear for most).
 | `/scheduling/settings/custom-creatives` | Custom creatives | Programs | `custom_creative_items` (what a centre can ask the creative team for). | Creative coordinator (and admin). |
 | `/scheduling/settings/plan-labels` | Plan labels | Programs | `plan_labels`: Calendar label, Colour, Default days, Kind, Matches requests for, Days, Language. A label in use cannot be removed. | admin. |
 | `/scheduling/settings/fees` | Fees | Programs | `fees` (tier amounts) and `fee_overrides` (district or centre). | admin. |
+| `/scheduling/settings/mandala` | Mandala | Mandala | `wa_settings`: the programs (or one offering, `{program, offering}`) that create a mandala group, the days window and the welcome message. | admin, `mandala_scheduling`. |
 | `/scheduling/settings/ishanga-sync` | Ishanga calendar sync | Programs | `ishanga_calendar_settings`, `ishanga_calendar_columns` (the column mapping), `ishanga_calendar_place_map` (which sheet place is which centre); runs Sync now. There is no separate "Sheet mapping" screen: the mapping is a part of this page. | isStaff sees it; admin confirms the mapping; admin or `scheduling` syncs. |
 | `/scheduling/settings/templates` | Templates | Programs | `message_templates` (and `communication_templates` reads). | admin or `communication`. |
 | `/scheduling/settings/centres` | Centres | Places | `cities` (name, `short_name`, slug, `show_on_site`) and `centre_settings` (tier, district, group email, active). | admin. |

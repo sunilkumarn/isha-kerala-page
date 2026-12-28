@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { csvCell } from "@/lib/website";
 import { changedCounts, filterGroups, GROUP_LANGUAGES, GROUP_STATES, GROUP_TYPES, isWebLink, KIND_TYPE, longDate, showPhone, stateLabel, todayIst, type GroupContact, type WaGroup } from "@/lib/waGroups";
@@ -103,7 +103,6 @@ export default function GroupsPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const form = (g: WaGroup | null) => <GroupForm key={g?.id ?? "new"} group={g} kinds={kinds} contacts={contacts} centres={formCentres} districtOf={districtOf} onKind={addKind} onCancel={() => setEdit(null)} onDone={(m) => { setEdit(null); setMsg(m); void load(); }} />;
-  const cols = manager ? 6 : 5;
   const pick = (label: string, value: string, on: (v: string) => void, list: readonly string[], all: string) => (
     <select aria-label={label} value={value} onChange={(e) => on(e.target.value)}><option value="">{all}</option>{list.map((x) => <option key={x}>{x}</option>)}</select>
   );
@@ -127,8 +126,8 @@ export default function GroupsPage() {
   return (
     <SetPage title={reads ? "Groups" : "My groups"} sub={rows ? `${num(shown.length)} ${shown.length === 1 ? "group" : "groups"}, ${num(members)} members` : "Loading…"}>
       {edit === "new" && <div className="card"><CardH title="Add group" />{form(null)}</div>}
-      <div className="card tw">
-        <div className="acts wgf">
+      <div className="card rql">
+        <div className="cardh cmflt">
           <input aria-label="Search" placeholder="Search group or centre" value={u.q} onChange={(e) => f({ q: e.target.value })} />
           {pick("Type", u.t, (v) => f({ t: v, ...(v && v !== KIND_TYPE ? { k: "" } : {}) }), GROUP_TYPES, "All types")}
           {(!u.t || u.t === KIND_TYPE) && pick("Kind", u.k, (v) => f({ k: v }), kinds, "All kinds")}
@@ -137,29 +136,25 @@ export default function GroupsPage() {
           <select aria-label="Status" value={u.s} onChange={(e) => f({ s: e.target.value })}>{GROUP_STATES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}<option value="all">Any status</option></select>
           {filtered && <a className="lk" href="#" onClick={(e) => { e.preventDefault(); clearU(); }}>Clear filters</a>}
         </div>
-        {manager && <div className="acts"><button onClick={() => { setMsg(null); setEdit(edit === "new" ? null : "new"); }}>Add group</button><button className="o" disabled={!shown.length} onClick={download}>Download list</button></div>}
-        {changes.length > 0 && <div className="acts wgs"><button disabled={busy} onClick={saveCounts}>Save counts</button><span className="sub">{changes.length} changed</span><button className="o" disabled={busy} onClick={() => setTyped({})}>Undo</button></div>}
-        {msg && <div className="sub" role="status">{msg}</div>}
+        {manager && <div className="acts wgx"><button onClick={() => { setMsg(null); setEdit(edit === "new" ? null : "new"); }}>Add group</button><button className="o" disabled={!shown.length} onClick={download}>Download list</button></div>}
+        {changes.length > 0 && <div className="acts wgx wgs"><button disabled={busy} onClick={saveCounts}>Save counts</button><span className="sub">{changes.length} changed</span><button className="o" disabled={busy} onClick={() => setTyped({})}>Undo</button></div>}
+        {msg && <div className="sub wgx" role="status">{msg}</div>}
         <Pager total={shown.length} page={pg} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="groups" />
-        <table className="stt wgt">
-          <thead><tr><th>Group</th><th>Type</th><th>Centre</th>{manager && <th>Point of contact</th>}<th>Members</th><th>Updated</th></tr></thead>
-          <tbody>
-            {rows && shown.length === 0 && <tr><td colSpan={cols} className="sub">{groups.length === 0 && !reads ? "No group has you as its point of contact yet." : "No groups match."}</td></tr>}
-            {shown.slice(pg * size, pg * size + size).map((g) => (
-              <Fragment key={g.id}>
-                <tr>
-                  <td className="wgn"><button type="button" className="wgb" aria-expanded={open === g.id} onClick={() => toggle(g.id)}>{g.name}</button></td>
-                  <td className="wgk">{g.group_type}{g.kind ? <span className="sub"> · {g.kind}</span> : null}</td>
-                  <td className="wgc">{g.centre}</td>
-                  {manager && <td className="wgp">{contactLabel(g, contacts) || <span className="sub">No contact</span>}{g.contact_phone ? <span className="sub"> · {showPhone(g.contact_phone)}</span> : null}</td>}
-                  <td className="wgm">{canCount(g) ? <input aria-label={`Members of ${g.name}`} inputMode="numeric" maxLength={6} value={typed[g.id] ?? String(g.members)} onChange={(e) => setTyped((t) => ({ ...t, [g.id]: e.target.value }))} /> : num(g.members)}</td>
-                  <td className="wgu"><span className="sub">{day(g.counted_at) || "Not yet"}</span></td>
-                </tr>
-                {open === g.id && <tr className="xrow"><td colSpan={cols}>{edit === g.id ? form(g) : details(g)}</td></tr>}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
+        <div className="rqlist">
+          {rows && shown.length === 0 && <div className="sub" style={{ padding: 12 }}>{groups.length === 0 && !reads ? "No group has you as its point of contact yet." : "No groups match."}</div>}
+          {shown.slice(pg * size, pg * size + size).map((g) => (
+            <div key={g.id} className={`rq cmp cmrow IE${open === g.id ? " wop" : ""}`}>
+              <div className="cmgrid wag one">
+                <div className="cmmid" role="button" tabIndex={0} aria-expanded={open === g.id} onClick={() => toggle(g.id)} onKeyDown={(e) => { if (e.key === "Enter") toggle(g.id); }}>
+                  <div className="cmc"><b>{g.name}</b></div>
+                  <div className="cmsl">{[g.group_type, g.kind, g.centre, manager ? [contactLabel(g, contacts) || "No contact", showPhone(g.contact_phone)].filter(Boolean).join(", ") : "", g.counted_at ? `Counted ${day(g.counted_at)}` : "Not counted yet"].filter(Boolean).join(" · ")}</div>
+                </div>
+                <label className="wgm">{canCount(g) ? <input aria-label={`Members of ${g.name}`} inputMode="numeric" maxLength={6} value={typed[g.id] ?? String(g.members)} onChange={(e) => setTyped((t) => ({ ...t, [g.id]: e.target.value }))} /> : <b>{num(g.members)}</b>}<span className="sub">members</span></label>
+              </div>
+              {open === g.id && <div className="cmpv">{edit === g.id ? form(g) : details(g)}</div>}
+            </div>
+          ))}
+        </div>
       </div>
     </SetPage>
   );

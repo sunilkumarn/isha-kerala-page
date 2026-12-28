@@ -287,6 +287,8 @@ export const progTitle = (prog: string, r: { details?: Record<string, unknown> |
   const n = String(r.details?.otherName ?? r.otherName ?? "").trim();
   return prog === "Other" && n ? `Other: ${n}` : prog;
 };
+/** The offerings of a program that has a choice of them: the request form's ticks (saved in details.offerings) and the Mandala setting. */
+export const PROGRAM_OFFERINGS: Record<string, string[]> = { "Temple offerings": ["Rudraksha Diksha", "Live streaming"] };
 export const VC_TEAMS: Record<string, string> = { web: "Web update (Foundation portal)", creative: "Creative (poster)", comm: "Communication (message)" };
 export const VC_DONE: Record<string, string> = { web: "Portal updated", creative: "Poster updated", comm: "Message resent" };
 

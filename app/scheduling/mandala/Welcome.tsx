@@ -1,45 +1,50 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { buildVcf, contactName, fillWelcome, longDate, monYY, parseContacts, vcfName, waLink, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
+import { buildVcf, contactName, monYY, parseContacts, vcfName, waLink, welcomeText, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
 
-/** The welcome message and the contacts file for a saved group. The pasted contacts stay in this browser: nothing is stored or sent. */
-export default function Welcome({ program: p, group, template }: { program: MandalaProgram; group: WaGroup; template: string }) {
+/** One program's welcome message, its WhatsApp link and its contacts file: used by the row's buttons and by the open details.
+ *  The pasted contacts stay in this browser: nothing is stored or sent. */
+export function useWelcome(p: MandalaProgram, g: WaGroup | null, template: string) {
   const [text, setText] = useState("");
   const [prefix, setPrefix] = useState(`${p.centre} ${monYY(p.end_date ?? p.start_date)}`);
-  const [msg, setMsg] = useState<string | null>(null);
   const { ok, fix } = useMemo(() => parseContacts(text), [text]);
-  const message = fillWelcome(template, {
-    contact: group.contact_name?.trim() || "", program: p.program_name, centre: p.centre, end: longDate(p.end_date ?? p.start_date), group: group.name,
-    main: p.main_name?.trim() || "Not decided yet", supporters: (p.supporter_names ?? []).join(", ") || "Not decided yet",
-  });
-  const wa = waLink(group.contact_phone, message);
-  const file = useMemo(() => (ok.length ? new File([buildVcf(ok, prefix)], vcfName(group.name), { type: "text/vcard" }) : null), [ok, prefix, group.name]);
+  const name = g?.name ?? "";
+  const file = useMemo(() => (ok.length ? new File([buildVcf(ok, prefix)], vcfName(name), { type: "text/vcard" }) : null), [ok, prefix, name]);
+  const message = g ? welcomeText(template, p, g) : "", wa = waLink(g?.contact_phone, message);
+  const send = () => { if (wa) window.open(wa, "_blank", "noopener,noreferrer"); };
+  const download = () => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a"); a.href = url; a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return { id: `wm_${p.id}`, text, setText, prefix, setPrefix, ok, fix, file, message, wa, send, download };
+}
+
+/** The message and the contacts, inside the open row. children: the buttons the row itself does not show. */
+export default function Welcome({ w, children }: { w: ReturnType<typeof useWelcome>; children?: React.ReactNode }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const { ok, fix, file } = w;
   const canShare = !!file && typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [file] });
   const share = async () => {
     setMsg(null);
-    try { await navigator.share({ files: [file!], text: message }); } catch (e) { if ((e as Error).name !== "AbortError") setMsg("This device could not share the file. Download it instead."); }
+    try { await navigator.share({ files: [file!], text: w.message }); } catch (e) { if ((e as Error).name !== "AbortError") setMsg("This device could not share the file. Download it instead."); }
   };
-  const download = () => {
-    const url = URL.createObjectURL(file!);
-    const a = document.createElement("a"); a.href = url; a.download = file!.name; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-  const id = (k: string) => `wm_${p.id}_${k}`;
   return (
     <div className="wmw">
       <h3>Welcome message</h3>
-      <div className="wmt">{message}</div>
+      <div className="wmt">{w.message}</div>
       <div className="f">
-        <div><label htmlFor={id("t")}>Contacts</label>
-          <textarea id={id("t")} rows={5} placeholder={"Name, phone\nOne person on each line"} value={text} onChange={(e) => setText(e.target.value)} />
+        <div><label htmlFor={`${w.id}_t`}>Contacts</label>
+          <textarea id={`${w.id}_t`} rows={4} placeholder={"Name, phone\nOne person on each line"} value={w.text} onChange={(e) => w.setText(e.target.value)} />
           <div className="sub">Paste a name and a phone on each line, with a comma, tab or semicolon between them. The list stays in this browser and is not saved.</div>
         </div>
-        <div><label htmlFor={id("p")}>Prefix for the names</label>
-          <input id={id("p")} maxLength={40} value={prefix} onChange={(e) => setPrefix(e.target.value)} />
+        <div><label htmlFor={`${w.id}_p`}>Prefix for the names</label>
+          <input id={`${w.id}_p`} maxLength={40} value={w.prefix} onChange={(e) => w.setPrefix(e.target.value)} />
           {ok.length > 0 && (
             <div className="wmp"><div className="sub">{ok.length} {ok.length === 1 ? "contact" : "contacts"} ready</div>
-              {ok.slice(0, 3).map((c) => <div key={c.phone}>{contactName(prefix, c.name)} <span className="sub">{c.phone}</span></div>)}
+              {ok.slice(0, 3).map((c) => <div key={c.phone}>{contactName(w.prefix, c.name)} <span className="sub">{c.phone}</span></div>)}
               {ok.length > 3 && <div className="sub">and {ok.length - 3} more</div>}
             </div>
           )}
@@ -50,12 +55,8 @@ export default function Welcome({ program: p, group, template }: { program: Mand
           <ul className="wmx">{fix.map((x) => <li key={x.line}>Line {x.line}: {x.why}. <span className="sub">{x.text}</span></li>)}</ul>
         </div>
       )}
-      {!wa && <div className="sub">Add a contact phone above and save, to send the message.</div>}
-      <div className="acts">
-        {wa && <a className="wmb" href={wa} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>}
-        {canShare && <button className="o" onClick={share}>Share message and file</button>}
-        <button className="o" disabled={!file} onClick={download}>Download contacts (.vcf)</button>
-      </div>
+      {!w.wa && <div className="sub">Add a contact phone and save, to send the message.</div>}
+      <div className="acts">{children}{canShare && <button className="o" onClick={share}>Share message and file</button>}</div>
       {msg && <div className="sub" role="status">{msg}</div>}
     </div>
   );

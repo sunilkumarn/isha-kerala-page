@@ -30,7 +30,7 @@ export function landing(me: Me | null): string | null {
 const inPage = (p: string, h: string) => p === h || p.startsWith(`${h}/`);
 /** A page typed or linked that a groups-only person does not have. */
 export const outsideGroups = (me: Me | null, path: string) =>
-  groupsOnly(me) && !["/scheduling", "/scheduling/groups", "/scheduling/account", ...(me!.roles.includes("mandala_scheduling") ? ["/scheduling/mandala"] : [])].some((h) => (h === "/scheduling" ? path === h : inPage(path, h)));
+  groupsOnly(me) && !["/scheduling", "/scheduling/groups", "/scheduling/account", ...(me!.roles.includes("mandala_scheduling") ? ["/scheduling/mandala", "/scheduling/settings/mandala"] : [])].some((h) => (h === "/scheduling" ? path === h : inPage(path, h)));
 
 const starts = (p: string, h: string) => p === h || p.startsWith(`${h}/`) || p.startsWith(`${h}?`);
 
@@ -59,6 +59,7 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
   if (manages || r("communication")) gr.push(it("users", "Groups", "/scheduling/groups"));
   else if (r("group_contact")) gr.push(it("users", "My groups", "/scheduling/groups"));
   const groups: Area[] = gr.length ? [{ key: "gr", icon: "users", label: gr[gr.length - 1].label, items: gr }] : [];
+  const mandalaSet: NavItem[] = manages ? [it("lotus", "Mandala", "/scheduling/settings/mandala")] : [];
 
   if (centreOnly) {
     return [
@@ -66,6 +67,7 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
       { key: "venues", icon: "pin", label: "Venues", items: [it("pin", "Venues", "/scheduling/venues")] },
       { key: "contacts", icon: "phone", label: "Contacts", items: [it("phone", "Contacts", "/scheduling/contacts")] },
       ...groups,
+      ...(mandalaSet.length ? [{ key: "set", icon: "gear", label: "Settings", items: mandalaSet, right: true }] : []),
     ];
   }
   if (!teamOnly && !noRequests(me)) areas.push({ key: "home", icon: "home", label: h.isStaff(me) ? "Home" : "My requests", items: [{ icon: "home", label: h.isStaff(me) ? "Home" : "My requests", href: "/scheduling", on: pathname === "/scheduling" }] });
@@ -99,6 +101,7 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
   if (h.isAdmin(me) || r("communication")) st.push(it("users", "Team", "/scheduling/people"));
   if (h.isStaff(me) || h.isCreativeCoordinator(me)) st.push(it("sliders", "Program setup", "/scheduling/settings/program-setup"));
   if (h.isAdmin(me)) st.push(it("tag", "Plan labels", "/scheduling/settings/plan-labels"), it("rupee", "Fees", "/scheduling/settings/fees"));
+  st.push(...mandalaSet);
   const places: NavItem[] = [];
   if (h.isAdmin(me)) places.push(it("map", "Centres", "/scheduling/settings/centres"), it("pin", "Venues", "/scheduling/settings/venues"), it("pin", "Temples", "/scheduling/settings/temples"));
   if (me.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling")) places.push(it("building", "Private institutions", "/scheduling/settings/institutions"));

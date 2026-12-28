@@ -18,13 +18,14 @@ export type WaGroup = {
   id: string; name: string; group_type: string; kind: string | null; district: string | null; centre: string | null; language: string | null;
   members: number; link: string | null; contact_email: string | null; request_id: string | null; started_on: string | null;
   state: string; merge_into: string | null; merged_on: string | null; counted_at: string | null;
-  contact_name: string | null; contact_phone: string | null;
+  contact_name: string | null; contact_phone: string | null; welcome_sent_at: string | null;
 };
 /** A group's point of contact as typed: a name and a phone. email: only for a person whose login may update the group's count. */
 export type PointOfContact = { name: string; phone: string; email: string };
 export type MandalaProgram = {
   id: string; program_name: string; centre: string; start_date: string | null; end_date: string | null;
   main_id: string | null; main_name: string | null; supporter_ids: string[] | null; supporter_names: string[] | null;
+  offerings?: string[] | null; place?: string | null;   // sql/196
 };
 export type GroupContact = { email: string; full_name: string | null; phone: string | null };
 export type Ishanga = { id: string; name: string; capabilities: string[] | null };
@@ -102,6 +103,13 @@ export const WELCOME_WORDS = ["contact", "program", "centre", "end", "group", "m
 export function fillWelcome(template: string, v: WelcomeValues): string {
   return template.replace(/\r\n/g, "\n").replace(/\{(\w+)\}/g, (all, k: string) => (Object.hasOwn(v, k) ? v[k as keyof WelcomeValues] : all));
 }
+/** "Temple offerings: Rudraksha Diksha" when the request has offerings, otherwise the program's name. */
+export const programTitle = (p: MandalaProgram) => [p.program_name, (p.offerings ?? []).join(", ")].filter(Boolean).join(": ");
+/** The welcome message for one program and its group. */
+export const welcomeText = (template: string, p: MandalaProgram, g: WaGroup) => fillWelcome(template, {
+  contact: g.contact_name?.trim() || "", program: programTitle(p), centre: p.centre, end: longDate(p.end_date ?? p.start_date), group: g.name,
+  main: p.main_name?.trim() || "Not decided yet", supporters: (p.supporter_names ?? []).join(", ") || "Not decided yet",
+});
 /** The link that opens WhatsApp with the message ready; null when the phone is not usable. */
 export function waLink(phone: string | null | undefined, text: string): string | null {
   const p = normalisePhone(phone);
@@ -148,6 +156,43 @@ export function mandalaRows(programs: MandalaProgram[], groups: WaGroup[], today
   }
   const old = (a: MandalaRow, b: MandalaRow) => endOf(a.program)!.localeCompare(endOf(b.program)!) || a.program.centre.localeCompare(b.program.centre);
   return { running: running.sort(old), merge: merge.sort(old) };
+}
+export type MandalaTask = "assign" | "create" | "welcome" | "merge" | "running";
+/** The numbers on Mandala Home, in the order the work is done. */
+export const MANDALA_TASKS: [MandalaTask, string][] = [["assign", "Assign supporters"], ["create", "Create group"], ["welcome", "Send welcome message"], ["merge", "To merge"], ["running", "Running"]];
+/** line: the row's quiet status. waiting: it waits on someone, so it has the clock. */
+export type TaskItem = { program: MandalaProgram; group: WaGroup | null; line: string; waiting: boolean };
+/** Every program sorted into the tasks it still needs. assigned: about to end, with its group and supporters saved (listed under the ones to assign).
+ *  A program with no group has nothing to merge: it is in Create group while its 40 days last. */
+export function mandalaTasks(programs: MandalaProgram[], groups: WaGroup[], today: string, days: number): { lists: Record<MandalaTask, TaskItem[]>; assigned: TaskItem[] } {
+  const item = (program: MandalaProgram, group: WaGroup | null, line: string, waiting = true): TaskItem => ({ program, group, line, waiting });
+  const { running, merge } = mandalaRows(programs, groups, today);
+  const soon = endingWithin(programs, today, days).map((p) => ({ p, g: groups.find((x) => x.request_id === p.id) ?? null })).filter(({ g }) => !g || g.state === "active");
+  const ends = (p: MandalaProgram) => { const n = gap(today, endOf(p)!); return n === 0 ? "Ends today" : n === 1 ? "Ends tomorrow" : `Ends in ${n} days`; };
+  const todo = ({ p, g }: (typeof soon)[number]) => !g || !(p.supporter_ids ?? []).length;
+  const dayOf = (r: MandalaRow) => `Day ${r.day} of ${MANDALA_DAYS}`;
+  const lists = {
+    assign: soon.filter(todo).map(({ p, g }) => item(p, g, ends(p))),
+    create: [...merge, ...running].filter((r) => !r.group).map((r) => item(r.program, null, r.why ?? dayOf(r))),
+    welcome: [...running.map((r) => ({ p: r.program, g: r.group })), ...soon].filter(({ g }) => !!g && !g.welcome_sent_at).map(({ p, g }) => item(p, g, "Not sent yet")),
+    merge: merge.filter((r) => r.group).map((r) => item(r.program, r.group, r.why!)),
+    running: running.map((r) => item(r.program, r.group, r.group ? dayOf(r) : `${dayOf(r)} · Group not created`, false)),
+  };
+  return { lists, assigned: soon.filter((x) => !todo(x)).map(({ p, g }) => item(p, g, g!.welcome_sent_at ? "Message sent" : "Message not sent yet", !g!.welcome_sent_at)) };
+}
+/** The list that opens first: the first task with something in it. */
+export const firstTask = (lists: Record<MandalaTask, unknown[]>): MandalaTask => MANDALA_TASKS.find(([k]) => lists[k].length > 0)?.[0] ?? "assign";
+
+/** What creates a mandala group (wa_settings mandala_programs), as the database reads it: a whole program by its name, or one of its offerings. */
+export type MandalaChoice = string | { program: string; offering: string };
+export const readChoices = (v: unknown): MandalaChoice[] => (Array.isArray(v) ? v : []).flatMap((x): MandalaChoice[] =>
+  typeof x === "string" ? [x] : typeof x?.program !== "string" ? [] : typeof x.offering === "string" ? [{ program: x.program, offering: x.offering }] : [x.program]);
+export const hasChoice = (list: MandalaChoice[], program: string, offering?: string) =>
+  list.some((c) => (offering === undefined ? c === program : typeof c !== "string" && c.program === program && c.offering === offering));
+/** Ticks or unticks a program or one offering. The whole program covers its offerings, so they are not kept beside it. */
+export function setChoice(list: MandalaChoice[], on: boolean, program: string, offering?: string): MandalaChoice[] {
+  const rest = list.filter((c) => (typeof c === "string" ? c !== program : c.program !== program || (offering !== undefined && c.offering !== offering)));
+  return on ? [...rest, offering === undefined ? program : { program, offering }] : rest;
 }
 /** Where it can be merged: the centre's running Meditators groups, the largest first. A centre with none of its own (or whose groups are
  *  saved under another name, "Kollam / Kottarakara") gets its district's. */

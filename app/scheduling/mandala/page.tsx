@@ -1,126 +1,104 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { DEFAULT_WINDOW, endingWithin, longDate, MANDALA_DAYS, mandalaRows, mergeTargets, showPhone, todayIst, type GroupContact, type Ishanga, type MandalaProgram, type MandalaRow, type WaGroup } from "@/lib/waGroups";
+import { DEFAULT_WINDOW, firstTask, MANDALA_TASKS, mandalaTasks, programTitle, readChoices, todayIst, type GroupContact, type Ishanga, type MandalaProgram, type MandalaTask, type TaskItem, type WaGroup } from "@/lib/waGroups";
 import { useMe } from "../MeContext";
 import { NotAvailableCard } from "../NotAvailableCard";
-import { CardH, SetPage } from "../SetPage";
-import { errText, contactLabel, loadContacts, loadGroups, refused } from "../waData";
-import AssignPanel from "./AssignPanel";
-import CreateGroup from "./CreateGroup";
-import MandalaSettings, { type WaSettings } from "./MandalaSettings";
+import Pager, { usePageSize, useUrlState } from "../Pager";
+import { errText, loadContacts, loadGroups, refused } from "../waData";
+import TaskRow from "./TaskRow";
 
-type Data = { programs: MandalaProgram[]; groups: WaGroup[]; ishangas: Ishanga[]; contacts: GroupContact[]; settings: WaSettings; choices: string[]; districtOf: Record<string, string> };
+type Data = { programs: MandalaProgram[]; groups: WaGroup[]; ishangas: Ishanga[]; contacts: GroupContact[]; ticked: number; days: number; template: string; districtOf: Record<string, string> };
 
 async function rows<T>(q: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const { data, error } = await q;
   if (error) throw new Error(error.message);
   return (data ?? []) as T[];
 }
-/** The programs the settings offer. Before sql/193 only an admin can read them (Program setup itself). */
-async function loadChoices(): Promise<string[]> {
-  const r = await supabase.rpc("mandala_program_choices");
-  const list = r.error ? (await supabase.from("program_setup").select("name").eq("active", true).order("sort_order").order("name")).data : r.data;
-  return ((list ?? []) as { name: string }[]).map((x) => x.name);
-}
 async function loadAll(): Promise<Data> {
-  const [programs, groups, ishangas, contacts, st, choices, cities, ds] = await Promise.all([
+  const [programs, groups, ishangas, contacts, st, cities, ds] = await Promise.all([
     rows<MandalaProgram>(supabase.rpc("mandala_confirmed_programs")), loadGroups(), rows<Ishanga>(supabase.rpc("mandala_ishangas")), loadContacts(),
-    rows<{ key: string; value: unknown }>(supabase.from("wa_settings").select("key, value")), loadChoices(),
+    rows<{ key: string; value: unknown }>(supabase.from("wa_settings").select("key, value")),
     rows<{ id: string; name: string }>(supabase.from("cities").select("id, name")), supabase.rpc("centre_districts"),
   ]);
   const v = Object.fromEntries(st.map((x) => [x.key, x.value])), by = new Map(((ds.data ?? []) as { city_id: string; district: string | null }[]).map((x) => [x.city_id, x.district]));
   return {
-    programs, groups, ishangas, contacts, choices,
-    settings: { programs: Array.isArray(v.mandala_programs) ? (v.mandala_programs as string[]) : [], days: Number(v.window_days) || DEFAULT_WINDOW, template: String(v.welcome_template ?? "") },
+    programs, groups, ishangas, contacts, ticked: readChoices(v.mandala_programs).length, days: Number(v.window_days) || DEFAULT_WINDOW, template: String(v.welcome_template ?? ""),
     districtOf: Object.fromEntries(cities.filter((c) => by.get(c.id)).map((c) => [c.name, by.get(c.id)!])),
   };
 }
+const SUBS: Record<MandalaTask, string> = { assign: "programs about to end", create: "ended, no group yet", welcome: "to the point of contact", merge: "into the main group", running: "in their 40 days" };
 
 export default function MandalaHomePage() {
   const me = useMe();
   const allowed = !!me?.roles.some((r) => r === "admin" || r === "mandala_scheduling");
   const [d, setD] = useState<Data | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [first, setFirst] = useState<MandalaTask>("assign");   // the list that opens when the address names none; it does not move while the person works
+  const [u, setU] = useUrlState({ t: "", q: "", p: "0" });
+  const [size, setSize] = usePageSize();
+  const [phone, setPhone] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const [into, setInto] = useState<Record<string, string>>({});
+  const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => { try { setD(await loadAll()); setErr(null); } catch (e) { setErr(errText(e)); } }, []);
-  useEffect(() => { if (allowed) void load(); }, [allowed, load]);
-
+  const load = useCallback(async () => { try { const x = await loadAll(); setD(x); setErr(null); return x; } catch (e) { setErr(errText(e)); return null; } }, []);
+  useEffect(() => { if (allowed) void load().then((x) => { if (x) setFirst(firstTask(mandalaTasks(x.programs, x.groups, todayIst(), x.days).lists)); }); }, [allowed, load]);
+  useEffect(() => { const m = window.matchMedia("(max-width:719px)"), f = () => setPhone(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   if (!allowed) return <NotAvailableCard />;
-  if (!d) return <SetPage title="Mandala Home" sub={err ?? "Loading…"}>{null}</SetPage>;
 
-  const today = todayIst();
-  const groupOf = (p: MandalaProgram) => d.groups.find((g) => g.request_id === p.id) ?? null;
-  const soon = endingWithin(d.programs, today, d.settings.days);
-  const { running, merge: due } = mandalaRows(d.programs, d.groups, today);
+  const { lists, assigned } = mandalaTasks(d?.programs ?? [], d?.groups ?? [], todayIst(), d?.days ?? DEFAULT_WINDOW);
+  const task = MANDALA_TASKS.find(([k]) => k === u.t)?.[0] ?? first;
+  const q = u.q.trim().toLowerCase();
+  const found = (x: TaskItem) => !q || `${x.program.centre} ${x.program.place ?? ""} ${programTitle(x.program)}`.toLowerCase().includes(q);
+  const list = lists[task].filter(found), done = task === "assign" ? assigned.filter(found) : [];
+  const page = Math.min(Number(u.p) || 0, Math.max(0, Math.ceil(list.length / size) - 1));
+  const pick = (t: MandalaTask) => { setOpen(null); setMsg(null); setU({ t, p: "0" }); };
 
-  const merge = async (g: WaGroup, target: string) => {
+  const change = async (g: WaGroup, patch: Partial<WaGroup>, ok: string) => {
     setBusy(true); setMsg(null);
-    const r = await supabase.from("wa_groups").update({ state: "merged", merged_on: today, merge_into: target, updated_at: new Date().toISOString() }).eq("id", g.id).select("id");
+    const r = await supabase.from("wa_groups").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", g.id).select("id");
     const bad = r.error?.message ?? refused(r.data);
     if (!bad) await load();
-    setBusy(false); setMsg(bad ?? `“${g.name}” is marked merged.`);
+    setBusy(false); setMsg(bad ?? ok);
   };
-  const toggle = (id: string) => setOpen(open === id ? null : id);
-  const row = (p: MandalaProgram) => {
-    const g = groupOf(p);
-    return (
-      <div className="wmr" key={p.id}>
-        <div className="wmh">
-          <div><b>{p.program_name}</b> · {p.centre}<div className="sub">Ends {longDate(p.end_date ?? p.start_date)} · Main: {p.main_name || "not decided"}{p.supporter_names?.length ? ` · Supporting: ${p.supporter_names.join(", ")}` : ""}</div>{g && <div className="sub">Group: {g.name}</div>}</div>
-          <button className={g ? "o" : ""} aria-expanded={open === p.id} onClick={() => toggle(p.id)}>{open === p.id ? "Close" : "Assign and message"}</button>
-        </div>
-        {open === p.id && <AssignPanel program={p} group={g} ishangas={d.ishangas} contacts={d.contacts} districtOf={d.districtOf} template={d.settings.template} onSaved={load} />}
-      </div>
-    );
-  };
-  // A program that has ended, in Running or To merge. Its members and point of contact are its own group's.
-  const ended = ({ program: p, group: g }: MandalaRow, line: string, act: React.ReactNode) => (
-    <div className="wmr" key={p.id}>
-      <div className="wmh">
-        <div><b>{p.program_name}</b> · {p.centre}<div className="sub">Ended {longDate(p.end_date ?? p.start_date)} · {line}</div>
-          <div className="sub">{g ? `${g.name} · ${g.members} members · Point of contact: ${[contactLabel(g, d.contacts) || "not set", showPhone(g.contact_phone)].filter(Boolean).join(", ")}` : "Group not created"}</div></div>
-        {g ? act : <button className={open === p.id ? "o" : ""} aria-expanded={open === p.id} onClick={() => toggle(p.id)}>{open === p.id ? "Close" : "Create group"}</button>}
-      </div>
-      {!g && open === p.id && <CreateGroup program={p} contacts={d.contacts} district={d.districtOf[p.centre] ?? null} onSaved={load} />}
-    </div>
+  const row = (x: TaskItem, isDone = false) => (
+    <TaskRow key={`${task}${x.program.id}`} item={x} task={task} assigned={isDone} open={open === x.program.id} phone={phone} busy={busy} onToggle={() => setOpen(open === x.program.id ? null : x.program.id)} onSaved={async () => { await load(); }}
+      onChange={change} groups={d!.groups} ishangas={d!.ishangas} contacts={d!.contacts} districtOf={d!.districtOf} template={d!.template} />
   );
-  const mergeAct = ({ program: p, group: g }: MandalaRow) => {
-    if (!g) return null;
-    const district = g.district ?? d.districtOf[p.centre] ?? null;
-    const targets = mergeTargets({ centre: p.centre, district }, d.groups), to = targets.some((t) => t.id === into[g.id]) ? into[g.id] : targets[0]?.id ?? "";
-    return targets.length === 0 ? <span className="sub">No running Meditators group in {district ?? p.centre}.</span> : (
-      <div className="acts">
-        <select aria-label={`Merge ${g.name} into`} value={to} onChange={(e) => setInto({ ...into, [g.id]: e.target.value })}>{targets.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.members})</option>)}</select>
-        <button disabled={busy} onClick={() => merge(g, to)}>Mark merged</button>
-      </div>
-    );
-  };
+  // One array, so an open row keeps what was typed when saving moves it under Assigned.
+  const body = !d ? [<div key="wait" className="sub" style={{ padding: 12 }}>{err ? "" : "Loading…"}</div>]
+    : d.ticked === 0 ? [<div key="none" className="sub" style={{ padding: 12 }}>No program is ticked yet. Choose them in <Link className="lk2" href="/scheduling/settings/mandala">Mandala settings</Link>.</div>]
+    : [
+      ...(list.length ? [] : [<div key="empty" className="sub" style={{ padding: 12 }}>{q && lists[task].length ? "No program matches." : "Nothing to do here."}</div>]),
+      ...list.slice(page * size, page * size + size).map((x) => row(x)),
+      ...(done.length ? [<div key="done" className="mh">Assigned</div>, ...done.map((x) => row(x, true))] : []),
+    ];
 
   return (
-    <SetPage title="Mandala Home" sub={`${soon.filter((p) => !groupOf(p)).length} to assign, ${due.length} to merge, ${running.length} running`}>
-      {err && <div className="why" role="alert">{err}</div>}
-      <div className="card">
-        <CardH title={`Assign supporters, ends within ${d.settings.days} days`} />
-        {soon.length === 0 && <div className="sub">{d.settings.programs.length === 0 ? "Choose which programs create a mandala group, in Settings below." : `No program ends in the next ${d.settings.days} days.`}</div>}
-        {soon.map(row)}
+    <>
+      <div className="pghd"><h1>Mandala Home</h1><div className="sub">The 40-day group of each program, from the supporting Ishangas to the merge into the centre&apos;s main group.</div></div>
+      <div className="card ovc cmk" style={{ marginBottom: 12 }}>
+        <div className="cardh"><h2>Mandala</h2><span className="sub">Select a number to see that list</span></div>
+        <div className="ovst five">
+          {MANDALA_TASKS.map(([k, label], i) => (
+            <button key={k} type="button" aria-pressed={task === k} className={`ovs s${(i + 1) % 5}${lists[k].length ? "" : " zero"}${task === k ? " on" : ""}`} onClick={() => pick(k)}>
+              <span className="ovn">{d ? lists[k].length : "–"}</span><span className="ovl">{label}</span><span className="ovsb">{SUBS[k]}</span>
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="card">
-        <CardH title="To merge into main group" />
-        {msg && <div className="sub" role="status">{msg}</div>}
-        {due.length === 0 && <div className="sub">Nothing to merge.</div>}
-        {due.map((x) => ended(x, x.why ?? "", mergeAct(x)))}
+      {err && <div className="why" role="alert" style={{ marginBottom: 8 }}><div>{err}</div></div>}
+      <div className="card rql">
+        <div className="cardh cmflt">
+          <input value={u.q} onChange={(e) => setU({ q: e.target.value, p: "0" })} placeholder="Search centre or program" aria-label="Search" />
+          {u.q ? <a className="lk" href="#" onClick={(e) => { e.preventDefault(); setU({ q: "", p: "0" }); }}>Clear</a> : null}
+        </div>
+        {msg && <div className="sub" role="status" style={{ padding: "0 12px 8px" }}>{msg}</div>}
+        {list.length > 0 && <Pager total={list.length} page={page} size={size} onPage={(n) => setU({ p: String(n) })} onSize={setSize} label="programs" />}
+        <div className="rqlist">{body}</div>
       </div>
-      <div className="card">
-        <CardH title="Running" />
-        {running.length === 0 && <div className="sub">No mandala is running.</div>}
-        {running.map((x) => ended(x, `Day ${x.day} of ${MANDALA_DAYS}`, null))}
-      </div>
-      <MandalaSettings key={JSON.stringify(d.settings)} value={d.settings} choices={d.choices} onSaved={load} />
-    </SetPage>
+    </>
   );
 }

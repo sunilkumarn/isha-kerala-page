@@ -22,7 +22,7 @@ function before(m) {
   if (staff && !hatha) out.push("/scheduling/ishangas", "/scheduling/satsang", "/scheduling/share");
   if (creative || r("communication")) out.push("/scheduling/creatives");
   if (r("communication") || admin) out.push("/scheduling/communication");
-  if (admin) out.push("/scheduling/mandala");
+  if (admin) out.push("/scheduling/mandala", "/scheduling/settings/mandala");
   if (admin || r("communication")) out.push("/scheduling/groups");   // WhatsApp groups
   if (teamOnly && r("requester")) out.push("/scheduling");
   if (admin || r("communication")) out.push("/scheduling/people");
@@ -56,7 +56,7 @@ test("the new grouping: Calendars, Creatives, Communication and Settings hold wh
   assert.deepEqual(a.Calendars, ["Ishanga Calendar", "Satsang Ishanga Calendar", "Ishanga calendar sync", "Share upcoming programs"]);
   assert.deepEqual(a.Creatives, ["Dashboard", "To make", "Assigned", "Under review", "Approved", "Cancelled", "Custom creatives"]);
   assert.deepEqual(a.Communication, ["Dashboard", "Central creatives", "Messages"]);
-  assert.deepEqual(a.Settings, ["Team", "Program setup", "Plan labels", "Fees", "Places", "Website"]);
+  assert.deepEqual(a.Settings, ["Team", "Program setup", "Plan labels", "Fees", "Mandala", "Places", "Website"]);
   assert.ok(!Object.values(a).flat().includes("Programs"));
 });
 
@@ -126,6 +126,7 @@ test("route → area > item, for the pages that moved and every Settings page", 
     "/scheduling/settings/program-setup/edit": "Settings > Program setup",
     "/scheduling/settings/plan-labels": "Settings > Plan labels",
     "/scheduling/settings/fees": "Settings > Fees",
+    "/scheduling/settings/mandala": "Settings > Mandala",
     "/scheduling/settings/centres": "Settings > Places",
     "/scheduling/settings/institutions": "Settings > Places",
     "/scheduling/settings/short-links": "Settings > Website",
