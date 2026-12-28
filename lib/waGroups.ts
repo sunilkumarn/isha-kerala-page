@@ -205,7 +205,7 @@ export const daysOf = (rules: MandalaRule[], p: MandalaProgram) => ruleFor(rules
 export type MandalaRow = { program: MandalaProgram; group: WaGroup | null; day: number; days: number; why: string | null };
 /** The programs whose mandala is going on, and the ones due to join the centre's main group. Only the requests decide: a program's group is
  *  the one with its request_id, so the imported groups (which have none) never show, and a program without a group still does.
- *  Running: the program has ended and today is within the days of its own rule (ruleFor; counted by mandalaStart). To merge: the centre's next program has started, or its last day is over
+ *  Running: the program has ended and today is within the days of its own rule (ruleFor; counted by mandalaStart). To merge: the same program (same name and same rule, so the same offering) has started again at the centre, or its last day is over
  *  and its group is not merged yet; such a program is listed there only. Past its last day with no group: its mandala is over, it is not listed. One whose group is merged or closed is finished and shows in neither. Longest running first. */
 export function mandalaRows(programs: MandalaProgram[], groups: WaGroup[], rules: MandalaRule[], today: string): { running: MandalaRow[]; merge: MandalaRow[] } {
   const running: MandalaRow[] = [], merge: MandalaRow[] = [];
@@ -214,7 +214,8 @@ export function mandalaRows(programs: MandalaProgram[], groups: WaGroup[], rules
     if (!end || end >= today) continue;
     const group = groups.find((g) => g.request_id === p.id) ?? null;
     if (group && group.state !== "active") continue;
-    const next = programs.filter((x) => x.id !== p.id && x.centre === p.centre && !!x.start_date && x.start_date > end && x.start_date <= today)
+    const rule = ruleFor(rules, p.program_name, p.offerings);
+    const next = programs.filter((x) => x.id !== p.id && x.centre === p.centre && x.program_name === p.program_name && ruleFor(rules, x.program_name, x.offerings) === rule && !!x.start_date && x.start_date > end && x.start_date <= today)
       .sort((a, b) => a.start_date!.localeCompare(b.start_date!))[0];
     const day = mandalaDay(mandalaStart(p)!, today), days = daysOf(rules, p);
     if (!group && day > days) continue;

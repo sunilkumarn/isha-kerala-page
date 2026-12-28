@@ -111,7 +111,7 @@ test("running: a program that has ended, up to day 40, with or without a group",
   assert.deepEqual(rowsOf(list, [grp({ id: "g1", request_id: "d40" })]), { running: [["d40", 40, "g1"], ["ie", 37, null], ["yesterday", 2, null]], merge: [] });
 });
 
-test("to merge: day 40 is over, or the centre's next program has started; then it is not in Running too", () => {
+test("to merge: day 40 is over, or the same program has started again at the centre; then it is not in Running too", () => {
   assert.deepEqual(rowsOf([prog("d41", "A", "2026-11-12", "2026-11-18"), prog("d42", "B", "2026-11-11", "2026-11-17")], [grp({ id: "a", request_id: "d41" }), grp({ id: "b", request_id: "d42" })]), { running: [], merge: [["d42", "Day 40 is over", "b"], ["d41", "Day 40 is over", "a"]] });
   // past day 40 with no group: the mandala is over, even when the next program has started
   assert.deepEqual(rowsOf([prog("old", "A", "2026-10-10", "2026-10-15"), prog("n", "A", "2026-12-28", "2027-01-03")]), { running: [], merge: [] });
@@ -119,6 +119,18 @@ test("to merge: day 40 is over, or the centre's next program has started; then i
   assert.deepEqual(rowsOf([own, prog("r2", "Kollam", "2026-12-28", "2027-01-03")], [grp({})]), { running: [], merge: [["r1", "Next P started on 28 Dec 2026", "g"]] });
   // not started yet, another centre, or one that was going on at the same time: not the next one
   assert.deepEqual(rowsOf([own, prog("r2", "Kollam", "2026-12-29", "2027-01-04"), prog("r3", "Kochi", "2026-12-24", "2026-12-30"), prog("r4", "Kollam", "2026-12-18", "2026-12-30")]).running.map((x) => x[0]), ["r1"]);
+});
+
+test("to merge: another program, or another offering, starting at the centre does not end a running group", () => {
+  const at = (id, program_name, start, end, offerings) => ({ ...prog(id, "Kollam", start, end), program_name, offerings });
+  const rules = readRules([{ program: "IE", days: 40, word: "mandala" }, { program: "Temple", offering: "RD", days: 21, word: "RD" }, { program: "Temple", offering: "X", days: 10, word: "X" }]);
+  const merge = (...list) => mandalaRows(list, [grp({})], rules, T).merge.map((x) => [x.program.id, x.why]);
+  const ie = at("r1", "IE", "2026-12-16", "2026-12-20"), rd = at("r1", "Temple", "2026-12-20", "2026-12-20", ["RD"]);
+  assert.deepEqual(merge(ie, at("n", "Temple", "2026-12-27", "2026-12-27", ["RD"])), []);
+  assert.deepEqual(merge(rd, at("n", "IE", "2026-12-27", "2026-12-30")), []);
+  assert.deepEqual(merge(rd, at("n", "Temple", "2026-12-27", "2026-12-27", ["X"])), []);
+  assert.deepEqual(merge(rd, at("n", "Temple", "2026-12-27", "2026-12-27", ["RD"])), [["r1", "Next Temple started on 27 Dec 2026"]]);
+  assert.deepEqual(merge(ie, at("o", "Temple", "2026-12-24", "2026-12-24", ["RD"]), at("n", "IE", "2026-12-27", "2026-12-30")), [["r1", "Next IE started on 27 Dec 2026"]]);
 });
 
 test("a merged or closed program is finished; an imported group is never listed or matched", () => {
