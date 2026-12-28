@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { PROGRAM_OFFERINGS, canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isHathaOnly, isStaff } from "../lib/scheduling.ts";
 import { groupsOnly, landing, navTree, noRequests, outsideGroups, reachable } from "../lib/navTree.ts";
-import { buildVcf, changedCounts, contactColumns, contactName, contactOf, contactProblem, defaultGroupName, endingWithin, fillWelcome, filterGroups, firstTask, findRule, isWebLink, MANDALA_TASKS, mandalaDay, mandalaRows, mandalaStart, mandalaTasks, mergeTargets, programTitle, parseDays, placeLabel, readRules, ruleFor, setRule, normalisePhone, parseContacts, parseCount, showPhone, supporterChoices, vcfName, waLink } from "../lib/waGroups.ts";
+import { buildVcf, changedCounts, contactColumns, contactName, contactOf, contactProblem, defaultGroupName, endingWithin, fillWelcome, filterGroups, firstTask, isRepeated, isWebLink, MANDALA_TASKS, mandalaDay, mandalaRows, mandalaStart, mandalaTasks, mergeTargets, programTitle, parseDays, placeLabel, readRules, ruleFor, ruleProblem, newRule, normalisePhone, parseContacts, parseCount, showPhone, supporterChoices, toDrafts, toSaved, vcfName, waLink } from "../lib/waGroups.ts";
 
 const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly };
 const me = (roles) => ({ email: "x@example.org", full_name: "X", roles, centre_ids: ["c1"] });
@@ -212,20 +212,38 @@ test("two rules with different days give different results for the same dates", 
   assert.doesNotMatch(src("lib/waGroups.ts"), /MANDALA_DAYS/);
 });
 
-test("ticking: the whole program replaces its offerings, and one offering the whole", () => {
-  const P = rule("P"), rd = rule(T1, 48, RD), ls = rule(T1, 21, LS), whole = rule(T1);
-  assert.deepEqual(setRule([P, rd], true, ls), [P, rd, ls]);
-  assert.deepEqual(setRule([P, rd, ls], true, whole), [P, whole]);
-  assert.deepEqual(setRule([P, whole], false, whole), [P]);
-  assert.deepEqual(setRule([rd, ls], false, rd), [ls]);
-  assert.ok(findRule([rd], T1, RD) && !findRule([rd], T1) && !findRule([rd], T1, LS));
+test("the rules list: read into rows and saved back; a repeated program and offering is refused", () => {
+  const d = (program, offering = "", days = "40", word = "mandala") => ({ program, offering, days, word });
+  const saved = ["P", { program: T1, offering: RD, days: 48, word: "diksha" }, { program: T1, days: 21 }];
+  assert.deepEqual(toDrafts(saved), [d("P"), d(T1, RD, "48", "diksha"), d(T1, "", "21")]);
+  assert.deepEqual(toSaved(toDrafts(saved)), [rule("P"), rule(T1, 48, RD, "diksha"), rule(T1, 21)]);   // Any is saved with no offering
+  assert.ok(!("offering" in toSaved([d("P")])[0]));
+  assert.deepEqual(toDrafts([]), []);
+  assert.deepEqual(toSaved([]), []);
+  assert.deepEqual(toSaved([d("P", "", " 7 ", "  ")]), [rule("P", 7)]);
+  const twice = [d(T1, RD), d(T1), d(T1, LS), d(T1, RD, "10"), d("P"), d("P")];   // the same program with another offering is fine
+  assert.deepEqual(twice.map((_, i) => isRepeated(twice, i)), [false, false, false, true, false, true]);
+  assert.match(ruleProblem(twice, 3), /program and offering are already/);
+  assert.match(ruleProblem(twice, 5), /program is already/);
+  assert.equal(toSaved(twice), null);
+  assert.equal(isRepeated([newRule(), newRule()], 1), false);   // two empty rows: "Choose the program"
+  assert.match(ruleProblem([newRule()], 0), /Choose the program/);
+  for (const days of ["0", "121", "", "2.5"]) assert.match(ruleProblem([d("P", "", days)], 0), /1 to 120/, days);
   assert.equal(programTitle({ ...prog("a", "A", null, null), offerings: [RD] }), "P: Rudraksha Diksha");
   assert.equal(programTitle(prog("a", "A", null, null)), "P");
   assert.deepEqual(["Shiva Temple", " ", null, "A"].map((place) => placeLabel({ ...prog("a", "A", null, null), place })), ["A · Shiva Temple", "A", "A", "A"]);
   assert.match(src("app/scheduling/RequestForm.tsx"), /PROGRAM_OFFERINGS\["Temple offerings"\]/);   // one list for the form and the setting
   const page = src("app/scheduling/settings/mandala/page.tsx");
-  for (const l of ["Programs that start a WhatsApp group when they end", "Group runs for (days)", "Group name word"]) assert.ok(page.includes(l), l);
+  for (const l of ["Programs that start a WhatsApp group when they end", "No program starts a group yet. Add a rule.", "Add rule", "Runs for (days)", "Group name word", "Remove", ">Any<"]) assert.ok(page.includes(l), l);
+  assert.doesNotMatch(page, /type="checkbox"|Temple|Rudraksha/);
   assert.equal(defaultGroupName("Kollam", "2027-01-05", "diksha"), "Kollam diksha Jan 27");
+});
+
+test("Temple offerings has its own tile on the request form", () => {
+  const f = src("app/scheduling/RequestForm.tsx");
+  assert.match(f, /const TOP = \[[^\]]*"Temple offerings"\]/);
+  assert.doesNotMatch(f, /"Free offerings": \[[^\]]*Temple offerings/);
+  assert.match(src("sql/197_temple_offerings_own_tile.sql"), /set form_group = null, sort_order = 45 where name = 'Temple offerings'/);
 });
 
 test("sql/196: the same confirmed list, with offerings and place", () => {

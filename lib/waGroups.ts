@@ -50,13 +50,21 @@ export function ruleFor(rules: MandalaRule[], program: string, offerings: string
   const own = rules.filter((r) => r.program === program);
   return own.find((r) => r.offering !== undefined && (!offerings || offerings.includes(r.offering))) ?? own.find((r) => r.offering === undefined) ?? null;
 }
-type RuleKey = { program: string; offering?: string };
-export const findRule = <R extends RuleKey>(list: R[], program: string, offering?: string) => list.find((r) => r.program === program && r.offering === offering);
-/** Adds a rule, or takes it away. The whole program covers its offerings, so they are not kept beside it. */
-export function setRule<R extends RuleKey>(list: R[], on: boolean, rule: R): R[] {
-  const rest = list.filter((r) => r.program !== rule.program || (rule.offering !== undefined && r.offering !== undefined && r.offering !== rule.offering));
-  return on ? [...rest, rule] : rest;
+/** A rule as it is typed on the settings page. offering "": any. */
+export type RuleDraft = { program: string; offering: string; days: string; word: string };
+export const newRule = (): RuleDraft => ({ program: "", offering: "", days: String(DEFAULT_DAYS), word: DEFAULT_WORD });
+export const toDrafts = (v: unknown): RuleDraft[] => readRules(v).map((r) => ({ program: r.program, offering: r.offering ?? "", days: String(r.days), word: r.word }));
+/** The program and offering of row i are already in a row above it. */
+export const isRepeated = (rows: RuleDraft[], i: number) => !!rows[i].program && rows.slice(0, i).some((r) => r.program === rows[i].program && r.offering === rows[i].offering);
+/** What is wrong with row i, or null. */
+export function ruleProblem(rows: RuleDraft[], i: number): string | null {
+  if (!rows[i].program) return "Choose the program.";
+  if (isRepeated(rows, i)) return `This ${rows[i].offering ? "program and offering are" : "program is"} already in the list.`;
+  return parseDays(rows[i].days) === null ? `The days must be a whole number from 1 to ${MAX_DAYS}.` : null;
 }
+/** The rows as they are saved; null when a row has a problem. */
+export const toSaved = (rows: RuleDraft[]): MandalaRule[] | null => (rows.some((_, i) => ruleProblem(rows, i)) ? null
+  : rows.map((r) => ({ program: r.program, ...(r.offering ? { offering: r.offering } : {}), days: parseDays(r.days)!, word: r.word.trim() || DEFAULT_WORD })));
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const parts = (d: string) => d.slice(0, 10).split("-").map(Number);

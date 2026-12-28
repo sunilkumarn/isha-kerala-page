@@ -3,11 +3,10 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { PROGRAM_OFFERINGS } from "@/lib/scheduling";
-import { DEFAULT_DAYS, DEFAULT_WINDOW, DEFAULT_WORD, findRule, MAX_DAYS, parseDays, readRules, setRule, WELCOME_WORDS } from "@/lib/waGroups";
+import { DEFAULT_WINDOW, DEFAULT_WORD, isRepeated, MAX_DAYS, newRule, ruleProblem, toDrafts, toSaved, WELCOME_WORDS, type RuleDraft } from "@/lib/waGroups";
 import { CardH, SetPage } from "../../SetPage";
 import { refused } from "../../waData";
 
-type RuleDraft = { program: string; offering?: string; days: string; word: string };   // days as typed
 type Draft = { rules: RuleDraft[]; days: string; template: string };
 
 /** Which programs start a group, for how many days and with which word in its name; the days window and the welcome message (table wa_settings), with one Save. */
@@ -15,63 +14,54 @@ export default function MandalaSettingsPage() {
   const [d, setD] = useState<Draft | null>(null);
   const [names, setNames] = useState<string[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);   // Save was pressed with a row to fix
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     void Promise.all([supabase.from("wa_settings").select("key, value"), supabase.rpc("mandala_program_choices")]).then(([s, c]) => {
       if (s.error) return setMsg(s.error.message);
       if (c.error) setMsg(c.error.message);
-      const v = Object.fromEntries(((s.data ?? []) as { key: string; value: unknown }[]).map((x) => [x.key, x.value])), rules = readRules(v.mandala_programs).map((r) => ({ ...r, days: String(r.days) }));
+      const v = Object.fromEntries(((s.data ?? []) as { key: string; value: unknown }[]).map((x) => [x.key, x.value])), rules = toDrafts(v.mandala_programs);
       const list = ((c.data ?? []) as { name: string }[]).map((x) => x.name);
-      // One switched off in Program setup stays visible while it is ticked, so it can be unticked.
+      // One switched off in Program setup stays in the list while a rule has it.
       setNames([...new Set([...list, ...rules.map((x) => x.program)])]);
       setD({ rules, days: String(Number(v.window_days) || DEFAULT_WINDOW), template: String(v.welcome_template ?? "") });
     });
   }, []);
   if (!d) return <SetPage title="Mandala" sub={msg ?? "Loading…"}>{null}</SetPage>;
 
-  const tick = (on: boolean, program: string, offering?: string) => setD({ ...d, rules: setRule(d.rules, on, { program, ...(offering ? { offering } : {}), days: String(DEFAULT_DAYS), word: DEFAULT_WORD }) });
-  const title = (r: RuleDraft) => r.offering ?? r.program;
-  // A ticked rule's own length and word, right under it.
-  const fields = (r: RuleDraft | undefined) => {
-    if (!r) return null;
-    const id = `mr_${[r.program, r.offering].join("_").replace(/\W+/g, "_")}`, set = (patch: Partial<RuleDraft>) => setD({ ...d, rules: d.rules.map((x) => (x === r ? { ...x, ...patch } : x)) });
+  const set = (i: number, patch: Partial<RuleDraft>) => { setMsg(null); setD({ ...d, rules: d.rules.map((x, n) => (n === i ? { ...x, ...patch } : x)) }); };
+  const row = (r: RuleDraft, i: number) => {
+    // Shown right away for a repeat; what is still empty or wrong is said when Save is pressed.
+    const id = `mr_${i}`, offers = PROGRAM_OFFERINGS[r.program] ?? [], bad = tried || isRepeated(d.rules, i) ? ruleProblem(d.rules, i) : null;
     return (
-      <div className={`wpr${r.offering ? " wpo" : ""}`}>
-        <div><label htmlFor={`${id}_d`}>Group runs for (days)</label><input id={`${id}_d`} type="number" inputMode="numeric" min={1} max={MAX_DAYS} value={r.days} onChange={(e) => set({ days: e.target.value })} /></div>
-        <div><label htmlFor={`${id}_w`}>Group name word</label><input id={`${id}_w`} maxLength={30} placeholder={DEFAULT_WORD} value={r.word} onChange={(e) => set({ word: e.target.value })} /></div>
+      <div key={i} className="wru">
+        <div className="wrp"><label htmlFor={`${id}_p`}>Program</label><select id={`${id}_p`} value={r.program} onChange={(e) => set(i, { program: e.target.value, offering: "" })}><option value="">Choose the program</option>{names.map((n) => <option key={n}>{n}</option>)}</select></div>
+        {offers.length > 0 && <div className="wro"><label htmlFor={`${id}_o`}>Offering</label><select id={`${id}_o`} value={r.offering} onChange={(e) => set(i, { offering: e.target.value })}><option value="">Any</option>{[...new Set([...offers, ...(r.offering ? [r.offering] : [])])].map((o) => <option key={o}>{o}</option>)}</select></div>}
+        <div className="wrd"><label htmlFor={`${id}_d`}>Runs for (days)</label><input id={`${id}_d`} type="number" inputMode="numeric" min={1} max={MAX_DAYS} value={r.days} onChange={(e) => set(i, { days: e.target.value })} /></div>
+        <div className="wrw"><label htmlFor={`${id}_w`}>Group name word</label><input id={`${id}_w`} maxLength={30} placeholder={DEFAULT_WORD} value={r.word} onChange={(e) => set(i, { word: e.target.value })} /></div>
+        <button type="button" className="o sm wrx" aria-label={`Remove ${r.program || "this rule"}`} onClick={() => { setMsg(null); setD({ ...d, rules: d.rules.filter((_, n) => n !== i) }); }}>Remove</button>
+        {bad && <div className="wre" role="alert">{bad}</div>}
       </div>
     );
   };
   const save = async () => {
     const days = Number(d.days);
     if (!Number.isInteger(days) || days < 1 || days > 90) return setMsg("“Show programs that end within” must be a whole number of days, from 1 to 90.");
-    const wrong = d.rules.find((r) => parseDays(r.days) === null);
-    if (wrong) return setMsg(`“${title(wrong)}”: the group runs for a whole number of days, from 1 to ${MAX_DAYS}.`);
+    const saved = toSaved(d.rules);
+    setTried(!saved);
+    if (!saved) return setMsg("Not saved. See the note under the rule.");
     if (!d.template.trim()) return setMsg("The welcome message is empty.");
     setBusy(true); setMsg(null);
-    const res = await Promise.all(([["mandala_programs", d.rules.map((r) => ({ ...r, days: parseDays(r.days), word: r.word.trim() || DEFAULT_WORD }))], ["window_days", days], ["welcome_template", d.template]] as [string, unknown][]).map(([key, v]) => supabase.from("wa_settings").update({ value: v }).eq("key", key).select("key")));
+    const res = await Promise.all(([["mandala_programs", saved], ["window_days", days], ["welcome_template", d.template]] as [string, unknown][]).map(([key, v]) => supabase.from("wa_settings").update({ value: v }).eq("key", key).select("key")));
     setBusy(false); setMsg(res.map((r) => r.error?.message ?? refused(r.data)).find(Boolean) ?? "Saved.");
   };
   return (
     <SetPage title="Mandala" sub="Which programs start a WhatsApp group, how long it runs, and the message to the group's point of contact.">
       <div className="card">
         <CardH title="Programs that start a WhatsApp group when they end" sub="Group name: centre, word, month and year" />
-        <div className="wpk">
-          {names.map((n) => {
-            const whole = findRule(d.rules, n), all = !!whole;
-            return (
-              <div key={n}>
-                <label><input type="checkbox" checked={all} onChange={(e) => tick(e.target.checked, n)} />{n}</label>
-                {fields(whole)}
-                {/* the whole program covers its offerings; one of them can be ticked alone */}
-                {(PROGRAM_OFFERINGS[n] ?? []).map((o) => {
-                  const one = findRule(d.rules, n, o);
-                  return <div key={o}><label className="wpo"><input type="checkbox" disabled={all} checked={all || !!one} onChange={(e) => tick(e.target.checked, n, o)} />{o}</label>{fields(one)}</div>;
-                })}
-              </div>
-            );
-          })}
-        </div>
+        {d.rules.length === 0 && <div className="sub">No program starts a group yet. Add a rule.</div>}
+        {d.rules.map(row)}
+        <div className="acts"><button type="button" className="o" onClick={() => { setMsg(null); setTried(false); setD({ ...d, rules: [...d.rules, newRule()] }); }}>Add rule</button></div>
       </div>
       <div className="card">
         <CardH title="Assigning and the welcome message" />

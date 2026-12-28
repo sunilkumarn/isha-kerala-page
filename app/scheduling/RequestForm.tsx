@@ -17,11 +17,11 @@ type Venue = { id: string; name: string; address?: string | null; city_id: strin
 
 const OTHER = "__other";
 const YN = ["Yes", "No"];
-const TOP = ["Inner Engineering", "Monthly Satsang", "Guru Pooja", "Hatha Yoga"];
+const TOP = ["Inner Engineering", "Monthly Satsang", "Guru Pooja", "Hatha Yoga", "Temple offerings"];
 const GROUPS: Record<string, string[]> = {
   "Annual offerings": ["Bhairavi Sadhana", "Shivanga Sadhana"],
   "Live streaming": ["Guru Purnima", "Enlightenment Day", "Sadhguru Satsang"],
-  "Free offerings": ["Free Yoga", "Free Inner Engineering Intro", "Temple offerings", "Ananda Alai Meet", "Isha Sangamam", "Samyama Satsang", "Practice Correction Session"],
+  "Free offerings": ["Free Yoga", "Free Inner Engineering Intro", "Ananda Alai Meet", "Isha Sangamam", "Samyama Satsang", "Practice Correction Session"],
   Meetings: ["Volunteers Meet"],
 };
 const VISITS = ["Ashram Visit", "Temple visit", "Maha Shivaratri at Isha"];
