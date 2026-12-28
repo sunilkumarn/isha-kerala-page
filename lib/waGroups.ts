@@ -97,8 +97,15 @@ export function waLink(phone: string | null | undefined, text: string): string |
 export const defaultGroupName = (centre: string, end: string | null) => `${centre} mandala ${monYY(end)}`.trim();
 
 const endOf = (p: { start_date: string | null; end_date: string | null }) => p.end_date ?? p.start_date;
-/** The day a program's mandala counts from (day 1), saved as the group's started_on: the program's end date. Change the rule here only. */
-export const mandalaStart = (p: { start_date: string | null; end_date: string | null }): string | null => endOf(p);
+/** The day a program's mandala counts from (day 1), saved as the group's started_on: the (last) Sunday within the program's dates. A
+ *  program with no Sunday in it counts from its last day. Change the rule here only. */
+export function mandalaStart(p: { start_date: string | null; end_date: string | null }): string | null {
+  const e = endOf(p);
+  if (!e) return null;
+  const [y, m, d] = parts(e), back = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const sun = new Date(Date.UTC(y, m - 1, d - back)).toISOString().slice(0, 10);
+  return sun >= (p.start_date ?? e) ? sun : e;
+}
 /** Programs that end today or in the next n days, soonest first. */
 export function endingWithin<P extends { start_date: string | null; end_date: string | null }>(programs: P[], today: string, days: number): P[] {
   return programs.filter((p) => { const e = endOf(p); return !!e && gap(today, e) >= 0 && gap(today, e) <= days; })
@@ -109,8 +116,8 @@ export const mandalaDay = (startedOn: string, today: string) => gap(startedOn, t
 export type MandalaRow = { program: MandalaProgram; group: WaGroup | null; day: number; why: string | null };
 /** The programs whose mandala is going on, and the ones due to join the centre's main group. Only the requests decide: a program's group is
  *  the one with its request_id, so the imported groups (which have none) never show, and a program without a group still does.
- *  Running: the program has ended and today is within its 40 days. To merge: the centre's next program has started, or day 40 is over;
- *  such a program is listed there only. One whose group is merged or closed is finished and shows in neither. Longest running first. */
+ *  Running: the program has ended and today is within its 40 days (counted by mandalaStart). To merge: the centre's next program has started, or day 40 is over
+ *  and its group is not merged yet; such a program is listed there only. Past day 40 with no group: its mandala is over, it is not listed. One whose group is merged or closed is finished and shows in neither. Longest running first. */
 export function mandalaRows(programs: MandalaProgram[], groups: WaGroup[], today: string): { running: MandalaRow[]; merge: MandalaRow[] } {
   const running: MandalaRow[] = [], merge: MandalaRow[] = [];
   for (const p of programs) {
@@ -121,6 +128,7 @@ export function mandalaRows(programs: MandalaProgram[], groups: WaGroup[], today
     const next = programs.filter((x) => x.id !== p.id && x.centre === p.centre && !!x.start_date && x.start_date > end && x.start_date <= today)
       .sort((a, b) => a.start_date!.localeCompare(b.start_date!))[0];
     const day = mandalaDay(mandalaStart(p)!, today);
+    if (!group && day > MANDALA_DAYS) continue;
     const why = next ? `Next ${next.program_name} started on ${longDate(next.start_date)}` : day > MANDALA_DAYS ? `Day ${MANDALA_DAYS} is over` : null;
     (why ? merge : running).push({ program: p, group, day, why });
   }

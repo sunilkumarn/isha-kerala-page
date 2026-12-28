@@ -24,9 +24,14 @@ async function loadChoices(): Promise<string[]> {
   const list = r.error ? (await supabase.from("program_setup").select("name").eq("active", true).order("sort_order").order("name")).data : r.data;
   return ((list ?? []) as { name: string }[]).map((x) => x.name);
 }
+/** The confirmed programs. Before sql/194 the older function, which also gives requests not confirmed yet. */
+async function loadPrograms(): Promise<MandalaProgram[]> {
+  const r = await supabase.rpc("mandala_confirmed_programs");
+  return r.error?.code === "PGRST202" ? rows<MandalaProgram>(supabase.rpc("mandala_programs")) : rows<MandalaProgram>(Promise.resolve(r));
+}
 async function loadAll(): Promise<Data> {
   const [programs, groups, ishangas, contacts, st, choices, cities, ds] = await Promise.all([
-    rows<MandalaProgram>(supabase.rpc("mandala_programs")), loadGroups(), rows<Ishanga>(supabase.rpc("mandala_ishangas")), loadContacts(),
+    loadPrograms(), loadGroups(), rows<Ishanga>(supabase.rpc("mandala_ishangas")), loadContacts(),
     rows<{ key: string; value: unknown }>(supabase.from("wa_settings").select("key, value")), loadChoices(),
     rows<{ id: string; name: string }>(supabase.from("cities").select("id, name")), supabase.rpc("centre_districts"),
   ]);

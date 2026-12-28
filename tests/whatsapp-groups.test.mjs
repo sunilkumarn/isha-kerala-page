@@ -95,8 +95,10 @@ test("the assign window: ends today up to the days set, soonest first", () => {
   assert.deepEqual(endingWithin(list, T, 10).map((p) => p.id), ["today", "in"]);
 });
 
-test("the 40 days count from the program's end date, which is day 1", () => {
-  assert.equal(mandalaStart(prog("a", "A", "2026-12-30", "2027-01-05")), "2027-01-05");
+test("the 40 days count from the program's Sunday, which is day 1", () => {
+  assert.equal(mandalaStart(prog("a", "A", "2026-12-30", "2027-01-05")), "2027-01-03");   // Wednesday to Tuesday
+  assert.equal(mandalaStart(prog("a", "A", "2026-12-31", "2027-01-03")), "2027-01-03");   // ends on the Sunday
+  assert.equal(mandalaStart(prog("a", "A", "2026-12-28", "2026-12-29")), "2026-12-29");   // no Sunday in it: its last day
   assert.equal(mandalaStart(prog("a", "A", "2026-12-28", null)), "2026-12-28");
   assert.equal(mandalaStart(prog("a", "A", null, null)), null);
   assert.equal(mandalaDay("2026-12-27", "2026-12-27"), 1);
@@ -106,12 +108,14 @@ test("the 40 days count from the program's end date, which is day 1", () => {
 const rowsOf = (programs, groups = [], today = T) => { const r = mandalaRows(programs, groups, today); return { running: r.running.map((x) => [x.program.id, x.day, x.group?.id ?? null]), merge: r.merge.map((x) => [x.program.id, x.why, x.group?.id ?? null]) }; };
 
 test("running: a program that has ended, up to day 40, with or without a group", () => {
-  const list = [prog("d40", "A", "2026-11-13", "2026-11-19"), prog("yesterday", "B", "2026-12-21", "2026-12-27"), prog("today", "C", "2026-12-22", "2026-12-28"), prog("later", "D", "2026-12-23", "2026-12-29"), prog("none", "E", null, null)];
-  assert.deepEqual(rowsOf(list, [grp({ id: "g1", request_id: "d40" })]), { running: [["d40", 40, "g1"], ["yesterday", 2, null]], merge: [] });
+  const list = [prog("d40", "A", "2026-11-18", "2026-11-19"), prog("ie", "A2", "2026-11-18", "2026-11-24"), prog("yesterday", "B", "2026-12-21", "2026-12-27"), prog("today", "C", "2026-12-22", "2026-12-28"), prog("later", "D", "2026-12-23", "2026-12-29"), prog("none", "E", null, null)];
+  assert.deepEqual(rowsOf(list, [grp({ id: "g1", request_id: "d40" })]), { running: [["d40", 40, "g1"], ["ie", 37, null], ["yesterday", 2, null]], merge: [] });
 });
 
 test("to merge: day 40 is over, or the centre's next program has started; then it is not in Running too", () => {
-  assert.deepEqual(rowsOf([prog("d41", "A", "2026-11-12", "2026-11-18")]), { running: [], merge: [["d41", "Day 40 is over", null]] });
+  assert.deepEqual(rowsOf([prog("d41", "A", "2026-11-12", "2026-11-18"), prog("d42", "B", "2026-11-11", "2026-11-17")], [grp({ id: "a", request_id: "d41" }), grp({ id: "b", request_id: "d42" })]), { running: [], merge: [["d42", "Day 40 is over", "b"], ["d41", "Day 40 is over", "a"]] });
+  // past day 40 with no group: the mandala is over, even when the next program has started
+  assert.deepEqual(rowsOf([prog("old", "A", "2026-10-10", "2026-10-15"), prog("n", "A", "2026-12-28", "2027-01-03")]), { running: [], merge: [] });
   const own = prog("r1", "Kollam", "2026-12-16", "2026-12-22");
   assert.deepEqual(rowsOf([own, prog("r2", "Kollam", "2026-12-28", "2027-01-03")], [grp({})]), { running: [], merge: [["r1", "Next P started on 28 Dec 2026", "g"]] });
   // not started yet, another centre, or one that was going on at the same time: not the next one
@@ -123,7 +127,7 @@ test("a merged or closed program is finished; an imported group is never listed 
   for (const state of ["merged", "closed"]) assert.deepEqual(rowsOf(p, [grp({ state })]), { running: [], merge: [] }, state);
   const imported = grp({ id: "imp", request_id: null, started_on: null });
   assert.deepEqual(rowsOf([], [imported]), { running: [], merge: [] });
-  assert.deepEqual(rowsOf(p, [imported]).running, [["r1", 7, null]]);   // the same centre: still "Group not created"
+  assert.deepEqual(rowsOf(p, [imported]).running, [["r1", 9, null]]);   // the same centre: still "Group not created"
   const page = src("app/scheduling/mandala/page.tsx");
   assert.match(page, /"Group not created"/);
   assert.match(page, /"Create group"/);
@@ -135,6 +139,14 @@ test("merge targets: the centre's running Meditators groups, largest first; its 
   const near = [m("d1", { centre: "Kollam / Kottarakara", district: "Kollam", members: 3 }), m("d2", { centre: "X", district: "Kollam", members: 9 }), m("e", { centre: "Y", district: "Idukki" })];
   assert.deepEqual(mergeTargets(grp({ district: "Kollam" }), near).map((g) => g.id), ["d2", "d1"]);
   assert.deepEqual(mergeTargets(grp({}), near), []);
+});
+
+test("sql/194: confirmed requests only, and nothing for anon", () => {
+  const sql = src("sql/194_mandala_confirmed_programs.sql");
+  assert.match(sql, /r\.status in \('Awaiting Web Update', 'Web updated'\)/);
+  assert.match(sql, /revoke all on function public\.mandala_confirmed_programs\(\) from public, anon/);
+  assert.doesNotMatch(sql, /grant[^;]*\banon\b/i);
+  assert.match(src("app/scheduling/mandala/page.tsx"), /rpc\("mandala_confirmed_programs"\)/);
 });
 
 test("names, supporters, counts, filters and links", () => {
