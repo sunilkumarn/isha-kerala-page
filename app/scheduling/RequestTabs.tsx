@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { isHathaOnly, isHathaProgram } from "@/lib/scheduling";
+import { useMe } from "./MeContext";
 import CustomCreativeForm from "./CustomCreativeForm";
 import RequestForm from "./RequestForm";
 
@@ -10,6 +12,7 @@ import RequestForm from "./RequestForm";
 export default function RequestTabs({ open = false }: { open?: boolean }) {
   const [tab, setTab] = useState<"program" | "creative">("program");
   const [customOn, setCustomOn] = useState(false);
+  const hathaOnly = isHathaOnly(useMe());
 
   useEffect(() => {
     (async () => {
@@ -19,11 +22,11 @@ export default function RequestTabs({ open = false }: { open?: boolean }) {
         const o = (data ?? {}) as { custom_programs?: unknown[] };
         setCustomOn(!error && (o.custom_programs ?? []).length > 0);
       } else {
-        const { data, error } = await supabase.from("program_setup").select("name").eq("custom_creatives", true).limit(1);
-        setCustomOn(!error && (data ?? []).length > 0);
+        const { data, error } = await supabase.from("program_setup").select("name, capabilities").eq("custom_creatives", true);
+        setCustomOn(!error && (data ?? []).some((x, _, all) => !hathaOnly || isHathaProgram(x.name, all)));
       }
     })();
-  }, [open]);
+  }, [open, hathaOnly]);
 
   return (
     <>

@@ -4,10 +4,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { navTree, reachable } from "../lib/navTree.ts";
-import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff, isWebsiteAdmin, isWebsiteOnly } from "../lib/scheduling.ts";
+import { canTemplates, isAdmin, isCentreOnly, isHathaOnly, isCreative, isCreativeCoordinator, isStaff, isWebsiteAdmin, isWebsiteOnly } from "../lib/scheduling.ts";
 import { csvCell, parentChoices, programRows, sessionProblem, sessionViewFilter } from "../lib/website.ts";
 
-const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly };
+const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly };
 const me = (roles, centre_ids = []) => ({ email: "x@example.org", full_name: "X", roles, centre_ids });
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const WEB = ["centre-images", "volunteering", "website-programs", "website-sessions"].map((x) => `/scheduling/settings/${x}`);

@@ -3,10 +3,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff } from "../lib/scheduling.ts";
+import { canTemplates, isAdmin, isCentreOnly, isHathaOnly, isCreative, isCreativeCoordinator, isStaff } from "../lib/scheduling.ts";
 import { navTree, reachable } from "../lib/navTree.ts";
 
-const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly };
+const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly };
 const me = (roles, centre_ids = ["c1"]) => ({ email: "x@y.z", full_name: "X", roles, centre_ids });
 const layout = readFileSync(new URL("../app/scheduling/layout.tsx", import.meta.url), "utf8");
 
@@ -18,7 +18,8 @@ function before(m) {
   const creative = isCreative(m), staff = isStaff(m), admin = isAdmin(m), cc = isCreativeCoordinator(m), centreOnly = isCentreOnly(m);
   const teamOnly = !staff && (creative || r("communication"));
   if (!teamOnly) out.push(...(centreOnly ? ["/scheduling", "/scheduling/venues", "/scheduling/contacts"] : ["/scheduling"]));
-  if (staff) out.push("/scheduling/ishangas", "/scheduling/satsang", "/scheduling/share");
+  const hatha = isHathaOnly(m);   // Hatha Scheduling alone: no calendars and no short links, since sql/191
+  if (staff && !hatha) out.push("/scheduling/ishangas", "/scheduling/satsang", "/scheduling/share");
   if (creative || r("communication")) out.push("/scheduling/creatives");
   if (r("communication") || admin) out.push("/scheduling/communication");
   if (teamOnly && r("requester")) out.push("/scheduling");
@@ -26,11 +27,11 @@ function before(m) {
   if (staff || cc) out.push("/scheduling/settings/program-setup");
   if (cc) out.push("/scheduling/settings/custom-creatives");
   if (admin) out.push("/scheduling/settings/plan-labels", "/scheduling/settings/fees");
-  if (staff) out.push("/scheduling/settings/ishanga-sync");
+  if (staff && !hatha) out.push("/scheduling/settings/ishanga-sync");
   if (canTemplates(m)) out.push("/scheduling/settings/templates");
   if (admin) out.push("/scheduling/settings/centres", "/scheduling/settings/venues", "/scheduling/settings/temples");
   if (m.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling")) out.push("/scheduling/settings/institutions");
-  if (staff) out.push("/scheduling/settings/short-links");
+  if (staff && !hatha) out.push("/scheduling/settings/short-links");
   if (staff || (!centreOnly && r("requester") && m.centre_ids.length > 0)) out.push("/scheduling/settings/contacts");
   if (cc) out.push("/scheduling/settings/source-files");
   if (admin) out.push(...WEB);   // the old /admin site's pages, moved here
@@ -38,9 +39,9 @@ function before(m) {
 }
 
 const ROLES = ["admin", "scheduling", "hatha_scheduling", "web_update", "communication", "creative_coordinator", "creative_volunteer", "requester"];
-const COMBOS = [...ROLES.map((r) => [r]), ["requester", "scheduling"], ["requester", "communication"], ["requester", "creative_volunteer"], ["communication", "creative_coordinator"], ["web_update", "communication"]];
+const COMBOS = [...ROLES.map((r) => [r]), ["requester", "scheduling"], ["requester", "communication"], ["requester", "creative_volunteer"], ["communication", "creative_coordinator"], ["web_update", "communication"], ["hatha_scheduling", "scheduling"], ["hatha_scheduling", "admin"]];
 
-test("every role reaches exactly the same pages as before", () => {
+test("every role reaches exactly the same pages as before (Hatha Scheduling alone: without the calendars and short links)", () => {
   for (const roles of COMBOS) for (const c of [["c1"], []]) {
     assert.deepEqual(reachable(navTree(me(roles, c), "/scheduling", H)), before(me(roles, c)), `${roles.join("+")} centres=${c.length}`);
   }

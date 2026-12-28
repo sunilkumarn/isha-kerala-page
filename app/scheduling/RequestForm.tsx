@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cached } from "@/lib/refcache";
 import { supabase } from "@/lib/supabase";
-import { CONTACT_COLS, contactGroupForProgram, contactRowOf, isCentreOnly, type ContactGroupSource, type ContactRow, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { CONTACT_COLS, contactGroupForProgram, contactRowOf, isCentreOnly, isHathaOnly, isHathaProgram, type ContactGroupSource, type ContactRow, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
 import { loadContactSetups } from "./contactGroups";
 import { useMe } from "./MeContext";
 import { useCentreChoice } from "./CentreChoice";
@@ -139,6 +139,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   const fixedCentre = cco && !open;
   const router = useRouter();
   const staff = isStaff(me);
+  const hathaOnly = !open && isHathaOnly(me);   // Hatha Scheduling alone raises Hatha requests only
   const who = staff || open;   // name and contact are typed, not taken from a profile
   const [done, setDone] = useState<string | null>(null);
   const [cities, setCities] = useState<City[]>([]);
@@ -184,7 +185,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   }, []);
 
   // Programs this person may raise; everything else is hidden from the tiles.
-  const allowed = useMemo(() => new Set(programs.filter((p) => staff || p.centre_requestable).map((p) => p.name)), [programs, staff]);
+  const allowed = useMemo(() => new Set(programs.filter((p) => (staff || p.centre_requestable) && (!hathaOnly || isHathaProgram(p.name, programs))).map((p) => p.name)), [programs, staff, hathaOnly]);
   const has = (n: string) => allowed.has(n);
   // Tiles and groups come from Program setup. Until the program setup columns exist (older database), the built-in lists are used.
   const driven = programs.some((p) => p.form_group !== undefined);

@@ -6,7 +6,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Hanken_Grotesk } from "next/font/google";
 import { supabase } from "@/lib/supabase";
-import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff, isWebsiteOnly, type Me } from "@/lib/scheduling";
+import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isStaff, isWebsiteOnly, type Me, isHathaOnly, isCalendarPage } from "@/lib/scheduling";
+import { NotAvailableCard } from "./NotAvailableCard";
 import { MeContext } from "./MeContext";
 import { Ic } from "./Icons";
 import { Logo } from "./Logo";
@@ -157,7 +158,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
   const centreOnly = isCentreOnly(me);
   const newReq: [string, string, string, boolean] | null = creativeOnly || isWebsiteOnly(me) ? null : ["plus", "New request", "/scheduling/new", pathname === "/scheduling/new"];
   // Two levels only (lib/navTree): the top bar's areas, and one sub-bar with the open area's items. Who sees what is unchanged.
-  const areas = navTree(me, pathname, { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly }, search);
+  const areas = navTree(me, pathname, { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly }, search);
   const openArea = areas.find((a) => a.items.some((x) => x.on)) ?? null;
   const sub = openArea && openArea.items.length > 1 ? openArea : null;
   const subPage = openArea?.items.find((x) => x.on)?.pages ?? null;   // Places or Website: their pages are a filter inside the page
@@ -191,7 +192,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
             <div className="brand"><Logo /><span>Kerala Programs</span></div>
             <div className="rtc">
             {centreOnly && <CentrePicker className="ccp-m" />}
-            {(isStaff(me) || me.roles.includes("communication") || isCreativeCoordinator(me)) && <Bell email={me.email} seenAt={me.bell_seen_at} startedOnly={!isStaff(me) && !me.roles.includes("communication")} teams={me.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling") ? "all" : [...(me.roles.includes("web_update") ? ["web"] : []), ...(me.roles.includes("creative_coordinator") ? ["creative"] : []), ...(me.roles.includes("communication") ? ["comm"] : [])]} to={isStaff(me) ? "/scheduling?open=" : me.roles.includes("communication") ? "/scheduling/communication" : "/scheduling/creatives"} />}
+            {(isStaff(me) || me.roles.includes("communication") || isCreativeCoordinator(me)) && <Bell email={me.email} hathaOnly={isHathaOnly(me)} seenAt={me.bell_seen_at} startedOnly={!isStaff(me) && !me.roles.includes("communication")} teams={me.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling") ? "all" : [...(me.roles.includes("web_update") ? ["web"] : []), ...(me.roles.includes("creative_coordinator") ? ["creative"] : []), ...(me.roles.includes("communication") ? ["comm"] : [])]} to={isStaff(me) ? "/scheduling?open=" : me.roles.includes("communication") ? "/scheduling/communication" : "/scheduling/creatives"} />}
             <div className="acct" ref={menuRef}>
               <button id="who" type="button" aria-haspopup="menu" aria-expanded={menu} aria-label="Account menu" title={me.full_name ?? me.email} onClick={() => setMenu(!menu)}>{(me.full_name ?? me.email).slice(0, 1).toUpperCase()}</button>
               {menu && (
@@ -230,7 +231,8 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
               {subPage.map((x) => <button key={x.href} type="button" className={x.on ? "on" : ""} aria-pressed={x.on} onClick={() => router.push(x.href)}>{x.label}</button>)}
             </div>
           )}
-          {children}
+          {/* a calendar page opened by a link: the page itself never loads for a Hatha-only person */}
+          {isHathaOnly(me) && isCalendarPage(pathname) ? <NotAvailableCard /> : children}
         </div>
       </div>
       </Wrap>

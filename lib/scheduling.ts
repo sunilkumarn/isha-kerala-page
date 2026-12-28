@@ -12,6 +12,8 @@ export type Me = {
 
 /** What a person can be allowed to plan on the Ishanga calendar. "full" is the Full time tag; the rest are capabilities. */
 export const PLAN_GROUPS: [string, string][] = [["full", "Full-time ishangas"], ["IE", "Inner Engineering (IE)"], ["90 day", "90 day"], ["Satsang", "Satsang"], ["Guru Pooja", "Guru Pooja"], ["SPS", "SPS"], ["Hatha teacher", "Hatha teachers"], ["other", "Ishangas with no capability set"]];
+/** The capability that makes someone a Hatha teacher, and, in a program's own list (Settings > Program setup), makes the program a Hatha one. */
+export const HATHA_CAP = "Hatha teacher";
 type PlanT = { full_time?: boolean; capabilities?: string[]; tags?: string[] };
 export function ishangaGroups(t: PlanT): string[] {
   const have = [...(t.capabilities ?? []), ...(t.tags ?? [])].map((c) => c.toLowerCase());
@@ -23,7 +25,7 @@ export function canPlanFor(me: Me | null, t: PlanT): boolean {
   if (!me) return false;
   if (me.roles.includes("admin")) return true;
   if (!me.roles.includes("scheduling") && !me.roles.includes("hatha_scheduling")) return false;
-  const mine = [...(me.plans_for ?? []), ...(me.roles.includes("hatha_scheduling") ? ["Hatha teacher"] : [])];
+  const mine = [...(me.plans_for ?? []), ...(me.roles.includes("hatha_scheduling") ? [HATHA_CAP] : [])];
   if (t.full_time) return mine.includes("full");
   return ishangaGroups(t).some((x) => mine.includes(x));
 }
@@ -154,6 +156,26 @@ export function creativeForCentre(r: { program_name: string; status: string; cre
 
 export function isStaff(me: Me | null) {
   return !!me && me.roles.some((r) => r === "admin" || r === "scheduling" || r === "hatha_scheduling" || r === "web_update");
+}
+
+/** Hatha Scheduling without Program Scheduling or admin: handles the Hatha programs' requests only, and has no calendars.
+ *  The same rule as hatha_only() in the database (sql/191), which is the real check. */
+export function hathaOnlyRoles(roles: Iterable<string> | null | undefined): boolean {
+  const r = new Set(roles ?? []);
+  return r.has("hatha_scheduling") && !r.has("scheduling") && !r.has("admin");
+}
+export const isHathaOnly = (me: Me | null) => !!me && hathaOnlyRoles(me.roles);
+
+/** The pages of the Calendars area. A Hatha-only person has none of them, by the menu or by a link. */
+export const CALENDAR_PAGES = ["/scheduling/ishangas", "/scheduling/satsang", "/scheduling/settings/ishanga-sync", "/scheduling/share"];
+export const isCalendarPage = (path: string) => CALENDAR_PAGES.some((p) => path === p || path.startsWith(`${p}/`));
+
+/** A Hatha program: one whose capabilities in Program setup include Hatha teacher, the same list the teacher picker goes by. No program is
+ *  named in code, so one added in Settings counts at once. A private institution program with no row of its own follows its base program.
+ *  Mirrors is_hatha_program in the database (sql/191). */
+export function isHathaProgram(program: string, setups: { name: string; capabilities?: string[] | null }[]): boolean {
+  const s = setups.find((x) => x.name === program) ?? setups.find((x) => x.name === baseName(program));
+  return (s?.capabilities ?? []).some((c) => c.trim().toLowerCase() === HATHA_CAP.toLowerCase());
 }
 
 export function formatDateRange(start: string | null, end: string | null) {
