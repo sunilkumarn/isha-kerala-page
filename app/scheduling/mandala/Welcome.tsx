@@ -1,19 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { buildVcf, contactName, fillWelcome, longDate, monYY, parseContacts, vcfName, waLink, type GroupContact, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
+import { buildVcf, contactName, fillWelcome, longDate, monYY, parseContacts, vcfName, waLink, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
 
 /** The welcome message and the contacts file for a saved group. The pasted contacts stay in this browser: nothing is stored or sent. */
-export default function Welcome({ program: p, group, contact, template }: { program: MandalaProgram; group: WaGroup; contact: GroupContact | null; template: string }) {
+export default function Welcome({ program: p, group, template }: { program: MandalaProgram; group: WaGroup; template: string }) {
   const [text, setText] = useState("");
   const [prefix, setPrefix] = useState(`${p.centre} ${monYY(p.end_date ?? p.start_date)}`);
   const [msg, setMsg] = useState<string | null>(null);
   const { ok, fix } = useMemo(() => parseContacts(text), [text]);
   const message = fillWelcome(template, {
-    contact: contact?.full_name?.trim() || "", program: p.program_name, centre: p.centre, end: longDate(p.end_date ?? p.start_date), group: group.name,
+    contact: group.contact_name?.trim() || "", program: p.program_name, centre: p.centre, end: longDate(p.end_date ?? p.start_date), group: group.name,
     main: p.main_name?.trim() || "Not decided yet", supporters: (p.supporter_names ?? []).join(", ") || "Not decided yet",
   });
-  const wa = waLink(contact?.phone, message);
+  const wa = waLink(group.contact_phone, message);
   const file = useMemo(() => (ok.length ? new File([buildVcf(ok, prefix)], vcfName(group.name), { type: "text/vcard" }) : null), [ok, prefix, group.name]);
   const canShare = !!file && typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [file] });
   const share = async () => {
@@ -50,7 +50,7 @@ export default function Welcome({ program: p, group, contact, template }: { prog
           <ul className="wmx">{fix.map((x) => <li key={x.line}>Line {x.line}: {x.why}. <span className="sub">{x.text}</span></li>)}</ul>
         </div>
       )}
-      {!wa && <div className="sub">{contact ? "The point of contact has no valid mobile number. An admin adds it in Team." : "Choose a point of contact above and save, to send the message."}</div>}
+      {!wa && <div className="sub">Add a contact phone above and save, to send the message.</div>}
       <div className="acts">
         {wa && <a className="wmb" href={wa} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>}
         {canShare && <button className="o" onClick={share}>Share message and file</button>}

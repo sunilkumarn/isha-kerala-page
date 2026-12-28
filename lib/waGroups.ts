@@ -18,7 +18,10 @@ export type WaGroup = {
   id: string; name: string; group_type: string; kind: string | null; district: string | null; centre: string | null; language: string | null;
   members: number; link: string | null; contact_email: string | null; request_id: string | null; started_on: string | null;
   state: string; merge_into: string | null; merged_on: string | null; counted_at: string | null;
+  contact_name: string | null; contact_phone: string | null;
 };
+/** A group's point of contact as typed: a name and a phone. email: only for a person whose login may update the group's count. */
+export type PointOfContact = { name: string; phone: string; email: string };
 export type MandalaProgram = {
   id: string; program_name: string; centre: string; start_date: string | null; end_date: string | null;
   main_id: string | null; main_name: string | null; supporter_ids: string[] | null; supporter_names: string[] | null;
@@ -42,6 +45,17 @@ export function normalisePhone(v: string | null | undefined): string | null {
   const ten = d.length === 12 && d.startsWith("91") ? d.slice(2) : d;
   return /^[6-9]\d{9}$/.test(ten) ? `+91${ten}` : null;
 }
+
+/** "98765 43210", for reading. */
+export const showPhone = (v: string | null | undefined) => { const p = normalisePhone(v); return p ? `${p.slice(3, 8)} ${p.slice(8)}` : String(v ?? "").trim(); };
+export const contactOf = (g: WaGroup | null): PointOfContact => ({ name: g?.contact_name ?? "", phone: showPhone(g?.contact_phone), email: g?.contact_email ?? "" });
+/** What is wrong with the point of contact, or null. Both can be empty: a group may have no contact yet. */
+export function contactProblem(c: PointOfContact): string | null {
+  if (c.phone.trim() && !normalisePhone(c.phone)) return "The contact's phone is not a valid mobile number.";
+  return c.phone.trim() && !c.name.trim() ? "Enter the contact's name." : null;
+}
+/** The point of contact as it is saved. */
+export const contactColumns = (c: PointOfContact) => ({ contact_name: c.name.trim().replace(/\s+/g, " ") || null, contact_phone: normalisePhone(c.phone), contact_email: c.email || null });
 
 export type ParsedContact = { name: string; phone: string };
 export type BadLine = { line: number; text: string; why: string };

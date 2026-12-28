@@ -3,12 +3,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { csvCell } from "@/lib/website";
-import { changedCounts, filterGroups, GROUP_LANGUAGES, GROUP_STATES, GROUP_TYPES, isWebLink, KIND_TYPE, longDate, stateLabel, todayIst, type GroupContact, type WaGroup } from "@/lib/waGroups";
+import { changedCounts, filterGroups, GROUP_LANGUAGES, GROUP_STATES, GROUP_TYPES, isWebLink, KIND_TYPE, longDate, showPhone, stateLabel, todayIst, type GroupContact, type WaGroup } from "@/lib/waGroups";
 import { useMe } from "../MeContext";
 import { NotAvailableCard } from "../NotAvailableCard";
 import Pager, { usePageSize, useUrlState } from "../Pager";
 import { CardH, SetPage } from "../SetPage";
-import { errText, loadContacts, loadGroups, personName } from "../waData";
+import { contactLabel, errText, loadContacts, loadGroups } from "../waData";
 import GroupForm from "./GroupForm";
 
 type Count = { id: string; members: number; counted_on: string; by_name: string | null };
@@ -96,8 +96,8 @@ export default function GroupsPage() {
     await loadKinds();
   };
   const download = () => {
-    const head = ["Group", "Type", "Kind", "Centre", "District", "Language", "Point of contact", "Members", "Updated", "Status", "Invite link"];
-    const body = shown.map((g) => [g.name, g.group_type, g.kind ?? "", g.centre ?? "", g.district ?? "", g.language ?? "", personName(contacts, g.contact_email), String(g.members), day(g.counted_at), stateLabel(g.state), g.link ?? ""]);
+    const head = ["Group", "Type", "Kind", "Centre", "District", "Language", "Contact name", "Contact phone", "Members", "Updated", "Status", "Invite link"];
+    const body = shown.map((g) => [g.name, g.group_type, g.kind ?? "", g.centre ?? "", g.district ?? "", g.language ?? "", contactLabel(g, contacts), showPhone(g.contact_phone), String(g.members), day(g.counted_at), stateLabel(g.state), g.link ?? ""]);
     const url = URL.createObjectURL(new Blob(["\uFEFF" + [head, ...body].map((r) => r.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url; a.download = `whatsapp-groups-${todayIst()}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -151,7 +151,7 @@ export default function GroupsPage() {
                   <td className="wgn"><button type="button" className="wgb" aria-expanded={open === g.id} onClick={() => toggle(g.id)}>{g.name}</button></td>
                   <td className="wgk">{g.group_type}{g.kind ? <span className="sub"> · {g.kind}</span> : null}</td>
                   <td className="wgc">{g.centre}</td>
-                  {manager && <td className="wgp">{personName(contacts, g.contact_email) || <span className="sub">Not set</span>}</td>}
+                  {manager && <td className="wgp">{contactLabel(g, contacts) || <span className="sub">No contact</span>}{g.contact_phone ? <span className="sub"> · {showPhone(g.contact_phone)}</span> : null}</td>}
                   <td className="wgm">{canCount(g) ? <input aria-label={`Members of ${g.name}`} inputMode="numeric" maxLength={6} value={typed[g.id] ?? String(g.members)} onChange={(e) => setTyped((t) => ({ ...t, [g.id]: e.target.value }))} /> : num(g.members)}</td>
                   <td className="wgu"><span className="sub">{day(g.counted_at) || "Not yet"}</span></td>
                 </tr>

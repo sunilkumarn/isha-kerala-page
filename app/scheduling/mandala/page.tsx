@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { DEFAULT_WINDOW, endingWithin, longDate, MANDALA_DAYS, mandalaRows, mergeTargets, todayIst, type GroupContact, type Ishanga, type MandalaProgram, type MandalaRow, type WaGroup } from "@/lib/waGroups";
+import { DEFAULT_WINDOW, endingWithin, longDate, MANDALA_DAYS, mandalaRows, mergeTargets, showPhone, todayIst, type GroupContact, type Ishanga, type MandalaProgram, type MandalaRow, type WaGroup } from "@/lib/waGroups";
 import { useMe } from "../MeContext";
 import { NotAvailableCard } from "../NotAvailableCard";
 import { CardH, SetPage } from "../SetPage";
-import { errText, loadContacts, loadGroups, personName, refused } from "../waData";
+import { errText, contactLabel, loadContacts, loadGroups, refused } from "../waData";
 import AssignPanel from "./AssignPanel";
 import CreateGroup from "./CreateGroup";
 import MandalaSettings, { type WaSettings } from "./MandalaSettings";
@@ -88,7 +88,7 @@ export default function MandalaHomePage() {
     <div className="wmr" key={p.id}>
       <div className="wmh">
         <div><b>{p.program_name}</b> · {p.centre}<div className="sub">Ended {longDate(p.end_date ?? p.start_date)} · {line}</div>
-          <div className="sub">{g ? `${g.name} · ${g.members} members · Point of contact: ${personName(d.contacts, g.contact_email) || "not set"}` : "Group not created"}</div></div>
+          <div className="sub">{g ? `${g.name} · ${g.members} members · Point of contact: ${[contactLabel(g, d.contacts) || "not set", showPhone(g.contact_phone)].filter(Boolean).join(", ")}` : "Group not created"}</div></div>
         {g ? act : <button className={open === p.id ? "o" : ""} aria-expanded={open === p.id} onClick={() => toggle(p.id)}>{open === p.id ? "Close" : "Create group"}</button>}
       </div>
       {!g && open === p.id && <CreateGroup program={p} contacts={d.contacts} district={d.districtOf[p.centre] ?? null} onSaved={load} />}

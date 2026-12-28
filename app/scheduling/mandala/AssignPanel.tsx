@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { defaultGroupName, stateLabel, supporterChoices, type GroupContact, type Ishanga, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
+import { contactOf, contactProblem, defaultGroupName, stateLabel, supporterChoices, type GroupContact, type Ishanga, type MandalaProgram, type WaGroup } from "@/lib/waGroups";
 import { saveMandalaGroup } from "../waData";
-import ContactSelect from "./ContactSelect";
+import WaContactFields from "../WaContactFields";
 import Welcome from "./Welcome";
 
 type Props = { program: MandalaProgram; group: WaGroup | null; ishangas: Ishanga[]; contacts: GroupContact[]; districtOf: Record<string, string>; template: string; onSaved: () => Promise<void> };
@@ -14,7 +14,7 @@ export default function AssignPanel({ program: p, group, ishangas, contacts, dis
   const [sup, setSup] = useState<string[]>(p.supporter_ids ?? []);
   const [q, setQ] = useState("");
   const [name, setName] = useState(group?.name ?? defaultGroupName(p.centre, p.end_date ?? p.start_date));
-  const [contact, setContact] = useState(group?.contact_email ?? "");
+  const [contact, setContact] = useState(contactOf(group));
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const choices = supporterChoices(ishangas, p.main_id);
@@ -25,6 +25,8 @@ export default function AssignPanel({ program: p, group, ishangas, contacts, dis
 
   const save = async () => {
     if (!name.trim()) return setMsg("Enter the group's name.");
+    const wrong = contactProblem(contact);
+    if (wrong) return setMsg(wrong);
     setBusy(true); setMsg(null);
     const fail = (m: string) => { setBusy(false); setMsg(m); };
     const s = await supabase.rpc("set_request_supporters", { p_request: p.id, p_teachers: sup });
@@ -50,12 +52,12 @@ export default function AssignPanel({ program: p, group, ishangas, contacts, dis
         </div>
         <div className="wmcol">
           <div><label htmlFor={id("n")}>Group name</label><input id={id("n")} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></div>
-          <ContactSelect id={id("c")} value={contact} contacts={contacts} onChange={setContact} />
+          <WaContactFields id={id("c")} value={contact} logins={contacts} onChange={setContact} />
           {group && group.state !== "active" && <div className="sub">This group is {stateLabel(group.state).toLowerCase()}.</div>}
         </div>
       </div>
       <div className="acts"><button disabled={busy} onClick={save}>Save</button>{msg && <span className="sub" role="status">{msg}</span>}</div>
-      {group && <Welcome program={p} group={group} contact={contacts.find((c) => c.email === group.contact_email) ?? null} template={template} />}
+      {group && <Welcome program={p} group={group} template={template} />}
     </div>
   );
 }

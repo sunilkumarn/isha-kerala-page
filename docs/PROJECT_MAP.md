@@ -269,7 +269,7 @@ Roles are stored in `app_users.roles`. The `Role` type is in `lib/scheduling.ts`
 | `creative_volunteer` | Creative volunteer | Creatives assigned to them. |
 | `requester` | Centre coordinator | Raises and follows requests for their `centre_ids`; Contacts for their centres. |
 | `mandala_scheduling` | Mandala Scheduling | Mandala Home and Groups, nothing else (`groupsOnly` in `lib/navTree.ts`). Reads requests only through `mandala_confirmed_programs()` (`sql/194`). |
-| `group_contact` | Group contact | "My groups" only: the groups whose `contact_email` is theirs, and their count through `set_group_count` (`sql/193` guards it). |
+| `group_contact` | Group contact | "My groups" only: the groups whose `contact_email` is theirs, and their count through `set_group_count` (`sql/193` guards it). A group's point of contact is `contact_name` and `contact_phone` (`sql/195`) and needs no login. |
 
 `has_role(r)` is a database function (definition not in the repo). The server routes ask it about `scheduling`,
 `hatha_scheduling`, `web_update` and `admin`.

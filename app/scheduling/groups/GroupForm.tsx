@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { GROUP_LANGUAGES, GROUP_STATES, GROUP_TYPES, isWebLink, KIND_TYPE, todayIst, type GroupContact, type WaGroup } from "@/lib/waGroups";
+import { contactColumns, contactOf, contactProblem, GROUP_LANGUAGES, GROUP_STATES, GROUP_TYPES, isWebLink, KIND_TYPE, todayIst, type GroupContact, type WaGroup } from "@/lib/waGroups";
 import { DORDER } from "../CityOptions";
+import WaContactFields from "../WaContactFields";
 import { errText, refused } from "../waData";
 
 type Props = { group: WaGroup | null; kinds: string[]; contacts: GroupContact[]; centres: string[]; districtOf: Record<string, string>; onDone: (msg: string) => void; onCancel: () => void; onKind: (name: string) => Promise<void> };
 
 /** Add or edit a group: Mandala Scheduling and admin only. The member count is changed in the list, where its history is kept. */
 export default function GroupForm({ group, kinds, contacts, centres, districtOf, onDone, onCancel, onKind }: Props) {
-  const [d, setD] = useState({ name: group?.name ?? "", type: group?.group_type ?? "Meditators", kind: group?.kind ?? "", centre: group?.centre ?? "", district: group?.district ?? "", language: group?.language ?? "Malayalam", contact: group?.contact_email ?? "", link: group?.link ?? "", state: group?.state ?? "active" });
+  const [d, setD] = useState({ name: group?.name ?? "", type: group?.group_type ?? "Meditators", kind: group?.kind ?? "", centre: group?.centre ?? "", district: group?.district ?? "", language: group?.language ?? "Malayalam", contact: contactOf(group), link: group?.link ?? "", state: group?.state ?? "active" });
   const [newKind, setNewKind] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,10 +32,12 @@ export default function GroupForm({ group, kinds, contacts, centres, districtOf,
     if (!d.centre) return setErr("Choose the centre.");
     if (d.type === KIND_TYPE && !d.kind) return setErr("Choose the kind.");
     if (link && !isWebLink(link)) return setErr("The invite link must start with https://.");
+    const wrong = contactProblem(d.contact);
+    if (wrong) return setErr(wrong);
     setErr(null); setBusy(true);
     const row = {
       name: d.name.trim(), group_type: d.type, kind: d.type === KIND_TYPE ? d.kind : null, centre: d.centre, district: d.district || null, language: d.language || null,
-      contact_email: d.contact || null, link: link || null, state: d.state, updated_at: new Date().toISOString(),
+      ...contactColumns(d.contact), link: link || null, state: d.state, updated_at: new Date().toISOString(),
       merged_on: d.state === "merged" ? group?.merged_on ?? todayIst() : null, merge_into: d.state === "merged" ? group?.merge_into ?? null : null,
     };
     const r = group ? await supabase.from("wa_groups").update(row).eq("id", group.id).select("id") : await supabase.from("wa_groups").insert(row).select("id");
@@ -44,7 +47,6 @@ export default function GroupForm({ group, kinds, contacts, centres, districtOf,
     onDone(group ? "Saved." : `“${row.name}” is added.`);
   };
   const opts = (list: readonly string[], none?: string) => <>{none !== undefined && <option value="">{none}</option>}{list.map((x) => <option key={x}>{x}</option>)}</>;
-  const known = !d.contact || contacts.some((c) => c.email === d.contact);
 
   return (
     <>
@@ -63,14 +65,7 @@ export default function GroupForm({ group, kinds, contacts, centres, districtOf,
         <div><label htmlFor={id("c")}>Centre</label><select id={id("c")} value={d.centre} onChange={(e) => set({ centre: e.target.value, district: districtOf[e.target.value] ?? d.district })}>{opts(centres, "Choose the centre")}</select></div>
         <div><label htmlFor={id("d")}>District</label><select id={id("d")} value={d.district} onChange={(e) => set({ district: e.target.value })}>{opts(DORDER, "Not set")}</select></div>
         <div><label htmlFor={id("l")}>Language</label><select id={id("l")} value={d.language} onChange={(e) => set({ language: e.target.value })}>{opts(GROUP_LANGUAGES, "Not set")}</select></div>
-        <div><label htmlFor={id("p")}>Point of contact</label>
-          <select id={id("p")} value={d.contact} onChange={(e) => set({ contact: e.target.value })}>
-            <option value="">Not set</option>
-            {!known && <option value={d.contact}>Name not in Team</option>}
-            {contacts.map((c) => <option key={c.email} value={c.email}>{c.full_name?.trim() || "Name not in Team"}</option>)}
-          </select>
-          {contacts.length === 0 && <div className="sub">No one has the Group contact role yet. An admin adds it in Team.</div>}
-        </div>
+        <WaContactFields id={id("p")} value={d.contact} logins={contacts} onChange={(contact) => set({ contact })} />
         <div><label htmlFor={id("s")}>Status</label><select id={id("s")} value={d.state} onChange={(e) => set({ state: e.target.value })}>{GROUP_STATES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
         <div><label htmlFor={id("i")}>Invite link</label><input id={id("i")} inputMode="url" maxLength={300} placeholder="https://chat.whatsapp.com/…" value={d.link} onChange={(e) => set({ link: e.target.value })} /></div>
       </div>

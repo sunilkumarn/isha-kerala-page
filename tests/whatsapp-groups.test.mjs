@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isHathaOnly, isStaff } from "../lib/scheduling.ts";
 import { groupsOnly, landing, navTree, noRequests, outsideGroups, reachable } from "../lib/navTree.ts";
-import { buildVcf, changedCounts, contactName, defaultGroupName, endingWithin, fillWelcome, filterGroups, isWebLink, mandalaDay, mandalaRows, mandalaStart, mergeTargets, normalisePhone, parseContacts, parseCount, supporterChoices, vcfName, waLink } from "../lib/waGroups.ts";
+import { buildVcf, changedCounts, contactColumns, contactName, contactOf, contactProblem, defaultGroupName, endingWithin, fillWelcome, filterGroups, isWebLink, mandalaDay, mandalaRows, mandalaStart, mergeTargets, normalisePhone, parseContacts, parseCount, showPhone, supporterChoices, vcfName, waLink } from "../lib/waGroups.ts";
 
 const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly };
 const me = (roles) => ({ email: "x@example.org", full_name: "X", roles, centre_ids: ["c1"] });
@@ -88,7 +88,7 @@ test("the welcome message: every word filled once, unknown words left, and the W
 
 const T = "2026-12-28";
 const prog = (id, centre, start_date, end_date) => ({ id, program_name: "P", centre, start_date, end_date, main_id: null, main_name: null, supporter_ids: [], supporter_names: [] });
-const grp = (x) => ({ id: "g", name: "G", group_type: "Mandala", kind: null, district: null, centre: "Kollam", language: null, members: 0, link: null, contact_email: null, request_id: "r1", started_on: "2026-12-20", state: "active", merge_into: null, merged_on: null, counted_at: null, ...x });
+const grp = (x) => ({ id: "g", name: "G", group_type: "Mandala", kind: null, district: null, centre: "Kollam", language: null, members: 0, link: null, contact_email: null, request_id: "r1", started_on: "2026-12-20", state: "active", merge_into: null, merged_on: null, counted_at: null, contact_name: null, contact_phone: null, ...x });
 
 test("the assign window: ends today up to the days set, soonest first", () => {
   const list = [prog("late", "A", "2027-01-05", "2027-01-08"), prog("in", "A", "2027-01-01", "2027-01-07"), prog("past", "A", "2026-12-20", "2026-12-27"), prog("today", "A", "2026-12-28", null), prog("none", "A", null, null)];
@@ -139,6 +139,26 @@ test("merge targets: the centre's running Meditators groups, largest first; its 
   const near = [m("d1", { centre: "Kollam / Kottarakara", district: "Kollam", members: 3 }), m("d2", { centre: "X", district: "Kollam", members: 9 }), m("e", { centre: "Y", district: "Idukki" })];
   assert.deepEqual(mergeTargets(grp({ district: "Kollam" }), near).map((g) => g.id), ["d2", "d1"]);
   assert.deepEqual(mergeTargets(grp({}), near), []);
+});
+
+test("the point of contact is a typed name and phone; a login is optional and only for the count", () => {
+  assert.deepEqual(contactColumns({ name: "  Anu  K ", phone: "098765 43210", email: "" }), { contact_name: "Anu K", contact_phone: "+919876543210", contact_email: null });
+  assert.deepEqual(contactColumns({ name: "", phone: "", email: "" }), { contact_name: null, contact_phone: null, contact_email: null });
+  assert.equal(contactProblem({ name: "", phone: "", email: "" }), null);
+  assert.equal(contactProblem({ name: "Anu", phone: "", email: "" }), null);
+  assert.match(contactProblem({ name: "Anu", phone: "123", email: "" }), /not a valid/);
+  assert.match(contactProblem({ name: " ", phone: "9876543210", email: "" }), /name/);
+  assert.deepEqual(contactOf(grp({ contact_name: "Anu", contact_phone: "+919876543210" })), { name: "Anu", phone: "98765 43210", email: "" });
+  assert.equal(showPhone(null), "");
+  const w = src("app/scheduling/mandala/Welcome.tsx");
+  assert.match(w, /waLink\(group\.contact_phone, message\)/);
+  assert.match(w, /contact: group\.contact_name/);
+  const f = src("app/scheduling/WaContactFields.tsx");
+  for (const l of ["Contact name", "Contact phone", "Can update the count (login)"]) assert.ok(f.includes(l), l);
+  assert.doesNotMatch(f, />\{(c|v)\.email\}</);   // names, never emails
+  for (const p of ["groups/GroupForm.tsx", "mandala/AssignPanel.tsx", "mandala/CreateGroup.tsx"]) assert.match(src(`app/scheduling/${p}`), /<WaContactFields/, p);
+  const sql = src("sql/195_group_contact_name_phone.sql");
+  for (const c of ["contact_name", "contact_phone"]) assert.match(sql, new RegExp(`add column if not exists ${c} text;`));
 });
 
 test("sql/194: confirmed requests only, and nothing for anon", () => {
