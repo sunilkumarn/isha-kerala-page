@@ -6,8 +6,8 @@ import { saveMandalaGroup } from "../waData";
 import WaContactFields from "../WaContactFields";
 
 /** The group of a program that has ended and has none yet: its name and point of contact, with one Save. */
-export default function CreateGroup({ program: p, contacts, district, onSaved }: { program: MandalaProgram; contacts: GroupContact[]; district: string | null; onSaved: () => Promise<void> }) {
-  const [name, setName] = useState(defaultGroupName(p.centre, p.end_date ?? p.start_date));
+export default function CreateGroup({ program: p, contacts, district, word, onSaved }: { program: MandalaProgram; contacts: GroupContact[]; district: string | null; word?: string; onSaved: () => Promise<void> }) {
+  const [name, setName] = useState(defaultGroupName(p.centre, p.end_date ?? p.start_date, word));
   const [contact, setContact] = useState(contactOf(null));
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

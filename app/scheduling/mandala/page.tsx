@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { DEFAULT_WINDOW, firstTask, MANDALA_TASKS, mandalaTasks, programTitle, readChoices, todayIst, type GroupContact, type Ishanga, type MandalaProgram, type MandalaTask, type TaskItem, type WaGroup } from "@/lib/waGroups";
+import { DEFAULT_WINDOW, firstTask, MANDALA_TASKS, mandalaTasks, programTitle, readRules, todayIst, type GroupContact, type Ishanga, type MandalaProgram, type MandalaRule, type MandalaTask, type TaskItem, type WaGroup } from "@/lib/waGroups";
 import { useMe } from "../MeContext";
 import { NotAvailableCard } from "../NotAvailableCard";
 import Pager, { usePageSize, useUrlState } from "../Pager";
 import { errText, loadContacts, loadGroups, refused } from "../waData";
 import TaskRow from "./TaskRow";
 
-type Data = { programs: MandalaProgram[]; groups: WaGroup[]; ishangas: Ishanga[]; contacts: GroupContact[]; ticked: number; days: number; template: string; districtOf: Record<string, string> };
+type Data = { programs: MandalaProgram[]; groups: WaGroup[]; ishangas: Ishanga[]; contacts: GroupContact[]; rules: MandalaRule[]; days: number; template: string; districtOf: Record<string, string> };
 
 async function rows<T>(q: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const { data, error } = await q;
@@ -25,11 +25,11 @@ async function loadAll(): Promise<Data> {
   ]);
   const v = Object.fromEntries(st.map((x) => [x.key, x.value])), by = new Map(((ds.data ?? []) as { city_id: string; district: string | null }[]).map((x) => [x.city_id, x.district]));
   return {
-    programs, groups, ishangas, contacts, ticked: readChoices(v.mandala_programs).length, days: Number(v.window_days) || DEFAULT_WINDOW, template: String(v.welcome_template ?? ""),
+    programs, groups, ishangas, contacts, rules: readRules(v.mandala_programs), days: Number(v.window_days) || DEFAULT_WINDOW, template: String(v.welcome_template ?? ""),
     districtOf: Object.fromEntries(cities.filter((c) => by.get(c.id)).map((c) => [c.name, by.get(c.id)!])),
   };
 }
-const SUBS: Record<MandalaTask, string> = { assign: "programs about to end", create: "ended, no group yet", welcome: "to the point of contact", merge: "into the main group", running: "in their 40 days" };
+const SUBS: Record<MandalaTask, string> = { assign: "programs about to end", create: "ended, no group yet", welcome: "to the point of contact", merge: "into the main group", running: "their days are going on" };
 
 export default function MandalaHomePage() {
   const me = useMe();
@@ -44,11 +44,11 @@ export default function MandalaHomePage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => { try { const x = await loadAll(); setD(x); setErr(null); return x; } catch (e) { setErr(errText(e)); return null; } }, []);
-  useEffect(() => { if (allowed) void load().then((x) => { if (x) setFirst(firstTask(mandalaTasks(x.programs, x.groups, todayIst(), x.days).lists)); }); }, [allowed, load]);
+  useEffect(() => { if (allowed) void load().then((x) => { if (x) setFirst(firstTask(mandalaTasks(x.programs, x.groups, x.rules, todayIst(), x.days).lists)); }); }, [allowed, load]);
   useEffect(() => { const m = window.matchMedia("(max-width:719px)"), f = () => setPhone(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   if (!allowed) return <NotAvailableCard />;
 
-  const { lists, assigned } = mandalaTasks(d?.programs ?? [], d?.groups ?? [], todayIst(), d?.days ?? DEFAULT_WINDOW);
+  const { lists, assigned } = mandalaTasks(d?.programs ?? [], d?.groups ?? [], d?.rules ?? [], todayIst(), d?.days ?? DEFAULT_WINDOW);
   const task = MANDALA_TASKS.find(([k]) => k === u.t)?.[0] ?? first;
   const q = u.q.trim().toLowerCase();
   const found = (x: TaskItem) => !q || `${x.program.centre} ${x.program.place ?? ""} ${programTitle(x.program)}`.toLowerCase().includes(q);
@@ -65,11 +65,11 @@ export default function MandalaHomePage() {
   };
   const row = (x: TaskItem, isDone = false) => (
     <TaskRow key={`${task}${x.program.id}`} item={x} task={task} assigned={isDone} open={open === x.program.id} phone={phone} busy={busy} onToggle={() => setOpen(open === x.program.id ? null : x.program.id)} onSaved={async () => { await load(); }}
-      onChange={change} groups={d!.groups} ishangas={d!.ishangas} contacts={d!.contacts} districtOf={d!.districtOf} template={d!.template} />
+      onChange={change} groups={d!.groups} ishangas={d!.ishangas} contacts={d!.contacts} districtOf={d!.districtOf} rules={d!.rules} template={d!.template} />
   );
   // One array, so an open row keeps what was typed when saving moves it under Assigned.
   const body = !d ? [<div key="wait" className="sub" style={{ padding: 12 }}>{err ? "" : "Loading…"}</div>]
-    : d.ticked === 0 ? [<div key="none" className="sub" style={{ padding: 12 }}>No program is ticked yet. Choose them in <Link className="lk2" href="/scheduling/settings/mandala">Mandala settings</Link>.</div>]
+    : d.rules.length === 0 ? [<div key="none" className="sub" style={{ padding: 12 }}>No program is ticked yet. Choose them in <Link className="lk2" href="/scheduling/settings/mandala">Mandala settings</Link>.</div>]
     : [
       ...(list.length ? [] : [<div key="empty" className="sub" style={{ padding: 12 }}>{q && lists[task].length ? "No program matches." : "Nothing to do here."}</div>]),
       ...list.slice(page * size, page * size + size).map((x) => row(x)),
@@ -78,7 +78,7 @@ export default function MandalaHomePage() {
 
   return (
     <>
-      <div className="pghd"><h1>Mandala Home</h1><div className="sub">The 40-day group of each program, from the supporting Ishangas to the merge into the centre&apos;s main group.</div></div>
+      <div className="pghd"><h1>Mandala Home</h1><div className="sub">The WhatsApp group of each program that ends, from the supporting Ishangas to the merge into the centre&apos;s main group.</div></div>
       <div className="card ovc cmk" style={{ marginBottom: 12 }}>
         <div className="cardh"><h2>Mandala</h2><span className="sub">Select a number to see that list</span></div>
         <div className="ovst five">

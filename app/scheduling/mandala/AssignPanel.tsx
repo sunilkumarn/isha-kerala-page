@@ -6,13 +6,13 @@ import { contactOf, contactProblem, defaultGroupName, stateLabel, supporterChoic
 import { saveMandalaGroup } from "../waData";
 import WaContactFields from "../WaContactFields";
 
-type Props = { program: MandalaProgram; group: WaGroup | null; ishangas: Ishanga[]; contacts: GroupContact[]; districtOf: Record<string, string>; onSaved: () => Promise<void> };
+type Props = { program: MandalaProgram; group: WaGroup | null; ishangas: Ishanga[]; contacts: GroupContact[]; districtOf: Record<string, string>; word?: string; onSaved: () => Promise<void> };
 
 /** One program's supporting Ishangas, its mandala group and its point of contact, with one Save. */
-export default function AssignPanel({ program: p, group, ishangas, contacts, districtOf, onSaved }: Props) {
+export default function AssignPanel({ program: p, group, ishangas, contacts, districtOf, word, onSaved }: Props) {
   const [sup, setSup] = useState<string[]>(p.supporter_ids ?? []);
   const [q, setQ] = useState("");
-  const [name, setName] = useState(group?.name ?? defaultGroupName(p.centre, p.end_date ?? p.start_date));
+  const [name, setName] = useState(group?.name ?? defaultGroupName(p.centre, p.end_date ?? p.start_date, word));
   const [contact, setContact] = useState(contactOf(group));
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

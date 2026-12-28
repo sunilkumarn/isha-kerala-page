@@ -33,7 +33,7 @@ const PERM_HELP: Record<string, string> = {
   creative_coordinator: "Assigns creatives to volunteers, approves them, delivers them to the centre or the communication team, and manages the source files.",
   creative_volunteer: "Sees and makes the creatives assigned to them, and sends them for approval.",
   requester: "Raises requests for the centres chosen below and follows their status. Sees only those centres.",
-  mandala_scheduling: "Assigns supporting Ishangas and a point of contact to each 40-day mandala group, and manages all WhatsApp groups. Sees no requests or calendars.",
+  mandala_scheduling: "Assigns supporting Ishangas and a point of contact to each mandala group, and manages all WhatsApp groups. Sees no requests or calendars.",
   group_contact: "Updates the member count of the WhatsApp groups chosen for their login, and sees only those groups. A point of contact without this role needs no login.",
   admin: "Everything above, plus People, Centres, Venues, Fees, Plan labels and Program setup, and all centres.",
 };

@@ -5,13 +5,13 @@ import { buildVcf, contactName, monYY, parseContacts, vcfName, waLink, welcomeTe
 
 /** One program's welcome message, its WhatsApp link and its contacts file: used by the row's buttons and by the open details.
  *  The pasted contacts stay in this browser: nothing is stored or sent. */
-export function useWelcome(p: MandalaProgram, g: WaGroup | null, template: string) {
+export function useWelcome(p: MandalaProgram, g: WaGroup | null, template: string, days: number) {
   const [text, setText] = useState("");
   const [prefix, setPrefix] = useState(`${p.centre} ${monYY(p.end_date ?? p.start_date)}`);
   const { ok, fix } = useMemo(() => parseContacts(text), [text]);
   const name = g?.name ?? "";
   const file = useMemo(() => (ok.length ? new File([buildVcf(ok, prefix)], vcfName(name), { type: "text/vcard" }) : null), [ok, prefix, name]);
-  const message = g ? welcomeText(template, p, g) : "", wa = waLink(g?.contact_phone, message);
+  const message = g ? welcomeText(template, p, g, days) : "", wa = waLink(g?.contact_phone, message);
   const send = () => { if (wa) window.open(wa, "_blank", "noopener,noreferrer"); };
   const download = () => {
     if (!file) return;

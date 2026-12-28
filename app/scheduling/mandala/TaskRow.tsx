@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { baseName } from "@/lib/scheduling";
-import { longDate, mergeTargets, programTitle, showPhone, todayIst, type GroupContact, type Ishanga, type MandalaTask, type TaskItem, type WaGroup } from "@/lib/waGroups";
+import { daysOf, longDate, mergeTargets, placeLabel, programTitle, ruleFor, showPhone, todayIst, type GroupContact, type Ishanga, type MandalaRule, type MandalaTask, type TaskItem, type WaGroup } from "@/lib/waGroups";
 import { dateLines } from "../communication/CommRow";
 import { Ic } from "../Icons";
 import { PK } from "../RowCard";
@@ -14,17 +14,17 @@ import Welcome, { useWelcome } from "./Welcome";
 type Props = {
   item: TaskItem; task: MandalaTask; assigned?: boolean; open: boolean; phone: boolean; busy: boolean; onToggle: () => void; onSaved: () => Promise<void>;
   onChange: (g: WaGroup, patch: Partial<WaGroup>, done: string) => void;
-  groups: WaGroup[]; ishangas: Ishanga[]; contacts: GroupContact[]; districtOf: Record<string, string>; template: string;
+  groups: WaGroup[]; ishangas: Ishanga[]; contacts: GroupContact[]; districtOf: Record<string, string>; rules: MandalaRule[]; template: string;
 };
 
 /** One program on Mandala Home, as a request row: its end date, place and program on one line, and the task as its button. The details open
  *  when the row is tapped. On a phone the row keeps one button and the others are in the details. */
-export default function TaskRow({ item, task, assigned = false, open, phone, busy, onToggle, onSaved, onChange, groups, ishangas, contacts, districtOf, template }: Props) {
+export default function TaskRow({ item, task, assigned = false, open, phone, busy, onToggle, onSaved, onChange, groups, ishangas, contacts, districtOf, rules, template }: Props) {
   const { program: p, group: g } = item;
   const [into, setInto] = useState("");
   const [edit, setEdit] = useState(false);
-  const w = useWelcome(p, g, template);
-  const end = p.end_date ?? p.start_date, [d1, d2] = dateLines(end, end), place = p.place?.trim() || p.centre;
+  const w = useWelcome(p, g, template, daysOf(rules, p)), word = ruleFor(rules, p.program_name, p.offerings)?.word;
+  const end = p.end_date ?? p.start_date, [d1, d2] = dateLines(end, end), place = placeLabel(p);
   const district = g?.district ?? districtOf[p.centre] ?? null;
   const targets = task === "merge" ? mergeTargets({ centre: p.centre, district }, groups) : [];
   const to = targets.some((t) => t.id === into) ? into : targets[0]?.id ?? "";
@@ -46,17 +46,17 @@ export default function TaskRow({ item, task, assigned = false, open, phone, bus
     : null;
 
   const sent = g?.welcome_sent_at ? <div className="sub">Welcome message sent on {longDate(todayIst(Date.parse(g.welcome_sent_at)))} <button type="button" className="wgb" disabled={busy} onClick={() => onChange(g, { welcome_sent_at: null }, `The message of “${g.name}” is marked not sent.`)}>Undo</button></div> : null;
-  const panel = <AssignPanel program={p} group={g} ishangas={ishangas} contacts={contacts} districtOf={districtOf} onSaved={onSaved} />;
+  const panel = <AssignPanel program={p} group={g} ishangas={ishangas} contacts={contacts} districtOf={districtOf} word={word} onSaved={onSaved} />;
   const status = item.waiting ? <span className="cmck"><Ic n="clock" />{item.line}</span> : item.line;
   const details = (
     <div className="cmpv">
       {phone && <div className="sub">{programTitle(p)} · {status}</div>}
       <div className="sub">
-        {[place === p.centre ? "" : p.centre, p.start_date && end && p.start_date !== end ? `${longDate(p.start_date)} to ${longDate(end)}` : longDate(end), `Main Ishanga: ${p.main_name?.trim() || "not decided"}`, p.supporter_names?.length ? `Supporting: ${p.supporter_names.join(", ")}` : ""].filter(Boolean).join(" · ")}
+        {[phone && place !== p.centre ? place : "", p.start_date && end && p.start_date !== end ? `${longDate(p.start_date)} to ${longDate(end)}` : longDate(end), `Main Ishanga: ${p.main_name?.trim() || "not decided"}`, p.supporter_names?.length ? `Supporting: ${p.supporter_names.join(", ")}` : ""].filter(Boolean).join(" · ")}
         {g && <div>{g.name} · {g.members} members · Point of contact: {[contactLabel(g, contacts) || "not set", showPhone(g.contact_phone)].filter(Boolean).join(", ")}</div>}
       </div>
       {task === "merge" && (targets.length === 0 ? <div className="sub">No running Meditators group in {district ?? p.centre}.</div> : phone && <div className="acts">{mergeSel}{mergeB()}</div>)}
-      {!g && task !== "assign" && <CreateGroup program={p} contacts={contacts} district={district} onSaved={onSaved} />}
+      {!g && task !== "assign" && <CreateGroup program={p} contacts={contacts} district={district} word={word} onSaved={onSaved} />}
       {task === "assign" && panel}
       {g && sent}
       {g && (task === "assign" || task === "welcome") && <Welcome w={w}>{(task === "assign" || phone) && <>{w.wa && sendB()}{fileB("o")}{!g.welcome_sent_at && sentB("o")}</>}</Welcome>}
@@ -73,7 +73,7 @@ export default function TaskRow({ item, task, assigned = false, open, phone, bus
         <div className="cmmid" role="button" tabIndex={0} aria-expanded={open} onClick={onToggle} onKeyDown={(e) => { if (e.key === "Enter") onToggle(); }}>
           <div className="wal"><b>{place}</b><span className="cmpr"><i aria-hidden="true" />{programTitle(p)}</span><span className="cmsl">{status}</span></div>
         </div>
-        {acts && <div className="cmact">{acts}</div>}
+        {acts ? <div className="cmact">{acts}</div> : phone && <div className="cmsl">{status}</div>}
       </div>
       {open && details}
     </div>

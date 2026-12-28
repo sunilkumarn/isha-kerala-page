@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { PROGRAM_OFFERINGS, canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isHathaOnly, isStaff } from "../lib/scheduling.ts";
 import { groupsOnly, landing, navTree, noRequests, outsideGroups, reachable } from "../lib/navTree.ts";
-import { buildVcf, changedCounts, contactColumns, contactName, contactOf, contactProblem, defaultGroupName, endingWithin, fillWelcome, filterGroups, firstTask, hasChoice, isWebLink, MANDALA_TASKS, mandalaDay, mandalaRows, mandalaStart, mandalaTasks, mergeTargets, programTitle, readChoices, setChoice, normalisePhone, parseContacts, parseCount, showPhone, supporterChoices, vcfName, waLink } from "../lib/waGroups.ts";
+import { buildVcf, changedCounts, contactColumns, contactName, contactOf, contactProblem, defaultGroupName, endingWithin, fillWelcome, filterGroups, firstTask, findRule, isWebLink, MANDALA_TASKS, mandalaDay, mandalaRows, mandalaStart, mandalaTasks, mergeTargets, programTitle, parseDays, placeLabel, readRules, ruleFor, setRule, normalisePhone, parseContacts, parseCount, showPhone, supporterChoices, vcfName, waLink } from "../lib/waGroups.ts";
 
 const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly };
 const me = (roles) => ({ email: "x@example.org", full_name: "X", roles, centre_ids: ["c1"] });
@@ -82,8 +82,8 @@ test("the contacts file: the prefix on every name, CRLF line breaks, special cha
 });
 
 test("the welcome message: every word filled once, unknown words left, and the WhatsApp link", () => {
-  const v = { contact: "Anu", program: "IE", centre: "Kollam", end: "5 Jan 2027", group: "{main}", main: "Swami X", supporters: "A, B" };
-  assert.equal(fillWelcome("Hi {contact},\r\n{program} {centre} {end} {group} {main} {supporters} {other} {contact}", v), "Hi Anu,\nIE Kollam 5 Jan 2027 {main} Swami X A, B {other} Anu");
+  const v = { contact: "Anu", program: "IE", centre: "Kollam", end: "5 Jan 2027", group: "{main}", days: "48", main: "Swami X", supporters: "A, B" };
+  assert.equal(fillWelcome("Hi {contact},\r\n{program} {centre} {end} {group} {days} {main} {supporters} {other} {contact}", v), "Hi Anu,\nIE Kollam 5 Jan 2027 {main} 48 Swami X A, B {other} Anu");
   assert.equal(waLink("98765 43210", "a b&c\nd"), "https://wa.me/919876543210?text=a%20b%26c%0Ad");
   assert.equal(waLink(null, "x"), null);
 });
@@ -107,7 +107,7 @@ test("the 40 days count from the program's Sunday, which is day 1", () => {
   assert.equal(mandalaDay("2026-12-27", "2027-02-04"), 40);
 });
 
-const rowsOf = (programs, groups = [], today = T) => { const r = mandalaRows(programs, groups, today); return { running: r.running.map((x) => [x.program.id, x.day, x.group?.id ?? null]), merge: r.merge.map((x) => [x.program.id, x.why, x.group?.id ?? null]) }; };
+const rowsOf = (programs, groups = [], today = T) => { const r = mandalaRows(programs, groups, readRules(["P"]), today); return { running: r.running.map((x) => [x.program.id, x.day, x.group?.id ?? null]), merge: r.merge.map((x) => [x.program.id, x.why, x.group?.id ?? null]) }; };
 
 test("running: a program that has ended, up to day 40, with or without a group", () => {
   const list = [prog("d40", "A", "2026-11-18", "2026-11-19"), prog("ie", "A2", "2026-11-18", "2026-11-24"), prog("yesterday", "B", "2026-12-21", "2026-12-27"), prog("today", "C", "2026-12-22", "2026-12-28"), prog("later", "D", "2026-12-23", "2026-12-29"), prog("none", "E", null, null)];
@@ -132,28 +132,28 @@ test("a merged or closed program is finished; an imported group is never listed 
   assert.deepEqual(rowsOf(p, [imported]).running, [["r1", 9, null]]);   // the same centre: still "Group not created"
 });
 
-const tasksOf = (programs, groups = [], days = 10) => { const r = mandalaTasks(programs, groups, T, days); return { ...Object.fromEntries(Object.entries(r.lists).map(([k, v]) => [k, v.map((x) => `${x.program.id}: ${x.line}`)])), assigned: r.assigned.map((x) => `${x.program.id}: ${x.line}`) }; };
+const tasksOf = (programs, groups = [], days = 10, rules = readRules(["P"])) => { const r = mandalaTasks(programs, groups, rules, T, days); return { ...Object.fromEntries(Object.entries(r.lists).map(([k, v]) => [k, v.map((x) => `${x.program.id}: ${x.line}`)])), assigned: r.assigned.map((x) => `${x.program.id}: ${x.line}`) }; };
 const none = { assign: [], create: [], welcome: [], merge: [], running: [], assigned: [] };
 
 test("the tasks: about to end, supporters and a group are to assign; then the message; saved ones stay under Assigned", () => {
   const p = { ...prog("s", "A", "2026-12-28", "2027-01-03") }, sup = { ...p, supporter_ids: ["t1"] }, g = grp({ request_id: "s" });
-  assert.deepEqual(tasksOf([p]), { ...none, assign: ["s: Ends in 6 days"] });
+  assert.deepEqual(tasksOf([p]), { ...none, assign: ["s: Ends in 6 days · Group runs for 40 days"] });
   assert.deepEqual(tasksOf([p], [], 5), none);
-  assert.deepEqual(tasksOf([sup]), { ...none, assign: ["s: Ends in 6 days"] });                                             // no group yet
-  assert.deepEqual(tasksOf([p], [g]), { ...none, assign: ["s: Ends in 6 days"], welcome: ["s: Not sent yet"] });            // no supporters yet
-  assert.deepEqual(tasksOf([sup], [g]), { ...none, welcome: ["s: Not sent yet"], assigned: ["s: Message not sent yet"] });
-  assert.deepEqual(tasksOf([sup], [{ ...g, welcome_sent_at: "2026-12-28T05:00:00Z" }]), { ...none, assigned: ["s: Message sent"] });
+  assert.deepEqual(tasksOf([sup]), { ...none, assign: ["s: Ends in 6 days · Group runs for 40 days"] });                                             // no group yet
+  assert.deepEqual(tasksOf([p], [g]), { ...none, assign: ["s: Ends in 6 days · Group runs for 40 days"], welcome: ["s: Not sent yet · Group runs for 40 days"] });            // no supporters yet
+  assert.deepEqual(tasksOf([sup], [g]), { ...none, welcome: ["s: Not sent yet · Group runs for 40 days"], assigned: ["s: Message not sent yet · Group runs for 40 days"] });
+  assert.deepEqual(tasksOf([sup], [{ ...g, welcome_sent_at: "2026-12-28T05:00:00Z" }]), { ...none, assigned: ["s: Message sent · Group runs for 40 days"] });
   assert.deepEqual(tasksOf([sup], [{ ...g, state: "closed" }]), none);
-  assert.deepEqual(tasksOf([prog("t", "A", "2026-12-27", "2026-12-28"), prog("m", "B", "2026-12-28", "2026-12-29")]).assign, ["t: Ends today", "m: Ends tomorrow"]);
+  assert.deepEqual(tasksOf([prog("t", "A", "2026-12-27", "2026-12-28"), prog("m", "B", "2026-12-28", "2026-12-29")]).assign, ["t: Ends today · Group runs for 40 days", "m: Ends tomorrow · Group runs for 40 days"]);
 });
 
 test("the tasks: ended without a group is to create; with one it runs, then merges, and is never in both", () => {
   const p = prog("r1", "Kollam", "2026-12-16", "2026-12-22"), next = prog("n", "Kollam", "2026-12-28", "2027-01-20"), sent = { welcome_sent_at: "2026-12-23T05:00:00Z" };
   assert.deepEqual(tasksOf([p]), { ...none, create: ["r1: Day 9 of 40"], running: ["r1: Day 9 of 40 · Group not created"] });
-  assert.deepEqual(tasksOf([p], [grp({})]), { ...none, welcome: ["r1: Not sent yet"], running: ["r1: Day 9 of 40"] });
+  assert.deepEqual(tasksOf([p], [grp({})]), { ...none, welcome: ["r1: Not sent yet · Day 9 of 40"], running: ["r1: Day 9 of 40"] });
   assert.deepEqual(tasksOf([p], [grp(sent)]), { ...none, running: ["r1: Day 9 of 40"] });
-  assert.deepEqual(tasksOf([p, next], [grp({})]), { ...none, merge: ["r1: Next P started on 28 Dec 2026"] });
-  assert.deepEqual(tasksOf([p, next]), { ...none, create: ["r1: Next P started on 28 Dec 2026"] });   // nothing to merge without a group
+  assert.deepEqual(tasksOf([p, next], [grp({})]), { ...none, merge: ["r1: Next P started on 28 Dec 2026 · Day 9 of 40"] });
+  assert.deepEqual(tasksOf([p, next]), { ...none, create: ["r1: Next P started on 28 Dec 2026 · Day 9 of 40"] });   // nothing to merge without a group
   assert.deepEqual(tasksOf([prog("old", "A", "2026-10-10", "2026-10-15")]), none);
 });
 
@@ -174,21 +174,58 @@ test("Mandala Home reuses the dashboards' card, tiles, rows, filter bar and page
   assert.ok(gr.includes("rq cmp cmrow") && gr.includes('"cardh cmflt"') && !gr.includes("<table"));
 });
 
-test("the setting: a whole program by its name, or one offering, as the database reads it", () => {
-  const T1 = "Temple offerings", O = PROGRAM_OFFERINGS[T1];
-  assert.deepEqual(O, ["Rudraksha Diksha", "Live streaming"]);
-  let l = setChoice(readChoices(["P"]), true, T1, O[0]);
-  assert.deepEqual(l, ["P", { program: T1, offering: O[0] }]);
-  assert.ok(hasChoice(l, T1, O[0]) && !hasChoice(l, T1, O[1]) && !hasChoice(l, T1));
-  l = setChoice(l, true, T1);   // the whole program: its offerings are not kept beside it
-  assert.deepEqual(l, ["P", T1]);
-  assert.deepEqual(setChoice(l, false, T1), ["P"]);
-  assert.deepEqual(setChoice([{ program: T1, offering: O[0] }, { program: T1, offering: O[1] }], false, T1, O[0]), [{ program: T1, offering: O[1] }]);
-  assert.deepEqual(readChoices([{ program: T1, offering: O[0] }, { program: "Q", offerings: [] }, 5, null, {}]), [{ program: T1, offering: O[0] }, "Q"]);
-  assert.deepEqual(readChoices(null), []);
-  assert.equal(programTitle({ ...prog("a", "A", null, null), offerings: [O[0]] }), "P: Rudraksha Diksha");
+const T1 = "Temple offerings", RD = "Rudraksha Diksha", LS = "Live streaming";
+const rule = (program, days = 40, offering, word = "mandala") => ({ program, ...(offering ? { offering } : {}), days, word });
+
+test("the rules: a plain name means 40 days and mandala; an object says its own", () => {
+  assert.deepEqual(PROGRAM_OFFERINGS[T1], [RD, LS]);
+  assert.deepEqual(readRules(["P", { program: T1, offering: RD, days: 48, word: " diksha " }, { program: "Q", offerings: [] }, { program: "R", days: "21", word: "" }, 5, null, {}]),
+    [rule("P"), rule(T1, 48, RD, "diksha"), rule("Q"), rule("R", 21)]);
+  assert.deepEqual(readRules(null), []);
+  for (const bad of [0, 121, 1.5, -3, "x", null]) assert.equal(readRules([{ program: "P", days: bad }])[0].days, 40, String(bad));
+  assert.deepEqual(["1", "120", "0", "121", "", "4.5"].map(parseDays), [1, 120, null, null, null, null]);
+});
+
+test("ruleFor: an offering rule only for a request with that offering, the program's own rule for the rest", () => {
+  const rd = rule(T1, 48, RD), ls = rule(T1, 21, LS), whole = rule(T1, 30);
+  assert.equal(ruleFor([rd], T1, [LS]), null);
+  assert.equal(ruleFor([rd], T1, []), null);
+  assert.equal(ruleFor([rd], "P", [RD]), null);
+  assert.equal(ruleFor([rd, ls], T1, [LS]), ls);
+  assert.equal(ruleFor([rd, ls], T1, [LS, RD]), rd);         // both: the first rule
+  assert.equal(ruleFor([whole, rd], T1, [RD]), rd);
+  assert.equal(ruleFor([whole, rd], T1, [LS]), whole);
+  assert.equal(ruleFor([rd, ls], T1, undefined), rd);        // before sql/196 the offerings are not known
+});
+
+test("two rules with different days give different results for the same dates", () => {
+  const rules = [rule("P", 40), rule("Q", 48)], sent = { welcome_sent_at: "2026-11-20T05:00:00Z" };
+  const at = (start, end) => [prog("p", "A", start, end), { ...prog("q", "B", start, end), program_name: "Q" }], gs = [grp({ id: "gp", request_id: "p", ...sent }), grp({ id: "gq", request_id: "q", ...sent })];
+  const old = at("2026-11-12", "2026-11-18");   // Sunday 15 Nov is day 1: day 44 today
+  assert.deepEqual(tasksOf(old, gs, 10, rules), { ...none, merge: ["p: Day 40 is over"], running: ["q: Day 44 of 48"] });
+  assert.deepEqual(tasksOf(old, [], 10, rules), { ...none, create: ["q: Day 44 of 48"], running: ["q: Day 44 of 48 · Group not created"] });
+  assert.deepEqual(tasksOf(at("2026-12-16", "2026-12-22"), gs, 10, rules).running, ["p: Day 9 of 40", "q: Day 9 of 48"]);
+  assert.deepEqual(tasksOf(at("2026-12-28", "2027-01-03"), [], 10, rules).assign, ["p: Ends in 6 days · Group runs for 40 days", "q: Ends in 6 days · Group runs for 48 days"]);
+  const temple = { ...prog("t", "A", "2026-12-20", "2026-12-20"), program_name: T1 }, one = [rule(T1, 5, RD), rule(T1, 60)];
+  assert.deepEqual([[RD], [LS]].map((offerings) => tasksOf([{ ...temple, offerings }], [], 10, one).running), [[], ["t: Day 9 of 60 · Group not created"]]);
+  assert.equal((src("lib/waGroups.ts").match(/\b40\b/g) ?? []).length, 1);   // the default, and nowhere else
+  assert.doesNotMatch(src("lib/waGroups.ts"), /MANDALA_DAYS/);
+});
+
+test("ticking: the whole program replaces its offerings, and one offering the whole", () => {
+  const P = rule("P"), rd = rule(T1, 48, RD), ls = rule(T1, 21, LS), whole = rule(T1);
+  assert.deepEqual(setRule([P, rd], true, ls), [P, rd, ls]);
+  assert.deepEqual(setRule([P, rd, ls], true, whole), [P, whole]);
+  assert.deepEqual(setRule([P, whole], false, whole), [P]);
+  assert.deepEqual(setRule([rd, ls], false, rd), [ls]);
+  assert.ok(findRule([rd], T1, RD) && !findRule([rd], T1) && !findRule([rd], T1, LS));
+  assert.equal(programTitle({ ...prog("a", "A", null, null), offerings: [RD] }), "P: Rudraksha Diksha");
   assert.equal(programTitle(prog("a", "A", null, null)), "P");
+  assert.deepEqual(["Shiva Temple", " ", null, "A"].map((place) => placeLabel({ ...prog("a", "A", null, null), place })), ["A · Shiva Temple", "A", "A", "A"]);
   assert.match(src("app/scheduling/RequestForm.tsx"), /PROGRAM_OFFERINGS\["Temple offerings"\]/);   // one list for the form and the setting
+  const page = src("app/scheduling/settings/mandala/page.tsx");
+  for (const l of ["Programs that start a WhatsApp group when they end", "Group runs for (days)", "Group name word"]) assert.ok(page.includes(l), l);
+  assert.equal(defaultGroupName("Kollam", "2027-01-05", "diksha"), "Kollam diksha Jan 27");
 });
 
 test("sql/196: the same confirmed list, with offerings and place", () => {
