@@ -167,6 +167,7 @@ test("sql/194: confirmed requests only, and nothing for anon", () => {
   assert.match(sql, /revoke all on function public\.mandala_confirmed_programs\(\) from public, anon/);
   assert.doesNotMatch(sql, /grant[^;]*\banon\b/i);
   assert.match(src("app/scheduling/mandala/page.tsx"), /rpc\("mandala_confirmed_programs"\)/);
+  assert.doesNotMatch(src("app/scheduling/mandala/page.tsx"), /"mandala_programs"\)/);   // never the list with unconfirmed ones
 });
 
 test("names, supporters, counts, filters and links", () => {
