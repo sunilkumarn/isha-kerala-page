@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { PROGRAM_OFFERINGS, canTemplates, isAdmin, isCentreOnly, isCreative, isCreativeCoordinator, isHathaOnly, isStaff } from "../lib/scheduling.ts";
 import { groupsOnly, landing, navTree, noRequests, outsideGroups, reachable } from "../lib/navTree.ts";
-import { withSavedCoordinators, recipientsOf, recipientFor, buildVcf, canCountGroup, changedCounts, contactName, contactOf, coordinatorsOf, defaultGroupName, endingWithin, fillWelcome, filterGroups, filterIshangas, ishangaLabel, firstTask, isRepeated, isWebLink, MANDALA_TASKS, mandalaDay, mandalaRows, mandalaStart, mandalaTasks, mergeTargets, programTitle, parseDays, placeLabel, readRules, ruleFor, ruleProblem, newRule, normalisePhone, parseContacts, parseCount, supporterChoices, supporterLabels, toDrafts, toSaved, vcfName, waLink } from "../lib/waGroups.ts";
+import { endsLine, withSavedCoordinators, recipientsOf, recipientFor, buildVcf, canCountGroup, changedCounts, contactName, contactOf, coordinatorsOf, defaultGroupName, endingWithin, fillWelcome, filterGroups, filterIshangas, ishangaLabel, firstTask, isRepeated, isWebLink, MANDALA_TASKS, mandalaDay, mandalaRows, mandalaStart, mandalaTasks, mergeTargets, programTitle, parseDays, placeLabel, readRules, ruleFor, ruleProblem, newRule, normalisePhone, parseContacts, parseCount, supporterChoices, supporterLabels, toDrafts, toSaved, vcfName, waLink } from "../lib/waGroups.ts";
 
 const H = { isStaff, isAdmin, isCreative, isCreativeCoordinator, canTemplates, isCentreOnly, isHathaOnly };
 const me = (roles) => ({ email: "x@example.org", full_name: "X", roles, centre_ids: ["c1"] });
@@ -159,14 +159,14 @@ const none = { assign: [], create: [], welcome: [], merge: [], running: [], assi
 
 test("the tasks: about to end, supporters and a group are to assign; then the message; saved ones stay under Assigned", () => {
   const p = { ...prog("s", "A", "2026-12-28", "2027-01-03") }, sup = { ...p, supporter_ids: ["t1"] }, g = grp({ request_id: "s" });
-  assert.deepEqual(tasksOf([p]), { ...none, assign: ["s: Ends in 6 days · Group runs for 40 days"] });
+  assert.deepEqual(tasksOf([p]), { ...none, assign: ["s: Ends in 6 days · Group runs 40 days"] });
   assert.deepEqual(tasksOf([p], [], 5), none);
-  assert.deepEqual(tasksOf([sup]), { ...none, assign: ["s: Ends in 6 days · Group runs for 40 days"] });                                             // no group yet
-  assert.deepEqual(tasksOf([p], [g]), { ...none, assign: ["s: Ends in 6 days · Group runs for 40 days"], welcome: ["s: Not sent yet · Group runs for 40 days"] });            // no supporters yet
-  assert.deepEqual(tasksOf([sup], [g]), { ...none, welcome: ["s: Not sent yet · Group runs for 40 days"], assigned: ["s: Message not sent yet · Group runs for 40 days"] });
-  assert.deepEqual(tasksOf([sup], [{ ...g, welcome_sent_at: "2026-12-28T05:00:00Z" }]), { ...none, assigned: ["s: Message sent · Group runs for 40 days"] });
+  assert.deepEqual(tasksOf([sup]), { ...none, assign: ["s: Ends in 6 days · Group runs 40 days"] });                                             // no group yet
+  assert.deepEqual(tasksOf([p], [g]), { ...none, assign: ["s: Ends in 6 days · Group runs 40 days"], welcome: ["s: Not sent yet · Group runs 40 days"] });            // no supporters yet
+  assert.deepEqual(tasksOf([sup], [g]), { ...none, welcome: ["s: Not sent yet · Group runs 40 days"], assigned: ["s: Message not sent yet · Group runs 40 days"] });
+  assert.deepEqual(tasksOf([sup], [{ ...g, welcome_sent_at: "2026-12-28T05:00:00Z" }]), { ...none, assigned: ["s: Message sent · Group runs 40 days"] });
   assert.deepEqual(tasksOf([sup], [{ ...g, state: "closed" }]), none);
-  assert.deepEqual(tasksOf([prog("t", "A", "2026-12-27", "2026-12-28"), prog("m", "B", "2026-12-28", "2026-12-29")]).assign, ["t: Ends today · Group runs for 40 days", "m: Ends tomorrow · Group runs for 40 days"]);
+  assert.deepEqual(tasksOf([prog("t", "A", "2026-12-27", "2026-12-28"), prog("m", "B", "2026-12-28", "2026-12-29")]).assign, ["t: Ends today · Group runs 40 days", "m: Ends tomorrow · Group runs 40 days"]);
 });
 
 test("the tasks: ended without a group is to create; with one it runs, then merges, and is never in both", () => {
@@ -180,20 +180,37 @@ test("the tasks: ended without a group is to create; with one it runs, then merg
 });
 
 test("the first number above zero opens; five numbers in the order of the work", () => {
-  assert.deepEqual(MANDALA_TASKS.map((x) => x[1]), ["Assign supporters", "Create group", "Send welcome message", "To merge", "Running"]);
+  assert.deepEqual(MANDALA_TASKS.map((x) => x[1]), ["Assign supporters", "Create group", "Send message", "To merge", "Running"]);
   assert.equal(firstTask({ assign: [], create: [], welcome: [1], merge: [1], running: [1] }), "welcome");
   assert.equal(firstTask({ assign: [], create: [], welcome: [], merge: [], running: [] }), "assign");
 });
 
-test("Mandala Home reuses the dashboards' card, tiles, rows, filter bar and pager; its settings are their own page", () => {
-  const page = src("app/scheduling/mandala/page.tsx"), row = src("app/scheduling/mandala/TaskRow.tsx"), set = src("app/scheduling/settings/mandala/page.tsx"), gr = src("app/scheduling/groups/page.tsx");
-  for (const c of ['"card ovc cmk"', "Select a number to see that list", '"ovst five"', '"card rql"', '"cardh cmflt"', '"rqlist"', "<Pager", "Nothing to do here.", 'href="/scheduling/settings/mandala"', 'useUrlState({ t: ""']) assert.ok(page.includes(c), c);
-  for (const c of ["rq cmp cmrow", "Assign and message", "Create group", "Send on WhatsApp", "Download contacts (.vcf)", "Mark sent", "Mark merged"]) assert.ok(row.includes(c), c);
-  for (const f of [row, gr]) assert.doesNotMatch(f, /" sel"/);   // on a phone .sel is the full-screen request, which has its own back arrow
-  for (const f of [page, row]) assert.doesNotMatch(f, /className="?\{?`?stc|<table/);   // no coloured pills
+test("Mandala Home: tiles, the list, and the chosen program beside it (its own screen on phones)", () => {
+  const f = (n) => src(`app/scheduling/mandala/${n}.tsx`), page = f("page"), detail = f("Detail"), sup = f("Supporters"), msg = f("Message"), add = f("AddIshanga");
+  for (const c of ['"ovst five"', "aria-pressed={task === k}", 'lists[k].length ? "" : " zero"', "<Pager", "Nothing to do here.", 'href="/scheduling/settings/mandala"', 'useUrlState({ t: ""', "useDetailScreen(", "endsLine(", "<Detail key={item.program.id}"]) assert.ok(page.includes(c), c);
+  assert.ok(detail.includes("<DetailBack") && detail.includes("Mark merged"));
+  const order = (t, ...w) => w.map((x) => { assert.ok(t.includes(x), x); return t.indexOf(x); }).reduce((p, n) => { assert.ok(n > p, `${w}`); return n; }, -1);
+  order(detail, "<DetailBack", "Main Ishanga", "<Supporters", "<Message", "Save the supporters first");
+  order(sup, "Supporting Ishangas</h3>", "wmch", ">Add Ishanga<", "Group name</label>", ">Save<");
+  order(msg, "Welcome message</h3>", "To: <b>", "Other contacts", "wmpv", "Edit wording", "Contacts file</h3>", "<textarea", "Prefix for the names", "to fix", "Send on WhatsApp</button>", "Download contacts (.vcf)</button>", "Mark sent</button>");
+  assert.match(detail, /const ready = !!g && \(p\.supporter_ids \?\? \[\]\)\.length > 0;/);      // the message waits for both
+  for (const [t, one] of [[msg, "Send on WhatsApp</button>"], [msg, "Mark sent</button>"], [sup, ">Save<"]]) assert.equal(t.split(one).length, 2, one);   // no button twice
+  for (const t of [page, detail, sup, msg, add]) assert.doesNotMatch(t, />Close<|"Close"|className="?\{?`?stc|<table/);
+  assert.match(add, /role="dialog"[\s\S]*Search a name or centre[\s\S]*ishangaLabel\(t\)[\s\S]*>Done</);
+  const css = src("app/scheduling/scheduling.css");
+  assert.match(css, /\.wmg\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,2fr\)/);
+  assert.match(css, /\.wmg>\.wmd\{position:fixed;inset:0/);
+  assert.match(css, /\.wmact\{position:fixed;left:0;right:0;bottom:0/);
+  const set = src("app/scheduling/settings/mandala/page.tsx"), gr = src("app/scheduling/groups/page.tsx");
   assert.match(set, /<SetPage title="Mandala"/);
   assert.equal((set.match(/>Save</g) ?? []).length, 1);
   assert.ok(gr.includes("rq cmp cmrow") && gr.includes('"cardh cmflt"') && !gr.includes("<table"));
+  assert.doesNotMatch(gr, /" sel"/);   // on a phone .sel is the full-screen request, which has its own back arrow
+});
+
+test("a line of the list: the last day and how far it is", () => {
+  assert.deepEqual(["2027-01-05", "2026-12-29", T, "2026-12-27", "2026-12-08"].map((e) => endsLine(prog("a", "A", "2026-12-01", e), T)), ["5 Jan · in 8 days", "29 Dec · tomorrow", "28 Dec · today", "27 Dec · yesterday", "8 Dec · 20 days ago"]);
+  assert.equal(endsLine(prog("a", "A", null, null), T), "");
 });
 
 const T1 = "Temple offerings", RD = "Rudraksha Diksha", LS = "Live streaming";
@@ -228,7 +245,7 @@ test("two rules with different days give different results for the same dates", 
   assert.deepEqual(tasksOf(old, gs, 10, rules), { ...none, merge: ["p: Day 40 is over"], running: ["q: Day 44 of 48"] });
   assert.deepEqual(tasksOf(old, [], 10, rules), { ...none, create: ["q: Day 44 of 48"], running: ["q: Day 44 of 48 · Group not created"] });
   assert.deepEqual(tasksOf(at("2026-12-16", "2026-12-22"), gs, 10, rules).running, ["p: Day 9 of 40", "q: Day 9 of 48"]);
-  assert.deepEqual(tasksOf(at("2026-12-28", "2027-01-03"), [], 10, rules).assign, ["p: Ends in 6 days · Group runs for 40 days", "q: Ends in 6 days · Group runs for 48 days"]);
+  assert.deepEqual(tasksOf(at("2026-12-28", "2027-01-03"), [], 10, rules).assign, ["p: Ends in 6 days · Group runs 40 days", "q: Ends in 6 days · Group runs 48 days"]);
   const temple = { ...prog("t", "A", "2026-12-20", "2026-12-20"), program_name: T1 }, one = [rule(T1, 5, RD), rule(T1, 60)];
   assert.deepEqual([[RD], [LS]].map((offerings) => tasksOf([{ ...temple, offerings }], [], 10, one).running), [[], ["t: Day 9 of 60 · Group not created"]]);
   assert.equal((src("lib/waGroups.ts").match(/\b40\b/g) ?? []).length, 1);   // the default, and nowhere else
@@ -298,14 +315,14 @@ test("the point of contact is one of the centre's coordinators, by name, and no 
   assert.equal(contactOf(all, "c1", "B@x").full_name, "Binu");
   assert.equal(contactOf(all, "c2", "a@x").full_name, "Binu");     // no longer that centre's coordinator
   assert.equal(contactOf(all, "c3", "a@x"), null);
-  const w = src("app/scheduling/mandala/Welcome.tsx");
-  assert.match(w, /waLink\(to\?\.phone, message\)/);
+  const w = src("app/scheduling/mandala/Message.tsx");
+  assert.match(w, /waLink\(r\?\.phone, textFor\(r\)\)/);
   assert.match(src("lib/waGroups.ts"), /contact: contact\?\.name/);
   const f = src("app/scheduling/PointOfContact.tsx");
   assert.match(f, />Point of contact</);
   assert.doesNotMatch(f, /<input|>\{(c|now)\.email\}</);          // chosen by name, no email shown or typed
   for (const p of ["groups/GroupForm.tsx"]) assert.match(src(`app/scheduling/${p}`), /<PointOfContact/, p);
-  for (const p of ["groups/GroupForm.tsx", "groups/page.tsx", "mandala/AssignPanel.tsx", "mandala/CreateGroup.tsx", "mandala/TaskRow.tsx", "PointOfContact.tsx", "people/page.tsx"]) assert.doesNotMatch(src(`app/scheduling/${p}`), /Can update the count|Contact name"|Contact phone<|group_contact\b/, p);
+  for (const p of ["groups/GroupForm.tsx", "groups/page.tsx", "mandala/Detail.tsx", "mandala/Supporters.tsx", "mandala/Message.tsx", "PointOfContact.tsx", "people/page.tsx"]) assert.doesNotMatch(src(`app/scheduling/${p}`), /Can update the count|Contact name"|Contact phone<|group_contact\b/, p);
 });
 
 test("a centre with no coordinator in Team uses the name and phone of Settings > Centres", () => {
@@ -345,9 +362,7 @@ test("supporting Ishangas: name and centre, searched by either, IE, Satsang or S
   assert.deepEqual(choices.map((x) => x.id), ["1", "2"]);
   assert.deepEqual(["", " KOLL ", "bin", "zz"].map((q) => filterIshangas(choices, q).map((x) => x.id)), [["1", "2"], ["1"], ["2"], []]);
   assert.deepEqual(supporterLabels({ ...prog("p", "A", null, null), supporter_ids: ["3", "9"], supporter_names: ["Devi", "Old Name"] }, all), ["Devi · Thrissur", "Old Name"]);
-  const f = src("app/scheduling/mandala/AssignPanel.tsx");
-  assert.ok(f.indexOf('className="wsc"') < f.indexOf("Search a name or centre") && f.indexOf("Search a name or centre") < f.indexOf('className="wsl"'));   // chosen, search, list
-  assert.match(src("app/scheduling/mandala/TaskRow.tsx"), /supporterLabels\(p, ishangas\)/);
+  assert.match(src("app/scheduling/mandala/Supporters.tsx"), /supporterLabels\([\s\S]*choices=\{supporterChoices\(ishangas, p\.main_id\)\}/);
 });
 
 test("counts go by role: admin, Mandala Scheduling and communication for every group, a centre coordinator for their own centres", () => {
@@ -382,7 +397,7 @@ test("names, supporters, counts, filters and links", () => {
 });
 
 test("the pages: no program named, never the word sender, counts saved with one button", () => {
-  const files = ["groups/page.tsx", "groups/GroupForm.tsx", "mandala/page.tsx", "mandala/AssignPanel.tsx", "mandala/CreateGroup.tsx", "mandala/Welcome.tsx", "mandala/TaskRow.tsx", "settings/mandala/page.tsx"].map((f) => `app/scheduling/${f}`);
+  const files = ["groups/page.tsx", "groups/GroupForm.tsx", "mandala/page.tsx", "mandala/Detail.tsx", "mandala/Supporters.tsx", "mandala/Message.tsx", "mandala/AddIshanga.tsx", "settings/mandala/page.tsx"].map((f) => `app/scheduling/${f}`);
   for (const f of [...files, "lib/waGroups.ts"]) { assert.doesNotMatch(src(f), /Inner Engineering/, f); assert.doesNotMatch(src(f), /\bsender/i, f); }
   assert.equal((src(files[0]).match(/rpc\("set_group_count"/g) ?? []).length, 1);
   assert.match(src(files[0]), /onClick=\{saveCounts\}>Save counts/);

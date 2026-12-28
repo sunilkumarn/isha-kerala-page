@@ -210,6 +210,15 @@ export function endingWithin<P extends { start_date: string | null; end_date: st
 export const mandalaDay = (startedOn: string, today: string) => gap(startedOn, today) + 1;
 /** How long a program's group runs. */
 export const daysOf = (rules: MandalaRule[], p: MandalaProgram) => ruleFor(rules, p.program_name, p.offerings)?.days ?? DEFAULT_DAYS;
+/** The same in words. */
+export const runsFor = (rules: MandalaRule[], p: MandalaProgram) => (ruleFor(rules, p.program_name, p.offerings)?.keep ? `${daysOf(rules, p)} days, then the group stays` : `Group runs ${daysOf(rules, p)} days`);
+/** The last day, for a line of the list: "5 Jan · in 8 days". */
+export function endsLine(p: MandalaProgram, today: string): string {
+  const e = endOf(p);
+  if (!e) return "";
+  const n = gap(today, e), [, m, d] = parts(e);
+  return `${d} ${MON[m - 1]} · ${n === 0 ? "today" : n === 1 ? "tomorrow" : n > 1 ? `in ${n} days` : n === -1 ? "yesterday" : `${-n} days ago`}`;
+}
 export type MandalaRow = { program: MandalaProgram; group: WaGroup | null; day: number; days: number; why: string | null };
 /** The programs whose mandala is going on, and the ones due to join the centre's main group. Only the requests decide: a program's group is
  *  the one with its request_id, so the imported groups (which have none) never show, and a program without a group still does.
@@ -235,7 +244,7 @@ export function mandalaRows(programs: MandalaProgram[], groups: WaGroup[], rules
 }
 export type MandalaTask = "assign" | "create" | "welcome" | "merge" | "running";
 /** The numbers on Mandala Home, in the order the work is done. */
-export const MANDALA_TASKS: [MandalaTask, string][] = [["assign", "Assign supporters"], ["create", "Create group"], ["welcome", "Send welcome message"], ["merge", "To merge"], ["running", "Running"]];
+export const MANDALA_TASKS: [MandalaTask, string][] = [["assign", "Assign supporters"], ["create", "Create group"], ["welcome", "Send message"], ["merge", "To merge"], ["running", "Running"]];
 /** line: the row's quiet status. waiting: it waits on someone, so it has the clock. */
 export type TaskItem = { program: MandalaProgram; group: WaGroup | null; line: string; waiting: boolean };
 /** Every program sorted into the tasks it still needs. assigned: about to end, with its group and supporters saved (listed under the ones to assign).
@@ -247,7 +256,7 @@ export function mandalaTasks(programs: MandalaProgram[], groups: WaGroup[], rule
   const soon = endingWithin(programs, today, window).map((p) => ({ p, g: groups.find((x) => x.request_id === p.id) ?? null })).filter(({ g }) => !g || g.state === "active");
   const ends = (p: MandalaProgram) => { const n = gap(today, endOf(p)!); return n === 0 ? "Ends today" : n === 1 ? "Ends tomorrow" : `Ends in ${n} days`; };
   const todo = ({ p, g }: (typeof soon)[number]) => !g || !(p.supporter_ids ?? []).length;
-  const dayOf = (r: MandalaRow) => `Day ${r.day} of ${r.days}`, runs = (p: MandalaProgram) => (ruleFor(rules, p.program_name, p.offerings)?.keep ? `${daysOf(rules, p)} days, then the group stays` : `Group runs for ${daysOf(rules, p)} days`);
+  const dayOf = (r: MandalaRow) => `Day ${r.day} of ${r.days}`, runs = (p: MandalaProgram) => runsFor(rules, p);
   const due = (r: MandalaRow) => (r.day > r.days ? r.why! : `${r.why} · ${dayOf(r)}`);
   const lists = {
     assign: soon.filter(todo).map(({ p, g }) => item(p, g, `${ends(p)} · ${runs(p)}`)),
