@@ -331,9 +331,9 @@ test("the welcome message goes to the Meditators coordinator first; Potential me
   assert.deepEqual(two("Anu", "12"), [["Anu", "12"]]);
 });
 
-test("supporting Ishangas: name and centre, searched by either, SPS or Satsang only, never the main one", () => {
+test("supporting Ishangas: name and centre, searched by either, IE, Satsang or SPS only, never the main one", () => {
   const t = (id, name, centre, capabilities = ["SPS"]) => ({ id, name, centre, capabilities });
-  const all = [t("1", "Anu", "Kollam"), t("2", "Binu", null, ["satsang"]), t("3", "Devi", "Thrissur"), t("4", "Eby", "Kollam", ["IE"])];
+  const all = [t("1", "Anu", "Kollam"), t("2", "Binu", null, ["satsang"]), t("3", "Devi", "Thrissur"), t("4", "Eby", "Kollam", ["Hatha teacher"])];
   assert.deepEqual(all.slice(0, 2).map(ishangaLabel), ["Anu · Kollam", "Binu"]);
   assert.equal(ishangaLabel({ name: "Anu" }), "Anu");          // before the database gives the centre
   assert.equal(ishangaLabel({ name: "Anu", centre: " " }), "Anu");
@@ -367,7 +367,7 @@ test("sql/194: confirmed requests only, and nothing for anon", () => {
 test("names, supporters, counts, filters and links", () => {
   assert.equal(defaultGroupName("Kollam", "2027-01-05"), "Kollam mandala Jan 27");
   const t = [{ id: "1", name: "A", capabilities: ["SPS"] }, { id: "2", name: "B", capabilities: ["satsang", "IE"] }, { id: "3", name: "C", capabilities: ["IE"] }, { id: "4", name: "D", capabilities: null }];
-  assert.deepEqual(supporterChoices(t, "1").map((x) => x.id), ["2"]);
+  assert.deepEqual(supporterChoices(t, "1").map((x) => x.id), ["2", "3"]);
   assert.deepEqual(["12", " 0 ", "", "-1", "1.5", "x"].map(parseCount), [12, 0, null, null, null, null]);
   assert.deepEqual(changedCounts({ a: "5", b: "7", c: "" }, [{ id: "a", members: 5 }, { id: "b", members: 5 }, { id: "c", members: 1 }, { id: "d", members: 1 }]).map((x) => [x.group.id, x.n]), [["b", 7], ["c", null]]);
   const all = [grp({ id: "1" }), grp({ id: "2", state: "closed" }), grp({ id: "3", centre: "Kochi" })], f = { q: "", t: "", k: "", c: "", l: "", s: "active" };

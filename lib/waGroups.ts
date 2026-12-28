@@ -15,7 +15,7 @@ export const DEFAULT_WORD = "mandala";
 export const MAX_DAYS = 120;
 export const DEFAULT_WINDOW = 10;
 /** Supporting Ishangas are the ones with one of these capabilities. */
-export const SUPPORTER_CAPS = ["SPS", "Satsang"];
+export const SUPPORTER_CAPS = ["IE", "Satsang", "SPS"];
 
 export type WaGroup = {
   id: string; name: string; group_type: string; kind: string | null; district: string | null; centre: string | null; language: string | null;
@@ -260,7 +260,7 @@ export function mergeTargets(g: { centre: string | null; district: string | null
   const own = all.filter((x) => x.centre === g.centre);
   return own.length ? own : all.filter((x) => !!g.district && x.district === g.district);
 }
-/** Who can support: Ishangas with SPS or Satsang, never the program's main Ishanga. */
+/** Who can support: Ishangas with IE, Satsang or SPS, never the program's main Ishanga. */
 export const supporterChoices = (all: Ishanga[], mainId: string | null) =>
   all.filter((t) => t.id !== mainId && (t.capabilities ?? []).some((c) => SUPPORTER_CAPS.some((x) => x.toLowerCase() === c.toLowerCase())));
 

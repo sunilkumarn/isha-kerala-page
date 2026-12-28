@@ -42,7 +42,7 @@ export default function AssignPanel({ program: p, group, ishangas, cityId, distr
             {list.map((t) => <label key={t.id}><input type="checkbox" checked={sup.includes(t.id)} onChange={(e) => setSup(e.target.checked ? [...sup, t.id] : sup.filter((y) => y !== t.id))} /><span>{ishangaLabel(t)}</span></label>)}
             {list.length === 0 && <div className="sub">No Ishanga matches.</div>}
           </div>
-          <div className="sub">Ishangas with SPS or Satsang. The main Ishanga is left out.</div>
+          <div className="sub">Ishangas with IE, Satsang or SPS. The main Ishanga is left out.</div>
         </div>
         <div className="wmcol">
           <div><label htmlFor={id("n")}>Group name</label><input id={id("n")} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></div>
