@@ -40,6 +40,7 @@ export default function MandalaSettingsPage() {
         <div className="wrd"><label htmlFor={`${id}_d`}>Runs for (days)</label><input id={`${id}_d`} type="number" inputMode="numeric" min={1} max={MAX_DAYS} value={r.days} onChange={(e) => set(i, { days: e.target.value })} /></div>
         <div className="wrw"><label htmlFor={`${id}_w`}>Group name word</label><input id={`${id}_w`} maxLength={30} placeholder={DEFAULT_WORD} value={r.word} onChange={(e) => set(i, { word: e.target.value })} /></div>
         <button type="button" className="o sm wrx" aria-label={`Remove ${r.program || "this rule"}`} onClick={() => { setMsg(null); setD({ ...d, rules: d.rules.filter((_, n) => n !== i) }); }}>Remove</button>
+        <div className="wrk"><label htmlFor={`${id}_k`}>After the last day</label><select id={`${id}_k`} value={r.keep ? "keep" : "merge"} onChange={(e) => set(i, { keep: e.target.value === "keep" })}><option value="merge">Merge into the main group</option><option value="keep">The group stays</option></select></div>
         {bad && <div className="wre" role="alert">{bad}</div>}
       </div>
     );

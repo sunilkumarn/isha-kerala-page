@@ -33,14 +33,14 @@ export type Coordinator = { email: string | null; full_name: string | null; phon
 export type Ishanga = { id: string; name: string; capabilities: string[] | null; centre?: string | null };
 
 /** What starts a group when it ends (wa_settings mandala_programs): a program, or one of its offerings; how many days its group runs; and
- *  the word in the group's name. A plain name in the setting is a whole program with the defaults. */
-export type MandalaRule = { program: string; offering?: string; days: number; word: string };
+ *  the word in the group's name. keep: the group stays for good, it is never merged into the centre's main group. A plain name in the setting is a whole program with the defaults. */
+export type MandalaRule = { program: string; offering?: string; days: number; word: string; keep?: true };
 /** A number of days as typed or saved: whole, 1 to MAX_DAYS; null when it is not. */
 export const parseDays = (v: unknown) => { const n = parseCount(String(v ?? "")); return n !== null && n >= 1 && n <= MAX_DAYS ? n : null; };
 export const readRules = (v: unknown): MandalaRule[] => (Array.isArray(v) ? v : []).flatMap((x): MandalaRule[] => {
   const r = typeof x === "string" ? { program: x } : x;
   if (typeof r?.program !== "string") return [];
-  return [{ program: r.program, ...(typeof r.offering === "string" ? { offering: r.offering } : {}), days: parseDays(r.days) ?? DEFAULT_DAYS, word: (typeof r.word === "string" && r.word.trim()) || DEFAULT_WORD }];
+  return [{ program: r.program, ...(typeof r.offering === "string" ? { offering: r.offering } : {}), days: parseDays(r.days) ?? DEFAULT_DAYS, word: (typeof r.word === "string" && r.word.trim()) || DEFAULT_WORD, ...(r.keep === true ? { keep: true as const } : {}) }];
 });
 /** The rule for a request: the first of its program's rules that matches. A rule with an offering matches only a request that has that
  *  offering; the program's own rule is for the rest. offerings null: the database did not say (before sql/196), but it only gives
@@ -50,9 +50,9 @@ export function ruleFor(rules: MandalaRule[], program: string, offerings: string
   return own.find((r) => r.offering !== undefined && (!offerings || offerings.includes(r.offering))) ?? own.find((r) => r.offering === undefined) ?? null;
 }
 /** A rule as it is typed on the settings page. offering "": any. */
-export type RuleDraft = { program: string; offering: string; days: string; word: string };
+export type RuleDraft = { program: string; offering: string; days: string; word: string; keep?: boolean };
 export const newRule = (): RuleDraft => ({ program: "", offering: "", days: String(DEFAULT_DAYS), word: DEFAULT_WORD });
-export const toDrafts = (v: unknown): RuleDraft[] => readRules(v).map((r) => ({ program: r.program, offering: r.offering ?? "", days: String(r.days), word: r.word }));
+export const toDrafts = (v: unknown): RuleDraft[] => readRules(v).map((r) => ({ program: r.program, offering: r.offering ?? "", days: String(r.days), word: r.word, ...(r.keep ? { keep: true } : {}) }));
 /** The program and offering of row i are already in a row above it. */
 export const isRepeated = (rows: RuleDraft[], i: number) => !!rows[i].program && rows.slice(0, i).some((r) => r.program === rows[i].program && r.offering === rows[i].offering);
 /** What is wrong with row i, or null. */
@@ -63,7 +63,7 @@ export function ruleProblem(rows: RuleDraft[], i: number): string | null {
 }
 /** The rows as they are saved; null when a row has a problem. */
 export const toSaved = (rows: RuleDraft[]): MandalaRule[] | null => (rows.some((_, i) => ruleProblem(rows, i)) ? null
-  : rows.map((r) => ({ program: r.program, ...(r.offering ? { offering: r.offering } : {}), days: parseDays(r.days)!, word: r.word.trim() || DEFAULT_WORD })));
+  : rows.map((r) => ({ program: r.program, ...(r.offering ? { offering: r.offering } : {}), days: parseDays(r.days)!, word: r.word.trim() || DEFAULT_WORD, ...(r.keep ? { keep: true as const } : {}) })));
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const parts = (d: string) => d.slice(0, 10).split("-").map(Number);
@@ -206,7 +206,7 @@ export type MandalaRow = { program: MandalaProgram; group: WaGroup | null; day: 
 /** The programs whose mandala is going on, and the ones due to join the centre's main group. Only the requests decide: a program's group is
  *  the one with its request_id, so the imported groups (which have none) never show, and a program without a group still does.
  *  Running: the program has ended and today is within the days of its own rule (ruleFor; counted by mandalaStart). To merge: the same program (same name and same rule, so the same offering) has started again at the centre, or its last day is over
- *  and its group is not merged yet; such a program is listed there only. Past its last day with no group: its mandala is over, it is not listed. One whose group is merged or closed is finished and shows in neither. Longest running first. */
+ *  and its group is not merged yet (never for a rule with keep: that group stays, and leaves these lists after its last day); such a program is listed there only. Past its last day with no group: its mandala is over, it is not listed. One whose group is merged or closed is finished and shows in neither. Longest running first. */
 export function mandalaRows(programs: MandalaProgram[], groups: WaGroup[], rules: MandalaRule[], today: string): { running: MandalaRow[]; merge: MandalaRow[] } {
   const running: MandalaRow[] = [], merge: MandalaRow[] = [];
   for (const p of programs) {
@@ -215,10 +215,10 @@ export function mandalaRows(programs: MandalaProgram[], groups: WaGroup[], rules
     const group = groups.find((g) => g.request_id === p.id) ?? null;
     if (group && group.state !== "active") continue;
     const rule = ruleFor(rules, p.program_name, p.offerings);
-    const next = programs.filter((x) => x.id !== p.id && x.centre === p.centre && x.program_name === p.program_name && ruleFor(rules, x.program_name, x.offerings) === rule && !!x.start_date && x.start_date > end && x.start_date <= today)
+    const next = rule?.keep ? undefined : programs.filter((x) => x.id !== p.id && x.centre === p.centre && x.program_name === p.program_name && ruleFor(rules, x.program_name, x.offerings) === rule && !!x.start_date && x.start_date > end && x.start_date <= today)
       .sort((a, b) => a.start_date!.localeCompare(b.start_date!))[0];
     const day = mandalaDay(mandalaStart(p)!, today), days = daysOf(rules, p);
-    if (!group && day > days) continue;
+    if ((!group || rule?.keep) && day > days) continue;
     const why = next ? `Next ${next.program_name} started on ${longDate(next.start_date)}` : day > days ? `Day ${days} is over` : null;
     (why ? merge : running).push({ program: p, group, day, days, why });
   }
@@ -239,7 +239,7 @@ export function mandalaTasks(programs: MandalaProgram[], groups: WaGroup[], rule
   const soon = endingWithin(programs, today, window).map((p) => ({ p, g: groups.find((x) => x.request_id === p.id) ?? null })).filter(({ g }) => !g || g.state === "active");
   const ends = (p: MandalaProgram) => { const n = gap(today, endOf(p)!); return n === 0 ? "Ends today" : n === 1 ? "Ends tomorrow" : `Ends in ${n} days`; };
   const todo = ({ p, g }: (typeof soon)[number]) => !g || !(p.supporter_ids ?? []).length;
-  const dayOf = (r: MandalaRow) => `Day ${r.day} of ${r.days}`, runs = (p: MandalaProgram) => `Group runs for ${daysOf(rules, p)} days`;
+  const dayOf = (r: MandalaRow) => `Day ${r.day} of ${r.days}`, runs = (p: MandalaProgram) => (ruleFor(rules, p.program_name, p.offerings)?.keep ? `${daysOf(rules, p)} days, then the group stays` : `Group runs for ${daysOf(rules, p)} days`);
   const due = (r: MandalaRow) => (r.day > r.days ? r.why! : `${r.why} · ${dayOf(r)}`);
   const lists = {
     assign: soon.filter(todo).map(({ p, g }) => item(p, g, `${ends(p)} · ${runs(p)}`)),

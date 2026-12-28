@@ -133,6 +133,19 @@ test("to merge: another program, or another offering, starting at the centre doe
   assert.deepEqual(merge(ie, at("o", "Temple", "2026-12-24", "2026-12-24", ["RD"]), at("n", "IE", "2026-12-27", "2026-12-30")), [["r1", "Next IE started on 27 Dec 2026"]]);
 });
 
+test("a rule whose group stays: it runs its days, is never to merge, and then leaves the lists", () => {
+  const raw = [{ program: "P", days: 21, word: "RD", keep: true }], rules = readRules(raw);
+  assert.deepEqual(toSaved(toDrafts(raw)), raw);
+  assert.ok(!("keep" in toSaved([{ ...toDrafts(raw)[0], keep: false }])[0]) && !("keep" in readRules(["P"])[0]));
+  const p = prog("r1", "Kollam", "2026-12-20", "2026-12-20"), again = prog("n", "Kollam", "2026-12-27", "2026-12-28"), old = prog("r1", "Kollam", "2026-12-01", "2026-12-02");
+  const g = [grp({ welcome_sent_at: "2026-12-20T05:00:00Z" })];
+  assert.deepEqual(tasksOf([p, again], g, 0, rules).running, ["r1: Day 9 of 21"]);
+  assert.deepEqual([tasksOf([p, again], g, 0, rules).merge, tasksOf([old], g, 10, rules)], [[], none]);
+  assert.deepEqual(tasksOf([old], g).running, ["r1: Day 27 of 40"]);
+  assert.deepEqual(tasksOf([prog("s", "A", "2027-01-02", "2027-01-02")], [], 10, rules).assign, ["s: Ends in 5 days · 21 days, then the group stays"]);
+  assert.match(src("app/scheduling/settings/mandala/page.tsx"), /The group stays<\/option>/);
+});
+
 test("a merged or closed program is finished; an imported group is never listed or matched", () => {
   const p = [prog("r1", "Kollam", "2026-12-16", "2026-12-22")];
   for (const state of ["merged", "closed"]) assert.deepEqual(rowsOf(p, [grp({ state })]), { running: [], merge: [] }, state);
