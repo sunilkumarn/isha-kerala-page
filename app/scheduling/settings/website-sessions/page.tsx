@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { loadOnline } from "@/lib/onlinePrograms";
 import { formatDateRange, isStaff } from "@/lib/scheduling";
-import { sessionProblem, sessionViewFilter, type SessionForm } from "@/lib/website";
+import { sessionProblem, sessionViewFilter, siteOnline, type OnlineSetup, type SessionForm } from "@/lib/website";
 import { CityOptions, useDistricts } from "../../CityOptions";
 import { useMe } from "../../MeContext";
 import Pager, { usePageSize, useUrlState } from "../../Pager";
@@ -17,9 +18,9 @@ type S = {
   id: string; program_id: string | null; venue_id: string | null; contact_id: string | null; city_id: string | null; start_date: string | null; end_date: string | null;
   start_time: string | null; end_time: string | null; language: string | null; is_published: boolean | null; registrations_allowed: boolean | null;
   registration_link: string | null; open_without_registration: boolean | null;
-  programs: { name: string } | null; venues: { name: string; cities: { name: string } | null } | null; cities: { name: string } | null;
+  programs: { name: string; parent_id: string | null } | null; venues: { name: string; cities: { name: string } | null } | null; cities: { name: string } | null;
 };
-const COLS = "id, program_id, venue_id, contact_id, city_id, start_date, end_date, start_time, end_time, language, is_published, registrations_allowed, registration_link, open_without_registration, programs(name), venues(name, cities(name)), cities(name)";
+const COLS = "id, program_id, venue_id, contact_id, city_id, start_date, end_date, start_time, end_time, language, is_published, registrations_allowed, registration_link, open_without_registration, programs(name, parent_id), venues(name, cities(name)), cities(name)";
 const EMPTY: SessionForm = { id: null, program: "", city: "", venue: "", contact: "", start: "", end: "", from: "", to: "", language: "", published: false, reg: false, link: "", walkin: false };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const time = (t: string | null) => (t ? new Date(`1970-01-01T${t}`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "");
@@ -32,6 +33,7 @@ export default function WebsiteSessionsPage() {
   const [venues, setVenues] = useState<Venue[]>([]);
   const [contacts, setContacts] = useState<Named[]>([]);
   const [cities, setCities] = useState<Named[]>([]);
+  const [online, setOnline] = useState<OnlineSetup[]>([]);
   const [ready, setReady] = useState(false);
   const [rows, setRows] = useState<S[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -46,16 +48,17 @@ export default function WebsiteSessionsPage() {
 
   useEffect(() => {
     (async () => {
-      const [p, v, k, c] = await Promise.all([
+      const [p, v, k, c, on] = await Promise.all([
         supabase.from("programs").select("id, name, parent_id").order("name"),
         supabase.from("venues").select("id, name, city_id, active").order("name").limit(3000),
         supabase.from("contacts").select("id, name").order("name").limit(3000),
         supabase.from("cities").select("id, name").order("name"),
+        loadOnline(),
       ]);
       const err = p.error ?? v.error ?? k.error ?? c.error;
       if (err) setMsg(err.message);
       setPrograms((p.data ?? []) as Program[]); setVenues((v.data ?? []) as Venue[]); setContacts((k.data ?? []) as Named[]); setCities((c.data ?? []) as Named[]);
-      setReady(true);
+      setOnline(on); setReady(true);
     })();
   }, []);
 
@@ -85,6 +88,8 @@ export default function WebsiteSessionsPage() {
   const leaf = useMemo(() => { const up = new Set(programs.map((p) => p.parent_id)); return programs.filter((p) => !up.has(p.id)); }, [programs]);
   const choices = form ? venues.filter((v) => (v.active !== false || v.id === form.venue) && (!form.city || v.city_id === form.city)) : [];
 
+  const formOnline = !!form && siteOnline(online, programs.find((p) => p.id === form.program));   // an online program: a centre, and no venue
+
   const open = (s: S | null) => {
     setMsg(null); setWas(s);
     setForm(s ? {
@@ -98,13 +103,13 @@ export default function WebsiteSessionsPage() {
 
   const save = async () => {
     if (!form) return;
-    const bad = sessionProblem(form);
+    const bad = sessionProblem(form, formOnline);
     if (bad) return setMsg(bad);
     const body = {
-      program_id: form.program, venue_id: form.venue, contact_id: form.contact || null, start_date: form.start, end_date: form.end || null, start_time: form.from || null, end_time: form.to || null,
+      program_id: form.program, venue_id: formOnline ? null : form.venue, contact_id: form.contact || null, start_date: form.start, end_date: form.end || null, start_time: form.from || null, end_time: form.to || null,
       language: form.language || null, is_published: form.published, registrations_allowed: form.reg, registration_link: form.reg ? form.link.trim() || null : null, open_without_registration: form.walkin,
       // The website reads the centre from the venue; a session that also carries its own centre follows the venue.
-      ...(was?.city_id ? { city_id: venues.find((v) => v.id === form.venue)?.city_id ?? was.city_id } : {}),
+      ...(formOnline ? { city_id: form.city } : was?.city_id ? { city_id: venues.find((v) => v.id === form.venue)?.city_id ?? was.city_id } : {}),
     };
     setBusy(true);
     const r = form.id ? await supabase.from("sessions").update(body).eq("id", form.id).select("id") : await supabase.from("sessions").insert(body).select("id");
@@ -134,9 +139,9 @@ export default function WebsiteSessionsPage() {
                 <option value="">Choose program</option>{(leaf.some((p) => p.id === form.program) || !form.program ? leaf : programs).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select></div>
             <div><label htmlFor="ws_c">Centre</label>
-              <select id="ws_c" value={form.city} onChange={(e) => set({ city: e.target.value, venue: "" })}><option value="">All centres</option><CityOptions cities={cities} districts={districts} /></select></div>
-            <div><label htmlFor="ws_v">Venue</label>
-              <select id="ws_v" value={form.venue} onChange={(e) => set({ venue: e.target.value })}><option value="">Choose venue</option>{choices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></div>
+              <select id="ws_c" value={form.city} onChange={(e) => set({ city: e.target.value, venue: "" })}><option value="">{formOnline ? "Choose centre" : "All centres"}</option><CityOptions cities={cities} districts={districts} /></select></div>
+            {!formOnline && <div><label htmlFor="ws_v">Venue</label>
+              <select id="ws_v" value={form.venue} onChange={(e) => set({ venue: e.target.value })}><option value="">Choose venue</option>{choices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></div>}
             <div><label htmlFor="ws_k">Contact (optional)</label>
               <select id="ws_k" value={form.contact} onChange={(e) => set({ contact: e.target.value })}><option value="">No contact</option>{contacts.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select></div>
             <div><label htmlFor="ws_s">Start date</label><input id="ws_s" type="date" value={form.start} onChange={(e) => set({ start: e.target.value })} /></div>
@@ -181,7 +186,7 @@ export default function WebsiteSessionsPage() {
                   <tr key={s.id}>
                     <td data-l="Program">{s.programs?.name ?? "No program"}{s.language ? <div className="sub">{s.language}</div> : null}</td>
                     <td data-l="Date">{formatDateRange(s.start_date, s.end_date)}{t ? <div className="sub">{t}</div> : null}</td>
-                    <td data-l="Venue">{s.venues?.name ?? <span className="sub">no venue</span>}<div className="sub">{s.venues?.cities?.name ?? s.cities?.name}</div></td>
+                    <td data-l="Venue">{siteOnline(online, { id: s.program_id, parent_id: s.programs?.parent_id }, !!s.venue_id) ? "Online" : s.venues?.name ?? <span className="sub">no venue</span>}<div className="sub">{s.venues?.cities?.name ?? s.cities?.name}</div></td>
                     <td data-l="Website">{s.is_published ? "Published" : <span className="sub">Not published</span>}{s.registrations_allowed ? <div className="sub">Registration open</div> : null}</td>
                     <td style={{ textAlign: "right" }}>
                       {rq ? (staff ? <div className="acts" style={{ justifyContent: "flex-end" }}><button className="o sm" onClick={() => router.push(`/scheduling?open=${rq}`)}>Open request</button></div> : <span className="sub">From a request</span>)

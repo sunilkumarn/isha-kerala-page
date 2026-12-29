@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { RECENT_DAYS, REQUEST_COLS, afterFilter, greeting, isUuid, ownsCentre, progTitle, viewFilter, type ListView } from "@/lib/scheduling";
+import { loadOnline } from "@/lib/onlinePrograms";
+import { RECENT_DAYS, REQUEST_COLS, afterFilter, greeting, isUuid, markOnline, ownsCentre, progTitle, viewFilter, type ListView } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import RequestPanel from "./RequestPanel";
 import RowCard, { type Row } from "./RowCard";
@@ -62,7 +63,7 @@ export default function CentreRequests() {
   const fetchFirst = useCallback(async (c: string, v: ListView, n = CENTRE_PAGE) => {
     const { data, error } = await readPage(c, v, n);
     if (error) { setError(error.message); return; }
-    pages.set(`${who}|${v}|${c}`, { rows: (data ?? []) as unknown as Row[], more: (data ?? []).length >= n });
+    pages.set(`${who}|${v}|${c}`, { rows: markOnline((data ?? []) as unknown as Row[], await loadOnline()), more: (data ?? []).length >= n });
   }, [who]);
 
   // The chosen centre's list in this view, and its custom creatives, read once per visit: one query each, by centre in the query.
@@ -93,7 +94,7 @@ export default function CentreRequests() {
     const { data, error } = await readPage(cid, view, CENTRE_PAGE, pg.rows[pg.rows.length - 1]);
     setBusy("");
     if (error) return setError(error.message);
-    const got = (data ?? []) as unknown as Row[];
+    const got = markOnline((data ?? []) as unknown as Row[], await loadOnline());
     pages.set(k(cid), { rows: [...pg.rows, ...got.filter((g) => !pg.rows.some((y) => y.id === g.id))], more: got.length >= CENTRE_PAGE });
     redraw();
   };

@@ -1,5 +1,7 @@
 import Image from "next/image";
 import { isTripProgram } from "@/lib/trip";
+import { readOnline } from "@/lib/onlinePrograms";
+import { siteOnline } from "@/lib/website";
 import Link from "next/link";
 
 import { createSupabasePublicClient } from "@/lib/supabase-server";
@@ -13,6 +15,8 @@ export async function generateStaticParams() {
 }
 
 type ProgramJoin = {
+  id: string;
+  parent_id: string | null;
   name: string;
   image_url: string | null;
   updated_at: string | null;
@@ -176,7 +180,7 @@ export default async function CentersCitySessionsPage({
         registration_link,
         boarding,
         open_without_registration,
-        programs(name, image_url, updated_at, colour, sub_text),
+        programs(id, parent_id, name, image_url, updated_at, colour, sub_text),
         venues(name, google_maps_url, cities(name, slug)),
         cities(name, slug),
         contact_phone,
@@ -188,6 +192,7 @@ export default async function CentersCitySessionsPage({
     .gte("start_date", today)
     .order("start_date", { ascending: true });
 
+  const onlineSetups = await readOnline(supabase);
   const sessionsErrorMessage = sessionsError?.message ?? null;
   const targetCitySlug = normalizeSlug(citySlug);
 
@@ -248,8 +253,9 @@ export default async function CentersCitySessionsPage({
                 const contactInfo = getContactFromSession(session);
 
                 const trip = isTripProgram(programInfo?.name);
-                const placeText = trip ? (session.boarding?.trim() || venueInfo?.name || "—") : (venueInfo?.name ?? "—");
-                const mapsHref = trip && session.boarding?.trim() ? null : toSafeHttpUrl(venueInfo?.google_maps_url);
+                const online = !trip && siteOnline(onlineSetups, programInfo, !!venueInfo);
+                const placeText = online ? "Online" : trip ? (session.boarding?.trim() || venueInfo?.name || "—") : (venueInfo?.name ?? "—");
+                const mapsHref = online ? null : trip && session.boarding?.trim() ? null : toSafeHttpUrl(venueInfo?.google_maps_url);
                 const registrationsAllowed = Boolean(session.registrations_allowed);
                 const openWithoutRegistration = Boolean(session.open_without_registration);
                 const registrationHref = toSafeHttpUrl(session.registration_link);
