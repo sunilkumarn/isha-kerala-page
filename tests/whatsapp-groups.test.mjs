@@ -63,7 +63,7 @@ test("phones become +91 and ten digits, or nothing", () => {
 test("contacts: comma, tab or semicolon, either order, a heading and a serial number left out; the lines to fix say why", () => {
   const r = parseContacts('Name,Phone\nAnu,9876543210\r\nBinu K\t98765 43211\n\n+91 98765 43212; Chitra\n4,"Devi, R",9876543213\n,9876543214\nEby,12345\nAnu again,+919876543210\nഅനു;9876543215');
   assert.deepEqual(r.ok, [["Anu", "0"], ["Binu K", "1"], ["Chitra", "2"], ["\"Devi R\"", "3"], ["അനു", "5"]].map(([name, n]) => ({ name, phone: `+91987654321${n}` })));
-  assert.deepEqual(r.fix.map((x) => [x.line, x.why]), [[7, "The name is missing"], [8, "The phone number is not valid"], [9, "The same number is on line 2"]]);
+  assert.deepEqual(r.fix.map((x) => [x.line, x.why]), [[7, "The name is missing"], [8, "The phone number is not valid. For a number outside India, start with + and the country code"], [9, "The same number is on line 2"]]);
   assert.deepEqual(parseContacts("  \n"), { ok: [], fix: [] });
 });
 

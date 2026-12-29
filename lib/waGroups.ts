@@ -84,6 +84,17 @@ export function normalisePhone(v: string | null | undefined): string | null {
   return /^[6-9]\d{9}$/.test(ten) ? `+91${ten}` : null;
 }
 
+/** A number for the contacts file: an Indian mobile as above, or one from another country with + (or 00) and its country code. Without the +, only a
+ *  US or Canada number that cannot be an Indian one: "1 2502642198" is, "1 9876543210" may be a serial number and an Indian mobile. */
+export function contactPhone(v: string | null | undefined): string | null {
+  const t = String(v ?? "").trim(), plus = /^\(?\s*(\+|00)/.test(t), d = t.replace(/\D/g, "").replace(/^0+/, "");
+  if (plus && /^6\d{9}$/.test(d)) return `+${d}`;   // +65 9123 4567 is Singapore, not an Indian number starting with 6
+  const indian = normalisePhone(t);
+  if (indian) return indian;
+  if (plus) return !d.startsWith("91") && /^\d{8,15}$/.test(d) ? `+${d}` : null;
+  return /^1[2-5]\d{2}[2-9]\d{6}$/.test(d) ? `+${d}` : null;
+}
+
 /** "98765 43210", for reading. */
 export const showPhone = (v: string | null | undefined) => { const p = normalisePhone(v); return p ? `${p.slice(3, 8)} ${p.slice(8)}` : String(v ?? "").trim(); };
 /** A person of a centre in Settings > Centres: a name and phone, not a login. */
@@ -136,9 +147,9 @@ export function parseContacts(text: string): { ok: ParsedContact[]; fix: BadLine
     const names = cells.filter((c) => /\p{L}/u.test(c));
     if (!/\d/.test(line) && ok.length + fix.length === 0 && names.some((c) => /^(phone|mobile|number|contact|whatsapp)\b/i.test(c))) return;   // the heading
     const name = names.join(" ").replace(/\s+/g, " ");
-    const phone = cells.filter((c) => !/\p{L}/u.test(c)).map(normalisePhone).find(Boolean) ?? null;
+    const phone = cells.filter((c) => !/\p{L}/u.test(c)).map(contactPhone).find(Boolean) ?? null;
     const bad = (why: string) => fix.push({ line: i + 1, text: line, why });
-    if (!phone) return bad(name ? "The phone number is not valid" : "The name and a valid phone number are missing");
+    if (!phone) return bad(name ? "The phone number is not valid. For a number outside India, start with + and the country code" : "The name and a valid phone number are missing");
     if (!name) return bad("The name is missing");
     const first = seen.get(phone);
     if (first) return bad(`The same number is on line ${first}`);

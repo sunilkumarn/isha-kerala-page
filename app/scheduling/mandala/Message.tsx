@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import { buildVcf, longDate, parseContacts, recipientFor, showPhone, todayIst, vcfName, waLink, welcomeText, type MandalaProgram, type Recipient, type WaGroup } from "@/lib/waGroups";
+import { CONTACTS_ACCEPT, readContactsFile } from "@/lib/contactsFile";
+import { buildVcf, contactPhone, longDate, parseContacts, recipientFor, showPhone, todayIst, vcfName, waLink, welcomeText, type MandalaProgram, type Recipient, type WaGroup } from "@/lib/waGroups";
 import { Ic } from "../Icons";
 
 /** What was typed for one program's contacts file. It stays in this browser: nothing is stored or sent. */
@@ -14,7 +15,10 @@ export default function Message({ program: p, group: g, template, days, recipien
   const [others, setOthers] = useState(false);
   const [toFix, setToFix] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null), pick = useRef<HTMLInputElement>(null);
+  // The file last read: its lines go in the box, so they are checked and corrected there like typed ones. was: what the box had, for Undo.
+  const [read, setRead] = useState<{ name: string; n: number; text: string; was: string } | null>(null);
+  const [readErr, setReadErr] = useState<string | null>(null);
   const { ok, fix } = useMemo(() => parseContacts(draft.text), [draft.text]);
   const file = useMemo(() => (ok.length ? new File([buildVcf(ok, draft.prefix)], vcfName(g.name), { type: "text/vcard" }) : null), [ok, draft.prefix, g.name]);
   const to = recipientFor(recipients, null), rest = recipients.filter((x) => x !== to);
@@ -27,6 +31,15 @@ export default function Message({ program: p, group: g, template, days, recipien
     const url = URL.createObjectURL(file);
     const a = document.createElement("a"); a.href = url; a.download = file.name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const choose = async (f: File | undefined) => {
+    if (!f) return;
+    setReadErr(null);
+    try {
+      const lines = await readContactsFile(new Uint8Array(await f.arrayBuffer()), contactPhone), text = lines.join("\n");
+      setRead({ name: f.name, n: lines.length, text, was: draft.text });
+      onDraft({ ...draft, text });
+    } catch (e) { setReadErr(`${f.name}: ${(e as Error).message}`); }
   };
   const share = async () => {
     setNote(null);
@@ -54,7 +67,15 @@ export default function Message({ program: p, group: g, template, days, recipien
       <section className="wms">
         <h3>Contacts file</h3>
         <div className="wmcf">
-          <div><label htmlFor={`cf_${p.id}`}>Names and phones, one person on each line</label><textarea ref={box} id={`cf_${p.id}`} rows={4} placeholder={"Name, phone"} value={draft.text} onChange={(e) => onDraft({ ...draft, text: e.target.value })} /></div>
+          <div>
+            <div className="wmhd"><label htmlFor={`cf_${p.id}`}>Names and phones, one person on each line</label>
+              <button type="button" className="wgb" onClick={() => pick.current?.click()}>Upload a contacts file</button>
+              <input ref={pick} type="file" accept={CONTACTS_ACCEPT} hidden aria-label="Contacts file" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} /></div>
+            <textarea ref={box} id={`cf_${p.id}`} rows={read ? 8 : 4} placeholder={"Name, phone"} value={draft.text} onChange={(e) => onDraft({ ...draft, text: e.target.value })} />
+            {readErr ? <div className="sub" role="alert">{readErr}</div>
+              : read && read.text === draft.text ? <div className="sub" role="status">{read.n} {read.n === 1 ? "person" : "people"} read from {read.name}. <button type="button" className="wgb" onClick={() => { onDraft({ ...draft, text: read.was }); setRead(null); }}>Undo</button></div>
+              : !draft.text && <div className="sub">Paste them here, or upload an Excel (.xlsx), CSV or .vcf file. The file stays on this device.</div>}
+          </div>
           <div><label htmlFor={`cp_${p.id}`}>Prefix for the names</label><input id={`cp_${p.id}`} maxLength={40} value={draft.prefix} onChange={(e) => onDraft({ ...draft, prefix: e.target.value })} /></div>
         </div>
         <div className="wmhd">
