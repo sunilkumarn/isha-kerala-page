@@ -232,6 +232,12 @@ export function canTemplates(me: Me | null) {
   return !!me && (me.roles.includes("admin") || me.roles.includes("communication"));
 }
 
+/** The announcement message on a request starts closed for the admin, scheduling, web update and creative people. It is open for those who send it:
+ *  a centre coordinator, and someone who only does communication. */
+export function foldMessage(me: Me | null) {
+  return isStaff(me) || !!me?.roles.some((x) => x === "admin" || x === "creative_coordinator" || x === "creative_volunteer");
+}
+
 /** Settings pages are visible to every volunteer role; only the admin can change them (templates: admin or communication). */
 export function canSettings(me: Me | null) {
   return isStaff(me) || canTemplates(me);

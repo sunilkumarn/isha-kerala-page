@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { canTemplates, isOnline, centreHistoryLine, dateLabel, isCentreOnly, isHathaOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { canTemplates, foldMessage, isOnline, centreHistoryLine, dateLabel, isCentreOnly, isHathaOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import { loadCalendarData, type CalendarData } from "@/lib/calendarData";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
@@ -1082,7 +1082,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       })()}
       {/* The centre coordinator's own sections (creatives ready to download, and the place for the next ones). */}
       {/* The announcement message with Copy: a centre coordinator, and the communication coordinator or admin (who also get Edit template). */}
-      {!creative && (cco || canTemplates(me)) && <AnnouncementCard key={r.id} id={r.id} />}
+      {!creative && (cco || canTemplates(me)) && <AnnouncementCard key={r.id} id={r.id} folded={foldMessage(me)} />}
       {!staff && !creative && <CentreDetailSections r={r} />}
 
       {reason && (status === "Cancelled" || status === "Postponed") && (
