@@ -253,14 +253,14 @@ export function mandalaRows(programs: MandalaProgram[], groups: WaGroup[], rules
   const old = (a: MandalaRow, b: MandalaRow) => endOf(a.program)!.localeCompare(endOf(b.program)!) || a.program.centre.localeCompare(b.program.centre);
   return { running: running.sort(old), merge: merge.sort(old) };
 }
-export type MandalaTask = "assign" | "create" | "welcome" | "merge" | "running";
-/** The numbers on Mandala Home, in the order a group goes through them: it runs, then it is merged. create: the app has no
- *  group for it yet (its name is saved there). welcome: the coordinator is sent the message and the contacts file, creates the WhatsApp group and adds everyone. */
-export const MANDALA_TASKS: [MandalaTask, string][] = [["assign", "Assign supporters"], ["create", "Name the group"], ["welcome", "Create group, add members"], ["running", "Running"], ["merge", "To merge"]];
+export type MandalaTask = "assign" | "welcome" | "merge" | "running";
+/** The numbers on Mandala Home, in the order a group goes through them: it runs, then it is merged. assign: the supporters
+ *  and the group's name, one form with one Save. welcome: the coordinator is sent the message and the contacts file, creates the WhatsApp group and adds everyone. */
+export const MANDALA_TASKS: [MandalaTask, string][] = [["assign", "Assign supporters"], ["welcome", "Create group, add members"], ["running", "Running"], ["merge", "To merge"]];
 /** line: the row's quiet status. waiting: it waits on someone, so it has the clock. */
 export type TaskItem = { program: MandalaProgram; group: WaGroup | null; line: string; waiting: boolean };
 /** Every program sorted into the tasks it still needs. assigned: about to end, with its group and supporters saved (listed under the ones to assign).
- *  A program with no group has nothing to merge: it is in Name the group while its days last.
+ *  A program with no group has nothing to merge: it is in Assign supporters, first, while its days last.
  *  window: how many days ahead a program that ends is shown. Every line says how long the group runs. */
 export function mandalaTasks(programs: MandalaProgram[], groups: WaGroup[], rules: MandalaRule[], today: string, window: number): { lists: Record<MandalaTask, TaskItem[]>; assigned: TaskItem[] } {
   const item = (program: MandalaProgram, group: WaGroup | null, line: string, waiting = true): TaskItem => ({ program, group, line, waiting });
@@ -271,11 +271,10 @@ export function mandalaTasks(programs: MandalaProgram[], groups: WaGroup[], rule
   const dayOf = (r: MandalaRow) => `Day ${r.day} of ${r.days}`, runs = (p: MandalaProgram) => runsFor(rules, p);
   const due = (r: MandalaRow) => (r.day > r.days ? r.why! : `${r.why} · ${dayOf(r)}`);
   const lists = {
-    assign: soon.filter(todo).map(({ p, g }) => item(p, g, `${ends(p)} · ${runs(p)}`)),
-    create: [...merge, ...running].filter((r) => !r.group).map((r) => item(r.program, null, r.why ? due(r) : dayOf(r))),
+    assign: [...[...merge, ...running].filter((r) => !r.group).map((r) => item(r.program, null, r.why ? due(r) : dayOf(r))), ...soon.filter(todo).map(({ p, g }) => item(p, g, `${ends(p)} · ${runs(p)}`))],
     welcome: [...running.map((r) => ({ p: r.program, g: r.group, at: dayOf(r) })), ...soon.map((x) => ({ ...x, at: runs(x.p) }))].filter(({ g }) => !!g && !g.welcome_sent_at).map(({ p, g, at }) => item(p, g, `Not sent yet · ${at}`)),
     merge: merge.filter((r) => r.group).map((r) => item(r.program, r.group, due(r))),
-    running: running.map((r) => item(r.program, r.group, r.group ? dayOf(r) : `${dayOf(r)} · Group not named yet`, false)),
+    running: running.map((r) => item(r.program, r.group, r.group ? dayOf(r) : `${dayOf(r)} · No group yet`, false)),
   };
   return { lists, assigned: soon.filter((x) => !todo(x)).map(({ p, g }) => item(p, g, `${g!.welcome_sent_at ? "Message sent" : "Message not sent yet"} · ${runs(p)}`, !g!.welcome_sent_at)) };
 }
