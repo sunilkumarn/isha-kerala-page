@@ -43,6 +43,7 @@ test("sync: after Use the sheet again a blank day is filled as new, and a day bl
 test("sync route: falls back before sql/202, writes no mark away and never deletes an edited day", () => {
   const s = src("app/api/ishanga-calendar/sync/route.ts");
   assert.match(s, /marked \? \{ edited_in_app: false \} : \{\}/); assert.match(s, /marked \? q\.eq\("edited_in_app", false\) : q/); assert.match(s, /kept: diff\.kept/);
+  assert.match(src("app/scheduling/settings/ishanga-sync/page.tsx"), /window\.confirm\(`Use the sheet again for/);   // asks first, as in the edit sheet
 });
 
 // ---------- travel days ----------

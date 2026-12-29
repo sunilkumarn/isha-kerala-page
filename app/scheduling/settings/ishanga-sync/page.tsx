@@ -565,7 +565,7 @@ function Review({ plan, note, applying, onCancel, onApply, onFollow, onBack }: {
                     <span className="icsd">{r.range}</span>
                     <span className="icsw2">
                       <span>{r.item.app || "Removed in the app"}</span>
-                      <span className="sub icsearl">differs from sheet, kept · sheet: {r.item.sheet || "nothing"} · <button type="button" className="iglk" disabled={applying || setting} onClick={() => { setSetting(true); onFollow(daysOf(g.teacher_id, r.from, r.to)).finally(() => setSetting(false)); }}>Use the sheet again</button></span>
+                      <span className="sub icsearl">differs from sheet, kept · sheet: {r.item.sheet || "nothing"} · <button type="button" className="iglk" disabled={applying || setting} onClick={() => { if (!window.confirm(`Use the sheet again for ${g.who}, ${r.range}?\n\nThese days will be listed as changes, and the sheet's program comes back when you apply them.`)) return; setSetting(true); onFollow(daysOf(g.teacher_id, r.from, r.to)).finally(() => setSetting(false)); }}>Use the sheet again</button></span>
                     </span>
                   </div>
                 ))}
