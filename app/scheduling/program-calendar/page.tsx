@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { isoAddDays } from "@/lib/scheduling";
-import { CAL_DAYS, blockPeople, blockSpan, canSyncRoles, chipInk, isTravelDay, type Block } from "@/lib/ishangaSheet";
+import { CAL_DAYS, blockPeople, blockSpan, canSyncRoles, chipInk, isProgramBlock, isTravelDay, type Block } from "@/lib/ishangaSheet";
 import { loadCalendarData, withVolunteer, type CalendarData } from "@/lib/calendarData";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
@@ -31,7 +31,9 @@ export default function ProgramCalendar() {
     const m = new Map<string, Block[]>();
     if (!data) return m;
     const needle = q.trim().toLowerCase();
+    const labels = new Map(data.labels.map((l) => [l.id, l]));
     for (const b of data.blocks) {
+      if (!isProgramBlock(b, labels, data.flagged)) continue;   // breaks, volunteering and the like stay on the Ishanga calendar
       const ids = blockPeople(b);
       if (ids.length && ids.every((id) => data.hatha.has(id)) && !b.volunteers.length) continue;
       const names = [...ids.map((id) => data.names.get(id) ?? ""), ...b.volunteers.map((id) => data.volunteers.find((v) => v.id === id)?.name ?? "")];
@@ -95,7 +97,7 @@ export default function ProgramCalendar() {
           {!byDay.size && <div className="sub">{q.trim() ? "No program matches." : "No programs in these dates."}</div>}
         </div>
       )}
-      {open && data && <ProgramSheet key={open.block?.key ?? "new"} data={data} open={open} canPlan={may && data.ready} onClose={close} onSaved={saved} onVolunteer={(v) => setData((d) => d && withVolunteer(d, v))} />}
+      {open && data && <ProgramSheet key={open.block?.key ?? "new"} data={data} open={open} canPlan={may && data.ready} programsOnly onClose={close} onSaved={saved} onVolunteer={(v) => setData((d) => d && withVolunteer(d, v))} />}
       <div className={`igtoast${toast ? " on" : ""}`} role="status">{toast}</div>
     </div>
   );

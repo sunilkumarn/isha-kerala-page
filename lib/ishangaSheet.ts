@@ -1205,7 +1205,7 @@ export function travelMap<R extends FitReq, L extends TravelLabel>(o: { runs: Pl
 
 // ---------- Programs: one block per program, from the requests, the app's plans, the sheet's days and the volunteers (SQL 202) ----------
 
-export type BlockLabel = CalLabel & { progDays: number; language: string; travelDays?: number | null; allowVolunteers?: boolean | null };
+export type BlockLabel = CalLabel & { progDays: number; language: string; travelDays?: number | null; allowVolunteers?: boolean | null; /** Shown on the Program calendar (SQL 204). */ isProgram?: boolean | null };
 export type DayRow = { teacher_id: string; entry_date: string; program_text: string; place_text: string; edited_in_app?: boolean | null; edited_by?: string | null; edited_at?: string | null; program_id?: string | null; organisation?: string | null };
 export type PlanRow = CalPlan & { program_id?: string | null; organisation?: string | null };
 export type ProgramRow = { id: string; label_id: string | null; title: string; start_date: string; end_date: string; place: string; organisation: string; status: "Planned" | "Confirmed"; request_id: string | null; /** Planned before anyone is chosen (SQL 203). */ unassigned?: boolean | null };
@@ -1342,6 +1342,10 @@ export function buildBlocks<R extends CalReq & { created_at?: string | null }, L
   }
   return out.sort((a, b) => a.start.localeCompare(b.start) || a.label.localeCompare(b.label) || a.shown.localeCompare(b.shown) || a.key.localeCompare(b.key));
 }
+
+/** Whether a block belongs on the Program calendar: a centre's request always does; anything else when its label is marked as a program.
+ *  A sheet entry that matches no label is not one. flagged false: the mark is not there yet (before SQL 204), so everything is shown. */
+export const isProgramBlock = (b: Pick<Block, "src" | "labelId">, labels: Map<string, BlockLabel>, flagged: boolean): boolean => !flagged || b.src === "request" || (!!b.labelId && !!labels.get(b.labelId)?.isProgram);
 
 /** The first and last day a block is drawn on: its dates and its travel days. */
 export const blockSpan = (b: Pick<Block, "start" | "end" | "travel">): Range => ({ start: b.travel.before[0] && b.travel.before[0] < b.start ? b.travel.before[0] : b.start, end: [...b.travel.after, b.end].sort().reverse()[0] });

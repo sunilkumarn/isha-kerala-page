@@ -14,13 +14,15 @@ export type CalendarData = {
   ready: boolean; error: string | null;
   /** SQL 203 has been run: a program can be planned before anyone is chosen. */
   noOneOk: boolean;
+  /** SQL 204 has been run: labels say whether they are programs. */
+  flagged: boolean;
   /** teachers: the Ishangas on the calendar, for the pickers. names: everyone, for showing. hatha: Hatha teachers only, who are no Ishangas. */
   teachers: CalTeacher[]; names: Map<string, string>; hatha: Set<string>; labels: (BlockLabel & { days: number })[]; volunteers: CalVolunteer[]; centres: string[];
   ctx: BlockCtx<BlockLabel & { days: number }>; blocks: Block[]; rows: Map<string, DayRow>; reqs: CalendarReq[]; travel: Map<string, TravelDay>; lastSync: string | null;
   /** The rows as they were read, for the Ishanga calendar, so that page does not read the same lists a second time. */
   raw: CalendarRaw;
 };
-export type RawLabel = { id: string; label: string; colour: string | null; kind: string | null; default_days: number | null; program_name: string | null; days: number | null; language: string | null; allow_volunteers?: boolean | null; travel_days?: number | null };
+export type RawLabel = { id: string; label: string; colour: string | null; kind: string | null; default_days: number | null; program_name: string | null; days: number | null; language: string | null; allow_volunteers?: boolean | null; travel_days?: number | null; is_program?: boolean | null };
 export type CalendarRaw = {
   teachers: CalTeacher[]; labels: RawLabel[]; plans: PlanRow[]; reqs: CalendarReq[]; cities: { id: string; name: string; short_name?: string | null }[]; entries: DayRow[]; places: PlaceMap;
   /** null: the table could not be read. */
@@ -45,11 +47,12 @@ export async function loadCalendarData(from: string, to: string): Promise<Calend
   const plansOf = (cols: string) => supabase.from("teacher_plans").select(cols).lte("start_date", b).or(open).limit(5000);
   const progCols = "id, label_id, title, start_date, end_date, place, organisation, status, request_id";
   const programsOf = (cols: string) => supabase.from("calendar_programs").select(cols).lte("start_date", b).gte("end_date", a).order("id").limit(3000);
-  let noOneOk = true;
+  const labelsOf = (cols: string) => supabase.from("plan_labels").select(cols).order("label");
+  let noOneOk = true, flagged = true;
   // Each read falls back to the columns that were there before SQL 202.
   const [t, l, p, r, c, e, m, x, s, pr, pv, vo] = await Promise.all([
     supabase.from("teachers").select("id, name, capabilities, full_time, tags").eq("active", true).order("name"),
-    supabase.from("plan_labels").select(`${labelCols}, allow_volunteers, travel_days`).order("label").then(async (q) => (q.error ? await supabase.from("plan_labels").select(labelCols).order("label") : q)),
+    labelsOf(`${labelCols}, allow_volunteers, travel_days, is_program`).then(async (q) => { if (!q.error) return q; flagged = false; const w = await labelsOf(`${labelCols}, allow_volunteers, travel_days`); return w.error ? await labelsOf(labelCols) : w; }),   // before SQL 204, before SQL 202
     plansOf(`${planCols}, program_id, organisation`).then(async (q) => (q.error ? await plansOf(planCols) : q)),
     supabase.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, city_id, created_at, place:details->>place, cities(name)").in("status", ACTIVE_STATUSES).lte("start_date", b).or(open).limit(3000),
     supabase.from("cities").select("id, name, short_name").order("name").then(async (q) => (q.error ? await supabase.from("cities").select("id, name").order("name") : q)),
@@ -61,9 +64,9 @@ export async function loadCalendarData(from: string, to: string): Promise<Calend
     supabase.from("calendar_program_volunteers").select("program_id, volunteer_id").limit(10000),
     supabase.from("volunteers").select("id, name, phone, active").order("name"),
   ]);
-  const rawLabels = (l.data ?? []) as RawLabel[];
+  const rawLabels = (l.data ?? []) as unknown as RawLabel[];
   const labels = rawLabels
-    .map((y) => ({ id: y.id, name: y.label, colour: y.colour ?? NEUTRAL_CHIP, kind: y.kind ?? "c", days: y.default_days ?? 1, program: y.program_name ?? "", progDays: y.days ?? 0, language: y.language ?? "", allowVolunteers: !!y.allow_volunteers, travelDays: y.travel_days ?? TRAVEL_DAYS }));
+    .map((y) => ({ id: y.id, name: y.label, colour: y.colour ?? NEUTRAL_CHIP, kind: y.kind ?? "c", days: y.default_days ?? 1, program: y.program_name ?? "", progDays: y.days ?? 0, language: y.language ?? "", allowVolunteers: !!y.allow_volunteers, travelDays: y.travel_days ?? TRAVEL_DAYS, isProgram: !!y.is_program }));
   const cityRows = (c.data ?? []) as { id: string; name: string; short_name?: string | null }[];
   const cities: Record<string, CityName> = Object.fromEntries(cityRows.map((y) => [y.id, { name: y.name, short_name: y.short_name ?? null }]));
   const cityIds = new Map(cityRows.map((y) => [y.name.trim().toLowerCase(), y.id]));
@@ -77,7 +80,7 @@ export async function loadCalendarData(from: string, to: string): Promise<Calend
   const ctx = { labels, places, cities, cityIds }, reqLabel = (y: CalendarReq) => labelForRequest(y, labels);
   const err = t.error ?? l.error ?? p.error ?? r.error ?? c.error;
   return {
-    noOneOk, ready: !pr.error && !pv.error && !vo.error, error: err ? err.message : null,
+    noOneOk, flagged, ready: !pr.error && !pv.error && !vo.error, error: err ? err.message : null,
     teachers: teachers.filter(onCalendar), names: new Map(teachers.map((y) => [y.id, y.name])),
     hatha: new Set(teachers.filter((y) => !y.full_time && y.capabilities.length > 0 && y.capabilities.every((k) => k.toLowerCase() === "hatha teacher")).map((y) => y.id)), labels, volunteers: vo.error ? [] : ((vo.data ?? []) as CalVolunteer[]), centres: cityRows.map((y) => y.name), ctx, rows, reqs, lastSync,
     raw: { teachers, labels: rawLabels, plans, reqs, cities: cityRows, entries: e ?? [], places, extras: extraRows, sync },

@@ -23,8 +23,10 @@ export type SheetStart = { block: Block } | { block: null; people: string[]; sta
 /** The one edit sheet of the Ishanga calendar and the Program calendar: a program's dates, label, place, organisation, Ishangas and (when its label
  *  allows) volunteers, removing it, and its history. A program from a request keeps its dates, place and Ishangas in the request.
  *  Each save is one database call (calendar_save, SQL 202): all of it, or nothing. */
-export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, onRequest, onVolunteer }: {
+export default function ProgramSheet({ data, open, canPlan, programsOnly, onClose, onSaved, onRequest, onVolunteer }: {
   data: CalendarData; open: SheetStart; canPlan: boolean; onClose: () => void; onSaved: (msg: string) => void; onRequest?: (id: string) => void;
+  /** On the Program calendar: only labels marked as programs can be chosen, so what is saved there is also seen there. */
+  programsOnly?: boolean;
   /** Someone added to the volunteers from here: they are in the pool at once, also when the program is not saved. */
   onVolunteer: (v: CalVolunteer) => void;
 }) {
@@ -38,7 +40,7 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
   const [own, setOwn] = useState<{ name: string; colour: string } | null>(null);
   const [touched, setTouched] = useState(!!b || (!b && open.start !== open.end));
   const [q, setQ] = useState(""), [vq, setVq] = useState("");
-  const [adding, setAdding] = useState(!b && !open.people.length && !data.noOneOk), [addV, setAddV] = useState(false);
+  const [adding, setAdding] = useState(!b && !open.people.length && !(data.noOneOk && programsOnly)), [addV, setAddV] = useState(false);
   const [nv, setNv] = useState<{ name: string; phone: string; err: string } | null>(null);   // a new volunteer, typed here
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [hist, setHist] = useState<DayHistory[] | null>(null), [allHist, setAllHist] = useState(false);
@@ -52,6 +54,10 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
   const nameOf = (id: string) => data.names.get(id) ?? "An Ishanga";
   const volOf = (id: string) => data.volunteers.find((v) => v.id === id)?.name ?? "A volunteer";
   const showVols = !own && showsVolunteers(label);
+
+  // Only a program is on the Program calendar. Anything else (a break, volunteering) is seen through its Ishangas alone, so it needs one.
+  const isProg = own ? !!programsOnly || grp === "c" : label ? !data.flagged || !!label.isProgram : !f.title && (!!programsOnly || !data.flagged), noOneOk = data.noOneOk && isProg;
+  const choices = data.labels.filter((l) => !programsOnly || !data.flagged || l.isProgram || l.id === b?.labelId), kinds = KINDS.filter(([k]) => choices.some((l) => l.kind === k));
 
   useEffect(() => {
     let live = true;
@@ -108,8 +114,9 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
     if (!fromReq && !own && !f.labelId && !f.title.trim()) return setErr("Choose a program first.");
     if (own && !own.name.trim()) return setErr("Type a name for the program.");
     const noOne = !fromReq && !f.people.length && !(showVols && f.volunteers?.length);
-    if (noOne && data.noOneOk && f.status === "Confirmed") return setErr("Choose who is on it before confirming, or save it as Planned.");
-    if (noOne && !data.noOneOk) return setErr(showVols ? "Choose at least one Ishanga or volunteer." : "Choose at least one Ishanga.");
+    if (!fromReq && !isProg && !f.people.length) return setErr("Choose at least one Ishanga.");
+    if (noOne && noOneOk && f.status === "Confirmed") return setErr("Choose who is on it before confirming, or save it as Planned.");
+    if (noOne && !noOneOk) return setErr(showVols ? "Choose at least one Ishanga or volunteer." : "Choose at least one Ishanga.");
     if (daysBetween(f.start, f.end) > 60) return setErr("A program longer than 60 days? Please check the dates.");
     const form: ProgramForm = { ...f, volunteers: showVols ? f.volunteers : null };
     const release: string[] = [];
@@ -127,12 +134,13 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
       if (clash.length && !window.confirm(`${clash.join("\n")}\n\nAdd them here anyway?`)) return;
       if (release.length && !window.confirm("Someone you chose is already planned on these dates.\n\nRelease them from it and save this program?\nDo this only after agreeing it with the scheduling admin.")) return;
     }
+    const nm = own?.name.trim() ?? "", had = own ? data.labels.find((l) => l.name.toLowerCase() === nm.toLowerCase()) : undefined;
+    if (had && programsOnly && data.flagged && !had.isProgram) return setErr(`“${had.name}” is not marked as a program in Settings, Plan labels.`);
     setBusy(true);
     if (own) {
-      const nm = own.name.trim(), had = data.labels.find((l) => l.name.toLowerCase() === nm.toLowerCase());
       let id = had?.id, name = had?.name ?? nm;
       if (!id) {
-        const r = await supabase.from("plan_labels").insert({ label: nm, colour: own.colour, kind: grp, default_days: null }).select("id, label").single();
+        const r = await supabase.from("plan_labels").insert({ label: nm, colour: own.colour, kind: grp, default_days: null, ...(data.flagged ? { is_program: isProg } : {}) }).select("id, label").single();
         if (r.error) { setErr(r.error.message); return setBusy(false); }
         id = r.data.id as string; name = r.data.label as string;
       }
@@ -216,9 +224,9 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
           <div><span className="lb">Program</span>
             {fixed ? <b>{b?.label}</b> : (
               <>
-                <div className="igseg igprg" role="group" aria-label="Kind of program">{KINDS.map(([k, t]) => <button key={k} type="button" aria-pressed={grp === k} onClick={() => setGrp(k)}>{t}</button>)}</div>
+                <div className="igseg igprg" role="group" aria-label="Kind of program">{kinds.map(([k, t]) => <button key={k} type="button" aria-pressed={grp === k} onClick={() => setGrp(k)}>{t}</button>)}</div>
                 <div className="pg">
-                  {data.labels.filter((l) => l.kind === grp).map((l) => <button key={l.id} type="button" className="pc" style={{ ["--c" as string]: l.colour }} aria-pressed={!own && f.labelId === l.id} onClick={() => pick(l.id)}><i />{l.name}</button>)}
+                  {choices.filter((l) => l.kind === grp).map((l) => <button key={l.id} type="button" className="pc" style={{ ["--c" as string]: l.colour }} aria-pressed={!own && f.labelId === l.id} onClick={() => pick(l.id)}><i />{l.name}</button>)}
                   <button type="button" className="pc add" aria-pressed={!!own} onClick={() => setOwn(own ? null : { name: "", colour: SW[0] })}>+ Add your own</button>
                 </div>
                 {!f.labelId && f.title && !own && <div className="mut">The sheet says “{f.title}”, which is no plan label.</div>}
@@ -250,7 +258,7 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
             <div><span className="lb">Status</span><div className="igseg" role="group" aria-label="Status">{(["Planned", "Confirmed"] as const).map((s) => <button key={s} type="button" aria-pressed={f.status === s} onClick={() => setF({ ...f, status: s })}>{s}</button>)}</div></div>
           )}
 
-          <div><span className="lb">Ishangas{!fixed && data.noOneOk && f.status === "Planned" && <> <em>optional</em></>}</span>
+          <div><span className="lb">Ishangas{!fixed && noOneOk && f.status === "Planned" && <> <em>optional</em></>}</span>
             {f.people.map((id) => <div key={id}>{chosen(nameOf(id), fromReq ? [] : notes({ teacher: id }), fixed ? null : () => setF({ ...f, people: f.people.filter((x) => x !== id) }))}</div>)}
             {!f.people.length && fixed && <div className="mut">None</div>}
             {!fixed && (adding ? (

@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  blockPeople, buildBlocks, calendarCells, calendarMarks, diffEntries, groupHistory, historyWordsOf, isTravelDay, matchesRequest, movedDays, personNotes, planOverlaps,
+  blockPeople, buildBlocks, calendarCells, calendarMarks, diffEntries, groupHistory, historyWordsOf, isProgramBlock, isTravelDay, matchesRequest, movedDays, personNotes, planOverlaps,
   removePayload, savePayload, sheetRuns, showsVolunteers, travelDays, volunteerBody, travelMap,
 } from "../lib/ishangaSheet.ts";
 import { ACTIVE_STATUSES, labelForRequest } from "../lib/scheduling.ts";
@@ -122,6 +122,14 @@ test("blocks: a program planned before anyone is chosen is there; an old record 
   assert.equal(save({}).unassigned, true); assert.equal(save({ people: ["a"] }).unassigned, false); assert.equal(save({ volunteers: ["v"] }).unassigned, false);
   assert.deepEqual(save({ people: ["a"] }).plans, [{ id: null, teacher_id: "a", start: "2027-01-05", end: "2027-01-11" }]);
   assert.equal(savePayload({ block: null, form: form(b, { people: [] }), rows: new Map(), ctx }).payload.unassigned, true);
+});
+
+test("Program calendar: only labels marked as programs, and every centre request; everything before sql/204", () => {
+  const by = new Map([["sat", { ...SAT, isProgram: true }], ["ie", { ...IE, isProgram: false }]]);
+  const bs = build({ rows: [...days("a", 4, 1), ...days("a", 5, 1, "Break", ""), ...days("b", 4, 2, "IEP/Mal 7days")], reqs: [ieReq()] });
+  const shown = (flagged) => bs.filter((b) => isProgramBlock(b, by, flagged)).map((b) => b.src + " " + b.label).sort();
+  assert.deepEqual(shown(true), ["request IEP/Mal 7days", "sheet Satsang"]); assert.equal(shown(false).length, 4);
+  assert.match(src("app/scheduling/program-calendar/page.tsx"), /isProgramBlock\(b, labels, data\.flagged\)/); assert.doesNotMatch(src("app/scheduling/ishangas/page.tsx"), /isProgramBlock|programsOnly/);
 });
 
 // ---------- saving ----------
