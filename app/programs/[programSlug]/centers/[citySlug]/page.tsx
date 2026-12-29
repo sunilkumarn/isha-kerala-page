@@ -1,5 +1,7 @@
 import Image from "next/image";
 import { isTripProgram } from "@/lib/trip";
+import { readOnline } from "@/lib/onlinePrograms";
+import { siteOnline } from "@/lib/website";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -19,6 +21,8 @@ type Program = {
 };
 
 type ProgramJoin = {
+  id: string;
+  parent_id: string | null;
   name: string;
   slug?: string | null;
   image_url: string | null;
@@ -342,7 +346,7 @@ export default async function ProgramCitySessionsPage({
               registration_link,
               boarding,
               open_without_registration,
-              programs(name, slug, image_url, updated_at, colour, sub_text),
+              programs(id, parent_id, name, slug, image_url, updated_at, colour, sub_text),
               venues(name, slug, google_maps_url, cities(name, slug)),
               cities(name, slug),
               contact_phone,
@@ -364,6 +368,7 @@ export default async function ProgramCitySessionsPage({
         return query;
       })();
 
+  const onlineSetups = await readOnline(supabase);
   const sessionsErrorMessage =
     dateParamErrorMessage ??
     venueLookupErrorMessage ??
@@ -444,8 +449,9 @@ export default async function ProgramCitySessionsPage({
                   const contactInfo = getContactFromSession(session);
 
                   const trip = isTripProgram(programInfo?.name);
-                  const placeText = trip ? (session.boarding?.trim() || venueInfo?.name || "—") : (venueInfo?.name ?? "—");
-                  const mapsHref = trip && session.boarding?.trim() ? null : toSafeHttpUrl(venueInfo?.google_maps_url);
+                  const online = !trip && siteOnline(onlineSetups, programInfo, !!venueInfo);
+                  const placeText = online ? "Online" : trip ? (session.boarding?.trim() || venueInfo?.name || "—") : (venueInfo?.name ?? "—");
+                  const mapsHref = online ? null : trip && session.boarding?.trim() ? null : toSafeHttpUrl(venueInfo?.google_maps_url);
                   const registrationsAllowed = Boolean(session.registrations_allowed);
                   const openWithoutRegistration = Boolean(
                     session.open_without_registration

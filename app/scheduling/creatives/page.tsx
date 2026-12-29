@@ -5,7 +5,8 @@ import { Who } from "../whoName";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
-import { dateLabel, creativeReworking, liveCreativeLinks, cancelNoticeOf, centreLabel, creativeCentre, creativeChip, isoAddDays, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
+import { loadOnline } from "@/lib/onlinePrograms";
+import { dateLabel, creativeReworking, liveCreativeLinks, cancelNoticeOf, centreLabel, creativeCentre, creativeChip, isoAddDays, markOnline, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -77,7 +78,7 @@ function Tile({ r }: { r: Row }) {
 }
 
 
-type Cand = { id: string; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; city_id?: string; details?: Record<string, unknown> | null; venues: { name: string; address: string | null } | null; cities?: { name: string } | null };
+type Cand = { id: string; online?: boolean; program_name: string; status: string; start_date: string | null; end_date: string | null; language: string | null; city_id?: string; details?: Record<string, unknown> | null; venues: { name: string; address: string | null } | null; cities?: { name: string } | null };
 // For a custom creative asked from the public link: the open program requests of the same centre and program, so the creative team can tell which one it is for.
 function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onChanged: () => void }) {
   const [list, setList] = useState<Cand[] | null>(null);
@@ -91,7 +92,8 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
     (async () => {
       const q = supabase.from("requests").select("id, city_id, program_name, status, start_date, end_date, language, details, venues(name, address), cities(name)").eq("city_id", r.city_id).eq("program_name", r.program_name).in("status", ["Submitted", "Awaiting Web Update", "Web updated"]).order("start_date", { ascending: true }).limit(20);
       const { data } = forId ? await supabase.from("requests").select("id, city_id, venue_id, venues(name, address, pincode, google_maps_url, name_ml, address_ml, ml_source), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)").eq("id", forId) : await q;
-      if (live) setList((data as unknown as Cand[]) ?? []);
+      const on = await loadOnline();
+      if (live) setList(markOnline((data as unknown as Cand[]) ?? [], on));
     })();
     return () => { live = false; };
   }, [r.city_id, r.program_name, forId]);
@@ -110,7 +112,7 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
         <div key={c.id} style={{ display: "grid", gap: 4 }}>
           <div><b>{c.cities?.name ?? ""} · {c.program_name}</b></div>
           <div className="sub">{when(c)}{c.language ? ` · ${c.language}` : ""} · {c.status}</div>
-          {c.venues?.name && <div className="sub">{c.venues.name}{c.venues.address ? `, ${c.venues.address}` : ""}</div>}
+          {c.online ? <div className="sub">Online</div> : c.venues?.name && <div className="sub">{c.venues.name}{c.venues.address ? `, ${c.venues.address}` : ""}</div>}
           {s(c.details?.contact1) && <div className="sub">Inquiry: {s(c.details?.contact1)}{s(c.details?.contact2) ? `, ${s(c.details?.contact2)}` : ""}</div>}
           <div><button type="button" className="o sm" onClick={() => setFull(!full)}>Show the full request</button></div>
           {full && (
@@ -128,7 +130,7 @@ function MatchPanel({ r, canLink, onChanged }: { r: Row; canLink: boolean; onCha
     <div className="xg"><div className="xh">Upcoming requests for this centre and program</div>
       {list.length === 0 ? <div className="sub">No open program request found. The asked date is {r.start_date ? when({ start_date: r.start_date, end_date: r.start_date } as Cand) : "not set"}.</div> : list.map((c) => (
         <div key={c.id} className="fi" style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
-          <span>{when(c)}{c.venues?.name ? ` · ${c.venues.name}` : ""}{c.language ? ` · ${c.language}` : ""}{c.start_date && c.start_date === r.start_date ? " · same date as asked" : ""}</span>
+          <span>{when(c)}{c.online ? " · Online" : c.venues?.name ? ` · ${c.venues.name}` : ""}{c.language ? ` · ${c.language}` : ""}{c.start_date && c.start_date === r.start_date ? " · same date as asked" : ""}</span>
           <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
             {canLink && <button type="button" className="o" disabled={busy} onClick={() => link(c.id)}>Link</button>}
           </span>
@@ -185,7 +187,7 @@ function CreativesInner() {
 
   const load = useCallback(async () => {
     await supabase.rpc("spawn_central_creatives");   // a repeating central creative gets this month's request the first time the page opens
-    const [r, t, sf, ps] = await Promise.all([
+    const [r, t, sf, ps, on] = await Promise.all([
       supabase.from("requests")
         .select("id, city_id, venue_id, venues(name, address, pincode, google_maps_url, name_ml, address_ml, ml_source), program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_assignee, creative_assignee_email, creative_links, creative_changes, creative_requested_at, creative_delivered_at, cities(name)")
         .in("status", ["Awaiting Web Update", "Web updated", "Cancelled", "Postponed", "Central"])
@@ -193,10 +195,11 @@ function CreativesInner() {
       supabase.rpc("creative_team"),
       supabase.from("creative_sources").select("id, program, title, url, note").eq("active", true).order("title").limit(500),
       supabase.from("program_setup").select("name, form_group"),   // programs added in Program setup carry their own group
+      loadOnline(),
     ]);
     if (!ps.error) { const o: Record<string, number> = {}; ((ps.data ?? []) as { name: string; form_group: string | null }[]).forEach((x) => { if (x.form_group) { const i = PGROUPS.indexOf(x.form_group); o[x.name] = i >= 0 ? i : 5; } }); setOvr(o); }
     if (r.error) setErr(r.error.message);
-    setRows((r.data ?? []) as unknown as Row[]);
+    setRows(markOnline((r.data ?? []) as unknown as Row[], on));
     setTeam((t.data ?? []) as { name: string; email: string }[]);
     setSrcs((sf.data ?? []) as { id: string; program: string; title: string; url: string; note: string | null }[]);
     setLoading(false);

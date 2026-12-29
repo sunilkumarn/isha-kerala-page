@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Who } from "../../whoName";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { centreLabel, isStaff, venueAddr, isHathaOnly, type RequestRow } from "@/lib/scheduling";
+import { centreLabel, isOnline, isStaff, venueAddr, isHathaOnly, type RequestRow } from "@/lib/scheduling";
 import { loadHathaTest } from "@/lib/hathaPrograms";
 import HathaNotAvailable from "../../HathaNotAvailable";
 import { useMe } from "../../MeContext";
@@ -37,6 +37,7 @@ export default function EditRequestPage() {
   const [busy, setBusy] = useState(false);
   const [ctx, setCtx] = useState<FeeCtx | null>(null);
   const [paid, setPaid] = useState(false);   // the program is a Paid program
+  const [online, setOnline] = useState(false);   // an online program: no venue
   const [meetingProg, setMeetingProg] = useState(false);   // a meeting: the form asks no hall questions
   useEffect(() => { if (!isStaff(me)) return; loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, [me]);   // scheduling team only
 
@@ -53,14 +54,17 @@ export default function EditRequestPage() {
       const row = data as unknown as RequestRow & { venues?: { name: string } | null };
       const d = (row.details ?? {}) as Record<string, unknown>;
       setR(row);
-      let pf = await supabase.from("program_setup").select("fee, venue_optional").eq("name", row.program_name).maybeSingle();
+      let pf = await supabase.from("program_setup").select("fee, venue_optional, online").eq("name", row.program_name).maybeSingle();
+      if (pf.error) pf = await supabase.from("program_setup").select("fee, venue_optional").eq("name", row.program_name).maybeSingle();   // before the online column exists
       if (pf.error) pf = await supabase.from("program_setup").select("fee").eq("name", row.program_name).maybeSingle();   // older database without the meeting setting
       setPaid((pf.data as { fee?: string } | null)?.fee === "Paid");
-      setMeetingProg(!!(pf.data as { venue_optional?: boolean } | null)?.venue_optional);
+      const on = isOnline(pf.data as { online?: boolean } | null);
+      setOnline(on);
+      setMeetingProg(on || !!(pf.data as { venue_optional?: boolean } | null)?.venue_optional);
       const strs = (o: unknown) => Object.fromEntries(Object.entries((o && typeof o === "object" ? o : {}) as Record<string, unknown>).map(([k, x]) => [k, s(x)]));
       setV({
         oe: s(d.oe), regs: strs(d.regs), fees: strs(d.fees),
-        hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: row.venue_id ?? (d.venueText ? "other" : ""), venueText: s(d.venueText), vaddr: s(d.venueAddress), vml: s(d.venueMl), vaml: s(d.venueAddressMl), pin: s(d.pincode), map: s(d.map), board: s(d.boarding),
+        hall: d.hallBooked === "Yes", rent: s(d.hallRent), reg: s(d.regExpected), venueId: on ? "" : row.venue_id ?? (d.venueText ? "other" : ""), venueText: s(d.venueText), vaddr: s(d.venueAddress), vml: s(d.venueMl), vaml: s(d.venueAddressMl), pin: on ? "" : s(d.pincode), map: on ? "" : s(d.map), board: s(d.boarding),
         start: row.start_date ?? "", end: row.end_date ?? row.start_date ?? "", tf: s(d.timeFrom), tt: s(d.timeTo), batches: Array.isArray(d.batches) ? (d.batches as string[]) : [],
         closing: d.closingMorning === true || d.closingMorning === "Yes", games: s(d.gamesGround), mats: s(d.classMaterials),
         inst: { ...strs(d.institution), same: (() => { const i = (d.institution ?? {}) as Record<string, string>; return i.same === "Yes" || (i.same === undefined && !row.venue_id) ? "Yes" : "No"; })() },
@@ -87,7 +91,7 @@ export default function EditRequestPage() {
   const hasInst = !!d.institution && typeof d.institution === "object";
   const was0 = (d.institution ?? {}) as Record<string, string>;
   const wasSame = was0.same === "Yes" || (was0.same === undefined && !r?.venue_id);
-  const instSame = hasInst && (v ? v.inst.same !== "No" : wasSame);
+  const instSame = hasInst && !online && (v ? v.inst.same !== "No" : wasSame);
   const practiceNames = baseName(r?.program_name ?? "") === "Hatha Yoga" && d.practices && typeof d.practices === "object" ? Object.keys(d.practices as object) : [];
   const hatha = practiceNames.length > 0;
   const timeRow = !isIE && !hatha && !visit;   // start and end time: not for Hatha (per practice), visits (depart and arrive) or Inner Engineering (batches)
@@ -160,21 +164,21 @@ export default function EditRequestPage() {
       chk("Institution pincode", s(o.ip), s(n.ip)); chk("Institution map link", s(o.im), s(n.im));
       chk("Institution contact person", s(o.ic), s(n.ic)); chk("Institution contact phone", s(o.iph), s(n.iph));
       chk("Volunteer point of contact", s(o.iv), s(n.iv)); chk("Volunteer contact phone", s(o.ivp), s(n.ivp));
-      if ((n.same !== "No") !== wasSame) ch.push(["Program held at the institution", wasSame ? "Yes" : "No", n.same !== "No" ? "Yes" : "No"]);
-      if (n.same !== "No") {
+      if (!online && (n.same !== "No") !== wasSame) ch.push(["Program held at the institution", wasSame ? "Yes" : "No", n.same !== "No" ? "Yes" : "No"]);
+      if (!online && n.same !== "No") {
         if (!(n.inml ?? "").trim() || !(n.iaml ?? "").trim()) bad.push("institution name and address in Malayalam");
         chk("Institution name in Malayalam", s(o.inml), s(n.inml)); chk("Institution address in Malayalam", s(o.iaml), s(n.iaml));
       }
     }
     if (visit && v.board.trim() !== s(d.boarding).trim()) ch.push(["Boarding point", s(d.boarding) || "not set", v.board.trim() || "not set"]);
     const vNow = v.venueId === "other" ? [v.venueText.trim(), v.vaddr.trim()].filter(Boolean).join(", ") : venueName(v.venueId);
-    if (instSame) { /* the institution is the venue */ }
+    if (instSame || online) { /* the institution is the venue, or there is none */ }
     else if (v.venueId === "other" && (!v.venueText.trim() || !v.vaddr.trim())) bad.push("venue name and address");
     else if ((v.venueId === "other" ? "" : v.venueId) !== (r.venue_id ?? "") || (v.venueId === "other" && (v.venueText.trim() !== s(d.venueText).trim() || v.vaddr.trim() !== s(d.venueAddress).trim()))) ch.push(["Venue", venueNow0 || "not set", vNow || "not set"]);
     if (v.pin.trim() && !/^[0-9]{6}$/.test(v.pin.trim())) bad.push("pincode (6 digits)");
-    else if (v.pin.trim() !== s(d.pincode).trim()) ch.push(["Pincode", s(d.pincode) || "not set", v.pin.trim() || "not set"]);
+    else if (!online && v.pin.trim() !== s(d.pincode).trim()) ch.push(["Pincode", s(d.pincode) || "not set", v.pin.trim() || "not set"]);
     if (v.map.trim() && !/^https?:\/\/\S+$/.test(v.map.trim())) bad.push("map link (starts with http:// or https://)");
-    else if (v.map.trim() !== s(d.map).trim()) ch.push(["Google Map link", s(d.map) || "not set", v.map.trim() || "not set"]);
+    else if (!online && v.map.trim() !== s(d.map).trim()) ch.push(["Google Map link", s(d.map) || "not set", v.map.trim() || "not set"]);
     if (showBatches) {
       const cur = Array.isArray(d.batches) ? (d.batches as string[]) : [];
       if (!v.batches.length) bad.push("session batches (pick at least one)");
@@ -389,7 +393,7 @@ export default function EditRequestPage() {
 
       <div className="edtab">
         <div className="edh"><span>Field</span><span>As sent by the centre</span><span>{ro ? "Now" : "Update to"}</span></div>
-        {rows.filter((row) => !((visit || temple) && row.g === "Venue")).map((row) => {
+        {rows.filter((row) => !((visit || temple || online) && row.g === "Venue") && !(online && row.label === "Held at the institution")).map((row) => {
           const gh = row.g !== last ? <div className="edg">{row.g}</div> : null;
           last = row.g;
           return (

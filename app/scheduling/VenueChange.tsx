@@ -54,6 +54,7 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone,
     if (error) return setErr(error.message);
     setOpen(false); setPick(""); setWhy(""); setNv({ name: "", addr: "", ml: "", addrMl: "", pin: "", map: "" }); onDone();
   };
+  if (r.online) return null;   // an online program has no venue to change
   const word = trip ? "boarding point" : "venue";
   const field = (id: string, label: string, v: string, on: (s: string) => void, ph = "") => (
     <div style={{ marginTop: 8 }}>

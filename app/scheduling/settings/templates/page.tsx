@@ -2,7 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { canTemplates } from "@/lib/scheduling";
+import { loadOnline } from "@/lib/onlinePrograms";
+import { canTemplates, markOnline } from "@/lib/scheduling";
 import { LANGS, SAMPLE, fillMessage, langOf, messageContext, messageName, monthName, normalizeBody, problems, programKey, dateRange, type MsgCtx, type MsgRequest, type Variant } from "@/lib/messageTags";
 import { nextPeriod, type MsgTemplate, type MsgVersion, type Versioning } from "@/lib/messageVersions";
 import { useMe } from "../../MeContext";
@@ -121,7 +122,7 @@ function MessagesInner() {
     let live = true;
     void supabase.from("requests").select(REQ_COLS).in("program_name", [tpl.program_name, `${tpl.program_name} (Private institution)`])
       .not("status", "in", "(Cancelled,Archived)").not("start_date", "is", null).order("start_date", { ascending: false }).limit(8)
-      .then(({ data }) => { if (live) { setReqs((data ?? []) as unknown as (MsgRequest & { id: string })[]); setSample(""); } });
+      .then(async ({ data }) => { const on = await loadOnline(); if (live) { setReqs(markOnline((data ?? []) as unknown as (MsgRequest & { id: string })[], on)); setSample(""); } });
     return () => { live = false; };
   }, [tpl?.program_name]); // eslint-disable-line react-hooks/exhaustive-deps
   const ctx: MsgCtx = useMemo(() => {

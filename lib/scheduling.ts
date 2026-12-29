@@ -106,6 +106,7 @@ export type ProgramSetup = {
   ask_language?: string | null;
   regional_ok?: boolean;
   venue_optional?: boolean;
+  online?: boolean;
   show_reg_link?: boolean;
 };
 
@@ -138,7 +139,25 @@ export type RequestRow = {
   creative_state?: "Assigned" | "Review" | "Ready" | "Shared" | null;
   creative_links?: { name: string; url: string }[] | null;
   message_delivered_at?: string | null;
+  /** Set by markOnline: the program is online, so the request has no venue. */
+  online?: boolean;
 };
+
+/** An online program (Settings > Program setup) has no venue: it is not shown, asked or required. False while the column is not in the database. */
+export const isOnline = (setup: { online?: boolean | null } | null | undefined): boolean => !!setup?.online;
+/** The rows, with the requests of online programs marked. */
+export function markOnline<T extends { program_name: string }>(rows: T[], setups: { name: string; online?: boolean | null }[]): T[] {
+  const on = new Set(setups.filter(isOnline).map((x) => x.name));
+  return on.size ? rows.map((r) => (on.has(r.program_name) ? { ...r, online: true } : r)) : rows;
+}
+/** What is missing in the request form's hall, venue and inquiry part, or null. An online program asks only for the inquiry contact. */
+export function venueProblem(f: { online: boolean; meeting: boolean; atInstitution: boolean; hall: string; reg: string; contact: string; newVenue: string[] | null }): string | null {
+  const need: [string, string][] = [...(f.online || f.meeting ? [] : [[f.hall, "hall booked"], [f.reg, "registrations expected"]] as [string, string][]), [f.contact, "first inquiry contact"]];
+  const empty = need.filter(([v]) => !v.trim()).map(([, n]) => n);
+  if (empty.length) return `Fill in: ${empty.join(", ")}.`;
+  if (!f.online && !f.atInstitution && f.newVenue?.some((x) => !x.trim())) return "For a new venue, give the venue name and address, in English and in Malayalam.";
+  return null;
+}
 
 /** The creative line on a request: only the creative's own state. The announcement message is a separate item (Communication) and no
  *  longer holds the creative's status back, so there is no "pending communication" step. plain is kept for the callers' wording. */
@@ -257,7 +276,8 @@ export const kindLabel = (k: string) => (k === "Malayalam" || k === "English" ? 
 
 /** A venue change made after the request was confirmed. Stays open until every team that has to act has marked its part done. */
 export type VenueChange = { kind?: string; fromName: string; toName: string; at: string; by?: string; reason?: string; needs?: string[]; acks?: Record<string, { by?: string; at?: string }>; closedAt?: string };
-export const venueChangeOf = (r: { status?: string; details?: Record<string, unknown> | null }): VenueChange | null => {
+export const venueChangeOf = (r: { status?: string; online?: boolean; details?: Record<string, unknown> | null }): VenueChange | null => {
+  if (r.online) return null;   // an online program has no venue
   const v = r.details?.venueChange as VenueChange | undefined;
   // A cancelled, postponed or archived program has nothing left to change.
   if (r.status === "Cancelled" || r.status === "Postponed" || r.status === "Archived") return null;
