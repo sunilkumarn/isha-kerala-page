@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cached } from "@/lib/refcache";
 import { supabase } from "@/lib/supabase";
-import { CONTACT_COLS, contactGroupForProgram, contactRowOf, isCentreOnly, isHathaOnly, isHathaProgram, type ContactGroupSource, type ContactRow, isStaff, splitPhones, venueAddr, venueProblem, isOnline, markOnline, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { baseName, CONTACT_COLS, contactGroupForProgram, contactRowOf, isCentreOnly, isHathaOnly, isHathaProgram, type ContactGroupSource, type ContactRow, isStaff, splitPhones, venueAddr, venueProblem, isOnline, markOnline, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
 import { loadOnline } from "@/lib/onlinePrograms";
 import { loadContactSetups } from "./contactGroups";
 import { useMe } from "./MeContext";
@@ -295,12 +295,21 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   // Anything already typed about a venue goes when an online program is chosen.
   useEffect(() => { if (online) setS((p) => ({ ...p, hall: "", rent: "", reg: "", venueId: "", venueText: "", vaddr: "", venueMl: "", vaddrMl: "", pin: "", map: "", games: "", mats: "" })); }, [online]);
   const districts = useDistricts();
-  const regionalOk = staff && !!chosen?.regional_ok;
+  const regionalOk = staff && (!chosen || !!chosen.regional_ok);   // schedulers choose the centre first: All Kerala is offered until a program that does not allow it is chosen
   const visCities = useMemo(() => cities.filter((c) => c.name !== "All Kerala" || regionalOk), [cities, regionalOk]);
   const myCities = useMemo(() => (staff || open ? visCities : visCities.filter((c) => me?.centre_ids.includes(c.id))), [visCities, staff, open, me]);
+  // All Kerala chosen, then a program that does not allow it: the centre is cleared, and comes back with a program that does.
+  const kwId = cities.find((c) => c.name === "All Kerala")?.id ?? "";
+  const [kwCleared, setKwCleared] = useState(false);
+  useEffect(() => {
+    if (!staff || !kwId || !chosen || chosen.name === initial?.program_name) return;
+    if (!chosen.regional_ok && s.cityId === kwId) { setKwCleared(true); setS((p) => ({ ...p, cityId: "", place: "", venueId: "" })); }
+    else if (chosen.regional_ok && kwCleared) { setKwCleared(false); setS((p) => (p.cityId ? p : { ...p, cityId: kwId })); }
+  }, [chosen, kwId, s.cityId, kwCleared, staff, initial]);
   const cityVenues = venues.filter((v) => v.city_id === s.cityId);
 
-  useEffect(() => { if (chosen?.default_city_id && !initial) set("cityId", chosen.default_city_id); }, [chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The program's own centre, unless a scheduler chose All Kerala and the program allows it.
+  useEffect(() => { if (chosen?.default_city_id && !initial && !(regionalOk && kwId && (s.cityId === kwId || kwCleared))) set("cityId", chosen.default_city_id); }, [chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!s.cityId && myCities.length === 1) set("cityId", myCities[0].id); }, [myCities, s.cityId]);
   // A centre coordinator's new request follows the menu bar's centre (a program with its own centre, such as an Ashram visit, keeps that one).
   // An edit keeps the request's own centre.
@@ -497,6 +506,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
                 <option value="">Select the centre</option>
                 <CityOptions cities={chosen?.default_city_id && !staff ? visCities : myCities} districts={districts} />
               </select>}
+              {kwCleared && !s.cityId && chosen ? <div className="sub" role="status">{baseName(chosen.name)} cannot be raised for All Kerala. Choose a centre.</div> : null}
             </Field>
             <Field label="Place (optional)" hint="Fill this only if you want this place to be shown prominently instead of the centre in creatives.">
               <input list="place-list" maxLength={60} disabled={!s.cityId} placeholder={s.cityId ? "Pick or type a place" : "Choose a centre first"} value={s.place} onChange={(e) => set("place", e.target.value)} autoComplete="off" />
