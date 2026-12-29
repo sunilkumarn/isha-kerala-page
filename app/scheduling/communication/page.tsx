@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { useNavBadges } from "../NavBadges";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { loadOnline } from "@/lib/onlinePrograms";
 import { dateLabel, creativeReworking, isoAddDays, liveCreativeLinks } from "@/lib/scheduling";
 import { fillMessage, messageContext, type MsgRequest, type Variant } from "@/lib/messageTags";
 import { commItem, commList, type CardRequest, type CommItem, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
@@ -18,7 +19,7 @@ import { DetailBack, useDetailScreen } from "../useDetailScreen";
 import VenueChange from "../VenueChange";
 import ContactChange from "../ContactChange";
 import Pager, { usePageSize } from "../Pager";
-import { cancelNoticeOf, centreLabel, creativeChip, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
+import { cancelNoticeOf, centreLabel, creativeChip, markOnline, reqChip, venueChangeOf, type RequestRow } from "@/lib/scheduling";
 import { persons, nums, waNum } from "../Contact";
 
 type Link2 = { name: string; url: string };
@@ -152,7 +153,7 @@ function CommunicationInner() {
 
   const load = useCallback(async () => {
     await supabase.rpc("spawn_central_creatives");
-    const [r, t, sr, c, mt, ps, cp] = await Promise.all([
+    const [r, t, sr, c, mt, ps, cp, on] = await Promise.all([
       supabase.from("requests")
         .select("id, city_id, program_name, status, start_date, end_date, language, details, created_at, creative_state, creative_links, creative_requested_at, creative_delivered_at, message_delivered_at, creative_assignee, creative_changes, message_version_id, message_detached, message_delivered_by_name, cities(name, name_ml, med_name, med_phone, pot_name, pot_phone), venues(name, name_ml, address, address_ml, pincode, google_maps_url)")
         .in("status", ["Awaiting Web Update", "Web updated", "Central", "Cancelled", "Postponed"]).order("start_date", { ascending: true }).limit(1500),
@@ -162,12 +163,13 @@ function CommunicationInner() {
       supabase.from("plan_labels").select("id, program_name, days, language, label").not("program_name", "is", null),
       supabase.from("program_setup").select("name, track_delivery"),   // which programs track delivery of their message (sql/180)
       supabase.from("centre_people").select("city_id, name, phone").eq("kind", "coordinator"),   // each centre's coordinator(s), for Send message (sql/184)
+      loadOnline(),
     ]);
     const e = r.error ?? t.error ?? sr.error ?? c.error ?? mt.error ?? ps.error ?? cp.error;
     setCoords((cp.data ?? []) as { city_id: string; name: string | null; phone: string | null }[]);
     setTracked(new Set(((ps.data ?? []) as { name: string; track_delivery: boolean }[]).filter((x) => x.track_delivery).map((x) => x.name)));
     if (e) setErr(e.message);
-    setRows(((r.data ?? []) as unknown as Row[]).filter((x) => x.details?.kind !== "custom"));
+    setRows(markOnline(((r.data ?? []) as unknown as Row[]).filter((x) => x.details?.kind !== "custom"), on));
     // One store of messages (Settings, Messages): per program, variant and language.
     const ts = (t.data ?? []) as MsgTemplate[];
     setTpls(ts);

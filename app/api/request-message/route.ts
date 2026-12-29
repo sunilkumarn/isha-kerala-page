@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createSupabaseAdminServerClient } from "@/lib/supabase-server";
+import { markOnline } from "@/lib/scheduling";
+import { readOnline } from "@/lib/onlinePrograms";
 import { fillMessage, messageContext, type Variant } from "@/lib/messageTags";
 import { cardFor, WHY_TEXT, type CardRequest, type MsgTemplate, type MsgVersion } from "@/lib/messageVersions";
 
@@ -38,10 +40,11 @@ export async function GET(req: Request) {
 
   let admin;
   try { admin = createSupabaseAdminServerClient(); } catch { return NextResponse.json(NONE); }
-  const [t, l, roles] = await Promise.all([
+  const [t, l, roles, online] = await Promise.all([
     admin.from("message_templates").select("id, program_name, label_id, language, versioning, active_version, active").eq("active", true),
     admin.from("plan_labels").select("id, program_name, days, language, label"),
     Promise.all([db.rpc("has_role", { r: "communication" }), db.rpc("has_role", { r: "admin" })]),
+    readOnline(admin),
   ]);
   if (t.error || l.error) return NextResponse.json(NONE);
   const templates = (t.data ?? []) as MsgTemplate[];
@@ -55,7 +58,7 @@ export async function GET(req: Request) {
   const staff = roles.some((x) => x.data === true);
   if (!card) return NextResponse.json(NONE);
 
-  const filled = card.version && !card.why ? fillMessage(card.version.body, messageContext(row), card.language) : null;
+  const filled = card.version && !card.why ? fillMessage(card.version.body, messageContext(markOnline([row], online)[0]), card.language) : null;
   const show = !!filled && filled.ready;
   const info = staff ? {
     staff: {

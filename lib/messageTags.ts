@@ -32,6 +32,7 @@ export type MsgCtx = {
   contacts: string[];        // the request's stored contact numbers
   fee: string;
   time: string;              // details.time, for the old {time} tag
+  online?: boolean;          // an online program: the venue reads "Online", and there is no address, map link or pincode
 };
 
 const MONTHS: Record<Lang, string[]> = {
@@ -219,7 +220,7 @@ export function fillMessage(body: string, ctx: MsgCtx, language: string, gap = "
       if (def?.marker) continue;
       const value = def ? def.render(ctx, lang, p.tok.param).trim() : "";
       if (!value && def && (p.tok.optional || optLine)) { drop = true; break; }
-      const empty = !value;
+      const empty = !value && !(ctx.online && (p.tok.type === "map" || p.tok.type === "pincode"));   // nothing is missing there for an online program
       if (empty) lineMissing.push(def ? def.label : p.tok.type === "unknown" ? `Unknown tag: ${p.tok.text}` : `Unknown tag: ${p.tok.type}`);
       segs.push({ tag: p.tok.type, label: def?.label ?? "Unknown tag", value: empty ? gap : value, missing: empty, optional: p.tok.optional || optLine });
     }
@@ -306,7 +307,7 @@ export const messageName = (...parts: (string | null | undefined)[]) => {
 export const programKey = (n: string | null | undefined) => str(n).replace(/\s*\(Private institution\)\s*$/i, "");
 
 export type MsgRequest = {
-  program_name: string; language: string | null; start_date: string | null; end_date: string | null; details: Record<string, unknown> | null;
+  program_name: string; language: string | null; start_date: string | null; end_date: string | null; details: Record<string, unknown> | null; online?: boolean;
   cities?: Rel<{ name: string; name_ml?: string | null }>;
   venues?: Rel<{ name?: string | null; name_ml?: string | null; address?: string | null; address_ml?: string | null; pincode?: string | null; google_maps_url?: string | null }>;
 };
@@ -322,6 +323,7 @@ export function messageContext(r: MsgRequest): MsgCtx {
     address: str(v?.address), addressMl: str(v?.address_ml),
     pincode: str(d.pincode) || str(v?.pincode), map: str(d.map) || str(v?.google_maps_url),
     link: str(d.shortLink) || str(d.regLink), contacts: [str(d.contact1), str(d.contact2)].filter(Boolean), fee: str(d.fee),
+    ...(r.online ? { online: true, venue: "Online", venueMl: "Online", address: "", addressMl: "", pincode: "", map: "" } : {}),
   };
 }
 

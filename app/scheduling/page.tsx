@@ -6,8 +6,9 @@ import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState }
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { loadOnline } from "@/lib/onlinePrograms";
 import { plainName } from "./whoName";
-import { centreLabel, isAdmin, isCentreOnly, isCreative, isHathaOnly, isStaff, venueChangeOf, contactChangeOf, progTitle, isoAddDays, isUuid, REQUEST_COLS } from "@/lib/scheduling";
+import { centreLabel, isAdmin, isCentreOnly, isCreative, isHathaOnly, isStaff, venueChangeOf, markOnline, contactChangeOf, progTitle, isoAddDays, isUuid, REQUEST_COLS } from "@/lib/scheduling";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import RequestPanel, { baseName } from "./RequestPanel";
@@ -123,7 +124,7 @@ function Home() {
   const [ctx, setCtx] = useState<FeeCtx | null>(null);
   useEffect(() => { if (!staff || tab === "dash" || ctx) return; loadFeeCtx().then(setCtx).catch(() => setCtx(null)); }, [tab, staff, ctx]);   // fees and centre tiers are for the scheduling team only: a centre coordinator never loads or caches them
   const fsOf = (r: Row) => {
-    if (!ctx || r.status !== "Submitted") return null;
+    if (!ctx || r.online || r.status !== "Submitted") return null;
     const h = hathaCheck(ctx, r);
     if (h) return { ok: h.ok, text: h.ok ? "Covers expenses" : "Does not cover expenses" };
     const i = ieCheck(ctx, r);
@@ -156,7 +157,7 @@ function Home() {
     }).catch(() => null);
     const actQ = admin && slim ? supabase.from("request_history").select("id, at, by_email, by_name, action").order("at", { ascending: false }).limit(6) : Promise.resolve(null);
     const hathaQ = hathaOnly ? loadHathaTest().then((f) => ({ f, e: "" }), (e: Error) => ({ f: null, e: e.message })) : Promise.resolve(null);
-    const [res, setup, a, hatha] = await Promise.all([reqQ, setupQ, actQ, hathaQ]);
+    const [res, setup, a, hatha, online] = await Promise.all([reqQ, setupQ, actQ, hathaQ, loadOnline()]);
     const data = res.data, error = res.error ?? (hatha?.e ? { message: hatha.e } : null);
     if (setup) { PGOVR = {}; setup.forEach((x) => { if (x.form_group) { const i = PGROUPS.indexOf(x.form_group); PGOVR[x.name] = i >= 0 ? i : 5; } }); }
     if (error) { console.error("Requests did not load:", error.message); setError(error.message); }
@@ -164,7 +165,8 @@ function Home() {
       setError(null);
       const all = (data ?? []) as unknown as (Row & { sender?: string | null; place?: string | null; vc?: unknown; cc?: unknown; cxr?: string | null })[];
       const list = hatha?.f ? all.filter((x) => hatha.f(x.program_name)) : all;
-      setRows(slim ? list.map((x) => ({ ...x, details: { ...(x.sender ? { sender: x.sender } : {}), ...(x.place ? { place: x.place } : {}), ...(x.vc ? { venueChange: x.vc } : {}), ...(x.cc ? { contactChange: x.cc } : {}), ...(x.cxr ? { cxReason: x.cxr } : {}) } })) : list);
+      const marked = markOnline(list, online);
+      setRows(slim ? marked.map((x) => ({ ...x, details: { ...(x.sender ? { sender: x.sender } : {}), ...(x.place ? { place: x.place } : {}), ...(x.vc ? { venueChange: x.vc } : {}), ...(x.cc ? { contactChange: x.cc } : {}), ...(x.cxr ? { cxReason: x.cxr } : {}) } })) : marked);
       setFull(!slim);
     }
     if (setup) {
