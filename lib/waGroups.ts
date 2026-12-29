@@ -254,8 +254,8 @@ export function mandalaRows(programs: MandalaProgram[], groups: WaGroup[], rules
   return { running: running.sort(old), merge: merge.sort(old) };
 }
 export type MandalaTask = "assign" | "create" | "welcome" | "merge" | "running";
-/** The numbers on Mandala Home, in the order the work is done. */
-export const MANDALA_TASKS: [MandalaTask, string][] = [["assign", "Assign supporters"], ["create", "Create group"], ["welcome", "Send message"], ["merge", "To merge"], ["running", "Running"]];
+/** The numbers on Mandala Home, in the order a group goes through them: it runs, then it is merged. */
+export const MANDALA_TASKS: [MandalaTask, string][] = [["assign", "Assign supporters"], ["create", "Create group"], ["welcome", "Send message"], ["running", "Running"], ["merge", "To merge"]];
 /** line: the row's quiet status. waiting: it waits on someone, so it has the clock. */
 export type TaskItem = { program: MandalaProgram; group: WaGroup | null; line: string; waiting: boolean };
 /** Every program sorted into the tasks it still needs. assigned: about to end, with its group and supporters saved (listed under the ones to assign).
@@ -278,8 +278,8 @@ export function mandalaTasks(programs: MandalaProgram[], groups: WaGroup[], rule
   };
   return { lists, assigned: soon.filter((x) => !todo(x)).map(({ p, g }) => item(p, g, `${g!.welcome_sent_at ? "Message sent" : "Message not sent yet"} · ${runs(p)}`, !g!.welcome_sent_at)) };
 }
-/** The list that opens first: the first task with something in it. */
-export const firstTask = (lists: Record<MandalaTask, unknown[]>): MandalaTask => MANDALA_TASKS.find(([k]) => lists[k].length > 0)?.[0] ?? "assign";
+/** The list that opens first: the first task with something in it. Running asks nothing of anyone, so it opens only when nothing else is waiting. */
+export const firstTask = (lists: Record<MandalaTask, unknown[]>): MandalaTask => MANDALA_TASKS.find(([k]) => k !== "running" && lists[k].length > 0)?.[0] ?? (lists.running.length ? "running" : "assign");
 
 /** Where it can be merged: the centre's running Meditators groups, the largest first. A centre with none of its own (or whose groups are
  *  saved under another name, "Kollam / Kottarakara") gets its district's. */

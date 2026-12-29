@@ -180,7 +180,9 @@ test("the tasks: ended without a group is to create; with one it runs, then merg
 });
 
 test("the first number above zero opens; five numbers in the order of the work", () => {
-  assert.deepEqual(MANDALA_TASKS.map((x) => x[1]), ["Assign supporters", "Create group", "Send message", "To merge", "Running"]);
+  assert.deepEqual(MANDALA_TASKS.map((x) => x[1]), ["Assign supporters", "Create group", "Send message", "Running", "To merge"]);
+  assert.equal(firstTask({ assign: [], create: [], welcome: [], merge: [1], running: [1] }), "merge");
+  assert.equal(firstTask({ assign: [], create: [], welcome: [], merge: [], running: [1] }), "running");
   assert.equal(firstTask({ assign: [], create: [], welcome: [1], merge: [1], running: [1] }), "welcome");
   assert.equal(firstTask({ assign: [], create: [], welcome: [], merge: [], running: [] }), "assign");
 });
