@@ -14,8 +14,10 @@ const day = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-GB", {
 
 /** The request's announcement message, filled in, with Copy. Read from the server only when the detail opens (no cost to the list).
  *  A centre coordinator sees the message and Copy, or nothing. The communication coordinator and admin also see the version, why
- *  nothing shows, and can move this request to another approved version or detach it. */
-export default function AnnouncementCard({ id }: { id: string }) {
+ *  nothing shows, and can move this request to another approved version or detach it.
+ *  folded: only its heading with Show, for the people who do not send the message (foldMessage in lib/scheduling.ts). */
+export default function AnnouncementCard({ id, folded = false }: { id: string; folded?: boolean }) {
+  const [open, setOpen] = useState(!folded);
   const [got, setGot] = useState<Got | null>(null);
   const [lang, setLang] = useState("");
   const [copied, setCopied] = useState(false);
@@ -75,20 +77,21 @@ export default function AnnouncementCard({ id }: { id: string }) {
     <div className="rb anm">
       <div className="anmh">
         <h3>Announcement message</h3>
-        {(got.languages?.length ?? 0) > 1 && (
+        {folded && <button type="button" className="lk2 anmlk" style={{ minHeight: 36, padding: "0 8px" }} aria-expanded={open} aria-label={open ? "Hide the announcement message" : "Show the announcement message"} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</button>}
+        {open && (got.languages?.length ?? 0) > 1 && (
           <span className="anml" role="group" aria-label="Language">
             {got.languages!.map((l) => <button key={l} type="button" className={`sm${l === got.language ? " on" : ""}`} aria-pressed={l === got.language} onClick={() => setLang(l)}>{l}</button>)}
           </span>
         )}
       </div>
-      {got.show && got.text ? (
+      {open && got.show && got.text ? (
         <>
           {/* drawn with WhatsApp's formatting (the same renderer as the Messages preview); Copy copies the text with its markers */}
           <div ref={box} className="anmt" lang={ml ? "ml" : undefined}><WaText text={got.text} /></div>
           <button type="button" className="anmc" onClick={copy}><Ic n={copied ? "check" : "copy"} />{copied ? "Copied" : "Copy message"}</button>
         </>
       ) : null}
-      {st && (
+      {open && st && (
         <div className="anmv">
           {st.why ? <div className="sub anmw"><Ic n="clock" />{st.why}</div> : null}
           <div className="sub">

@@ -177,11 +177,13 @@ test("a centre coordinator's card: the message and Copy, or nothing; only staff 
   assert.doesNotMatch(reply, /body/);
   assert.match(route, /\.or\(`status\.eq\.approved/);                                 // drafts never leave the server, except the attached one for staff
   assert.match(card, /if \(!got \|\| \(!got\.show && !got\.staff\)\) return null;/);
-  assert.match(card, /\{st && \(/);
   assert.match(card, /rpc\("set_request_message_version"/);
   assert.match(card, /Detach from the message/);
   assert.doesNotMatch(card, /\.email|by_email/);
-  assert.match(panel, /\{!creative && \(cco \|\| canTemplates\(me\)\) && <AnnouncementCard key=\{r\.id\} id=\{r\.id\} \/>\}/);
+  assert.match(panel, /\{!creative && \(cco \|\| canTemplates\(me\)\) && <AnnouncementCard key=\{r\.id\} id=\{r\.id\} folded=\{foldMessage\(me\)\} \/>\}/);
+  assert.match(card, /useState\(!folded\)/);
+  assert.match(card, /\{open && got\.show && got\.text \?/);
+  assert.match(card, /\{open && st && \(/);
   assert.doesNotMatch(comm, /communication_templates|resolveTemplate/);
   assert.match(comm, /commItem\(r as unknown as CardRequest, store, variants, today,/);   // the same card rule decides the lists
 });
