@@ -2992,7 +2992,7 @@ html:has(.sch){scrollbar-gutter:stable}
 }
 .sch .sti{display:block;flex:none;width:15px;height:15px;overflow:visible}
 
-/* Program calendar (one row per date) and the edit sheet shared with the Ishanga calendar. One blue tone for Ishanga programs, grey for volunteer ones. */
+/* Program calendar (one row per date) and the edit sheet shared with the Ishanga calendar. A program has its plan label's colour; volunteers-only ones are grey and travel days have none. */
 .sch .pcpage .pcq{flex:1 1 220px;max-width:340px;min-height:38px;padding:6px 12px;font-size:14px}
 .sch .pcal{border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
 .sch .pcmo{margin:0;padding:6px 12px;background:var(--sel);border-bottom:1px solid var(--line);color:var(--mut);font-size:12.5px;font-weight:700}
@@ -3003,6 +3003,8 @@ html:has(.sch){scrollbar-gutter:stable}
 .sch .pcbs{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;min-width:0}
 .sch .pcb{display:flex;flex-direction:column;align-items:flex-start;gap:1px;flex:0 1 280px;min-width:0;min-height:0!important;padding:6px 10px!important;border:0;border-radius:9px;background:var(--chip);color:var(--ink);text-align:left;font:inherit;font-size:12.5px;line-height:1.35;cursor:pointer}
 .sch .pcb.pcv{background:color-mix(in srgb,var(--mut) 14%,var(--card))}
+.sch .pcb.pck{background:var(--c);color:var(--ci,#14233B)}
+.sch .pcb.pck .pcm,.sch .pcb.pck .pcp{color:inherit}
 .sch .pcb.pct{background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
 .sch .pcl{display:flex;flex-wrap:wrap;gap:0 7px;align-items:center;font-size:13px}
 .sch .pcp{display:inline-flex;color:var(--mut)}

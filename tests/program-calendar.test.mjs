@@ -170,6 +170,11 @@ test("volunteers and the Program calendar are for the scheduling team and admins
   assert.match(src("app/scheduling/program-calendar/page.tsx"), /const may = canSyncRoles\(me\?\.roles\)/);
   for (const f of ["app/scheduling/people/Volunteers.tsx", "app/scheduling/program-calendar/page.tsx"]) assert.doesNotMatch(src(f), /email|tel:|>Call/i, f);
 });
+test("Program calendar: a block has its plan label's colour, but not a travel day or a volunteers-only program", () => {
+  const p = src("app/scheduling/program-calendar/page.tsx");
+  assert.match(p, /const fill = !travel && b\.members\.length > 0;/); assert.match(p, /\["--c" as string\]: b\.colour, \["--ci" as string\]: chipInk\(b\.colour\)/);
+  assert.equal(build({ rows: days("a", 4, 1) })[0].colour, SAT.colour);
+});
 test("history: consecutive days with the same change at the same time are one line, newest first", () => {
   const h = (d, o) => ({ at: "2027-01-01T10:00:00Z", teacher_id: "a", volunteer_id: null, entry_date: `2027-01-0${d}`, kind: "added", source: "app", by_name: "Asha", old_program: "", new_program: "Satsang", old_place: "", new_place: "Kochi", old_organisation: "", new_organisation: "", ...o });
   const g = groupHistory([h(4), h(6), h(5), h(8), h(4, { at: "2027-01-02T10:00:00Z", kind: "changed", old_program: "Satsang", old_place: "Kochi", new_place: "Kollam" })]);
