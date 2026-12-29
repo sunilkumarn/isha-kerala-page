@@ -884,7 +884,7 @@ test("filter: ?show= parses known words in order; a cell stays when it matches A
   assert.deepEqual(parseShow("differs, norequest,bogus,differs"), ["norequest", "differs"]);
   assert.deepEqual(parseShow(""), []);
   assert.deepEqual(parseShow(null), []);
-  assert.deepEqual(CHIP_FILTERS.map((f) => f.k), ["norequest", "received", "confirmed", "differs", "apponly"]);
+  assert.deepEqual(CHIP_FILTERS.map((f) => f.k), ["unassigned", "norequest", "received", "confirmed", "differs", "apponly"]);
   assert.deepEqual(cellFilterKeys({ state: "nq", differs: true, appOnly: true }), ["norequest", "differs", "apponly"]);
   assert.deepEqual(cellFilterKeys({ state: null, differs: false, appOnly: false }), []);
   assert.equal(matchesAny(["norequest"], []), true);                         // nothing selected: everything shows
@@ -924,7 +924,7 @@ test("filter: received, differs and app-only counts are runs of the same label a
     { teacher_id: "B", date: "2027-01-07", label: "IE", place: "P", keys: ["apponly", "differs"] },
     { teacher_id: "B", date: "2027-01-08", label: "IE", place: "Q", keys: ["apponly", "differs"] },   // another place: a second run
   ];
-  assert.deepEqual(filterCounts(cells, new Map()), { norequest: 0, received: 2, confirmed: 0, differs: 3, apponly: 2 });
+  assert.deepEqual(filterCounts(cells, new Map()), { unassigned: 0, norequest: 0, received: 2, confirmed: 0, differs: 3, apponly: 2 });
 });
 
 test("history: day changes become ranges per Ishanga with the review's words, added / changed / removed, capped", () => {
@@ -1108,7 +1108,7 @@ test("state icons: one inline-SVG component with the dashed ring, clock and soli
   const page = readFileSync(new URL("../app/scheduling/ishangas/page.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(page, /STATE_ICON|const tabler/);                         // the old Tabler state icons are gone
   for (const s of ["nq", "rr", "cf"]) assert.match(page, new RegExp(`<i className="igki" aria-hidden="true"><StateIcon s="${s}" /></i>`));   // the Key
-  assert.match(page, /f\.k === "norequest" \? <StateIcon s="nq" \/> : f\.k === "received" \? <StateIcon s="rr" \/> : f\.k === "confirmed" \? <StateIcon s="cf" \/>/);   // the Filter
+  assert.match(readFileSync(new URL("../app/scheduling/CalendarFilter.tsx", import.meta.url), "utf8"), /f\.k === "norequest" \? <StateIcon s="nq" \/> : f\.k === "received" \? <StateIcon s="rr" \/> : f\.k === "confirmed" \? <StateIcon s="cf" \/>/);   // the Filter
   assert.match(page, /aria-label=\{STATE_TITLE\[s\]\} title=\{STATE_TITLE\[s\]\}><StateIcon s=\{s\} \/>/);   // the chips keep their words
   const css = readFileSync(new URL("../app/scheduling/sheets.css", import.meta.url), "utf8");
   assert.match(css, /\.sch \.igt \.ch\{--chip-bg:var\(--c\)\}/);                // the tick is cut out in the chip's own fill

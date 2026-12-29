@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Pager from "../Pager";
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, daysBetween, canPlanFor, isAdmin, isoAddDays, isStaff, labelForRequest, onCalendar, REQUEST_COLS, type RequestRow } from "@/lib/scheduling";
-import { CAL_DAYS, CHIP_INK, canSyncRoles, chipCols, dragColumns, dragRelease, dragSpan, dragStarts, edgeScroll, syncStatus, calendarCells, calendarMarks, clearedDays, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type SyncNotice, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
+import { CAL_DAYS, CHIP_INK, canSyncRoles, chipCols, dragColumns, dragRelease, dragSpan, dragStarts, edgeScroll, syncStatus, calendarCells, calendarMarks, clearedDays, cardRequests, cellFilterKeys, cellView, chipInk, chipState, CHIP_FILTERS, expectsRequest, filterCounts, matchesAny, parseShow, unassignedBlocks, type ChipFilter, type ChipState, type FilterCell, extraSpans, extrasByRequest, matchMark, openCircles, planOverlaps, planRuns, requestMatches, sheetChip, sheetPrefill, type CalEntry, type CityName, type SyncNotice, type PlaceMap, type SheetChip } from "@/lib/ishangaSheet";
 import { useRouter } from "next/navigation";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
@@ -17,6 +17,7 @@ import SyncHistory from "./SyncHistory";
 import ProgramSheet, { type SheetStart } from "../ProgramSheet";
 import { loadCalendarData, withVolunteer, type CalendarData } from "@/lib/calendarData";
 import StateIcon, { NeqIcon, STATE_TITLE } from "./StateIcon";
+import CalendarFilter, { pencil } from "../CalendarFilter";
 import { useDetailScreen } from "../useDetailScreen";
 
 type Teacher = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[] };
@@ -73,8 +74,6 @@ export default function IshangaScheduling() {
   const [show, setShowRaw] = useState<ChipFilter[]>([]);
   const [progs, setProgs] = useState<string[]>([]);
   const [fltOpen, setFltOpen] = useState(false);
-  const fltBtn = useRef<HTMLButtonElement>(null);
-  const fltBox = useRef<HTMLDivElement>(null);
   const setShow = (s: ChipFilter[], p: string[] = progs) => {
     setShowRaw(s); setProgs(p);
     try {
@@ -103,7 +102,7 @@ export default function IshangaScheduling() {
   const router = useRouter();
   // ?at=<date>: back from Sync now, scroll the grid to the day that was at the top (no highlight, no "from the request" bar).
   const [atDay, setAtDay] = useState<string | null>(null);
-  const [lastSync, setLastSync] = useState<{ at: string; by_name: string; age: number } | null>(null);   // age: whole days since the sync, worked out when loaded
+  const [lastSync, setLastSync] = useState<{ at: string; by_name: string; now: number } | null>(null);   // now: when it was read
   const [cleared, setCleared] = useState<Set<string>>(new Set());   // days a sync took away from a request
   const [coveredTo, setCoveredTo] = useState("");      // the last date with any sheet entry in view: blanks after it are not "missing"
   const [cityIds, setCityIds] = useState<Map<string, string>>(new Map());
@@ -220,7 +219,7 @@ export default function IshangaScheduling() {
     const rows = w.entries.filter((x) => x.entry_date >= today && x.entry_date <= last);
     setSheet(new Map(rows.map((x) => [`${x.teacher_id}|${x.entry_date}`, { program_text: x.program_text ?? "", place_text: x.place_text ?? "" }])));
     setCoveredTo(rows.reduce((m, x) => (x.entry_date > m ? x.entry_date : m), ""));
-    setLastSync(w.sync ? { ...w.sync, age: Math.floor((Date.now() - new Date(w.sync.at).getTime()) / 864e5) } : null);
+    setLastSync(w.sync ? { ...w.sync, now: Date.now() } : null);
     setSyncLoaded(true);
     setPlaceMap(w.places);
   }, [last, today, setCd]);
@@ -324,22 +323,18 @@ export default function IshangaScheduling() {
   }, [teachers, ty, day, cells, sheetChips, marks, matched, circles, labels, inApp, sheetCols]);
   const filtering = show.length > 0 || progs.length > 0;
   const keep = (k: string) => { const f = info.get(k); return !filtering || (!!f && matchesAny(f.keys, show) && (!progs.length || progs.includes(f.prog))); };
+  // Programs with nobody on them have no Ishanga's column: with the "No one assigned" filter on they get a column of their own, first in the grid.
+  const openBlocks = useMemo(() => unassignedBlocks(cd?.blocks ?? [], today, last).filter((b) => !progs.length || progs.includes(b.program)), [cd, today, last, progs]);
+  const unCol = show.includes("unassigned");
+  const openOn = (d: string) => (unCol ? openBlocks.filter((b) => b.start <= d && d <= b.end) : []);
   // The count beside each filter: the cells in view (and the dashboard's programmes, when it sent some), as items.
   const fCounts = useMemo(() => {
     const list: FilterCell[] = [];
     info.forEach((f, k) => { if (progs.length && !progs.includes(f.prog)) return; const i = k.indexOf("|"); list.push({ teacher_id: k.slice(0, i), date: k.slice(i + 1), label: f.label, place: f.place, keys: f.keys }); });
     const circ = progs.length ? new Map(Array.from(circles).filter(([, c]) => progs.includes(c.program))) : circles;
-    return filterCounts(list, circ);
-  }, [info, circles, progs]);
+    return { ...filterCounts(list, circ), unassigned: openBlocks.length };
+  }, [info, circles, progs, openBlocks]);
   const fN = show.length + (progs.length ? 1 : 0);
-  // The Filter overlay: Escape closes it, focus starts on its first toggle and goes back to the Filter button.
-  useEffect(() => {
-    if (!fltOpen) return;
-    fltBox.current?.querySelector<HTMLElement>(".fsb, button")?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setFltOpen(false); fltBtn.current?.focus(); } };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [fltOpen]);
   const toggleShow = (k: ChipFilter) => setShow(show.includes(k) ? show.filter((x) => x !== k) : CHIP_FILTERS.map((f) => f.k).filter((x) => x === k || show.includes(x)));
   // Phone: show a soft edge and a hint while there are more people to the right of the grid.
   const checkMore = () => { const g = gridRef.current; if (!g) return; setMore(g.scrollLeft + g.clientWidth < g.scrollWidth - 4); };
@@ -666,10 +661,10 @@ export default function IshangaScheduling() {
 
   const allDays = Array.from({ length: IGN }, (_, i) => day(i));
   // With a filter on, only the days with at least one chip that stays.
-  const visDays = filtering ? allDays.filter((d) => shown.some((p) => info.has(`${p.id}|${d}`) && keep(`${p.id}|${d}`))) : allDays;
+  const visDays = filtering ? allDays.filter((d) => openOn(d).length > 0 || shown.some((p) => info.has(`${p.id}|${d}`) && keep(`${p.id}|${d}`))) : allDays;
   const fmtAt = (at: string) => new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   // The header's sync line: "Sheet synced <time>", or in the warning colour "Last synced N days ago" (over 2 days) or "Not synced yet". Everyone sees it.
-  const sync = syncLoaded ? syncStatus(lastSync?.at, Date.now(), fmtAt) : null;
+  const sync = syncLoaded ? syncStatus(lastSync?.at, lastSync?.now ?? 0, fmtAt) : null;
   // Sync now: to the sync screen, which starts the check by itself (?run=1). back= is this calendar as it is now: the address (programme chip,
   // Filter) plus the day at the top of the grid, so "Back to calendar" lands in the same place. The calendar loads afresh when shown again.
   const goSync = () => {
@@ -686,7 +681,6 @@ export default function IshangaScheduling() {
     router.push(`/scheduling/settings/ishanga-sync?run=1&back=${encodeURIComponent(`${window.location.pathname}${qs ? `?${qs}` : ""}`)}`);
   };
   // The source mark of an app plan with no sheet entry (and the Key's): a thin pencil, 1.5px whatever its size.
-  const pencil = <svg className="chi" viewBox="0 0 24 24" aria-hidden="true"><path vectorEffect="non-scaling-stroke" d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4M13.5 6.5l4 4" /></svg>;
 
   // The strip for a marked day: both sides in words, the sync time, who planned it (by name) and a link to the request or plan.
   const detail = (() => {
@@ -951,39 +945,14 @@ export default function IshangaScheduling() {
           </div>
           {tab === "cal" && <div className="igchips igtyp" role="group" aria-label="Show">{types.map((k) => <button key={k} className="igchip" aria-pressed={ty === k} onClick={() => chooseType(k)}>{k}</button>)}</div>}
           {tab === "cal" && (
-            <div className="igfltw">
-              <button type="button" ref={fltBtn} className={`igkbtn igfbtn${fltOpen || fN ? " on" : ""}`} aria-haspopup="dialog" aria-expanded={fltOpen} onClick={() => { setFltOpen(!fltOpen); setKeyOpen(false); }}>
-                <Ic n="filter" />Filter{fN > 0 && <i className="igdot igfn" aria-label={`${fN} on`}>{fN}</i>}
-              </button>
-              {fltOpen && (
-                // The Requests screen's filter overlay (the same markup and classes: a bottom sheet on phones, here a popover on desktop).
-                <div className="mfs igflt" role="dialog" aria-modal="true" aria-label="Filter">
-                  <div className="mfsb" onClick={() => setFltOpen(false)} />
-                  <div className="mfsp" ref={fltBox}>
-                    <div className="mfsh"><b>Filter</b><button type="button" className="mfsx" onClick={() => { setFltOpen(false); fltBtn.current?.focus(); }} aria-label="Close">&times;</button></div>
-                    <div className="mfl"><span>Show chips that are</span>
-                      <span className="mfc igfltc">
-                        {CHIP_FILTERS.map((f) => (
-                          <button key={f.k} type="button" className={`fsb${show.includes(f.k) ? " on" : ""}`} aria-pressed={show.includes(f.k)} onClick={() => toggleShow(f.k)}>
-                            <i className="igki" aria-hidden="true">{f.k === "norequest" ? <StateIcon s="nq" /> : f.k === "received" ? <StateIcon s="rr" /> : f.k === "confirmed" ? <StateIcon s="cf" /> : f.k === "apponly" ? pencil : <NeqIcon />}</i>
-                            <span className="igfl1">{f.label}</span><span className="fcn">{fCounts[f.k]}</span>
-                          </button>
-                        ))}
-                      </span>
-                    </div>
-                    {progs.length > 0 && (
-                      <div className="mfl"><span>Programmes, from the dashboard</span>
-                        <span className="mfc">{progs.map((g) => <button key={g} type="button" className="fsb on" aria-pressed="true" onClick={() => setShow(show, progs.filter((x) => x !== g))}>{g}</button>)}</span>
-                      </div>
-                    )}
-                    <div className="mfsf">
-                      <button type="button" className="o" disabled={!fN} onClick={() => setShow([], [])}>Clear</button>
-                      <button type="button" className="mfdn" onClick={() => { setFltOpen(false); fltBtn.current?.focus(); }}>Done</button>
-                    </div>
-                  </div>
+            <CalendarFilter what="chips" icons show={show} counts={fCounts} n={fN} open={fltOpen} setOpen={(v) => { setFltOpen(v); if (v) setKeyOpen(false); }}
+              toggle={toggleShow} clear={() => setShow([], [])}>
+              {progs.length > 0 && (
+                <div className="mfl"><span>Programmes, from the dashboard</span>
+                  <span className="mfc">{progs.map((g) => <button key={g} type="button" className="fsb on" aria-pressed="true" onClick={() => setShow(show, progs.filter((x) => x !== g))}>{g}</button>)}</span>
                 </div>
               )}
-            </div>
+            </CalendarFilter>
           )}
           {tab === "cal" && <button type="button" className={`igkbtn${keyOpen ? " on" : ""}`} aria-expanded={keyOpen} onClick={() => { setKeyOpen(!keyOpen); setFltOpen(false); }}>Key{hidN > 0 && <i className="igdot" aria-hidden="true">{hidN}</i>}</button>}
         </div>
@@ -1012,7 +981,7 @@ export default function IshangaScheduling() {
           <div className={`igwrap${more ? " more" : ""}`}>
           <div className="iggrid" ref={gridRef} onPointerDown={startDrag} onMouseDown={pressFocus} onScroll={() => { checkMore(); const g = gridRef.current; if (g && g.scrollLeft > 8 && !hinted) { setHinted(true); try { sessionStorage.setItem("sch.igswiped", "1"); } catch { /* shows again next time */ } } }}>
             <table className="igt">
-              <thead><tr><th className="corner">Date</th>{shown.map((p) => <th key={p.id} title={p.name}><b><span className="nfull">{p.name}</span><span className="nshort">{shortNm.get(p.id) ?? p.name}</span></b><i>{typeOf(p)}</i></th>)}</tr></thead>
+              <thead><tr><th className="corner">Date</th>{unCol && <th><b>No one assigned</b></th>}{shown.map((p) => <th key={p.id} title={p.name}><b><span className="nfull">{p.name}</span><span className="nshort">{shortNm.get(p.id) ?? p.name}</span></b><i>{typeOf(p)}</i></th>)}</tr></thead>
               <tbody>
                 {visDays.map((d, i) => {
                   const dt = new Date(`${d}T00:00:00Z`);
@@ -1021,9 +990,19 @@ export default function IshangaScheduling() {
                   const nd = shown.filter((p) => marks.has(`${p.id}|${d}`)).length;
                   const isToday = d === today;
                   return (
-                    <FragmentRow key={d} header={i === 0 || visDays[i - 1].slice(0, 7) !== d.slice(0, 7) ? `${MONF[dt.getUTCMonth()]} ${dt.getUTCFullYear()}` : null} cols={shown.length + 1}>
+                    <FragmentRow key={d} header={i === 0 || visDays[i - 1].slice(0, 7) !== d.slice(0, 7) ? `${MONF[dt.getUTCMonth()]} ${dt.getUTCFullYear()}` : null} cols={shown.length + (unCol ? 2 : 1)}>
                       <tr data-d={d} className={`${we ? "we " : ""}${isToday ? "today" : ""}`}>
                         <th className="dc" scope="row"><b>{dt.getUTCDate()} {MON[dt.getUTCMonth()]}</b><span>{WD[w]}{isToday && <i className="igtb">Today</i>}</span><span className="igfc"><em className={free ? "" : "z"}>{free}<small className="fw"> free</small></em>{nd > 0 && <small className="igdn" title={`${nd} difference${nd === 1 ? "" : "s"} from the sheet`}>≠ {nd}</small>}</span></th>
+                        {unCol && (
+                          <td className="c igun">
+                            {openOn(d).map((b) => (
+                              <button key={b.key} type="button" className={`ch${chipInk(b.colour) !== CHIP_INK ? " dk" : ""}${hide.includes(b.label) ? " dim" : ""}`} disabled={!ready} style={{ ["--c" as string]: b.colour, ["--ci" as string]: chipInk(b.colour) } as React.CSSProperties}
+                                aria-label={`${b.label}${b.shown ? `, ${b.shown}` : ""}, ${short(d)}, no one assigned`} onClick={() => setPs({ block: b })}>
+                                <span className="chm"><span className="chn"><b>{b.label}</b></span>{b.shown ? <small>{[b.shown, b.organisation].filter(Boolean).join(" · ")}</small> : <small className="nopl">Place not set</small>}</span>
+                              </button>
+                            ))}
+                          </td>
+                        )}
                         {shown.map((p) => {
                           const x = planAt(p.id, d);
                           const se = synced ? sheet.get(`${p.id}|${d}`) : undefined;
