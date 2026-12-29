@@ -60,6 +60,8 @@ Role helpers are explained in section 3: isStaff means admin, scheduling, hatha_
 | `/scheduling/communication` | Communication | Messages to send to groups for each program. | `communication` or admin. |
 | `/scheduling/people` | People (admin) / Centre communication (communication) | Logins (`app_users`), teachers/Ishangas (`teachers`) and people without a login (`centre_coordinators`), by vertical. | admin; `communication` sees the Centre communication part. |
 | `/scheduling/account` | (account) | Change own password. | Everyone signed in. |
+| `/scheduling/mandala` | Mandala Home | Five numbers (`MANDALA_TASKS`), each a list of programs from the confirmed requests (`mandalaTasks` in `lib/waGroups.ts`): Assign supporters, Create group, Send message, To merge, Running. `?t=` keeps the list. The chosen program is beside the list (`mandala/Detail.tsx`), on phones its own screen (`useDetailScreen`). An imported group has no `request_id` and never shows. Day 1 is the Sunday within the program's dates (`mandalaStart`). A group is To merge when the same program starts again at its centre, or its days are over; never when its rule says the group stays (`keep`). | admin, `mandala_scheduling`. |
+| `/scheduling/groups` | Groups / My groups (a centre coordinator) | All WhatsApp groups (`wa_groups`), member counts and their history. The point of contact is one of the centre's coordinators (`group_contacts()`, `contactOf` in `lib/waGroups.ts`), saved in `contact_email`, shown by name. | admin and `mandala_scheduling` manage; `communication` reads and counts; a `requester` sees and counts their own centres' groups (`wa_groups.city_id`). |
 
 Settings (the gear). `/scheduling/settings` itself only redirects to the first settings page the person may see.
 All settings pages use `SetPage`. The code says "visible to every volunteer role; only the admin can change them",
@@ -71,6 +73,7 @@ but the real write rules are in RLS (unclear for most).
 | `/scheduling/settings/custom-creatives` | Custom creatives | Programs | `custom_creative_items` (what a centre can ask the creative team for). | Creative coordinator (and admin). |
 | `/scheduling/settings/plan-labels` | Plan labels | Programs | `plan_labels`: Calendar label, Colour, Default days, Kind, Matches requests for, Days, Language. A label in use cannot be removed. | admin. |
 | `/scheduling/settings/fees` | Fees | Programs | `fees` (tier amounts) and `fee_overrides` (district or centre). | admin. |
+| `/scheduling/settings/mandala` | Mandala | Mandala | `wa_settings`. `mandala_programs`: the rules, `{program, offering?, days, name, keep?}` (`name`: how a new group is named, `{centre}`, `{place}` and `{month}` filled in; `keep`: never merged; a plain program name = 40 days and the default name), read by `readRules` and matched by `ruleFor` in `lib/waGroups.ts`; also the days window and the welcome message. | admin, `mandala_scheduling`. |
 | `/scheduling/settings/ishanga-sync` | Ishanga calendar sync | Programs | `ishanga_calendar_settings`, `ishanga_calendar_columns` (the column mapping), `ishanga_calendar_place_map` (which sheet place is which centre); runs Sync now. There is no separate "Sheet mapping" screen: the mapping is a part of this page. | isStaff sees it; admin confirms the mapping; admin or `scheduling` syncs. |
 | `/scheduling/settings/templates` | Templates | Programs | `message_templates` (and `communication_templates` reads). | admin or `communication`. |
 | `/scheduling/settings/centres` | Centres | Places | `cities` (name, `short_name`, slug, `show_on_site`) and `centre_settings` (tier, district, group email, active). | admin. |
@@ -202,7 +205,7 @@ primary key is shown as "id (inferred)" when the code uses `id`.
 - **`centre_settings`**: centre details for scheduling. Columns: `city_id` (PK, inferred), `tier` int, `district`, `group_email`, `active`. Edited in Centres.
 - **`centre_towns`**: towns per centre. Columns: `city_id`, `name`. Used by the request form (unclear exactly how).
 - **`centre_coordinators`**: people without a login. Columns: `id`, `city_id`, `city_ids`, `name`, `phone`, `sort_order`, `vertical`. Edited in People.
-- **`centre_people`**: people per centre. Columns: `id`, `city_id`, `kind`, `name`, `phone`. Purpose partly unclear (used through `save_centre_contacts`).
+- **`centre_people`**: people per centre. Columns: `id`, `city_id`, `kind` (`coordinator`, or the communication coordinators `meditators` and `potential_meditators`), `name`, `phone`. Not logins. Mandala Home sends its welcome message to one of them, `meditators` first (`recipientsOf` in `lib/waGroups.ts`, sql/200); Groups shows the `coordinator` when the centre has none in Team.
 - **`venues`**: where programs are held.
   - Columns: `id`, `city_id`, `name`, `address`, `pincode`, `google_maps_url`, `name_ml`, `address_ml`, `ml_source` (for example `pending`), `active`, `slug` (unique, not null).
   - Edited in Venues.
@@ -266,6 +269,7 @@ Roles are stored in `app_users.roles`. The `Role` type is in `lib/scheduling.ts`
 | `creative_coordinator` | Creative coordinator | Creatives (assign, review), Custom creatives, Source files, Program setup's Creatives tab. |
 | `creative_volunteer` | Creative volunteer | Creatives assigned to them. |
 | `requester` | Centre coordinator | Raises and follows requests for their `centre_ids`; Contacts for their centres. |
+| `mandala_scheduling` | Mandala Scheduling | Mandala Home and Groups, nothing else (`groupsOnly` in `lib/navTree.ts`). Reads requests only through `mandala_confirmed_programs()` (`sql/194`). |
 
 `has_role(r)` is a database function (definition not in the repo). The server routes ask it about `scheduling`,
 `hatha_scheduling`, `web_update` and `admin`.

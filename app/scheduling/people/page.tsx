@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { isAdmin, PLAN_GROUPS } from "@/lib/scheduling";
 import { useMe } from "../MeContext";
 import { CardH } from "../SetPage";
+import Volunteers from "./Volunteers";
 import { Ic } from "../Icons";
 import { DORDER, useDistricts } from "../CityOptions";
 import { invalidate } from "@/lib/refcache";
@@ -19,20 +20,21 @@ const VLABEL: Record<string, string> = { "Centre coordination": "Centre coordina
 const CENTRE_V = ["Centre coordination", "Centre communication", "Centre program coordination"];   // grouped and filled by centre; add future centre verticals here too
 const SUB_V = ["Centre communication", "Centre program coordination"];   // the Verticals menu: information-only groups. Add a new one here and in VERTICALS
 const FROM_ROLES = ["Team"];   // comes only from sign-in roles, never picked by hand
-const vertOfRoles = (roles: string[]) => VERTICALS.filter((v) => (v === "Team" && roles.some((r) => ["admin", "scheduling", "hatha_scheduling", "web_update", "communication", "creative_coordinator", "website_admin"].includes(r))) || (v === "Creatives" && roles.includes("creative_volunteer")) || (v === "Centre coordination" && roles.includes("requester")));
+const vertOfRoles = (roles: string[]) => VERTICALS.filter((v) => (v === "Team" && roles.some((r) => ["admin", "scheduling", "hatha_scheduling", "web_update", "communication", "creative_coordinator", "website_admin", "mandala_scheduling"].includes(r))) || (v === "Creatives" && roles.includes("creative_volunteer")) || (v === "Centre coordination" && roles.includes("requester")));
 type Row = { key: string; name: string; kind: "user" | "cc" | "ish" | "comm"; city?: string; verts: string[]; login: boolean; hatha?: boolean; text: string };
 type T = { id: string; name: string; capabilities: string[]; full_time: boolean; tags: string[]; active: boolean; email?: string | null; phone?: string | null; centre_id?: string | null };
 
-const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["website_admin", "Website admin"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["admin", "Admin"]];
+const PERMS: [string, string][] = [["scheduling", "Program Scheduling"], ["hatha_scheduling", "Hatha Scheduling"], ["web_update", "Web update"], ["website_admin", "Website admin"], ["communication", "Communication"], ["creative_coordinator", "Creative coordinator"], ["creative_volunteer", "Creative volunteer"], ["requester", "Centre coordinator"], ["mandala_scheduling", "Mandala Scheduling"], ["admin", "Admin"]];
 const PERM_HELP: Record<string, string> = {
   scheduling: "Confirms requests for every program type, edits or cancels them, and assigns ishangas. Plans on the Ishanga and Satsang calendars for the groups ticked under Can plan. Can raise requests for any centre, manage private institutions and share the upcoming programs list.",
   hatha_scheduling: "Sees and handles only Hatha Yoga requests: confirms, edits or cancels them, and assigns Hatha teachers. Manages private institutions. Has no calendar.",
   web_update: "Updates confirmed programs on the website, publishes or unpublishes them, and adds the registration link and the venue in Malayalam. Can see all requests and the Ishanga Calendar.",
   website_admin: "Manages the public website: its sessions, programs, centre images and the volunteering interest list. Dates that came from a request are still changed in the request.",
-  communication: "Sends the program messages, marks them as delivered, and edits the message templates.",
+  communication: "Sends the program messages, marks them as delivered, edits the message templates, and updates the member counts of the WhatsApp groups.",
   creative_coordinator: "Assigns creatives to volunteers, approves them, delivers them to the centre or the communication team, and manages the source files.",
   creative_volunteer: "Sees and makes the creatives assigned to them, and sends them for approval.",
-  requester: "Raises requests for the centres chosen below and follows their status. Sees only those centres.",
+  requester: "Raises requests for the centres chosen below and follows their status. Updates the member count of those centres' WhatsApp groups, and is their point of contact. Sees only those centres.",
+  mandala_scheduling: "Assigns supporting Ishangas to each mandala group, sends its welcome message to the centre's coordinator, and manages all WhatsApp groups. Sees no requests or calendars.",
   admin: "Everything above, plus People, Centres, Venues, Fees, Plan labels and Program setup, and all centres.",
 };
 const CAPS = ["IE", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
@@ -44,6 +46,8 @@ type TF = { id: string | null; name: string; active: boolean; full: boolean; d90
 
 export default function PeoplePage() {
   const me = useMe();
+  const mayVol = isAdmin(me) || !!me?.roles.includes("scheduling");   // the volunteers: the scheduling team and admins
+  const volOnly = mayVol && !isAdmin(me) && !me?.roles.includes("communication");   // the scheduling team sees no other part of People
   const commOnly = !isAdmin(me) && !!me?.roles.includes("communication");   // the Communication role sees only the Centre communication tab, to edit the centre contacts
   const [users, setUsers] = useState<U[]>([]);
   const [cities, setCities] = useState<City[]>([]);
@@ -57,7 +61,7 @@ export default function PeoplePage() {
   const districts = useDistricts();
   const [u, setU] = useUrlState({ w: "Team", q: "", p: "0", k: "" });
   const [size, setSize] = usePageSize();
-  const who = (commOnly ? "Centre communication" : ["ish", "hatha", ...VERTICALS].includes(u.w) ? u.w : "Team") as string;
+  const who = (volOnly || (mayVol && u.w === "vol") ? "vol" : commOnly ? "Centre communication" : ["ish", "hatha", ...VERTICALS].includes(u.w) ? u.w : "Team") as string;
   const pg = Number(u.p) || 0, q = u.q, kind = u.k;
   const setWho = (w: string) => setU({ w, p: "0", k: "" });
   const onlyLogin = u.k === "login" && who !== "ish";
@@ -71,6 +75,7 @@ export default function PeoplePage() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    if (volOnly) return;
     invalidate("teachers-");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
     if (commOnly) { const c0 = await supabase.from("cities").select("id, name, med_name, med_phone, pot_name, pot_phone").order("name"); if (c0.error) setMsg(c0.error.message); setCities((c0.data ?? []) as City[]); return; }
     const [u, t, c] = await Promise.all([
@@ -86,10 +91,10 @@ export default function PeoplePage() {
     if (err) setMsg(err.message);
     setUsers((u.data ?? []) as U[]);
     setIsh((t.data ?? []) as T[]);
-  }, [commOnly]);
+  }, [commOnly, volOnly]);
   useEffect(() => { load(); }, [load]);
 
-  if (!isAdmin(me) && !commOnly) return <div className="card"><h2>Not available</h2><div className="sub">People are managed by the admin.</div></div>;
+  if (!isAdmin(me) && !commOnly && !volOnly) return <div className="card"><h2>Not available</h2><div className="sub">People are managed by the admin.</div></div>;
 
   const editing = !!uf || !!tf || !!cf || !!ce;   // the add / edit form is a page of its own; the list is hidden while it is open
   const s = q.toLowerCase();
@@ -154,7 +159,7 @@ export default function PeoplePage() {
   ];
   const inFilter = (r: Row, w: string) => (!r.key.startsWith("n:") && w === "all") || (w === "ish" ? r.kind === "ish" && !r.hatha : w === "hatha" ? r.kind === "ish" && !!r.hatha : w === "Team" ? (r.kind === "user" && (r.verts.includes("Team") || r.verts.length === 0)) : r.verts.includes(w));
   const matches = (r: Row) => !s || `${r.name} ${r.text}`.toLowerCase().includes(s);
-  const FILTERS: [string, string][] = [["Team", "Team"], ["Centre coordination", "Centre coordinators"], ["verticals", "Verticals"], ["Creatives", "Creatives"], ["ish", "Ishangas"], ["hatha", "Hatha teachers"]];
+  const FILTERS: [string, string][] = [["Team", "Team"], ["Centre coordination", "Centre coordinators"], ["verticals", "Verticals"], ["Creatives", "Creatives"], ["ish", "Ishangas"], ["vol", "Volunteers"], ["hatha", "Hatha teachers"]];
   const SUBS: [string, string][] = SUB_V.map((v) => [v, VLABEL[v] ?? v]);
   const inCentres = SUB_V.includes(who);
   const countOf = (w: string) => rows.filter((r) => !r.key.startsWith("n:") && (w === "verticals" ? SUB_V.some((v) => inFilter(r, v)) : inFilter(r, w)) && matches(r)).length;
@@ -227,7 +232,7 @@ export default function PeoplePage() {
   return (
     <div className="spg">
       {editing && <button type="button" className="back" onClick={() => { setUf(null); setTf(null); setCf(null); setCe(null); setMsg(null); }}><Ic n="back" />Back to people</button>}
-      <div className="pghd"><h1>{uf ? (uf.orig ? "Edit person with login" : "Add person with login") : tf ? (tf.id ? "Edit " : "Add ") + "teacher or ishanga" : "People"}</h1>{!editing && <div className="sub">Everyone in one list, and whether they can sign in. Verticals are for information.</div>}</div>
+      <div className="pghd"><h1>{uf ? (uf.orig ? "Edit person with login" : "Add person with login") : tf ? (tf.id ? "Edit " : "Add ") + "teacher or ishanga" : "People"}</h1>{!editing && !volOnly && <div className="sub">Everyone in one list, and whether they can sign in. Verticals are for information.</div>}</div>
       {msg && <div className="sub" role="status">{msg}</div>}
       {uf && (
         <div className="card">
@@ -336,7 +341,8 @@ export default function PeoplePage() {
         </div>
       )}
       {!editing && <div className="card">
-        {!commOnly && <div className="ptabs" role="tablist" aria-label="People" style={{ overflow: "visible", flexWrap: "wrap" }}>
+        {commOnly && mayVol && <div className="ptabs" role="tablist" aria-label="People">{([["Centre communication", "Centre communication"], ["vol", "Volunteers"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{l}</button>)}</div>}
+        {!commOnly && !volOnly && <div className="ptabs" role="tablist" aria-label="People" style={{ overflow: "visible", flexWrap: "wrap" }}>
           {FILTERS.map(([k, label]) => {
             if (k === "verticals") return (
               <span key={k} style={{ position: "relative", display: "inline-flex" }}>
@@ -348,9 +354,10 @@ export default function PeoplePage() {
                 )}
               </span>
             );
-            return <button key={k} type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{label}<span>{countOf(k)}</span></button>;
+            return <button key={k} type="button" role="tab" aria-selected={who === k} className={`ptab${who === k ? " on" : ""}`} onClick={() => setWho(k)}>{label}{k !== "vol" && <span>{countOf(k)}</span>}</button>;
           })}
         </div>}
+        {who === "vol" ? <Volunteers /> : <>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", margin: "6px 0 10px" }}>
           <input id="pq" type="search" aria-label="Search people" placeholder="Search name, email or centre" style={{ flex: 1, minWidth: 200 }} value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} />
           {!commOnly && who !== "ish" && <label className="sub" style={{ display: "inline-flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}><input type="checkbox" checked={onlyLogin} onChange={() => setU({ k: onlyLogin ? "" : "login", p: "0" })} /> Can sign in only</label>}
@@ -380,6 +387,7 @@ export default function PeoplePage() {
             return <Fragment key={r.key}>{g && (i === 0 || groupOf(shown[i - 1]) !== g) && <div className="sub" style={{ fontWeight: 600, fontSize: 12, margin: "14px 0 2px" }}>{g}</div>}{row(r)}</Fragment>;
           })}
         </div>
+        </>}
       </div>}
     </div>
   );

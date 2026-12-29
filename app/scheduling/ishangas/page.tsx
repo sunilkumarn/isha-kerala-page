@@ -14,6 +14,8 @@ import { cached, invalidate } from "@/lib/refcache";
 import { shortNames } from "@/lib/shortName";
 import RequestPanel from "../RequestPanel";
 import SyncHistory from "./SyncHistory";
+import ProgramSheet, { type SheetStart } from "../ProgramSheet";
+import { loadCalendarData, withVolunteer, type CalendarData } from "@/lib/calendarData";
 import StateIcon, { NeqIcon, STATE_TITLE } from "./StateIcon";
 import { useDetailScreen } from "../useDetailScreen";
 
@@ -120,6 +122,10 @@ export default function IshangaScheduling() {
   const [logPage, setLogPage] = useState(0);
   const [comp, setComp] = useState<Comp | null>(null);
   const [rqv, setRqv] = useState<RqView | null>(null);
+  // The programs of these dates (lib/calendarData) and the edit sheet over them (ProgramSheet). Before SQL 202 is run, or for someone who only
+  // looks, the plan editor and the strips below work as before.
+  const [cd, setCd] = useState<CalendarData | null>(null);
+  const [ps, setPs] = useState<SheetStart | null>(null);
   const [rqRow, setRqRow] = useState<RequestRow | null>(null);   // the open request, loaded in full only when the view opens
   const [rqErr, setRqErr] = useState("");
   const SW = ["#D9EAD3", "#FFD6A5", "#D9CCF5", "#D4F1F0", "#F5C6D0", "#FFE59A", "#C9D8F5", "#E8D5C4"];
@@ -190,42 +196,34 @@ export default function IshangaScheduling() {
 
   const load = useCallback(async () => {
     invalidate("teachers-", "plan-labels");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
-    const [t, l, p, r, c, g, se, sl, sp, ri, nt] = await Promise.all([
-      supabase.from("teachers").select("id, name, capabilities, full_time, tags").eq("active", true).order("name"),
-      supabase.from("plan_labels").select("id, label, colour, kind, default_days, program_name, days, language").order("label"),
-      supabase.from("teacher_plans").select("id, teacher_id, label_id, start_date, end_date, place, status").lte("start_date", last),
-      supabase.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, city_id, created_at, place:details->>place, cities(name)").in("status", ACTIVE_STATUSES).lte("start_date", last).limit(3000),
-      // The optional short name (SQL 172); before it exists, names only.
-      supabase.from("cities").select("id, name, short_name").order("name").then(async (x) => (x.error ? await supabase.from("cities").select("id, name").order("name") : x)),
+    // One read of everything the calendars share (lib/calendarData: also some weeks around these dates), and the two lists only this page has.
+    const [d, g, nt] = await Promise.all([
+      loadCalendarData(today, last),
       supabase.from("plan_log").select("id, at, by_email, kind, text").order("at", { ascending: false }).limit(200),
-      supabase.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", today).lte("entry_date", last).order("entry_date").limit(5000),
-      supabase.from("ishanga_calendar_sync_log").select("at, by_name").eq("kind", "sync").order("at", { ascending: false }).limit(1),
-      supabase.from("ishanga_calendar_place_map").select("place_key, kind, city_id"),
-      supabase.from("request_ishangas").select("request_id, teacher_id, added_at").limit(10000),
       // The days earlier syncs took away from a request (clearedDays); unreadable means none.
       supabase.from("request_history").select("request_id, at, changes").eq("action", "Ishanga calendar changed").not("changes->days", "is", null).order("at", { ascending: false }).limit(1000),
     ]);
-    setIshRows(ri.error ? null : ((ri.data ?? []) as { request_id: string; teacher_id: string }[]));
-    setCleared(clearedDays(nt.error ? null : (nt.data as SyncNotice[] | null), ri.error ? null : ri.data));
-    const e = t.error ?? l.error ?? p.error ?? r.error ?? c.error ?? g.error;
-    setErr(e ? e.message : null);
-    setTeachers(((t.data ?? []) as Teacher[]).filter(onCalendar));
-    setLabels(((l.data ?? []) as { id: string; label: string; colour: string | null; kind: string | null; default_days: number | null; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({ id: x.id, name: x.label, colour: x.colour ?? "#E6E6E6", kind: x.kind ?? "c", days: x.default_days ?? 1, program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" })));
-    setPlans(((p.data ?? []) as Plan[]).filter((x) => endOf(x.start_date, x.end_date) >= today));
-    setReqs(((r.data ?? []) as unknown as Req[]).filter((x) => x.start_date && endOf(x.start_date, x.end_date) >= today));
-    setPlaces(((c.data ?? []) as { name: string }[]).map((x) => x.name));
-    setCityIds(new Map(((c.data ?? []) as { id: string; name: string }[]).map((x) => [x.name.trim().toLowerCase(), x.id])));
-    setCityNames(Object.fromEntries(((c.data ?? []) as { id: string; name: string; short_name?: string | null }[]).map((x) => [x.id, { name: x.name, short_name: x.short_name ?? null }])));
+    const w = d.raw;
+    setCd(d);
+    setIshRows(w.extras);
+    setCleared(clearedDays(nt.error ? null : (nt.data as SyncNotice[] | null), w.extras));
+    setErr(d.error ?? g.error?.message ?? null);
+    setTeachers((w.teachers as Teacher[]).filter(onCalendar));
+    setLabels(w.labels.map((x) => ({ id: x.id, name: x.label, colour: x.colour ?? "#E6E6E6", kind: x.kind ?? "c", days: x.default_days ?? 1, program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" })));
+    setPlans((w.plans as Plan[]).filter((x) => x.start_date <= last && endOf(x.start_date, x.end_date) >= today));
+    setReqs((w.reqs as unknown as Req[]).filter((x) => x.start_date && x.start_date <= last && endOf(x.start_date, x.end_date) >= today));
+    setPlaces(w.cities.map((x) => x.name));
+    setCityIds(new Map(w.cities.map((x) => [x.name.trim().toLowerCase(), x.id])));
+    setCityNames(Object.fromEntries(w.cities.map((x) => [x.id, { name: x.name, short_name: x.short_name ?? null }])));
     setLog((g.data ?? []) as Log[]);
     // The sheet is optional: before the sync exists (or if it cannot be read) the calendar shows only the app's own items.
-    const rows = se.error ? [] : ((se.data ?? []) as ({ teacher_id: string; entry_date: string } & SheetCell)[]);
+    const rows = w.entries.filter((x) => x.entry_date >= today && x.entry_date <= last);
     setSheet(new Map(rows.map((x) => [`${x.teacher_id}|${x.entry_date}`, { program_text: x.program_text ?? "", place_text: x.place_text ?? "" }])));
     setCoveredTo(rows.reduce((m, x) => (x.entry_date > m ? x.entry_date : m), ""));
-    const ls = sl.error ? null : ((sl.data ?? []) as { at: string; by_name: string }[])[0] ?? null;
-    setLastSync(ls ? { ...ls, age: Math.floor((Date.now() - new Date(ls.at).getTime()) / 864e5) } : null);
+    setLastSync(w.sync ? { ...w.sync, age: Math.floor((Date.now() - new Date(w.sync.at).getTime()) / 864e5) } : null);
     setSyncLoaded(true);
-    setPlaceMap(sp.error ? {} : Object.fromEntries(((sp.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }])));
-  }, [last, today]);
+    setPlaceMap(w.places);
+  }, [last, today, setCd]);
   useEffect(() => { load(); }, [load]);
   // Which programs are scheduled in the app: from the program list the request form keeps cached (the same key and read), so usually no new query.
   useEffect(() => {
@@ -238,6 +236,10 @@ export default function IshangaScheduling() {
 
 
   const synced = !!lastSync;
+  const ready = canPlan && !!cd?.ready;
+  const edited = useMemo(() => { const s = new Set<string>(); cd?.rows.forEach((r, k) => { if (r.edited_in_app) s.add(k); }); return s; }, [cd]);
+  /** What each Ishanga-day belongs to: its organisation, shown after the place. */
+  const orgs = useMemo(() => { const m = new Map<string, string>(); cd?.blocks.forEach((b) => { if (b.organisation) b.members.forEach((x) => x.days.forEach((d) => m.set(`${x.teacher_id}|${d}`, b.organisation))); }); return m; }, [cd]);
   // Extra Ishangas on a request: each is assigned on the days their plan for it covers (all its days with no such plan), and on days the sheet has them on something else or no longer has them (≠). The main one as before.
   const extras = useMemo(() => extrasByRequest(ishRows, new Map(reqs.map((r) => [r.id, r.teacher_id]))), [ishRows, reqs]);
   const spans = useMemo(() => (extras.size ? extraSpans(reqs, extras, planRuns({ plans, sheet: synced ? sheet : new Map(), labels, places: placeMap, cityIds }), (r: Req) => labelForRequest(r, labels), { sheet: synced ? sheet : new Map(), labels, places: placeMap, cleared }) : new Map()), [cleared, extras, reqs, plans, synced, sheet, labels, placeMap, cityIds]);
@@ -246,7 +248,7 @@ export default function IshangaScheduling() {
 
   // Every Ishanga-day with an app plan or an assigned request, compared with the sheet (the sheet is the source of truth).
   const syncDay = lastSync ? iso(new Date(lastSync.at)) : "";
-  const marks = useMemo(() => calendarMarks({ cells, labels, reqLabel: (r: Req) => labelForRequest(r, labels), synced, syncDay, coveredTo, sheet, cityIds, places: placeMap, cleared }), [cleared, synced, syncDay, cells, labels, cityIds, sheet, coveredTo, placeMap]);
+  const marks = useMemo(() => calendarMarks({ cells, labels, reqLabel: (r: Req) => labelForRequest(r, labels), synced, syncDay, coveredTo, sheet, cityIds, places: placeMap, cleared, edited }), [edited, cleared, synced, syncDay, cells, labels, cityIds, sheet, coveredTo, placeMap]);
   // Each sheet entry as a chip: its plan label's name and colour (raw text in neutral grey when none matches), the centre's own name when mapped.
   const sheetChips = useMemo(() => {
     const m = new Map<string, SheetChip>();
@@ -374,18 +376,34 @@ export default function IshangaScheduling() {
 
   const writeLog = async (kind: string, text: string) => { await supabase.from("plan_log").insert({ by_email: me?.email, kind, text }); };
 
+  /** The edit sheet on the program of this Ishanga and day; false when it cannot be (then the older editor opens). */
+  const openBlock = (tid: string, d: string, is: (m: { src: string; planId?: string }, b: { requestId: string | null }) => boolean) => {
+    const b = ready ? cd!.blocks.find((x) => x.members.some((m) => m.teacher_id === tid && m.days.includes(d) && is(m, x))) : undefined;
+    if (!b) return false;
+    setMarkAt(null); setElseAtRaw(null); setShAtRaw(null); setComp(null);
+    setPs({ block: b });
+    return true;
+  };
   const openNew = (o?: { p: string; ps?: string[]; a: string; b: string; touched?: boolean }) => {
+    if (ready) {
+      const names = o ? (o.ps?.length ? o.ps : [o.p]) : [];
+      setSel(o ? { p: o.p, ps: o.ps, a: o.a, b: o.b } : null);
+      return setPs({ block: null, people: names.map((n) => teachers.find((t) => t.name === n)?.id ?? "").filter(Boolean), start: o?.a ?? today, end: o?.b ?? o?.a ?? today });
+    }
     setComp({ mode: "new", id: "", label: "", place: "", start: o?.a ?? today, end: o?.b ?? o?.a ?? today, touched: !!o?.touched, status: "Planned", people: o ? (o.ps?.length ? o.ps : [o.p]) : [] });
     setSel(o ? { p: o.p, ps: o.ps, a: o.a, b: o.b } : null);
   };
   const openEntry = (e: Entry, name: string) => {
+    if (e.plan && openBlock(e.plan.teacher_id, e.start < today ? today : e.start, (m) => m.planId === e.plan!.id)) return;
     setComp({ mode: "edit", id: e.plan?.id ?? "", label: e.label, place: e.place, start: e.start, end: e.end, touched: true, status: e.status, people: [name], req: e.req, noRequest: e.noRequest });
     setSel({ p: name, a: e.start, b: e.end });
   };
   const close = () => { setComp(null); setSel(null); };
+  const closePs = useCallback(() => { setPs(null); setSel(null); }, []);
   // A plan in the app from a sheet card: the plan editor as for an empty cell, prefilled with the card's label, the run of days it belongs to
   // and the centre when the sheet place is mapped to one. The sheet card itself stays as it is.
   const openFromSheet = (p: Teacher, d: string) => {
+    if (ready) { setShAtRaw(null); return openNew({ p: p.name, a: d, b: d }); }
     const k = `${p.id}|${d}`, sc = sheetChips.get(k), se = sheet.get(k);
     const pre = sheetPrefill({ teacherId: p.id, date: d, sheet, labels, places: placeMap, cityName: (id) => cityNames[id]?.name ?? null });
     const a = pre?.start ?? d, b = pre?.end ?? d;
@@ -507,6 +525,7 @@ export default function IshangaScheduling() {
   const hitAt = (tid: string, d: string) => (readsReq ? cardRequests(matched.get(`${tid}|${d}`)) : []);
   // A tap on a plan card: an assigned request opens its request; an app plan an arrived request stands for opens that request; else the plan.
   const tapEntry = (x: Entry, p: Teacher, d: string) => {
+    if (openBlock(p.id, d, (m, b) => (x.plan ? m.planId === x.plan.id : !!x.req && b.requestId === x.req.id))) return;
     if (x.req && openReq([x.req], { src: "req", tid: p.id, d })) return;
     // A plan with no place opens its own editor, so its centre can always be set (then it can match a request).
     if (x.plan && !x.plan.place?.trim()) return openEntry(x, p.name);
@@ -517,6 +536,7 @@ export default function IshangaScheduling() {
   // A tap on a sheet card (or its cell). Matched to a request: that request. For someone who can plan, a card with ○ or no place opens the plan
   // editor prefilled from it. Any other card: the "From the sheet" strip, with "Add a plan in the app" for someone who can plan.
   const sheetTap = (p: Teacher, d: string) => {
+    if (openBlock(p.id, d, (m) => m.src === "sheet") || openBlock(p.id, d, () => true)) return;
     const k = `${p.id}|${d}`;
     if (openReq(hitAt(p.id, d), { src: "sheet", tid: p.id, d })) return;
     const sc = sheetChips.get(k), se = sheet.get(k);
@@ -1008,6 +1028,8 @@ export default function IshangaScheduling() {
                           const x = planAt(p.id, d);
                           const se = synced ? sheet.get(`${p.id}|${d}`) : undefined;
                           const sl = se ? sheetLine(se) : "";
+                          const org = orgs.get(`${p.id}|${d}`) ?? "", trv = !!cd?.travel.has(`${p.id}|${d}`);   // a travel day: words only, it makes nobody busy
+                          const tail = [org, trv ? "travel day" : ""].filter(Boolean).join(" · ");
                           const mk = marks.get(`${p.id}|${d}`);
                           const mkText = mk ? (mk.kind === "missing" ? "Not in the sheet" : "Differs from the sheet") : "";
                           const inSel = sel && (sel.ps ? sel.ps.includes(p.name) : sel.p === p.name) && d >= sel.a && d <= sel.b;
@@ -1034,7 +1056,7 @@ export default function IshangaScheduling() {
                           return (
                             <td key={p.id} data-t={p.id} className={`c ${x ? "has" : "free"}${ck ? " ck" : ""}${filled ? " igfl" : ""}${!x && okFor(p) && sheetChips.get(`${p.id}|${d}`) ? " igsh" : ""}${okFor(p) ? " cp" : ""}${mk ? " dif" : ""}${jump && (!jump.t || jump.t === p.id) && d >= jump.a && d <= jump.b ? " jmp" : ""}${inSel ? " sel" : ""}${(x ? hide.includes(x.label) : !!sheetChips.get(`${p.id}|${d}`)?.matched && hide.includes(sheetChips.get(`${p.id}|${d}`)!.label)) ? " dim" : ""}`} tabIndex={ck ? 0 : undefined} role={ck ? "button" : undefined}
                               style={x ? ({ ["--c" as string]: x.colour, ["--ci" as string]: chipInk(x.colour) } as React.CSSProperties) : undefined}
-                              aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${lookWord}` : !filled && okFor(p) ? `Add a plan on ${p.name}, ${short(d)}` : `${p.name}, ${short(d)}, ${lookWord || "free"}`}${sl ? `. Sheet: ${sl}` : ""}${mkText ? `. ${mkText}` : ""}`}
+                              aria-label={`${x ? `${p.name}, ${short(d)}, ${txt(x)}, ${lookWord}` : !filled && okFor(p) ? `Add a plan on ${p.name}, ${short(d)}` : `${p.name}, ${short(d)}, ${lookWord || "free"}`}${sl ? `. Sheet: ${sl}` : ""}${trv ? ". Travel day" : ""}${mkText ? `. ${mkText}` : ""}`}
                               onFocus={(e) => roomFor(e.currentTarget)}
                               onMouseEnter={(e) => roomFor(e.currentTarget)}
                               onClick={() => { if (sup.current) return; if (x) tapEntry(x, p, d); else if (sheetChips.get(`${p.id}|${d}`)) sheetTap(p, d); else if (okFor(p)) openNew({ p: p.name, a: d, b: d }); }}
@@ -1052,7 +1074,7 @@ export default function IshangaScheduling() {
                               {(() => {
                                 const sc = sheetChips.get(`${p.id}|${d}`) ?? null;
                                 const v = cellView(!!x, mk, !!sc);
-                                if (v === "none") return null;
+                                if (v === "none") return trv ? <span className="igtrv">Travel day</span> : null;
                                 // Every chip has two lines, so all chips are the same height: with no place the second line says "Place not set" (quiet).
                                 // A sheet entry with only a place shows the place as its first line; its second line is kept, blank.
                                 // A chip is a three-column grid: the pencil in the left column, the name and place in the middle, the ≠ and the state icon together in the
@@ -1080,7 +1102,7 @@ export default function IshangaScheduling() {
                                 const appChip = x ? (
                                   <div className={`ch${look ? ` st-${look}` : ""} cw${chipCols({ pen, neq: !!appSym, state: !!look })}${chipInk(x.colour) !== CHIP_INK ? " dk" : ""}`}>
                                     {pen && <span className="chp" role="img" aria-label="Planned in the app" title="Planned in the app">{pencil}</span>}
-                                    <span className="chm">{first(x.label)}{x.place ? <small>{x.place}</small> : <small className="nopl">Place not set</small>}</span>
+                                    <span className="chm">{first(x.label)}{x.place ? <small>{[x.place, tail].filter(Boolean).join(" · ")}</small> : <small className="nopl">{["Place not set", tail].filter(Boolean).join(" · ")}</small>}</span>
                                     {(appSym || look) && <span className="chig">{appSym}{stateIcon(look)}</span>}
                                   </div>
                                 ) : null;
@@ -1090,7 +1112,7 @@ export default function IshangaScheduling() {
                                 const sheetEl = sc ? (
                                   <div className={`ch shc${shLook ? ` st-${shLook}` : ""} cw${chipCols({ pen: false, neq: !!sheetSym, state: !!shLook })}${chipInk(sc.colour) !== CHIP_INK ? " dk" : ""}`} style={{ ["--c" as string]: sc.colour, ["--ci" as string]: chipInk(sc.colour) } as React.CSSProperties}
                                     onClick={(e) => { e.stopPropagation(); if (sup.current) return; sheetTap(p, d); }}>
-                                    <span className="chm">{first(sc.label)}{sc.place ? <small>{sc.place}</small> : se?.place_text.trim() ? <small aria-hidden="true">&nbsp;</small> : <small className="nopl">Place not set</small>}</span>
+                                    <span className="chm">{first(sc.label)}{sc.place ? <small>{[sc.place, tail].filter(Boolean).join(" · ")}</small> : se?.place_text.trim() ? <small aria-hidden="true">&nbsp;</small> : <small className="nopl">Place not set</small>}</span>
                                     {(sheetSym || shLook) && <span className="chig">{sheetSym}{stateIcon(shLook)}</span>}
                                   </div>
                                 ) : null;
@@ -1135,6 +1157,9 @@ export default function IshangaScheduling() {
 
       <div className={`igbk${comp ? " on" : ""}`} onClick={close} />
       <aside className={`igdr${comp ? " on" : ""}`} role="dialog" aria-label="Plan a program">{drawer}</aside>
+      {ps && cd && <ProgramSheet key={ps.block ? ps.block.key : `new|${ps.start}`} data={cd} open={ps} canPlan={canPlan} onClose={closePs}
+        onSaved={(m) => { closePs(); load(); say(m); }} onVolunteer={(v) => setCd((d) => d && withVolunteer(d, v))}
+        onRequest={(id) => { const r = cd.reqs.find((x) => x.id === id); if (!r) return; const b = ps.block; closePs(); openReq([r as Req], { src: "req", tid: b?.members[0]?.teacher_id ?? "", d: b?.start ?? today }); }} />}
       {rqv && <div className="igbk on" onClick={closeRq} />}
       {rqDrawer}
       <div className={`igtoast${toast ? " on" : ""}`} role="status">{toast}</div>

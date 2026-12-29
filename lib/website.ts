@@ -13,9 +13,19 @@ export type SessionForm = {
 };
 export const isWebLink = (v: string) => /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(v.trim());
 
-/** What is wrong with the session form, or null. */
-export function sessionProblem(f: SessionForm): string | null {
-  if (!f.program || !f.venue) return "Choose a program and a venue.";
+export type OnlineSetup = { name: string; online: boolean | null; program_id: string | null };
+/** Is this website program online (Program setup)? A program inside another (one per language) follows it. When a program that is not online
+ *  shares the same website program, a session that has a venue keeps it. */
+export function siteOnline(setups: OnlineSetup[], p: { id?: string | number | null; parent_id?: string | number | null } | null | undefined, hasVenue = false): boolean {
+  const ids = [p?.id, p?.parent_id].filter((x) => x != null).map(String);
+  const mine = setups.filter((x) => x.program_id != null && ids.includes(String(x.program_id)));
+  return mine.some((x) => x.online) && (!hasVenue || mine.every((x) => x.online));
+}
+
+/** What is wrong with the session form, or null. A session of an online program has a centre and no venue. */
+export function sessionProblem(f: SessionForm, online = false): string | null {
+  if (online && (!f.program || !f.city)) return "Choose a program and a centre.";
+  if (!online && (!f.program || !f.venue)) return "Choose a program and a venue.";
   if (!f.start) return "Choose a start date.";
   if (f.end && f.end < f.start) return "The end date is before the start date.";
   if (f.from && f.to && (!f.end || f.end === f.start) && f.to <= f.from) return "The end time is not after the start time.";

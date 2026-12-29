@@ -4,11 +4,12 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
-import { canTemplates, centreHistoryLine, dateLabel, isCentreOnly, isHathaOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
+import { canTemplates, isOnline, centreHistoryLine, dateLabel, isCentreOnly, isHathaOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
+import { loadCalendarData, type CalendarData } from "@/lib/calendarData";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { busyOnRequests, crewErrorText, saveCrew, type CrewDb } from "@/lib/requestCrew";
-import { addIshanga, appRuns, confirmWord, coverage, dateRuns, dayRange, mainIshanga, noFullCover, partialNote, pickGroup, plannedFor, preselectCrew, sheetRuns, takenOn, sheetState, type PlaceMap } from "@/lib/ishangaSheet";
+import { addIshanga, appRuns, confirmWord, coverage, dateRuns, dayRange, mainIshanga, noFullCover, partialNote, personNotes, pickGroup, plannedFor, preselectCrew, sheetRuns, takenOn, sheetState, type PlaceMap } from "@/lib/ishangaSheet";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import ChangeRow, { LINK_BTN } from "./ChangeRow";
@@ -19,6 +20,7 @@ import { cached } from "@/lib/refcache";
 import VenueMl, { type VenueMlRow } from "./VenueMl";
 import BoardingMl from "./BoardingMl";
 import VenueChange from "./VenueChange";
+import { boardingMapOf } from "@/lib/boarding";
 import ContactChange from "./ContactChange";
 import ChangeActs from "./ChangeActs";
 import { CentreDetailSections } from "./CentreExtras";
@@ -223,6 +225,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   if (setupPub && !pubOn) overrideNotes.push("You are skipping the internal website, but the program setting is to publish.");
   if (!setupPub && pubOn) overrideNotes.push("You are publishing on the internal website, but the program setting is not to publish.");
   const [venueOpt, setVenueOpt] = useState(false);
+  const [onlineSetup, setOnline] = useState(false);
+  const online = ready ? onlineSetup : !!r.online;   // an online program: no venue anywhere on this request (the list knows it while this loads)
   const [linkOff, setLinkOff] = useState(false);
   const [need, setNeed] = useState<string[]>([]);
   const [hasPriv, setHasPriv] = useState(false);
@@ -256,9 +260,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       supabase.from("request_history").select("id, at, by_email, by_name, action").eq("request_id", id).order("at", { ascending: false }),
       supabase.from("venues").select("id, name").eq("city_id", r.city_id).order("name"),
       // Read fresh, never from the cache: it decides whether this request can be published, so it must always match the database.
-      supabase.from("program_setup").select("name, internal_portal, program_id, assignment, conducted_by, capabilities, venue_optional, show_reg_link, centre_can_choose, centre_can_say_assigned").in("name", [r.program_name, `${baseName(r.program_name)} (Private institution)`])
+      supabase.from("program_setup").select("name, internal_portal, program_id, assignment, conducted_by, capabilities, venue_optional, show_reg_link, centre_can_choose, centre_can_say_assigned, online").in("name", [r.program_name, `${baseName(r.program_name)} (Private institution)`])
+        .then(async (x) => (x.error ? await supabase.from("program_setup").select("name, internal_portal, program_id, assignment, conducted_by, capabilities, venue_optional, show_reg_link, centre_can_choose, centre_can_say_assigned").in("name", [r.program_name, `${baseName(r.program_name)} (Private institution)`]) : x))   // before the online column exists
         .then(async (x) => (x.error ? await supabase.from("program_setup").select("name, internal_portal, program_id, assignment, conducted_by, capabilities, venue_optional, show_reg_link").in("name", [r.program_name, `${baseName(r.program_name)} (Private institution)`]) : x))   // before the centre-choice column exists
-        .then((x) => (x.error ? null : ((x.data ?? []) as { name: string; internal_portal: boolean | null; program_id: string | null; assignment: string | null; conducted_by: string | null; capabilities: string[] | null; venue_optional?: boolean | null; show_reg_link?: boolean | null; centre_can_choose?: boolean | null; centre_can_say_assigned?: boolean | null }[]))),
+        .then((x) => (x.error ? null : ((x.data ?? []) as { name: string; internal_portal: boolean | null; program_id: string | null; assignment: string | null; conducted_by: string | null; capabilities: string[] | null; venue_optional?: boolean | null; show_reg_link?: boolean | null; centre_can_choose?: boolean | null; centre_can_say_assigned?: boolean | null; online?: boolean | null }[]))),
       staff ? cached("teachers-active-ft", async () => {
         const x = await supabase.from("teachers").select("id, name, capabilities, tags, full_time").eq("active", true).order("name");
         if (x.error) throw new Error(x.error.message);
@@ -298,6 +303,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     setNeed((ps.data?.capabilities ?? []).map((x) => x.toLowerCase()));
     setOptional((ps.data?.assignment ?? "Optional") !== "Required");
     setVenueOpt(!!ps.data?.venue_optional);
+    setOnline(isOnline(ps.data));
     setLinkOff(ps.data?.show_reg_link === false);
     setExtras(ex);
     if (staff) {
@@ -549,7 +555,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const other = hathaOnly ? (await busyElsewhere(r.start_date, e)).find((x) => x.teacher_id === teacherId) : undefined;
     if (other) { setError(`Already confirmed on another program (${shortRange(other.start_date, other.end_date)}). Choose someone else, or ask Program Scheduling to change it first.`); return false; }
     const labs = new Map((lb.data ?? []).map((l) => [l.id as string, l as { label: string; program_name: string | null; days?: number | null; language?: string | null }]));
-    const over = (pl.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
+    // A plan that meets these dates only on its travel days is no conflict.
+    const onlyTravel = (x: { start_date: string; end_date: string | null }) => { let d = x.start_date > r.start_date! ? x.start_date : r.start_date!; const z = (x.end_date ?? x.start_date) < e ? x.end_date ?? x.start_date : e; for (; d <= z; d = isoAddDays(d, 1)) if (!cal?.travel.has(`${teacherId}|${d}`)) return false; return true; };
+    const over = (pl.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date! && !onlyTravel(x));
     const centreName = (r.cities?.name ?? "").trim().toLowerCase();
     // a plan for this program only counts as this request's own when it names no place, or names this centre's place
     const reqDays = daysBetween(r.start_date!, e) + 1;
@@ -598,15 +606,15 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   // A request is a trip or visit if it says so, has a boarding point, or has a visit-type program name. Such a request never has a venue.
   const travel = !!(r.details as Record<string, unknown> | null)?.visitType || !!String((r.details as Record<string, unknown> | null)?.boarding ?? "").trim() || /visit$|Shivaratri at Isha/i.test(baseName(r.program_name));
   const canPub = linked && pubOn;
-  const typedVenue = String((r.details as Record<string, unknown> | null)?.venueText ?? "").trim();
+  const typedVenue = online ? "" : String((r.details as Record<string, unknown> | null)?.venueText ?? "").trim();
   const instD = (r.details as Record<string, unknown> | null)?.institution as Record<string, string> | undefined;
-  const isInst = !!instD && (instD.same === "Yes" || (instD.same === undefined && !r.venue_id));   // held at the institution itself
+  const isInst = !online && !!instD && (instD.same === "Yes" || (instD.same === undefined && !r.venue_id));   // held at the institution itself
   const cp = creative || (staff && r.status === "Awaiting Web Update");   // copy icons where details are pasted into the portal or a poster
   const [copied, setCopied] = useState(false);
   const boardMl = String((r.details as Record<string, unknown> | null)?.boardingMl ?? "").trim();
   const isVisitRow = travel;
-  const mlName = isInst ? instD?.inml : isVisitRow ? boardMl : r.venues?.name_ml;
-  const mlAddr = isInst ? instD?.iaml : isVisitRow ? "" : r.venues?.address_ml;
+  const mlName = isInst ? instD?.inml : isVisitRow ? boardMl : online ? "" : r.venues?.name_ml;
+  const mlAddr = isInst ? instD?.iaml : isVisitRow || online ? "" : r.venues?.address_ml;
   const mlLink = (mlName || mlAddr) && (creative || staff) && r.status !== "Central"
     ? <> · <button type="button" className="mll" title={[mlName, mlAddr].filter(Boolean).join(" · ")} aria-expanded={showMl} onClick={() => setShowMl(!showMl)}>Malayalam</button></>
     : null;
@@ -619,7 +627,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       {mlAddr ? <span className="mlr"><span>{mlAddrPin}</span><Cp on text={[mlName, mlAddrPin].filter(Boolean).join(", ")} /></span> : null}
     </span>
   ) : null;
-  const venueOk = travel || isInst || venueOpt || !!r.venue_id || !!typedVenue;
+  const venueOk = travel || isInst || venueOpt || online || !!r.venue_id || !!typedVenue;
   const toWeb = by === "Ashram";
   const direct = !toWeb && canPub;
   // The web update person sees what the scheduler chose (Foundation portal, internal website), and afterwards where it went.
@@ -636,7 +644,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   const rlEditor = staff && !toWeb && canPub && !linkOff && (r.status === "Submitted" || r.status === "Awaiting Web Update" || r.status === "Web updated");   // staff get the editable registration link row, so the plain link line is hidden for them
   const needVenue = canPub && !venueOk;   // Ashram-portal programs too: the web update person cannot publish without a venue
   // The creative team needs the venue in Malayalam: a scheduler must add it (or accept the suggestion) before Confirm.
-  const mlStage = (sched || (staff && r.status !== "Submitted")) && !travel && !isInst && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update");
+  const mlStage = (sched || (staff && r.status !== "Submitted")) && !travel && !isInst && !online && canPub && (r.status === "Submitted" || r.status === "Awaiting Web Update");
   const addingVenue = mlStage && !r.venue_id && !!typedVenue;
   const needMl = mlStage && ((!!r.venue_id && !!r.venues && !r.venues.name_ml) || addingVenue);
   // A trip or visit has a boarding point instead of a venue; it needs Malayalam too.
@@ -646,7 +654,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
   // A venue typed by the centre is added to the venue list and selected, so staff only confirm it.
   // Done for every request type except trips, which use a boarding point instead of a venue.
   useEffect(() => {
-    if (!sched || travel || r.venue_id || !typedVenue) return;
+    if (!ready || online || !sched || travel || r.venue_id || !typedVenue) return;   // ready: whether the program is online is known
     if (r.status !== "Submitted" && r.status !== "Awaiting Web Update") return;
     let live = true;
     (async () => {
@@ -656,7 +664,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sched, travel, r.venue_id, typedVenue, r.status, id]);
+  }, [ready, online, sched, travel, r.venue_id, typedVenue, r.status, id]);
   const confirm = async (release = false) => {
     setBusy(true); setError(null);
     if (manyPractices) { setError(manyMsg); setBusy(false); return; }
@@ -666,7 +674,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const multi = extras !== null;
     const main = multi && cov ? mainIshanga(cov) : pick, others = multi ? crew.filter((t) => t !== main) : [];
     for (const t of multi ? crew : [pick]) if (!(await clear(t, release, multi, !multi || t === main))) { setBusy(false); return; }
-    const patch = { teacher_id: main || null, status: toWeb || direct ? "Awaiting Web Update" : "Web updated", details: { ...d, schedBy: by, ...(canSayVol ? { schedVol: volAssigned } : {}), ...(setupPub ? { webOff: !pubOn } : { webOn: pubOn }) }, updated_at: new Date().toISOString() };
+    // An online program keeps no venue: one given before the program was made online goes here, so publishing cannot put it on the website.
+    const noVenue = online && !travel;
+    const patch = { ...(noVenue ? { venue_id: null } : {}), teacher_id: main || null, status: toWeb || direct ? "Awaiting Web Update" : "Web updated", details: { ...d, ...(noVenue ? { venueText: "", venueAddress: "", venueMl: "", venueAddressMl: "", pincode: "", map: "" } : {}), schedBy: by, ...(canSayVol ? { schedVol: volAssigned } : {}), ...(setupPub ? { webOff: !pubOn } : { webOn: pubOn }) }, updated_at: new Date().toISOString() };
     const overrides = overrideNotes.length ? `. Scheduler choices: ${overrideNotes.join(" ")}` : "";
     // One save: the request and its extra Ishangas together. Any part failing puts back what this save did (the request's status, Ishanga
     // and details, and the extra rows), so a failed Confirm never leaves the request confirmed without its Ishangas or its history line.
@@ -725,6 +735,18 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const n = Math.min(60, Math.max(0, daysBetween(r.start_date, end)));
     return Array.from({ length: n + 1 }, (_, i) => isoAddDays(r.start_date!, i));
   }, [r.start_date, end]);
+  // Travel days around these dates (lib/calendarData): a quiet note under the name. They never put anyone in a busy group. Unreadable: no notes.
+  const [cal, setCal] = useState<CalendarData | null>(null);
+  const wantsCal = sched && !hathaOnly && !!r.start_date && ACTIVE_STATUSES.includes(r.status);
+  useEffect(() => {
+    setCal(null);
+    if (!wantsCal) return;
+    let live = true;
+    loadCalendarData(r.start_date!, end ?? r.start_date!).then((x) => { if (live) setCal(x); }, () => {});
+    return () => { live = false; };
+  }, [wantsCal, r.id, r.start_date, end]);
+  const elsewhere = useMemo(() => (cal?.blocks ?? []).filter((x) => !x.standsFor.includes(r.id)), [cal, r.id]);
+  const travelNote = (tid: string) => (r.start_date ? personNotes(elsewhere, { teacher: tid }, r.start_date, end ?? r.start_date).filter((x) => x.startsWith("Travelling")).join(" ") : "");
   const pickItems: PickItem[] = eligible.map((t) => {
     const b = busyOf(t.id);
     const p = plans.find((x) => x.teacher_id === t.id);
@@ -732,8 +754,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const own = !!p && !!lab && lab.program_name === baseName(r.program_name) && (!lab.language || lab.language === r.language) && (!lab.days || lab.days === daysBetween(r.start_date!, end!) + 1) && (!p.place || String(p.place).trim().toLowerCase() === (r.cities?.name ?? "").trim().toLowerCase());
     const app = !p ? { kind: "none" as const } : own ? { kind: "this" as const } : { kind: "else" as const, note: `${lab?.label ?? "A plan"}${p.place ? `, ${p.place}` : ""}` };
     const onSheet = !!sheetMap && sheetMap.mapped.includes(t.id) && onCalendar(t);
-    const sheet = sheetState(reqDates, onSheet ? sheetRows.filter((x) => x.teacher_id === t.id) : [], r.city_id, sheetMap?.places ?? {}, onSheet);
-    return { id: t.id, name: t.name, ...pickGroup(app, sheet, b?.program_name) };
+    const sheet = sheetState(reqDates, onSheet ? sheetRows.filter((x) => x.teacher_id === t.id && !cal?.travel.has(`${t.id}|${x.entry_date}`)) : [], r.city_id, sheetMap?.places ?? {}, onSheet);
+    const g = pickGroup(app, sheet, b?.program_name), tn = travelNote(t.id);
+    return { id: t.id, name: t.name, ...g, ...(tn ? { under: tn } : {}) };
   });
   // The person already on the request stays in the list even when they are not in the eligible set.
   if (r.teacher_id && !eligible.some((t) => t.id === r.teacher_id)) pickItems.push({ id: r.teacher_id, name: teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned", group: "free" });
@@ -837,16 +860,16 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     : temple ? [!creative && expected ? `${expected} expected` : ""]
     : [nDays > 1 || prog === "Monthly Satsang" ? `${nDays} ${nDays === 1 ? "day" : "days"}` : "", r.language, creative ? "" : inst ? "Private" : hasPriv ? "Public" : "", !creative && expected ? `${expected} expected` : ""]
   ).filter(Boolean).join(" · ");
-  const venue = (r.venues?.name ?? flat(d.venueText)).replace(/[\s,;.]+$/, "");   // a name saved with a trailing comma shows without it
-  const vaddr = venueAddr(r.venues?.name, r.venues?.address) || (!r.venue_id ? flat(d.venueAddress) : "");
+  const venue = online ? "Online" : (r.venues?.name ?? flat(d.venueText)).replace(/[\s,;.]+$/, "");   // a name saved with a trailing comma shows without it
+  const vaddr = online ? "" : venueAddr(r.venues?.name, r.venues?.address) || (!r.venue_id ? flat(d.venueAddress) : "");
   // The pincode and map link: what was saved on this request, else the venue list's current value (the venue may have been completed after the request was made).
-  const vpin = flat(d.pincode) || (r.venues?.pincode ?? "").trim();
-  const vmap = String(d.map || r.venues?.google_maps_url || "");   // the venue's full address, shown under its name so it can be copied into a poster
+  const vpin = online ? "" : flat(d.pincode) || (r.venues?.pincode ?? "").trim();
+  const vmap = online ? "" : String(d.map || r.venues?.google_maps_url || "");   // the venue's full address, shown under its name so it can be copied into a poster
   const vaddrShow = vaddr.replace(/[\s,;.\-]+$/, "");   // address as shown: no dangling comma, so "address - pincode" reads cleanly
   // One copy button for the whole place: name, address and pincode, exactly as shown.
-  const vcopy = [venue || vpin, [vaddrShow, venue && vpin && !vaddr.includes(vpin) ? vpin : ""].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
-  const hall = d.hallBooked === "Yes" ? "y" : d.hallBooked === "No" ? "n" : "";
-  const hallReq = status === "Submitted" && d.hallBooked === "No" && !visit && !temple;
+  const vcopy = online ? "" : [venue || vpin, [vaddrShow, venue && vpin && !vaddr.includes(vpin) ? vpin : ""].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
+  const hall = online ? "" : d.hallBooked === "Yes" ? "y" : d.hallBooked === "No" ? "n" : "";
+  const hallReq = !online && status === "Submitted" && d.hallBooked === "No" && !visit && !temple;
   const cre = persons(S(d.creativeName), S(d.creativePhone)).filter((x) => x.name || x.phones.length);
   const sender = flat(d.sender);
   const phone1 = S(visit ? d.contact1 : d.contact1);
@@ -923,7 +946,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           </>
         )}
         {visit && d.boarding ? (
-          <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{d.map ? <> · <a className="lk" href={S(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}{mlLink}{mlBox}</div></div>
+          <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{boardingMapOf(d) ? <> · <a className="lk" href={boardingMapOf(d)} target="_blank" rel="noreferrer">Map</a></> : null}{mlLink}{mlBox}</div></div>
         ) : inst ? (
           <>
             <div className="ln"><Ic n="user" /><div><span className="xk">Institution:</span> <b>{inst.in}</b>{[inst.ia, inst.ip].filter(Boolean).length ? ` · ${[inst.ia, inst.ip].filter(Boolean).join(" · ")}` : ""}<Cp on={cp} text={[S(inst.in), S(inst.ia), S(inst.ip)].filter(Boolean).join(", ")} /></div></div>
@@ -934,6 +957,8 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           </>
         ) : temple ? (
           <div className="ln"><Ic n="pin" /><div>{[S(temple.tn), S(temple.ta), S(temple.tp)].filter(Boolean).join(" · ")}{temple.tm ? <> · <a className="lk" href={S(temple.tm)} target="_blank" rel="noreferrer">Map</a></> : null}</div></div>
+        ) : online ? (
+          <div className="ln"><Ic n="home" /><div><b>{venue}</b></div></div>
         ) : (venue || vpin || vmap) ? (
           <>
           <div className="ln phonly vblk"><Ic n="home" /><div style={{ flex: 1, minWidth: 0 }}>
@@ -959,9 +984,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
         const post = status === "Awaiting Web Update" || status === "Web updated";   // once confirmed, the web update person only needs what goes into the portal
         if (hall && !post) chips.push(<span key="h" className={`fg ${hall}`}><Ic n={hall === "y" ? "check" : "x"} />{hall === "y" ? "Hall booked" : "Hall not booked"}</span>);
         if (d.feeAmt !== undefined && d.feeAmt !== "" && !visit && !temple) chips.push(<span key="fa" className="fg v"><Ic n="rupee" />Fee {inr(d.feeAmt)} per person</span>);
-        if (d.hallRent !== undefined && d.hallRent !== "" && !visit && !temple && !post) chips.push(<span key="r" className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>);
+        if (d.hallRent !== undefined && d.hallRent !== "" && !online && !visit && !temple && !post) chips.push(<span key="r" className="fg v"><Ic n="rupee" />Rent {inr(d.hallRent)}</span>);
         let lnk: React.ReactNode = null;
-        if (status === "Submitted" && fctx) {
+        if (status === "Submitted" && fctx && !online) {
           const h = hathaCheck(fctx, r), i = h ? null : ieCheck(fctx, r);
           const edit = staff ? <Link key="fx" href={`/scheduling/${id}/edit`} className="fxl">Check fee or update</Link> : null;
           if (h) {
@@ -1124,7 +1149,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
 
       <VenueChange
         part="notice"
-        r={r}
+        r={online ? { ...r, online } : r}
         onDone={() => { void done(); }}
         canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !isInst && (!r.start_date || r.start_date >= today)}
         trip={travel}
@@ -1150,7 +1175,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           <div className="sub" style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}><Ic n="sliders" />Changes after confirming</div>
       <VenueChange
         part="row"
-        r={r}
+        r={online ? { ...r, online } : r}
         onDone={() => { void done(); }}
         canChange={sched && (status === "Awaiting Web Update" || status === "Web updated") && !isInst && (!r.start_date || r.start_date >= today)}
         trip={travel}

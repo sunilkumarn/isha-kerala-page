@@ -1,4 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import { readOnline } from "@/lib/onlinePrograms";
+import { siteOnline } from "@/lib/website";
 
 export async function getProgramsCityWise(supabase: SupabaseClient) {
   const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
@@ -30,6 +32,7 @@ export async function getProgramsCityWise(supabase: SupabaseClient) {
           is_published,
           programs (
             id,
+            parent_id,
             name,
             slug,
             sub_text,
@@ -56,7 +59,7 @@ export async function getProgramsCityWise(supabase: SupabaseClient) {
       id, start_date, end_date, start_time, end_time, language, registrations_allowed,
       registration_link, boarding, place, open_without_registration, is_published,
       cities ( id, name, slug, image_url ),
-      programs ( id, name, slug, sub_text, details_external, external_link )
+      programs ( id, parent_id, name, slug, sub_text, details_external, external_link )
     `)
     .eq("is_published", true)
     .is("venue_id", null)
@@ -88,6 +91,11 @@ export async function getProgramsCityWise(supabase: SupabaseClient) {
       group = created;
     }
     group.sessions.push(session);
+  }
+  // An online program has no venue: its sessions read "Online".
+  const setups = await readOnline(supabase);
+  for (const v of cities.flatMap((c) => c.venues)) {
+    for (const s of v.sessions as { online?: boolean; programs: { id: string; parent_id: string | null } | null }[]) s.online = siteOnline(setups, s.programs, !!v.name);
   }
   cities.sort((a, b) => String(a.name).localeCompare(String(b.name)));
 

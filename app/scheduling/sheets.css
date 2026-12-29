@@ -2991,3 +2991,58 @@ html:has(.sch){scrollbar-gutter:stable}
   .sch .igflt .fsb.on{--chip-bg:var(--chip)}
 }
 .sch .sti{display:block;flex:none;width:15px;height:15px;overflow:visible}
+
+/* Program calendar (one row per date) and the edit sheet shared with the Ishanga calendar. A program has its plan label's colour; volunteers-only ones are grey and travel days have none. */
+.sch .pcpage .pcq{flex:1 1 220px;max-width:340px;min-height:38px;padding:6px 12px;font-size:14px}
+.sch .pcal{border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+.sch .pcmo{margin:0;padding:6px 12px;background:var(--sel);border-bottom:1px solid var(--line);color:var(--mut);font-size:12.5px;font-weight:700}
+.sch .pcd{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;padding:5px 10px;border-bottom:1px solid var(--line)}
+.sch .pcd.we{background:var(--sel)}
+.sch .pcdt{display:flex;flex-direction:column;font-size:13px;line-height:1.3;padding-top:4px}
+.sch .pcdt span{font-size:12px;color:var(--mut)}
+.sch .pcbs{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;min-width:0}
+.sch .pcb{display:flex;flex-direction:column;align-items:flex-start;gap:1px;flex:0 1 280px;min-width:0;min-height:0!important;padding:6px 10px!important;border:0;border-radius:9px;background:var(--chip);color:var(--ink);text-align:left;font:inherit;font-size:12.5px;line-height:1.35;cursor:pointer}
+.sch .pcb.pcv{background:color-mix(in srgb,var(--mut) 14%,var(--card))}
+.sch .pcb.pck{background:var(--c);color:var(--ci,#14233B)}
+.sch .pcb.pck .pcm,.sch .pcb.pck .pcp{color:inherit}
+.sch .pcb.pct{background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+.sch .pcl{display:flex;flex-wrap:wrap;gap:0 7px;align-items:center;font-size:13px}
+.sch .pcp{display:inline-flex;color:var(--mut)}
+.sch .pcp .ic{width:13px;height:13px}
+.sch .pcm{color:var(--mut);font-size:12px}
+.sch .pcm:empty{display:none}
+.sch .pcw{overflow-wrap:anywhere}
+.sch .pca{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;min-height:0;padding:0;border:0;border-radius:8px;background:none;color:var(--mut);opacity:0;cursor:pointer}
+.sch .pcd:hover .pca,.sch .pca:focus-visible{opacity:1}
+.sch .pca .ic{width:15px;height:15px}
+.sch .igdr .pshp{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.sch .igdr .pshp .nm{flex:1;min-width:0}
+.sch .igdr .pshp .lk{background:none;border:0;min-height:36px;padding:0 4px;color:var(--ac);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.sch .igdr .pshp small,.sch .igdr .pshl .wr .nm small{display:block;white-space:normal;overflow:visible;color:var(--mut);font-size:12px;line-height:1.35}
+.sch .igdr .pshl{max-height:260px;overflow:auto;margin:8px 0}
+.sch .igdr .pshl .wr{width:100%;background:none;color:var(--ink);font:inherit;text-align:left;flex:none}
+.sch .igdr .pshl .wr:disabled{opacity:.55;cursor:default}
+.sch .igdr .pshp+.iglk,.sch .igdr div>.iglk{margin-top:8px}
+.sch .igdr .mut .iglk{margin-top:0;font-size:12.5px}
+.sch .igdr .pshh{list-style:none;margin:0;padding:0;font-size:13px;line-height:1.45}
+.sch .igdr .pshh li{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.sch .igdr .pshh small{display:block;color:var(--mut);font-size:12px}
+.sch .igt .igtrv{display:block;color:var(--mut);font-size:10.5px;line-height:1.25}
+@media (max-width:720px){
+  .sch .pcpage .pcq{order:5;flex:1 1 100%;max-width:none}
+  .sch .pcal .pc0{display:none}
+  .sch .pcd{grid-template-columns:50px minmax(0,1fr);gap:6px;padding:4px 8px}
+  .sch .pcbs{gap:4px}
+  .sch .pcb{flex:1 1 100%;padding:5px 9px!important}
+  .sch .pcb.pcc{flex-direction:row;flex-wrap:wrap;gap:0 8px}
+  .sch .pcb.pcc .pcw{display:none}
+  .sch .pca{display:none}
+}
+
+.sch .ikr .iku{display:block;color:var(--mut);font-size:12px;line-height:1.35}
+.sch .igdr .iglk{min-height:0!important;padding:0!important}
+.sch .igdr .pshk{display:flex;align-items:center;gap:9px;min-height:40px;margin:6px 0 0;font-size:14px;font-weight:500;color:var(--ink);cursor:pointer}
+.sch .igdr .pshk input{width:18px;height:18px;min-height:0;margin:0;flex:none}
+/* Plan labels: the two columns of sql/202 fit beside the others on a computer. */
+@media(min-width:1100px){.sch .tw table.mxpl{min-width:0}.sch .tw table.mxpl td:nth-child(6){min-width:0}.sch .tw table.mxpl th,.sch .tw table.mxpl td{padding-left:6px;padding-right:6px}.sch .tw table.mxpl input[type=number]{width:62px;min-width:0}.sch .tw table.mxpl select{max-width:170px}}
+@media(max-width:719px){.sch .pcpage .ighd1 h1{order:0;flex:1}.sch .pcpage .ighd1 .igsp{display:none}.sch .pcpage .ighd1 .igadd{order:1}.sch .pcpage .ighd1 .pcq{order:2}}

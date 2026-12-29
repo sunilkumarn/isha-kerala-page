@@ -31,7 +31,7 @@ const me = (roles, centre_ids = ["c1"]) => ({ email: "x@example.org", full_name:
 const MINE = [{ id: "c1", name: "Kollam", slug: "kollam" }, { id: "c2", name: "Thrissur", slug: "thrissur" }, { id: "c3", name: "Kannur", slug: null }];
 const TODAY = "2027-01-10";
 
-test("menu: a centre coordinator alone gets Home (their requests), Venues and Contacts; every other role keeps its menu", () => {
+test("menu: a centre coordinator alone gets Home (their requests), Venues, Contacts and My groups; every other role keeps its menu", () => {
   assert.equal(isCentreOnly(me(["requester"])), true);
   assert.equal(isCentreOnly(me(["requester"], ["c1", "c2"])), true);
   for (const r of [["requester", "scheduling"], ["requester", "web_update"], ["requester", "communication"], ["requester", "creative_volunteer"], ["requester", "creative_coordinator"], ["requester", "admin"], ["scheduling"], ["communication"], ["admin"]]) {
@@ -39,7 +39,7 @@ test("menu: a centre coordinator alone gets Home (their requests), Venues and Co
   }
   assert.equal(isCentreOnly(null), false);
   const nav = (roles, c = ["c1"]) => navTree(me(roles, c), "/scheduling", H).map((a) => [a.label, a.items.map((x) => x.label)]);
-  assert.deepEqual(nav(["requester"]), [["Home", ["Home"]], ["Venues", ["Venues"]], ["Contacts", ["Contacts"]]]);
+  assert.deepEqual(nav(["requester"]), [["Home", ["Home"]], ["Venues", ["Venues"]], ["Contacts", ["Contacts"]], ["My groups", ["My groups"]]]);
   // Everybody else keeps what they see (tests/nav-two-levels.test.mjs compares every role before and after).
   assert.equal(nav(["scheduling"])[0][0], "Home");
   assert.match(layout, /: <button className=\{`tcta\$\{newReq\[3\] \? " on" : ""\}`\} aria-label=\{newReq\[1\]\} onClick=\{\(\) => router\.push\(newReq\[2\]\)\}>/);

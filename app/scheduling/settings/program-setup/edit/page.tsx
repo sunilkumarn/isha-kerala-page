@@ -13,7 +13,7 @@ import { SetPage } from "../../../SetPage";
 type Setup = {
   name: string; active: boolean; conducted_by: string; fee: string; audience?: string | null; assignment: string; capabilities: string[]; internal_portal: boolean;
   centre_requestable: boolean; note: string; form_group: string | null; contact_group: string | null; ask_language: string; program_id: string | number | null;
-  regional_ok: boolean; venue_optional: boolean; show_reg_link: boolean; centre_can_choose: boolean; centre_can_say_assigned: boolean; scheduled_in_app: boolean; custom_creatives: boolean; track_delivery: boolean; custom_items: string[]; custom_languages: Record<string, string[]>;
+  regional_ok: boolean; venue_optional: boolean; online: boolean; show_reg_link: boolean; centre_can_choose: boolean; centre_can_say_assigned: boolean; scheduled_in_app: boolean; custom_creatives: boolean; track_delivery: boolean; custom_items: string[]; custom_languages: Record<string, string[]>;
 };
 type Pub = { id: string | number; name: string; sub_text: string | null; parent_id: string | number | null; image_url: string | null; colour: string | null; details_external: boolean | null; external_link: string | null };
 type PubForm = { name: string; sub: string; parent: string; details_external: boolean; link: string; colour: string; image_url: string | null; file: File | null };
@@ -22,7 +22,7 @@ const CAPL = ["IE", "90 day", "Satsang", "Guru Pooja", "SPS", "Hatha teacher"];
 const NEWG = "__new";
 const TABS = ["Request form", "Public website", "Fee and assignment", "Creatives"] as const;
 const has = (a: string[], v: string) => a.some((x) => x.toLowerCase() === v.toLowerCase());
-const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, contact_group: null, ask_language: "optional", program_id: null, regional_ok: false, venue_optional: false, show_reg_link: true, centre_can_choose: false, centre_can_say_assigned: false, scheduled_in_app: false, track_delivery: false, custom_creatives: false, custom_items: [], custom_languages: {} };
+const EMPTY: Setup = { name: "", active: true, conducted_by: "Centre", fee: "Free", assignment: "Optional", capabilities: [], internal_portal: true, centre_requestable: true, note: "", form_group: null, contact_group: null, ask_language: "optional", program_id: null, regional_ok: false, venue_optional: false, online: false, show_reg_link: true, centre_can_choose: false, centre_can_say_assigned: false, scheduled_in_app: false, track_delivery: false, custom_creatives: false, custom_items: [], custom_languages: {} };
 const toPubForm = (p: Pub | undefined, name: string): PubForm => ({ name: p?.name ?? name, sub: p?.sub_text ?? "", parent: p?.parent_id != null ? String(p.parent_id) : "", details_external: !!p?.details_external, link: p?.external_link ?? "", colour: p?.colour ?? "", image_url: p?.image_url ?? null, file: null });
 
 /** A labelled control with its explanation on a quiet line underneath. */
@@ -171,14 +171,16 @@ export default function ProgramEditPage() {
       }
       const group = s.form_group === NEWG ? newGroup.trim() : s.form_group || null;
       const cgroup = s.contact_group === NEWG ? newCg.trim() : (s.contact_group ?? "").trim() || null;
-      const row = {
+      let row: Record<string, unknown> = {
         active: s.active, conducted_by: s.conducted_by, audience: (s.audience ?? "").trim() || null, assignment: s.assignment, capabilities: s.capabilities, internal_portal: s.internal_portal,
-        centre_requestable: s.centre_requestable, note: s.note.trim() || null, form_group: group, contact_group: cgroup, ask_language: s.ask_language, program_id: programId, regional_ok: s.regional_ok, venue_optional: s.venue_optional, show_reg_link: s.show_reg_link, centre_can_choose: s.centre_can_choose, centre_can_say_assigned: s.assignment !== "None" && s.centre_can_say_assigned, scheduled_in_app: s.scheduled_in_app,
+        centre_requestable: s.centre_requestable, note: s.note.trim() || null, form_group: group, contact_group: cgroup, ask_language: s.ask_language, program_id: programId, regional_ok: s.regional_ok, venue_optional: s.online || s.venue_optional, online: s.online, show_reg_link: s.show_reg_link, centre_can_choose: s.centre_can_choose, centre_can_say_assigned: s.assignment !== "None" && s.centre_can_say_assigned, scheduled_in_app: s.scheduled_in_app,
       };
       const save = (rw: Record<string, unknown>) => orig
         ? supabase.from("program_setup").update(rw).eq("name", orig).select("name")
         : supabase.from("program_setup").insert({ ...rw, name: s.name.trim(), fee: s.fee, centre_specific: false });
       let r = await save(row);
+      // Until the online column exists in the database, save everything else rather than fail.
+      if (r.error && /\bonline\b/i.test(r.error.message)) { const { online: _on, ...rest } = row; void _on; row = rest; r = await save(row); }
       // Until the audience or scheduled_in_app column exists in the database, save everything else rather than fail.
       if (r.error && /scheduled_in_app/i.test(r.error.message)) { const { scheduled_in_app: _s, ...rest } = row; void _s; r = await save(rest); }
       // Until sql/178 adds contact_group, save everything else rather than fail.
@@ -237,7 +239,8 @@ export default function ProgramEditPage() {
                     <option value="required">Ask, and the answer is needed</option><option value="optional">Ask, but it can be left empty</option><option value="none">Do not ask</option>
                   </select>
                 </L>
-                <Ck t="A meeting" help="No hall questions, and the venue is optional." checked={s.venue_optional} disabled={dis} onChange={(v) => set({ venue_optional: v })} />
+                <Ck t="A meeting" help="No hall questions, and the venue is optional." checked={s.online || s.venue_optional} disabled={dis || s.online} onChange={(v) => set({ venue_optional: v })} />
+                <Ck t="Online" help="No venue: the venue and its details are not asked or shown for this program." checked={s.online} disabled={dis} onChange={(v) => set({ online: v })} />
               </Sec>
               <Sec t="Who can raise it">
                 <L t="Who can raise it">

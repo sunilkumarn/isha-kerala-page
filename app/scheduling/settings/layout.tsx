@@ -12,6 +12,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const path = usePathname();
   // Source files belong to the creative coordinator; every other Settings page keeps its own rule.
   const ok = WEBSITE.some((p) => path.startsWith(p)) ? isWebsiteAdmin(me)
+    : path.startsWith("/scheduling/settings/mandala") ? !!me?.roles.some((r) => r === "admin" || r === "mandala_scheduling")
     : path === "/scheduling/settings" ? canSettings(me) || isWebsiteAdmin(me)
     : path.startsWith("/scheduling/settings/source-files") || path.startsWith("/scheduling/settings/custom-creatives") ? isCreativeCoordinator(me)
     : path.startsWith("/scheduling/settings/program-setup") ? canSettings(me) || isCreativeCoordinator(me)

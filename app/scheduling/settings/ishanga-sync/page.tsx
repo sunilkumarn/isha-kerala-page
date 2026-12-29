@@ -18,9 +18,11 @@ type SavedPlace = { place_key: string; place_text: string; kind: PlaceKind; city
 type Log = { at: string; by_name: string; kind: string; changed_days: number; skipped_rows: number; note: string | null };
 type ReadCol = { first_col: number; heading: string; letters: string };
 type ReadResult = { sheet_id: string; layout: Layout; detected: boolean; columns: ReadCol[]; places: { key: string; text: string }[]; fingerprint: string };
-type Line = { who: string; teacher_id: string; date: string; text: string; now: { label: string; colour: string; place: string } | null; was: string };
+type Line = { who: string; teacher_id: string; date: string; text: string; now: { label: string; colour: string; place: string } | null; was: string; travel?: boolean };
+/** A day edited in the app that the sheet says something else about: kept as it is. */
+type KeptLine = { who: string; teacher_id: string; date: string; app: string; sheet: string };
 type Note = { request_id: string; title: string; teacher: string; teacher_id: string; program: string; centre: string; start: string; end: string; lines: string[] };
-type Plan = { key: string; changedDays: number; changes: number; skipped: number; unmatched: string[]; lines: Line[]; requests: Note[] };
+type Plan = { key: string; changedDays: number; changes: number; skipped: number; unmatched: string[]; lines: Line[]; requests: Note[]; kept?: KeptLine[] };
 type Form = { sheet: string; tab_name: string; names_row: string; subheader_row: string; first_data_row: string; date_col: string };
 type Result = { t: string; err?: boolean; detail?: string };
 
@@ -302,6 +304,13 @@ export default function IshangaSyncPage() {
     if (admin) loadNoLabel();
   };
 
+  // "Use the sheet again" for days edited in the app: the marks are taken off, then the sheet is read again, so they show as ordinary changes.
+  const follow = async (days: { teacher_id: string; entry_date: string }[]) => {
+    const r = await supabase.rpc("calendar_follow_sheet", { p: days });
+    if (r.error) { setReview(null); return setResult({ t: "The days could not be set to follow the sheet. Nothing was changed.", err: true, detail: r.error.message }); }
+    await syncNow();
+  };
+
   const set = (p: Partial<Form>) => setForm({ ...form, ...p });
   const copy = async () => { if (!account) return; try { await navigator.clipboard.writeText(account); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* the address is on screen */ } };
 
@@ -467,7 +476,7 @@ export default function IshangaSyncPage() {
         </div>
       )}
 
-      {review && <Review plan={review} note={reviewNote} applying={applying} onCancel={() => { if (!applying) setReview(null); }} onApply={apply} onBack={back ? () => router.push(back) : undefined} />}
+      {review && <Review plan={review} note={reviewNote} applying={applying} onCancel={() => { if (!applying) setReview(null); }} onApply={apply} onFollow={follow} onBack={back ? () => router.push(back) : undefined} />}
     </SetPage>
   );
 }
@@ -478,14 +487,17 @@ function Details({ text }: { text: string }) {
 }
 
 /** The changes Sync now found, to look over before applying: a dialog on desktop, a bottom sheet on phones. Only the list scrolls. */
-function Review({ plan, note, applying, onCancel, onApply, onBack }: { plan: Plan; note: string; applying: boolean; onCancel: () => void; onApply: () => void; onBack?: () => void }) {
+function Review({ plan, note, applying, onCancel, onApply, onFollow, onBack }: { plan: Plan; note: string; applying: boolean; onCancel: () => void; onApply: () => void; onFollow: (days: { teacher_id: string; entry_date: string }[]) => Promise<void>; onBack?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const cancelRef = useRef(onCancel);
   useEffect(() => { cancelRef.current = onCancel; }, [onCancel]);
-  const groups = useMemo(() => changeGroups(plan.lines, (x) => JSON.stringify([x.now, x.was])), [plan.lines]);
+  const groups = useMemo(() => changeGroups(plan.lines, (x) => JSON.stringify([x.now, x.was, !!x.travel])), [plan.lines]);
   const ishangas = new Set(plan.lines.map((x) => x.teacher_id)).size;
   const none = !plan.changes;
-  const summary = none ? "The sheet and the app already match. Nothing to apply."
+  const kept = useMemo(() => changeGroups(plan.kept ?? [], (x) => JSON.stringify([x.app, x.sheet])), [plan.kept]);
+  const [setting, setSetting] = useState(false);
+  const daysOf = (tid: string, from: string, to: string) => (plan.kept ?? []).filter((x) => x.teacher_id === tid && x.date >= from && x.date <= to).map((x) => ({ teacher_id: tid, entry_date: x.date }));
+  const summary = none ? (kept.length ? "Nothing to apply. The days below were edited in the app and stay as they are." : "The sheet and the app already match. Nothing to apply.")
     : `${plural(plan.changedDays, "day")} changed for ${plural(ishangas, "Ishanga")}${plan.requests.length ? ` · ${plural(plan.requests.length, "request")} affected` : ""}. Nothing is changed until you apply.`;
   const shownNotes = new Set(groups.map((g) => g.teacher_id));
   const restNotes = plan.requests.filter((n) => !shownNotes.has(n.teacher_id));
@@ -519,7 +531,7 @@ function Review({ plan, note, applying, onCancel, onApply, onBack }: { plan: Pla
           <div id="icsdlg-s" className="sub" role="status">{summary}</div>
           {note && <div className="sub icsgap">{note}</div>}
         </div>
-        {!none && (
+        {(!none || kept.length > 0) && (
           <div className="icsdb" tabIndex={0} aria-label="Changes">
             {groups.map((g) => (
               <section key={g.teacher_id} className="icsg">
@@ -534,6 +546,7 @@ function Review({ plan, note, applying, onCancel, onApply, onBack }: { plan: Pla
                           {x.now.label ? <span className="icschip" style={{ ["--c" as string]: x.now.colour } as React.CSSProperties}>{x.now.label}</span> : null}
                           {x.now.place ? <span>{x.now.label ? "at " : ""}{x.now.place}</span> : null}
                         </> : <span>Not in the sheet any more</span>}
+                        {x.travel && <span className="sub">travel day</span>}
                         <span className="sub icsearl">earlier: {x.was || "not in the sheet"}</span>
                       </span>
                     </div>
@@ -544,10 +557,24 @@ function Review({ plan, note, applying, onCancel, onApply, onBack }: { plan: Pla
             ))}
             {plan.changes > plan.lines.length && <div className="sub">and {plural(plan.changes - plan.lines.length, "more change")} not listed here.</div>}
             {restNotes.map((n) => <p key={n.request_id} className="icsreq">{sentence(n)}</p>)}
+            {kept.map((g) => (
+              <section key={`k${g.teacher_id}`} className="icsg">
+                <h3>{g.who}</h3>
+                {g.runs.map((r) => (
+                  <div key={r.from} className="icsrow">
+                    <span className="icsd">{r.range}</span>
+                    <span className="icsw2">
+                      <span>{r.item.app || "Removed in the app"}</span>
+                      <span className="sub icsearl">differs from sheet, kept · sheet: {r.item.sheet || "nothing"} · <button type="button" className="iglk" disabled={applying || setting} onClick={() => { if (!window.confirm(`Use the sheet again for ${g.who}, ${r.range}?\n\nThese days will be listed as changes, and the sheet's program comes back when you apply them.`)) return; setSetting(true); onFollow(daysOf(g.teacher_id, r.from, r.to)).finally(() => setSetting(false)); }}>Use the sheet again</button></span>
+                    </span>
+                  </div>
+                ))}
+              </section>
+            ))}
           </div>
         )}
         <div className="icsdf">
-          {!none && <div className="sub">Only today onward is compared. Plans made in the app stay as they are. Differences are marked ≠ on the calendar.</div>}
+          {!none && <div className="sub">Only today onward is compared. Plans made in the app, and sheet days edited in the app, stay as they are. Differences are marked ≠ on the calendar.</div>}
           <div className="icsbtns">
             {none ? <>
               <button type="button" className={onBack ? "o" : undefined} onClick={onCancel}>Close</button>

@@ -20,8 +20,11 @@ function before(m) {
   if (!teamOnly) out.push(...(centreOnly ? ["/scheduling", "/scheduling/venues", "/scheduling/contacts"] : ["/scheduling"]));
   const hatha = isHathaOnly(m);   // Hatha Scheduling alone: no calendars and no short links, since sql/191
   if (staff && !hatha) out.push("/scheduling/ishangas", "/scheduling/satsang", "/scheduling/share");
+  if (admin || r("scheduling")) out.push("/scheduling/program-calendar", "/scheduling/people");   // the Program calendar, and People for its volunteers (sql/202)
   if (creative || r("communication")) out.push("/scheduling/creatives");
   if (r("communication") || admin) out.push("/scheduling/communication");
+  if (admin) out.push("/scheduling/mandala", "/scheduling/settings/mandala");
+  if (admin || r("communication") || (r("requester") && m.centre_ids.length)) out.push("/scheduling/groups");   // WhatsApp groups
   if (teamOnly && r("requester")) out.push("/scheduling");
   if (admin || r("communication")) out.push("/scheduling/people");
   if (staff || cc) out.push("/scheduling/settings/program-setup");
@@ -29,7 +32,7 @@ function before(m) {
   if (admin) out.push("/scheduling/settings/plan-labels", "/scheduling/settings/fees");
   if (staff && !hatha) out.push("/scheduling/settings/ishanga-sync");
   if (canTemplates(m)) out.push("/scheduling/settings/templates");
-  if (admin) out.push("/scheduling/settings/centres", "/scheduling/settings/venues", "/scheduling/settings/temples");
+  if (admin) out.push("/scheduling/settings/centres", "/scheduling/settings/venues", "/scheduling/settings/boarding-points", "/scheduling/settings/temples");
   if (m.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling")) out.push("/scheduling/settings/institutions");
   if (staff && !hatha) out.push("/scheduling/settings/short-links");
   if (staff || (!centreOnly && r("requester") && m.centre_ids.length > 0)) out.push("/scheduling/settings/contacts");
@@ -49,17 +52,18 @@ test("every role reaches exactly the same pages as before (Hatha Scheduling alon
 
 test("the new grouping: Calendars, Creatives, Communication and Settings hold what the mapping says", () => {
   const a = Object.fromEntries(navTree(me(["admin"]), "/scheduling", H).map((x) => [x.label, x.items.map((i) => i.label)]));
-  assert.deepEqual(Object.keys(a), ["Home", "Calendars", "Creatives", "Communication", "Settings"]);
-  assert.deepEqual(a.Calendars, ["Ishanga Calendar", "Satsang Ishanga Calendar", "Ishanga calendar sync", "Share upcoming programs"]);
+  assert.deepEqual(Object.keys(a), ["Home", "Calendars", "Creatives", "Communication", "Groups", "Settings"]);
+  assert.deepEqual(a.Groups, ["Mandala Home", "Groups"]);
+  assert.deepEqual(a.Calendars, ["Ishanga Calendar", "Program Calendar", "Satsang Ishanga Calendar", "Ishanga calendar sync", "Share upcoming programs"]);
   assert.deepEqual(a.Creatives, ["Dashboard", "To make", "Assigned", "Under review", "Approved", "Cancelled", "Custom creatives"]);
   assert.deepEqual(a.Communication, ["Dashboard", "Central creatives", "Messages"]);
-  assert.deepEqual(a.Settings, ["Team", "Program setup", "Plan labels", "Fees", "Places", "Website"]);
+  assert.deepEqual(a.Settings, ["Team", "Program setup", "Plan labels", "Fees", "Mandala", "Places", "Website"]);
   assert.ok(!Object.values(a).flat().includes("Programs"));
 });
 
 test("an area shows only with an item in it; with one item it is a plain link (no sub-bar)", () => {
   const t = navTree(me(["communication"]), "/scheduling/creatives", H);
-  assert.deepEqual(t.map((x) => [x.label, x.items.length]), [["Creatives", 1], ["Communication", 3], ["Settings", 1]]);
+  assert.deepEqual(t.map((x) => [x.label, x.items.length]), [["Creatives", 1], ["Communication", 3], ["Groups", 1], ["Settings", 1]]);
   const v = navTree(me(["creative_volunteer"]), "/scheduling", H);
   assert.deepEqual(v.map((x) => x.label), ["Creatives"]);
   assert.match(layout, /const sub = openArea && openArea\.items\.length > 1 \? openArea : null;/);
@@ -80,6 +84,9 @@ test("the open area and item are highlighted, deep links and detail pages includ
   assert.deepEqual(open("/scheduling/creatives"), ["Creatives", "Dashboard"]);
   assert.deepEqual(open("/scheduling/creatives?t=review&q=Kollam"), ["Creatives", "Under review"]);   // other filters in the address do not matter
   assert.deepEqual(open("/scheduling/creatives", ["creative_volunteer"]), ["Creatives", "Creatives"]);
+  assert.deepEqual(open("/scheduling/mandala"), ["Groups", "Mandala Home"]);
+  assert.deepEqual(open("/scheduling/groups?t=Mandala"), ["Groups", "Groups"]);
+  assert.deepEqual(open("/scheduling/groups", ["requester"]), ["My groups", "My groups"]);
   assert.deepEqual(open("/scheduling"), ["Home", "Home"]);
   assert.deepEqual(open("/scheduling/settings/venues"), ["Settings", "Places"]);           // not the centre coordinator's Venues
   assert.deepEqual(open("/scheduling/venues", ["requester"]), ["Venues", "Venues"]);
@@ -103,8 +110,8 @@ test("never more than two levels: no dropdown menus; Places and Website pages ar
   assert.doesNotMatch(readFileSync(new URL("../app/scheduling/settings/templates/page.tsx", import.meta.url), "utf8"), /Back to home|SetPage/);
 });
 
-test("the centre coordinator's menu is untouched: Home, Venues, Contacts and the centre picker", () => {
-  assert.deepEqual(navTree(me(["requester"], ["c1", "c2"]), "/scheduling", H).map((a) => a.label), ["Home", "Venues", "Contacts"]);
+test("the centre coordinator's menu: Home, Venues, Contacts, My groups and the centre picker", () => {
+  assert.deepEqual(navTree(me(["requester"], ["c1", "c2"]), "/scheduling", H).map((a) => a.label), ["Home", "Venues", "Contacts", "My groups"]);
   assert.match(layout, /\{centreOnly && <CentrePicker className="ccp-d" \/>\}/);
 });
 
@@ -120,6 +127,7 @@ test("route → area > item, for the pages that moved and every Settings page", 
     "/scheduling/settings/program-setup/edit": "Settings > Program setup",
     "/scheduling/settings/plan-labels": "Settings > Plan labels",
     "/scheduling/settings/fees": "Settings > Fees",
+    "/scheduling/settings/mandala": "Settings > Mandala",
     "/scheduling/settings/centres": "Settings > Places",
     "/scheduling/settings/institutions": "Settings > Places",
     "/scheduling/settings/short-links": "Settings > Website",

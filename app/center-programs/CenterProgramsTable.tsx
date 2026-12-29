@@ -24,6 +24,7 @@ type Session = {
   registration_link?: string | null;
   boarding?: string | null;
   place?: string | null;
+  online?: boolean;
   programs: Program;
 };
 
@@ -74,7 +75,7 @@ export default function CenterProgramsTable({ citiesData }: Props) {
 
           rows.push([
             `"${(city.name || "").replace(/"/g, '""')}"`,
-            `"${(venue.name || "").replace(/"/g, '""')}"`,
+            `"${(session.online ? "Online" : venue.name || "").replace(/"/g, '""')}"`,
             `"${(program.name || "").replace(/"/g, '""')}"`,
             `"${session.start_date || ""}"`,
             `"${session.end_date || ""}"`,
@@ -276,7 +277,7 @@ export default function CenterProgramsTable({ citiesData }: Props) {
                           </td>
                           <td className="px-4 sm:px-6 py-4 font-normal text-slate-700 text-sm">
                             {session.place ? <span className="block text-xs font-semibold text-slate-600">{session.place}</span> : null}
-                            {isTripProgram(program.name) ? `Boarding: ${session.boarding?.trim() || session.venueName || "—"}` : session.venueName || "—"}
+                            {session.online ? "Online" : isTripProgram(program.name) ? `Boarding: ${session.boarding?.trim() || session.venueName || "—"}` : session.venueName || "—"}
                           </td>
                           <td className="px-4 sm:px-6 py-4 whitespace-nowrap font-medium text-slate-800 text-sm">
                             {new Date(session.start_date).toLocaleDateString("en-IN", {

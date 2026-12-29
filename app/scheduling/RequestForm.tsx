@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cached } from "@/lib/refcache";
 import { supabase } from "@/lib/supabase";
-import { CONTACT_COLS, contactGroupForProgram, contactRowOf, isCentreOnly, isHathaOnly, isHathaProgram, type ContactGroupSource, type ContactRow, isStaff, splitPhones, venueAddr, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { baseName, CONTACT_COLS, contactGroupForProgram, contactRowOf, isCentreOnly, isHathaOnly, isHathaProgram, type ContactGroupSource, type ContactRow, isStaff, PROGRAM_OFFERINGS, splitPhones, venueAddr, venueProblem, isOnline, type ProgramSetup, type RequestRow } from "@/lib/scheduling";
+import { loadOnline } from "@/lib/onlinePrograms";
 import { loadContactSetups } from "./contactGroups";
 import { useMe } from "./MeContext";
 import { useCentreChoice } from "./CentreChoice";
+import BoardingPick, { useBoardingPoints } from "./BoardingPick";
 
 type City = { id: string; name: string };
 type InstRow = { id: string; city_id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
@@ -17,11 +19,11 @@ type Venue = { id: string; name: string; address?: string | null; city_id: strin
 
 const OTHER = "__other";
 const YN = ["Yes", "No"];
-const TOP = ["Inner Engineering", "Monthly Satsang", "Guru Pooja", "Hatha Yoga"];
+const TOP = ["Inner Engineering", "Monthly Satsang", "Guru Pooja", "Hatha Yoga", "Temple offerings"];
 const GROUPS: Record<string, string[]> = {
   "Annual offerings": ["Bhairavi Sadhana", "Shivanga Sadhana"],
   "Live streaming": ["Guru Purnima", "Enlightenment Day", "Sadhguru Satsang"],
-  "Free offerings": ["Free Yoga", "Free Inner Engineering Intro", "Temple offerings", "Ananda Alai Meet", "Isha Sangamam", "Samyama Satsang", "Practice Correction Session"],
+  "Free offerings": ["Free Yoga", "Free Inner Engineering Intro", "Ananda Alai Meet", "Isha Sangamam", "Samyama Satsang", "Practice Correction Session"],
   Meetings: ["Volunteers Meet"],
 };
 const VISITS = ["Ashram Visit", "Temple visit", "Maha Shivaratri at Isha"];
@@ -162,10 +164,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   useEffect(() => {
     (async () => {
       if (open) {
-        const { data, error } = await supabase.rpc("open_form_data");
+        const [{ data, error }, on] = await Promise.all([supabase.rpc("open_form_data"), loadOnline()]);
         if (error || !data) return setError("The form could not load. Please try again in a little while.");
         const o = data as { cities: City[]; programs: ProgramSetup[]; venues: Venue[] };
-        setCities(o.cities ?? []); setPrograms(o.programs ?? []); setVenues(o.venues ?? []);
+        setCities(o.cities ?? []); setPrograms((o.programs ?? []).map((p) => (on.some((x) => x.name === p.name && isOnline(x)) ? { ...p, online: true } : p))); setVenues(o.venues ?? []);
         return;
       }
       const [c, p, v, ins] = await Promise.all([
@@ -262,6 +264,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   }, [dc?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const langMode = driven && chosen?.ask_language ? chosen.ask_language : LANG_REQ.includes(base) ? "required" : NOLANG.includes(base) ? "none" : "optional";
   const isVisit = VISITS.includes(base);
+  const boardPts = useBoardingPoints(s.cityId, isVisit);
   const isTemple = base === "Temple offerings";
   const isHatha = base === "Hatha Yoga";
   // Programs the centre runs publish straight to the website, so the centre gives the registration link here. Ashram programs get it at the web update step.
@@ -285,18 +288,30 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
     else setS((p) => (p.timeFrom === "07:30" && p.timeTo === "09:30" ? { ...p, timeFrom: "", timeTo: "" } : p));   // leaving Monthly Satsang: the preselected time goes too
   }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
   const centreRegLink = !!base && !isVisit && !!chosen && regBy !== "Ashram" && chosen.show_reg_link !== false;
-  const meeting = !!chosen?.venue_optional;
+  const online = isOnline(chosen);   // no venue and no hall questions
+  const meeting = online || !!chosen?.venue_optional;
   const isIE = base === "Inner Engineering";
   const isPrivate = program === privName;
-  const instSame = isPrivate && s.inst.same !== "No";   // the program is held at the institution itself
+  const instSame = isPrivate && !online && s.inst.same !== "No";   // the program is held at the institution itself
   const usesHall = !isVisit && !isTemple;
+  // Anything already typed about a venue goes when an online program is chosen.
+  useEffect(() => { if (online) setS((p) => ({ ...p, hall: "", rent: "", reg: "", venueId: "", venueText: "", vaddr: "", venueMl: "", vaddrMl: "", pin: "", map: "", games: "", mats: "" })); }, [online]);
   const districts = useDistricts();
-  const regionalOk = staff && !!chosen?.regional_ok;
+  const regionalOk = staff && (!chosen || !!chosen.regional_ok);   // schedulers choose the centre first: All Kerala is offered until a program that does not allow it is chosen
   const visCities = useMemo(() => cities.filter((c) => c.name !== "All Kerala" || regionalOk), [cities, regionalOk]);
   const myCities = useMemo(() => (staff || open ? visCities : visCities.filter((c) => me?.centre_ids.includes(c.id))), [visCities, staff, open, me]);
+  // All Kerala chosen, then a program that does not allow it: the centre is cleared, and comes back with a program that does.
+  const kwId = cities.find((c) => c.name === "All Kerala")?.id ?? "";
+  const [kwCleared, setKwCleared] = useState(false);
+  useEffect(() => {
+    if (!staff || !kwId || !chosen || chosen.name === initial?.program_name) return;
+    if (!chosen.regional_ok && s.cityId === kwId) { setKwCleared(true); setS((p) => ({ ...p, cityId: "", place: "", venueId: "" })); }
+    else if (chosen.regional_ok && kwCleared) { setKwCleared(false); setS((p) => (p.cityId ? p : { ...p, cityId: kwId })); }
+  }, [chosen, kwId, s.cityId, kwCleared, staff, initial]);
   const cityVenues = venues.filter((v) => v.city_id === s.cityId);
 
-  useEffect(() => { if (chosen?.default_city_id && !initial) set("cityId", chosen.default_city_id); }, [chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The program's own centre, unless a scheduler chose All Kerala and the program allows it.
+  useEffect(() => { if (chosen?.default_city_id && !initial && !(regionalOk && kwId && (s.cityId === kwId || kwCleared))) set("cityId", chosen.default_city_id); }, [chosen?.default_city_id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!s.cityId && myCities.length === 1) set("cityId", myCities[0].id); }, [myCities, s.cityId]);
   // A centre coordinator's new request follows the menu bar's centre (a program with its own centre, such as an Ashram visit, keeps that one).
   // An edit keeps the request's own centre.
@@ -387,9 +402,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       const mt = missing([[t.toc, "occasion"], [s.tof.length ? "x" : "", "offerings"], [t.tn, "temple name"], [t.ta, "address"], [t.tp, "pincode"], [t.tc, "contact person"], [t.tph, "their phone"]]);
       if (mt) return mt;
     }
-    if (usesHall) { const mh = missing(meeting ? [[s.c1, "first inquiry contact"]] : [[s.hall, "hall booked"], [s.reg, "registrations expected"], [s.c1, "first inquiry contact"]]); if (mh) return mh; }
-    if (usesHall && !instSame && s.venueId === OTHER && (!s.venueText.trim() || !s.vaddr.trim() || !s.venueMl.trim() || !s.vaddrMl.trim())) return "For a new venue, give the venue name and address, in English and in Malayalam.";
-    return null;
+    return usesHall ? venueProblem({ online, meeting, atInstitution: instSame, hall: s.hall, reg: s.reg, contact: s.c1, newVenue: s.venueId === OTHER ? [s.venueText, s.vaddr, s.venueMl, s.vaddrMl] : null }) : null;
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -420,7 +433,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       ...(base === "Other" ? { otherName: s.otherName.trim() } : {}),
       ...(canChoose ? { regBy } : {}),
       ...(canSayVol ? { volAssigned } : {}),
-      ...(isVisit ? { visitType: s.vt, boarding: s.visit.vb, boardingMl: (s.visit.vbm ?? "").trim(), departDate: s.visit.vdd, departTime: s.visit.vdt, arriveDate: s.visit.vad, arriveTime: s.visit.vat, regLink: s.visit.vr, fee: s.visit.vf } : {}),
+      ...(isVisit ? { visitType: s.vt, boarding: s.visit.vb, boardingMl: (s.visit.vbm ?? "").trim(), boardingMap: (s.visit.vm ?? "").trim(), departDate: s.visit.vdd, departTime: s.visit.vdt, arriveDate: s.visit.vad, arriveTime: s.visit.vat, regLink: s.visit.vr, fee: s.visit.vf } : {}),
       ...(isPrivate ? { institution: { ...s.inst, same: instSame ? "Yes" : "No", ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}),
       ...(isTemple ? { occasion: s.temple.toc === "Other occasion" ? s.temple.ton || "Other occasion" : s.temple.toc, offerings: s.tof, temple: { ...s.temple, facilities: s.tfa } } : {}),
       form: s,   // the whole form, so Edit request can reopen it exactly as it was filled in
@@ -495,6 +508,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
                 <option value="">Select the centre</option>
                 <CityOptions cities={chosen?.default_city_id && !staff ? visCities : myCities} districts={districts} />
               </select>}
+              {kwCleared && !s.cityId && chosen ? <div className="sub" role="status">{baseName(chosen.name)} cannot be raised for All Kerala. Choose a centre.</div> : null}
             </Field>
             <Field label="Place (optional)" hint="Fill this only if you want this place to be shown prominently instead of the centre in creatives.">
               <input list="place-list" maxLength={60} disabled={!s.cityId} placeholder={s.cityId ? "Pick or type a place" : "Choose a centre first"} value={s.place} onChange={(e) => set("place", e.target.value)} autoComplete="off" />
@@ -628,6 +642,11 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         <section className="card">
           <h2>{s.vt}</h2>
           <div className="stack">
+            {boardPts.length > 0 && (
+              <Field label="Earlier boarding points" hint="Pick one to fill in its name, Malayalam and map link. You can still change them.">
+                <BoardingPick id="vb_pick" list={boardPts} name={s.visit.vb ?? ""} onPick={(b) => setS((p) => ({ ...p, visit: { ...p.visit, vb: b.name, vbm: b.name_ml ?? "", vm: b.map_url ?? "" } }))} />
+              </Field>
+            )}
             <Field label="Boarding point" req><input maxLength={200} value={s.visit.vb ?? ""} onChange={(e) => setIn("visit", "vb", e.target.value)} placeholder="Where the group boards, e.g. Mavungal, Kanhangad" /></Field>
             <Field label="Boarding point in Malayalam" req hint="This goes on the poster.">
               <input lang="ml" maxLength={300} value={s.visit.vbm ?? ""} onChange={(e) => setIn("visit", "vbm", e.target.value)} />
@@ -669,10 +688,10 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             {(cityInsts.length === 0 || s.inst.iid) && <>
             <Field label="Institution name" req><input maxLength={120} value={s.inst.in ?? ""} onChange={(e) => setIn("inst", "in", e.target.value)} /></Field>
             <Field label="Institution address" req><input maxLength={250} value={s.inst.ia ?? ""} onChange={(e) => setIn("inst", "ia", e.target.value)} /></Field>
-            <label style={{ display: "flex", flexDirection: "row", alignItems: "flex-start", gap: 10, fontWeight: 500 }}>
+            {!online && <label style={{ display: "flex", flexDirection: "row", alignItems: "flex-start", gap: 10, fontWeight: 500 }}>
               <input type="checkbox" style={{ width: 18, height: 18, minHeight: 0, marginTop: 2, flex: "none" }} checked={instSame} onChange={(e) => setIn("inst", "same", e.target.checked ? "Yes" : "No")} />
               <span>The program is held at this institution<span className="sub" style={{ display: "block", fontWeight: 400 }}>Untick it if the program is at a different place. You will then choose that venue below.</span></span>
-            </label>
+            </label>}
             {instSame && <>
             <Field label="Institution name in Malayalam" req hint={cco ? "This goes on the poster." : "The creative team puts this on the poster."}><input lang="ml" maxLength={200} value={s.inst.inml ?? ""} onChange={(e) => setIn("inst", "inml", e.target.value)} />
               {s.inst.in?.trim() ? <a className="lk" href={googleTranslateUrl(s.inst.in.trim())} target="_blank" rel="noopener noreferrer">Open the English name in Google Translate, then copy the Malayalam here</a> : null}</Field>
@@ -699,7 +718,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
             <Field label="Occasion" req><Seg name="toc" list={["Maha Shivaratri", "Other occasion"]} value={s.temple.toc ?? ""} onChange={(v) => setIn("temple", "toc", v)} /></Field>
             <Field label="Occasion name" req hide={s.temple.toc !== "Other occasion"}><input maxLength={80} value={s.temple.ton ?? ""} onChange={(e) => setIn("temple", "ton", e.target.value)} /></Field>
             <Field label="Offerings" req hint="Pick every offering you want, for Maha Shivaratri or any other occasion.">
-              <Multi list={["Rudraksha Diksha", "Live streaming"]} value={s.tof} onChange={(v) => set("tof", v)} />
+              <Multi list={PROGRAM_OFFERINGS["Temple offerings"]} value={s.tof} onChange={(v) => set("tof", v)} />
             </Field>
             <div className="f two">
               <Field label="Participants expected (Rudraksha Diksha)" hide={!s.tof.includes("Rudraksha Diksha")}><input inputMode="numeric" maxLength={5} value={s.temple.tpe ?? ""} onChange={(e) => setIn("temple", "tpe", e.target.value)} /></Field>
@@ -725,7 +744,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
 
       {usesHall && base && (
         <>
-        <section className="card">
+        {!online && <section className="card">
           <h2>{meeting ? "Venue (optional)" : "Venue and hall"}</h2>
           <p className="csub">Where it will be held.</p>
           <div className="stack">
@@ -760,7 +779,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
               <Field label="Class materials" hide={!isIE}><Seg name="mats" list={YN} value={s.mats} onChange={(v) => set("mats", v)} /></Field>
             </div>
           </div>
-        </section>
+        </section>}
         <section className="card">
           <h2>Inquiry contacts</h2>
           <p className="csub">The numbers people call to ask about this program.</p>

@@ -38,7 +38,8 @@ export async function GET(req: Request) {
     db.from("teacher_plans").select("id, teacher_id, label_id, start_date, end_date, place, status").lte("start_date", last),
     db.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, city_id, place:details->>place, cities(name)").in("status", ACTIVE_STATUSES).lte("start_date", last).limit(3000),   // unassigned too: a request that arrived stands for its plan
     db.from("cities").select("id, name, short_name").then(async (x) => (x.error ? await db.from("cities").select("id, name") : x)),
-    db.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", today).lte("entry_date", last).limit(5000),
+    db.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text, edited_in_app").gte("entry_date", today).lte("entry_date", last).limit(5000)
+      .then(async (x) => (x.error ? await db.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", today).lte("entry_date", last).limit(5000) : x)),   // before SQL 202
     db.from("ishanga_calendar_sync_log").select("at").eq("kind", "sync").order("at", { ascending: false }).limit(1),
     db.from("ishanga_calendar_place_map").select("place_key, kind, city_id"),
     db.from("program_setup").select("name, scheduled_in_app").then(async (x) => (x.error ? await db.from("program_setup").select("name") : x)),
@@ -61,7 +62,8 @@ export async function GET(req: Request) {
   const cities: Record<string, CityName> = Object.fromEntries(cityRows.map((x) => [x.id, { name: x.name, short_name: x.short_name ?? null }]));
   // The sheet is optional: never synced (or not readable) means app plans only.
   const lastSync = sl.error ? null : (((sl.data ?? []) as { at: string }[])[0] ?? null);
-  const rows = se.error || !lastSync ? [] : ((se.data ?? []) as { teacher_id: string; entry_date: string; program_text: string | null; place_text: string | null }[]);
+  const rows = se.error || !lastSync ? [] : ((se.data ?? []) as { teacher_id: string; entry_date: string; program_text: string | null; place_text: string | null; edited_in_app?: boolean | null }[]);
+  const edited = new Set(rows.filter((x) => x.edited_in_app).map((x) => `${x.teacher_id}|${x.entry_date}`));
   const sheet = new Map(rows.map((x) => [`${x.teacher_id}|${x.entry_date}`, { program_text: x.program_text ?? "", place_text: x.place_text ?? "" }]));
   const coveredTo = rows.reduce((m, x) => (x.entry_date > m ? x.entry_date : m), "");
   const places: PlaceMap = sp.error ? {} : Object.fromEntries(((sp.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }]));
@@ -76,7 +78,7 @@ export async function GET(req: Request) {
   const runs = planRuns({ plans, sheet: lastSync ? sheet : new Map(), labels, places, cityIds });
   const spans = extras.size ? extraSpans(reqs, extras, runs, reqLabel, { sheet, labels, places, cleared }) : undefined;
   const cells = calendarCells({ plans, reqs, labels, reqLabel, today, last, inApp: (x) => inApp.has(x), spans });
-  const marks = calendarMarks({ cells, labels, reqLabel, synced: !!lastSync, syncDay, coveredTo, sheet, cityIds, places, cleared });
+  const marks = calendarMarks({ cells, labels, reqLabel, synced: !!lastSync, syncDay, coveredTo, sheet, cityIds, places, cleared, edited });
   const sheetChips = new Map<string, SheetChip>();
   if (lastSync) sheet.forEach((e, k) => { const ch = sheetChip(e, labels, places, cities); if (ch) sheetChips.set(k, ch); });
   const matched = requestMatches({ plans, sheet: lastSync ? sheet : new Map(), labels, places, cityIds, reqs, reqLabel, from: today, to: last, active: ACTIVE_STATUSES, extras });

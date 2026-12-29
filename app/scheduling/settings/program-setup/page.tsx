@@ -9,7 +9,7 @@ import { useMe } from "../../MeContext";
 import { CardH, SetPage } from "../../SetPage";
 import { invalidate } from "@/lib/refcache";
 
-type P = { name: string; active: boolean; conducted_by: string | null; fee: string | null; assignment: string | null; internal_portal: boolean; program_id: string | number | null; form_group?: string | null; sort_order?: number | null; custom_creatives?: boolean; custom_items?: string[] };
+type P = { name: string; active: boolean; conducted_by: string | null; fee: string | null; assignment: string | null; internal_portal: boolean; program_id: string | number | null; form_group?: string | null; sort_order?: number | null; online?: boolean; custom_creatives?: boolean; custom_items?: string[] };
 type Pub = { id: string | number; name: string };
 
 const base = (n: string) => n.replace(/ \(Private institution\)$/, "");
@@ -79,7 +79,7 @@ export default function ProgramSetupList() {
             <tbody>
               {list.slice(page * size, page * size + size).map((p) => (
                 <tr key={p.name}>
-                  <td data-l="Program"><b>{p.name}</b></td>
+                  <td data-l="Program"><b>{p.name}</b>{p.online ? <div className="sub">Online</div> : null}</td>
                   {!creativeOnly && <><td data-l="Group">{groupOf(p) || <span className="sub">-</span>}</td>
                   <td data-l="Public website">{p.program_id ? (pubName[String(p.program_id)] ?? "Linked") : p.internal_portal ? <b>Not linked</b> : <span className="sub">Internal only</span>}</td>
                   <td data-l="Registration">{web(p)}</td>

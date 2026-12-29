@@ -41,7 +41,7 @@ function groupOf(tid, { plans = [], sheet = new Map(), busy = [], mapped = true,
 const freeCount = (ids, o) => ids.filter((t) => groupOf(t, o) === "free").length;
 
 const panel = fs.readFileSync(new URL("../app/scheduling/RequestPanel.tsx", import.meta.url), "utf8");
-const calendarPage = fs.readFileSync(new URL("../app/scheduling/ishangas/page.tsx", import.meta.url), "utf8");
+const calendarPage = [fs.readFileSync(new URL("../app/scheduling/ishangas/page.tsx", import.meta.url), "utf8"), fs.readFileSync(new URL("../lib/calendarData.ts", import.meta.url), "utf8")].join("\n");   // the calendar reads its lists through lib/calendarData
 const plannedRoute = fs.readFileSync(new URL("../app/api/ishanga-calendar/planned/route.ts", import.meta.url), "utf8");
 const syncRoute = fs.readFileSync(new URL("../app/api/ishanga-calendar/sync/route.ts", import.meta.url), "utf8");
 
