@@ -3041,6 +3041,8 @@ html:has(.sch){scrollbar-gutter:stable}
 
 .sch .ikr .iku{display:block;color:var(--mut);font-size:12px;line-height:1.35}
 .sch .igdr .iglk{min-height:0!important;padding:0!important}
+.sch .igdr .pshk{display:flex;align-items:center;gap:9px;min-height:40px;margin:6px 0 0;font-size:14px;font-weight:500;color:var(--ink);cursor:pointer}
+.sch .igdr .pshk input{width:18px;height:18px;min-height:0;margin:0;flex:none}
 /* Plan labels: the two columns of sql/202 fit beside the others on a computer. */
 @media(min-width:1100px){.sch .tw table.mxpl{min-width:0}.sch .tw table.mxpl td:nth-child(6){min-width:0}.sch .tw table.mxpl th,.sch .tw table.mxpl td{padding-left:6px;padding-right:6px}.sch .tw table.mxpl input[type=number]{width:62px;min-width:0}.sch .tw table.mxpl select{max-width:170px}}
 @media(max-width:719px){.sch .pcpage .ighd1 h1{order:0;flex:1}.sch .pcpage .ighd1 .igsp{display:none}.sch .pcpage .ighd1 .igadd{order:1}.sch .pcpage .ighd1 .pcq{order:2}}

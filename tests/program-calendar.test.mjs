@@ -130,6 +130,8 @@ test("Program calendar: only labels marked as programs, and every centre request
   const shown = (flagged) => bs.filter((b) => isProgramBlock(b, by, flagged)).map((b) => b.src + " " + b.label).sort();
   assert.deepEqual(shown(true), ["request IEP/Mal 7days", "sheet Satsang"]); assert.equal(shown(false).length, 4);
   assert.match(src("app/scheduling/program-calendar/page.tsx"), /isProgramBlock\(b, labels, data\.flagged\)/); assert.doesNotMatch(src("app/scheduling/ishangas/page.tsx"), /isProgramBlock|programsOnly/);
+  assert.match(src("app/scheduling/ProgramSheet.tsx"), /Show on the Program calendar/);   // chosen for a custom program too
+  assert.match(src("app/scheduling/ProgramSheet.tsx"), /is_program: isProg/);
 });
 
 // ---------- saving ----------

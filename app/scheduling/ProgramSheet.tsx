@@ -37,7 +37,7 @@ export default function ProgramSheet({ data, open, canPlan, programsOnly, onClos
     ? { labelId: b.labelId, label: b.label, title: b.labelId ? "" : b.label, place: b.place, organisation: b.organisation, start: b.start, end: b.end, status: b.status, people: blockPeople(b), volunteers: b.volunteers }
     : { labelId: null, label: "", title: "", place: "", organisation: "", start: open.start, end: open.end, status: "Planned", people: open.people, volunteers: [] });
   const [grp, setGrp] = useState<string>(() => (b?.labelId && byId.get(b.labelId)?.kind) || "c");
-  const [own, setOwn] = useState<{ name: string; colour: string } | null>(null);
+  const [own, setOwn] = useState<{ name: string; colour: string; show: boolean } | null>(null);
   const [touched, setTouched] = useState(!!b || (!b && open.start !== open.end));
   const [q, setQ] = useState(""), [vq, setVq] = useState("");
   const [adding, setAdding] = useState(!b && !open.people.length && !(data.noOneOk && programsOnly)), [addV, setAddV] = useState(false);
@@ -56,7 +56,8 @@ export default function ProgramSheet({ data, open, canPlan, programsOnly, onClos
   const showVols = !own && showsVolunteers(label);
 
   // Only a program is on the Program calendar. Anything else (a break, volunteering) is seen through its Ishangas alone, so it needs one.
-  const isProg = own ? !!programsOnly || grp === "c" : label ? !data.flagged || !!label.isProgram : !f.title && (!!programsOnly || !data.flagged), noOneOk = data.noOneOk && isProg;
+  const nm = own?.name.trim() ?? "", had = nm ? data.labels.find((l) => l.name.toLowerCase() === nm.toLowerCase()) : undefined;   // a name that is already a label uses that label
+  const isProg = own ? !data.flagged || (had ? !!had.isProgram : own.show) : label ? !data.flagged || !!label.isProgram : !f.title && (!!programsOnly || !data.flagged), noOneOk = data.noOneOk && isProg;
   const choices = data.labels.filter((l) => !programsOnly || !data.flagged || l.isProgram || l.id === b?.labelId), kinds = KINDS.filter(([k]) => choices.some((l) => l.kind === k));
 
   useEffect(() => {
@@ -134,7 +135,6 @@ export default function ProgramSheet({ data, open, canPlan, programsOnly, onClos
       if (clash.length && !window.confirm(`${clash.join("\n")}\n\nAdd them here anyway?`)) return;
       if (release.length && !window.confirm("Someone you chose is already planned on these dates.\n\nRelease them from it and save this program?\nDo this only after agreeing it with the scheduling admin.")) return;
     }
-    const nm = own?.name.trim() ?? "", had = own ? data.labels.find((l) => l.name.toLowerCase() === nm.toLowerCase()) : undefined;
     if (had && programsOnly && data.flagged && !had.isProgram) return setErr(`“${had.name}” is not marked as a program in Settings, Plan labels.`);
     setBusy(true);
     if (own) {
@@ -152,7 +152,7 @@ export default function ProgramSheet({ data, open, canPlan, programsOnly, onClos
     if (await call("calendar_save", payload)) {
       const at = [form.label || form.title, form.place].filter(Boolean).join(" at "), who = [...form.people.map(nameOf), ...(form.volunteers ?? []).map(volOf)].join(", ");
       await log(b ? "e" : form.status === "Confirmed" ? "a" : "p", `${b ? "Updated" : form.status === "Confirmed" ? "Confirmed" : "Planned"} ${at}${who ? ` for ${who}` : ""}, ${rangeWords(form.start, form.end)}.`);
-      done(noOne ? "Saved. It is on the Program calendar, with no one assigned yet." : "Saved. The calendar is up to date.");
+      done(own && data.flagged && programsOnly && !isProg ? "Saved. It is on the Ishanga calendar only." : noOne ? "Saved. It is on the Program calendar, with no one assigned yet." : "Saved. The calendar is up to date.");
     }
     setBusy(false);
   };
@@ -227,7 +227,7 @@ export default function ProgramSheet({ data, open, canPlan, programsOnly, onClos
                 <div className="igseg igprg" role="group" aria-label="Kind of program">{kinds.map(([k, t]) => <button key={k} type="button" aria-pressed={grp === k} onClick={() => setGrp(k)}>{t}</button>)}</div>
                 <div className="pg">
                   {choices.filter((l) => l.kind === grp).map((l) => <button key={l.id} type="button" className="pc" style={{ ["--c" as string]: l.colour }} aria-pressed={!own && f.labelId === l.id} onClick={() => pick(l.id)}><i />{l.name}</button>)}
-                  <button type="button" className="pc add" aria-pressed={!!own} onClick={() => setOwn(own ? null : { name: "", colour: SW[0] })}>+ Add your own</button>
+                  <button type="button" className="pc add" aria-pressed={!!own} onClick={() => setOwn(own ? null : { name: "", colour: SW[0], show: !!programsOnly || grp === "c" })}>+ Add your own</button>
                 </div>
                 {!f.labelId && f.title && !own && <div className="mut">The sheet says “{f.title}”, which is no plan label.</div>}
                 {own && (
@@ -236,6 +236,8 @@ export default function ProgramSheet({ data, open, canPlan, programsOnly, onClos
                     <input id="ps_own" maxLength={60} value={own.name} onChange={(e) => setOwn({ ...own, name: e.target.value })} />
                     <span className="lb">Colour on the calendar</span>
                     <div className="igsw2">{SW.map((c) => <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={own.colour === c} style={{ background: c }} onClick={() => setOwn({ ...own, colour: c })} />)}</div>
+                    {data.flagged && !had && <label className="pshk"><input type="checkbox" checked={own.show} onChange={(e) => setOwn({ ...own, show: e.target.checked })} />Show on the Program calendar</label>}
+                    {data.flagged && !had && !own.show && <div className="mut">Seen on the Ishanga calendar only, so choose at least one Ishanga.</div>}
                     <div className="mut">It is saved to the program list, so you can pick it again next time.</div>
                   </div>
                 )}
