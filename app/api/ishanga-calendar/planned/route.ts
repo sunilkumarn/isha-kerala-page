@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { caller, canSync, todayIst } from "@/lib/ishangaServer";
 import { ACTIVE_STATUSES, isoAddDays, labelForRequest, onCalendar } from "@/lib/scheduling";
 import {
+  withCentres,
   CAL_DAYS, calendarCells, calendarMarks, clearedDays, coverage, extraSpans, extrasByRequest, noFullCover, openCircles, planRuns, plannedItems, requestMatches, sheetChip,
   type CalPlan, type CalReq, type CityName, type SyncNotice, type PlaceMap, type PlannedItem, type SheetChip,
 } from "@/lib/ishangaSheet";
@@ -66,7 +67,7 @@ export async function GET(req: Request) {
   const edited = new Set(rows.filter((x) => x.edited_in_app).map((x) => `${x.teacher_id}|${x.entry_date}`));
   const sheet = new Map(rows.map((x) => [`${x.teacher_id}|${x.entry_date}`, { program_text: x.program_text ?? "", place_text: x.place_text ?? "" }]));
   const coveredTo = rows.reduce((m, x) => (x.entry_date > m ? x.entry_date : m), "");
-  const places: PlaceMap = sp.error ? {} : Object.fromEntries(((sp.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }]));
+  const places: PlaceMap = sp.error ? {} : withCentres(Object.fromEntries(((sp.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }])), cityRows);
   const inApp = new Set<string>();
   ((ps.data ?? []) as { name: string; scheduled_in_app?: boolean | null }[]).forEach((x) => { if (x.scheduled_in_app) { inApp.add(x.name); inApp.add(x.name.replace(/\s*\(Private institution\)\s*$/i, "")); } });
 

@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  blockPeople, buildBlocks, calendarCells, calendarMarks, diffEntries, groupHistory, historyWordsOf, isProgramBlock, isTravelDay, matchesRequest, movedDays, personNotes, planOverlaps,
+  blockFilterKeys, blockPeople, buildBlocks, unassignedBlocks, calendarCells, calendarMarks, diffEntries, groupHistory, historyWordsOf, isProgramBlock, isTravelDay, matchesRequest, movedDays, personNotes, planOverlaps,
   removePayload, savePayload, sheetRuns, showsVolunteers, travelDays, volunteerBody, travelMap,
 } from "../lib/ishangaSheet.ts";
 import { ACTIVE_STATUSES, labelForRequest } from "../lib/scheduling.ts";
@@ -209,4 +209,39 @@ test("history: consecutive days with the same change at the same time are one li
   assert.deepEqual(g.map((x) => historyWordsOf(x)), [{ head: "4 Jan changed", detail: "Place: Kochi → Kollam" }, { head: "4 to 6 Jan added", detail: "Satsang, Kochi" }, { head: "8 Jan added", detail: "Satsang, Kochi" }]);
   assert.equal(groupHistory([h(4), h(4, { teacher_id: "b" })])[0].people.length, 2);
   assert.equal(groupHistory([h(4), h(5, { by_name: "Ravi" })]).length, 2);
+});
+
+// ---------- the Filter button on both calendars ----------
+const filterKeys = (o, x = {}) => {
+  const rows = o.rows ?? [], blocks = build(o);
+  const m = blockFilterKeys({ blocks, plans: o.plans ?? [], reqs: o.reqs ?? [], labels, reqLabel, sheet: map(rows), synced: true, syncDay: "2027-01-01", coveredTo: "2027-01-31", places: ctx.places, cities, cityIds: ctx.cityIds,
+    extraRows: [], cleared: new Set(), edited: new Set(), inApp: () => false, onCal: () => true, active: ACTIVE_STATUSES, today: "2027-01-01", last: "2027-03-01", ...x });
+  return blocks.map((b) => [b.src, m.get(b.key)]);
+};
+const plan = (o) => ({ id: "p1", teacher_id: "a", label_id: "sat", start_date: "2027-01-10", end_date: "2027-01-10", place: "Kozhikode", status: "Planned", ...o });
+const alone = (o) => ({ id: "g1", label_id: "sat", title: "", start_date: "2027-01-10", end_date: "2027-01-11", place: "Kozhikode", organisation: "", status: "Planned", request_id: null, unassigned: true, ...o });
+test("filter: a sheet program has no request yet, its request is received, or it is confirmed, as on the Ishanga calendar", () => {
+  assert.deepEqual(filterKeys({ rows: days("a", 10, 1) }), [["sheet", ["norequest"]]]);
+  assert.deepEqual(filterKeys({ rows: days("a", 10, 1) }, { inApp: () => true }), [["sheet", []]]);
+  assert.deepEqual(filterKeys({ rows: days("a", 10, 1), reqs: [req({ teacher_id: null })] }), [["sheet", ["received"]]]);
+  assert.deepEqual(filterKeys({ rows: days("a", 10, 1), reqs: [req()] }), [["request", ["confirmed"]]]);
+});
+test("filter: the sheet says something else, or nothing", () => {
+  assert.deepEqual(filterKeys({ rows: days("a", 10, 1, "Satsang", "Mavelikara"), reqs: [req()] }).find((x) => x[0] === "request")[1], ["confirmed", "differs"]);
+  assert.deepEqual(filterKeys({ rows: days("a", 20, 1), plans: [plan()] }).find((x) => x[0] === "app")[1], ["differs", "apponly"]);
+});
+test("filter: no one assigned, with or without a request that has come for it; not once an Ishanga or a volunteer is on it", () => {
+  assert.deepEqual(filterKeys({ programs: [alone()] }), [["app", ["unassigned", "norequest"]]]);
+  assert.deepEqual(filterKeys({ programs: [alone()], reqs: [req({ teacher_id: null })] }), [["app", ["unassigned", "received"]]]);
+  assert.deepEqual(filterKeys({ programs: [alone()], volunteers: [{ program_id: "g1", volunteer_id: "v" }] })[0][1].includes("unassigned"), false);
+  const b = build({ programs: [alone()], rows: days("a", 10, 1, "Satsang", "Mavelikara") });
+  assert.deepEqual(unassignedBlocks(b, "2027-01-11", "2027-02-01").map((x) => x.key), ["pg1"]);
+  assert.deepEqual(unassignedBlocks(b, "2027-01-12", "2027-02-01"), []);
+});
+test("filter: a satsang Ishanga, who has no days in the sheet, does not differ from it; the plan has no request yet", () => {
+  assert.deepEqual(filterKeys({ rows: days("b", 20, 1), plans: [plan()] }, { onCal: (id) => id !== "a" }).find((x) => x[0] === "app")[1], ["norequest"]);
+});
+test("filter: both calendars use the one button and list", () => {
+  for (const f of ["ishangas", "program-calendar"]) assert.match(src(`app/scheduling/${f}/page.tsx`), /<CalendarFilter what=/, f);
+  assert.match(src("app/scheduling/ishangas/page.tsx"), /unCol && <th><b>No one assigned<\/b><\/th>/);
 });

@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  withCentres,
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
   calendarCells, calendarMarks, clearedDays, plannedBefore, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, chipCols, CHIP_COLS, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, historyRange, historyRow, clockTime, HISTORY_CAP, canSyncRoles, safeBack, CALENDAR_PATH, syncStatus, SYNC_STALE_DAYS, takeRunFlag, runGuard, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
@@ -139,6 +140,14 @@ test("suggestion ordering: at the centre, then blank, then busy; plan and sheet 
   assert.equal(here.kind, "here");
   assert.equal(blank.kind, "blank");
   assert.deepEqual(busy, { kind: "other", note: "Busy: IEP at IYC on 2 Jan (+1 more day)" });
+  // A place written like the centre's own name is that centre though it was never matched on the sync screen; what is matched there wins.
+  const cs = [{ id: "kz", name: "Kozhikode" }, { id: "an", name: "Angadipuram (Perinthalmanna)", short_name: "Angdp" }, { id: "a", name: "Twin" }, { id: "b", name: "twin" }];
+  const kz = [{ entry_date: "2027-02-03", program_text: "IEP/Eng 7days", place_text: "Kozhikode " }];
+  assert.equal(sheetState(["2027-02-03"], kz, "kz", {}, true).kind, "other");
+  assert.equal(sheetState(["2027-02-03"], kz, "kz", withCentres({}, cs), true).kind, "here");
+  assert.equal(sheetState(["2027-02-03"], kz, "an", withCentres({}, cs), true).kind, "other", "another centre is still busy");
+  assert.equal(sheetState(["2027-02-03"], kz, "kz", withCentres({ kozhikode: { kind: "not_a_centre", city_id: null } }, cs), true).kind, "other");
+  assert.deepEqual(Object.keys(withCentres({}, cs)).sort(), ["angadipuram", "angadipuramperinthalmanna", "angdp", "kozhikode"]);
   assert.equal(unmapped.kind, "none");
 
   const none = { kind: "none" };
@@ -875,7 +884,7 @@ test("filter: ?show= parses known words in order; a cell stays when it matches A
   assert.deepEqual(parseShow("differs, norequest,bogus,differs"), ["norequest", "differs"]);
   assert.deepEqual(parseShow(""), []);
   assert.deepEqual(parseShow(null), []);
-  assert.deepEqual(CHIP_FILTERS.map((f) => f.k), ["norequest", "received", "confirmed", "differs", "apponly"]);
+  assert.deepEqual(CHIP_FILTERS.map((f) => f.k), ["unassigned", "norequest", "received", "confirmed", "differs", "apponly"]);
   assert.deepEqual(cellFilterKeys({ state: "nq", differs: true, appOnly: true }), ["norequest", "differs", "apponly"]);
   assert.deepEqual(cellFilterKeys({ state: null, differs: false, appOnly: false }), []);
   assert.equal(matchesAny(["norequest"], []), true);                         // nothing selected: everything shows
@@ -915,7 +924,7 @@ test("filter: received, differs and app-only counts are runs of the same label a
     { teacher_id: "B", date: "2027-01-07", label: "IE", place: "P", keys: ["apponly", "differs"] },
     { teacher_id: "B", date: "2027-01-08", label: "IE", place: "Q", keys: ["apponly", "differs"] },   // another place: a second run
   ];
-  assert.deepEqual(filterCounts(cells, new Map()), { norequest: 0, received: 2, confirmed: 0, differs: 3, apponly: 2 });
+  assert.deepEqual(filterCounts(cells, new Map()), { unassigned: 0, norequest: 0, received: 2, confirmed: 0, differs: 3, apponly: 2 });
 });
 
 test("history: day changes become ranges per Ishanga with the review's words, added / changed / removed, capped", () => {
@@ -1099,7 +1108,7 @@ test("state icons: one inline-SVG component with the dashed ring, clock and soli
   const page = readFileSync(new URL("../app/scheduling/ishangas/page.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(page, /STATE_ICON|const tabler/);                         // the old Tabler state icons are gone
   for (const s of ["nq", "rr", "cf"]) assert.match(page, new RegExp(`<i className="igki" aria-hidden="true"><StateIcon s="${s}" /></i>`));   // the Key
-  assert.match(page, /f\.k === "norequest" \? <StateIcon s="nq" \/> : f\.k === "received" \? <StateIcon s="rr" \/> : f\.k === "confirmed" \? <StateIcon s="cf" \/>/);   // the Filter
+  assert.match(readFileSync(new URL("../app/scheduling/CalendarFilter.tsx", import.meta.url), "utf8"), /f\.k === "norequest" \? <StateIcon s="nq" \/> : f\.k === "received" \? <StateIcon s="rr" \/> : f\.k === "confirmed" \? <StateIcon s="cf" \/>/);   // the Filter
   assert.match(page, /aria-label=\{STATE_TITLE\[s\]\} title=\{STATE_TITLE\[s\]\}><StateIcon s=\{s\} \/>/);   // the chips keep their words
   const css = readFileSync(new URL("../app/scheduling/sheets.css", import.meta.url), "utf8");
   assert.match(css, /\.sch \.igt \.ch\{--chip-bg:var\(--c\)\}/);                // the tick is cut out in the chip's own fill

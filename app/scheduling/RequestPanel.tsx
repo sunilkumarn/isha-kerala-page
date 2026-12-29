@@ -9,7 +9,7 @@ import { buildCopyText, copyRange } from "@/lib/requestCopy";
 import { loadCalendarData, type CalendarData } from "@/lib/calendarData";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { busyOnRequests, crewErrorText, saveCrew, type CrewDb } from "@/lib/requestCrew";
-import { addIshanga, appRuns, confirmWord, coverage, dateRuns, dayRange, mainIshanga, noFullCover, partialNote, personNotes, pickGroup, plannedFor, preselectCrew, sheetRuns, takenOn, sheetState, type PlaceMap } from "@/lib/ishangaSheet";
+import { addIshanga, appRuns, confirmWord, coverage, dateRuns, dayRange, mainIshanga, noFullCover, partialNote, personNotes, pickGroup, plannedFor, preselectCrew, sheetRuns, takenOn, sheetState, withCentres, type PlaceMap } from "@/lib/ishangaSheet";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import ChangeRow, { LINK_BTN } from "./ChangeRow";
@@ -115,15 +115,16 @@ async function reallyTaken(r: RequestRow, others: Busy[], extraRows: { request_i
   const ids = Array.from(new Set(rows.map((x) => x.teacher_id))), rEnd = r.end_date ?? r.start_date;
   const from = rows.reduce((m, x) => (x.start_date && x.start_date < m ? x.start_date : m), r.start_date);
   const to = rows.reduce((m, x) => { const e = x.end_date ?? x.start_date; return e && e > m ? e : m; }, rEnd);
-  const [pl, sh, lb, pm] = await Promise.all([
+  const [pl, sh, lb, pm, ct] = await Promise.all([
     supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").in("teacher_id", ids).lte("start_date", to).or(`end_date.gte.${from},and(end_date.is.null,start_date.gte.${from})`),
     supabase.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").in("teacher_id", ids).gte("entry_date", from).lte("entry_date", to),
     supabase.from("plan_labels").select("id, label, program_name, days, language, kind"),
     supabase.from("ishanga_calendar_place_map").select("place_key, kind, city_id"),
+    supabase.from("cities").select("id, name, short_name"),
   ]);
   if (pl.error || sh.error || lb.error || pm.error) return rows;
   const labels = ((lb.data ?? []) as PlanLabel[]).map((l) => ({ id: l.id, name: l.label, program: l.program_name ?? "", progDays: l.days ?? 0, language: l.language ?? "", kind: l.kind ?? "c" }));
-  const places = Object.fromEntries(((pm.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }])) as PlaceMap;
+  const places = withCentres(Object.fromEntries(((pm.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }])), ct.data ?? []);
   const cityOf = new Map([...others, r].map((x) => [(x.cities?.name ?? "").trim().toLowerCase(), x.city_id ?? null]));
   const runs = [...appRuns((pl.data ?? []) as Plan[], labels, (p) => cityOf.get(p.toLowerCase()) ?? null), ...sheetRuns((sh.data ?? []) as SheetRow[], labels, places)];
   const mainOf = new Map(others.map((x) => [x.id ?? "", x.teacher_id]));
@@ -277,10 +278,10 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
       datesKnown ? supabase.from("requests").select(BUSY_COLS).in("status", ACTIVE_STATUSES).neq("id", id).lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
       datesKnown ? supabase.from("teacher_plans").select("teacher_id, start_date, end_date, place, label_id").lte("start_date", end!).or(`end_date.gte.${r.start_date},and(end_date.is.null,start_date.gte.${r.start_date})`) : Promise.resolve(null),
       datesKnown ? supabase.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", r.start_date!).lte("entry_date", end!) : Promise.resolve(null),
-      datesKnown ? cached("ish-cal-map", async () => {
-        const [c, p] = await Promise.all([supabase.from("ishanga_calendar_columns").select("teacher_id"), supabase.from("ishanga_calendar_place_map").select("place_key, kind, city_id")]);
+      datesKnown ? cached("ish-cal-map-centres", async () => {
+        const [c, p, ct] = await Promise.all([supabase.from("ishanga_calendar_columns").select("teacher_id"), supabase.from("ishanga_calendar_place_map").select("place_key, kind, city_id"), supabase.from("cities").select("id, name, short_name")]);
         if (c.error || p.error) throw new Error((c.error ?? p.error)!.message);
-        return { mapped: ((c.data ?? []) as { teacher_id: string | null }[]).map((x) => x.teacher_id).filter((x): x is string => !!x), places: Object.fromEntries(((p.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }])) as PlaceMap };
+        return { mapped: ((c.data ?? []) as { teacher_id: string | null }[]).map((x) => x.teacher_id).filter((x): x is string => !!x), places: withCentres(Object.fromEntries(((p.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }])), ct.data ?? []) };
       }).catch(() => null) : Promise.resolve(null),
       // The extra Ishangas, in the order they were added. An error (no table, no access) leaves the panel as it was.
       staff ? supabase.from("request_ishangas").select("teacher_id, added_at").eq("request_id", id).order("added_at").then((x) => (x.error ? null : ((x.data ?? []) as { teacher_id: string }[]).map((y) => y.teacher_id)), () => null) : Promise.resolve(null),

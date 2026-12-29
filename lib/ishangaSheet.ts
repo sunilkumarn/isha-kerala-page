@@ -228,6 +228,19 @@ export function suggestCentre(place: string, centres: { id: string; name: string
   return best <= limit && ids.length === 1 ? ids[0] : null;
 }
 
+/** The matched places, and every centre by its own name (with or without its bracketed part) or short name: a sheet place written exactly like a
+ *  centre is that centre without being matched on the sync screen. What is matched there always wins. A name two centres share is left out. */
+export function withCentres(places: PlaceMap, centres: { id: string; name: string; short_name?: string | null }[]): PlaceMap {
+  const own = new Map<string, Set<string>>();
+  for (const c of centres) for (const n of [c.name, c.name.replace(/\(.*?\)/g, ""), c.short_name ?? ""]) {
+    const k = placeKey(n);
+    if (k) own.set(k, (own.get(k) ?? new Set<string>()).add(c.id));
+  }
+  const out: PlaceMap = {};
+  for (const [k, ids] of own) if (ids.size === 1) out[k] = { kind: "centre", city_id: [...ids][0] };
+  return { ...out, ...places };
+}
+
 // ---------- Allotting suggestions ----------
 
 export type SheetState = { kind: "here" | "blank" | "other" | "none"; note?: string };
@@ -921,9 +934,10 @@ export function contrastRatio(a: [number, number, number], b: [number, number, n
 
 // ---------- The calendar's state filter (Filter button): which chips stay ----------
 
-export type ChipFilter = "norequest" | "received" | "confirmed" | "differs" | "apponly";
+export type ChipFilter = "unassigned" | "norequest" | "received" | "confirmed" | "differs" | "apponly";
 /** In the order the overlay lists them; the keys are what ?show= holds. */
 export const CHIP_FILTERS: { k: ChipFilter; label: string }[] = [
+  { k: "unassigned", label: "No one assigned" },
   { k: "norequest", label: "No request yet" },
   { k: "received", label: "Request received" },
   { k: "confirmed", label: "Confirmed" },
@@ -952,10 +966,11 @@ export function matchesAny(keys: ChipFilter[], selected: ChipFilter[]): boolean 
 export type FilterCell = { teacher_id: string; date: string; label: string; place: string; keys: ChipFilter[] };
 /** The live count beside each filter, for the cells in view (the programme chip's Ishangas, the visible days). Counted as items, as the dashboard
  *  counts Planned: a run of consecutive days of one Ishanga with the same label and place is one. "No request yet" is plannedItems over the
- *  openCircles days in view, the dashboard's own helpers, so with All and the whole window it is the dashboard's Planned number. */
+ *  openCircles days in view, the dashboard's own helpers, so with All and the whole window it is the dashboard's Planned number.
+ *  "No one assigned" has no cell: the calendar counts those programs itself (unassignedBlocks). */
 export function filterCounts(cells: FilterCell[], circles: Map<string, Circle>): Record<ChipFilter, number> {
   const inView = new Set(cells.map((c) => `${c.teacher_id}|${c.date}`));
-  const out = { norequest: 0, received: 0, confirmed: 0, differs: 0, apponly: 0 } as Record<ChipFilter, number>;
+  const out = { unassigned: 0, norequest: 0, received: 0, confirmed: 0, differs: 0, apponly: 0 } as Record<ChipFilter, number>;
   out.norequest = plannedItems(new Map(Array.from(circles).filter(([k]) => inView.has(k)))).length;
   for (const k of ["received", "confirmed", "differs", "apponly"] as const) {
     const xs = cells.filter((c) => c.keys.includes(k)).sort((a, b) => a.teacher_id.localeCompare(b.teacher_id) || a.date.localeCompare(b.date));
@@ -1352,6 +1367,60 @@ export const blockSpan = (b: Pick<Block, "start" | "end" | "travel">): Range => 
 export const isTravelDay = (b: Pick<Block, "travel">, d: string) => b.travel.before.includes(d) || b.travel.after.includes(d);
 /** The Ishangas on a block, each once. */
 export const blockPeople = (b: Pick<Block, "members">): string[] => Array.from(new Set(b.members.map((m) => m.teacher_id)));
+
+/** Programs with nobody on them, neither an Ishanga nor a volunteer, on at least one of these dates. */
+export const isUnassigned = (b: Pick<Block, "members" | "volunteers">): boolean => !b.members.length && !b.volunteers.length;
+export const unassignedBlocks = (blocks: Block[], from: string, to: string): Block[] => blocks.filter((b) => isUnassigned(b) && b.start <= to && b.end >= from);
+
+/** The filters each program of the Program calendar answers to, by block key. The Ishanga calendar's own rules (calendarCells, calendarMarks,
+ *  requestMatches, openCircles, chipState), read for the Ishangas on the program on its days between today and last, so the two calendars agree
+ *  on everyone who is on both.
+ *  plans, sheet and reqs: the ones in these dates, as the Ishanga calendar holds them. */
+export function blockFilterKeys<P extends CalPlan, R extends CalReq, L extends BlockLabel>(o: {
+  blocks: Block[]; plans: P[]; reqs: R[]; labels: L[]; reqLabel: (r: R) => L | null; sheet: Map<string, { program_text: string; place_text: string }>;
+  synced: boolean; syncDay: string; coveredTo: string; places: PlaceMap; cities: Record<string, CityName>; cityIds: Map<string, string>;
+  extraRows: { request_id: string; teacher_id: string }[] | null; cleared: Set<string>; edited: Set<string>;
+  inApp: (program: string) => boolean; onCal: (teacherId: string) => boolean; active: readonly string[]; today: string; last: string;
+}): Map<string, ChipFilter[]> {
+  const { plans, reqs, labels, reqLabel, places, cityIds, cities, today, last, active, inApp, cleared, edited, synced, syncDay, coveredTo } = o;
+  const sheet: typeof o.sheet = synced ? o.sheet : new Map();
+  const extras = extrasByRequest(o.extraRows, new Map(reqs.map((r) => [r.id, r.teacher_id])));
+  const spans = extraSpans(reqs, extras, planRuns({ plans, sheet, labels, places, cityIds }), reqLabel, { sheet, labels, places, cleared });
+  const cells = calendarCells({ plans, reqs, labels, reqLabel, today, last, inApp, spans });
+  const marks = calendarMarks({ cells, labels, reqLabel, synced, syncDay, coveredTo, sheet, cityIds, places, cleared, edited });
+  // Someone who is not on the Ishanga calendar (satsang Ishangas) has no days in the sheet to differ from; their plans still expect a request.
+  Array.from(marks.keys()).forEach((k) => { if (!o.onCal(k.slice(0, k.indexOf("|")))) marks.delete(k); });
+  const chips = new Map<string, SheetChip>();
+  sheet.forEach((e, k) => { const c = sheetChip(e, labels, places, cities); if (c) chips.set(k, c); });
+  const matched = requestMatches({ plans, sheet, labels, places, cityIds, reqs, reqLabel, from: today, to: last, active, extras });
+  const circles = openCircles({ cells, marks, sheetChips: chips, labels, onCal: () => true, requests: reqs, active, inApp, today, cityIds, cities, matched });
+  const inSheet = new Set(Array.from(chips.keys(), (k) => k.slice(0, k.indexOf("|"))));
+  const byId = new Map(labels.map((l) => [l.id, l]));
+  const out = new Map<string, ChipFilter[]>();
+  for (const b of o.blocks) {
+    const keys = new Set<ChipFilter>(), lab = b.labelId ? byId.get(b.labelId) : undefined;
+    if (isUnassigned(b)) keys.add("unassigned");
+    if (b.src === "request") keys.add(b.status === "Confirmed" && b.members.length ? "confirmed" : "received");
+    // Nobody is on it: a request can still have come for it (same program, centre and dates).
+    else if (!b.members.length && lab) {
+      const run: PlanRun<L> = { src: "app", teacher_id: "", start: b.start, end: b.end, label: lab, cityId: cityIds.get(b.place.trim().toLowerCase()) ?? null, anyCentre: !b.place.trim(), place: b.place };
+      if (b.end >= today && expectsRequest(lab, inApp)) keys.add(reqs.some((r) => active.includes(r.status) && runFitsRequest(run, r, reqLabel(r))) ? "received" : "norequest");
+    }
+    for (const m of b.members) for (const d of m.days) {
+      if (d < today || d > last || isTravelDay(b, d)) continue;
+      const k = `${m.teacher_id}|${d}`, x = cells.get(k), mk = marks.get(k);
+      const own = !!x && (m.src === "request" ? x.req?.id === b.requestId : m.src === "app" && x.plan?.id === m.planId);
+      let state: ChipState | null = null;
+      if (own && m.src === "app") state = chipState({ src: "app", confirmed: x!.status === "Confirmed", expects: expectsRequest(lab, inApp), mark: matchMark(matched.get(k), m.teacher_id), circle: circles.get(k)?.src });
+      // A sheet day with a plan or request of its own in the app: that one has the state, as on the Ishanga calendar.
+      else if (m.src === "sheet" && !x) state = chipState({ src: "sheet", expects: expectsRequest(lab, inApp), mark: matchMark(matched.get(k), m.teacher_id), circle: circles.get(k)?.src });
+      const differs = !!mk && (own || (m.src === "sheet" && mk.kind === "differs"));
+      cellFilterKeys({ state, differs, appOnly: own && mk?.kind === "missing" && inSheet.has(m.teacher_id) }).forEach((f) => keys.add(f));
+    }
+    out.set(b.key, CHIP_FILTERS.map((f) => f.k).filter((f) => keys.has(f)));
+  }
+  return out;
+}
 
 /** "5 Jan", "4 to 6 Jan", "30 Dec to 2 Jan". */
 export function rangeWords(a: string, b: string): string {

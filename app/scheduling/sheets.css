@@ -3046,3 +3046,13 @@ html:has(.sch){scrollbar-gutter:stable}
 /* Plan labels: the two columns of sql/202 fit beside the others on a computer. */
 @media(min-width:1100px){.sch .tw table.mxpl{min-width:0}.sch .tw table.mxpl td:nth-child(6){min-width:0}.sch .tw table.mxpl th,.sch .tw table.mxpl td{padding-left:6px;padding-right:6px}.sch .tw table.mxpl input[type=number]{width:62px;min-width:0}.sch .tw table.mxpl select{max-width:170px}}
 @media(max-width:719px){.sch .pcpage .ighd1 h1{order:0;flex:1}.sch .pcpage .ighd1 .igsp{display:none}.sch .pcpage .ighd1 .igadd{order:1}.sch .pcpage .ighd1 .pcq{order:2}}
+/* The Filter button beside the Program calendar's search, and the Ishanga calendar's column of programs with nobody on them. */
+.sch .pcpage .igfltw{margin-left:0}
+.sch .pcpage .igfbtn{min-height:38px}
+.sch .igt td.igun{vertical-align:top}
+.sch .igt td.igun .ch{all:unset;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;padding:5px 8px;border-radius:9px;background:var(--c);color:var(--ci);text-align:center;cursor:pointer}
+.sch .igt td.igun .ch+.ch{margin-top:3px}
+.sch .igt td.igun .ch.dim{opacity:.4}
+.sch .igt td.igun .ch:disabled{cursor:default}
+.sch .igt td.igun .ch:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+@media(max-width:720px){.sch .pcpage .ighd1 .pcq{flex:1 1 calc(100% - 110px);min-width:0}.sch .pcpage .ighd1 .igfltw{order:5}}
