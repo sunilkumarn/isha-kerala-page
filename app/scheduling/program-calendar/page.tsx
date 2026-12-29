@@ -53,11 +53,13 @@ export default function ProgramCalendar() {
     const people = blockPeople(b).filter((id) => b.members.some((m) => m.teacher_id === id && m.days.includes(d))).map((id) => data!.names.get(id) ?? "An Ishanga");
     const vols = b.volunteers.map((id) => data!.volunteers.find((v) => v.id === id)?.name ?? "A volunteer");
     const pending = b.status === "Planned";
-    const fill = !travel && b.members.length > 0;   // the plan label's colour, as on the Ishanga calendar; never on a travel day or a volunteers-only program
+    const none = !b.members.length && !b.volunteers.length;
+    const fill = !travel && (b.members.length > 0 || none);   // the plan label's colour, as on the Ishanga calendar; never on a travel day or a volunteers-only program
     return (
-      <button key={b.key} type="button" className={`pcb${b.members.length ? "" : " pcv"}${first ? "" : " pcc"}${travel ? " pct" : ""}${fill ? " pck" : ""}`} style={fill ? ({ ["--c" as string]: b.colour, ["--ci" as string]: chipInk(b.colour) } as CSSProperties) : undefined} onClick={() => setOpen({ block: b })}>
+      <button key={b.key} type="button" className={`pcb${b.members.length || none ? "" : " pcv"}${first ? "" : " pcc"}${travel ? " pct" : ""}${fill ? " pck" : ""}`} style={fill ? ({ ["--c" as string]: b.colour, ["--ci" as string]: chipInk(b.colour) } as CSSProperties) : undefined} onClick={() => setOpen({ block: b })}>
         <span className="pcl"><b>{b.label}</b>{b.shown && <span>{b.shown}</span>}{pending && <span className="pcp" role="img" aria-label="Not confirmed yet" title="Not confirmed yet"><Ic n="clock" /></span>}</span>
         <span className="pcm">{[travel ? "Travel day" : total > 1 ? `Day ${nth} of ${total}` : "", b.organisation, b.edited ? "Edited in the app" : b.src === "sheet" ? "Sheet" : ""].filter(Boolean).join(" · ")}</span>
+        {none && first && <span className="pcw">No one assigned yet</span>}
         {(people.length > 0 || vols.length > 0) && <span className="pcw">{people.join(", ")}{vols.length > 0 && <>{people.length > 0 && " · "}Volunteers: {vols.join(", ")}</>}</span>}
       </button>
     );

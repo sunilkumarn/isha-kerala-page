@@ -113,6 +113,17 @@ test("blocks: a sheet program is marked edited when someone is added or taken of
   assert.equal(ed({ programs: [{ ...rec, organisation: "NSS" }] }), true);
 });
 
+test("blocks: a program planned before anyone is chosen is there; an old record whose people are gone is not", () => {
+  const rec = { id: "g", label_id: "ie", title: "", start_date: "2027-01-05", end_date: "2027-01-11", place: "Kochi", organisation: "NSS", status: "Planned", request_id: null, unassigned: true };
+  const [b, ...more] = build({ programs: [rec] });
+  assert.equal(more.length, 0); assert.deepEqual([b.start, b.end, b.place, b.organisation, b.members.length, b.volunteers.length, b.programId], ["2027-01-05", "2027-01-11", "Kochi", "NSS", 0, 0, "g"]);
+  assert.deepEqual(build({ programs: [{ ...rec, unassigned: false }] }), []);
+  const save = (o) => savePayload({ block: b, form: form(b, o), rows: new Map(), ctx }).payload;
+  assert.equal(save({}).unassigned, true); assert.equal(save({ people: ["a"] }).unassigned, false); assert.equal(save({ volunteers: ["v"] }).unassigned, false);
+  assert.deepEqual(save({ people: ["a"] }).plans, [{ id: null, teacher_id: "a", start: "2027-01-05", end: "2027-01-11" }]);
+  assert.equal(savePayload({ block: null, form: form(b, { people: [] }), rows: new Map(), ctx }).payload.unassigned, true);
+});
+
 // ---------- saving ----------
 test("save: only the sheet days that change are marked as edited; organisation alone marks none", () => {
   const rows = map(days("a", 4, 3)), [b] = build({ rows: [...rows.values()] });
@@ -178,7 +189,7 @@ test("volunteers and the Program calendar are for the scheduling team and admins
 });
 test("Program calendar: a block has its plan label's colour, but not a travel day or a volunteers-only program", () => {
   const p = src("app/scheduling/program-calendar/page.tsx");
-  assert.match(p, /const fill = !travel && b\.members\.length > 0;/); assert.match(p, /\["--c" as string\]: b\.colour, \["--ci" as string\]: chipInk\(b\.colour\)/);
+  assert.match(p, /const fill = !travel && \(b\.members\.length > 0 \|\| none\);/); assert.match(p, /No one assigned yet/); assert.match(p, /\["--c" as string\]: b\.colour, \["--ci" as string\]: chipInk\(b\.colour\)/);
   assert.equal(build({ rows: days("a", 4, 1) })[0].colour, SAT.colour);
 });
 test("history: consecutive days with the same change at the same time are one line, newest first", () => {

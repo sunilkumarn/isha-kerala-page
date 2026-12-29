@@ -10,6 +10,7 @@ import { groupHistory } from "../lib/ishangaSheet.ts";
 const at = process.env.PGLITE;
 const skip = at ? false : "set PGLITE to run the SQL tests";
 const file = readFileSync(new URL("../sql/202_program_calendar.sql", import.meta.url), "utf8");
+const file203 = readFileSync(new URL("../sql/203_program_calendar_unassigned.sql", import.meta.url), "utf8");
 const T1 = "00000000-0000-4000-8000-000000000001", T2 = "00000000-0000-4000-8000-000000000002";
 const L1 = "00000000-0000-4000-8000-000000000011", L2 = "00000000-0000-4000-8000-000000000012";
 const V1 = "00000000-0000-4000-8000-000000000021", V2 = "00000000-0000-4000-8000-000000000022";
@@ -50,6 +51,7 @@ before(async () => {
     insert into plan_labels values ('${L1}', 'IEP/Mal 7days'), ('${L2}', 'Satsang');`);
   await db.exec(file);
   await db.exec(file);   // safe to run twice
+  await db.exec(file203); await db.exec(file203);
   await db.exec(`insert into volunteers (id, name) values ('${V1}', 'Vol One'), ('${V2}', 'Vol Two')`);
 });
 
@@ -132,6 +134,22 @@ test("a request's organisation is kept once per request and logged; it cannot be
   assert.equal(await rpc("calendar_save", prog({ request_id: R1, organisation: "NSS" })), a);
   await assert.rejects(rpc("calendar_remove", { program_id: a }), /comes from a request/);
   assert.deepEqual((await hist()).map((x) => `${x.old_organisation}>${x.new_organisation}`), [">Rotary", ">Rotary", ">Rotary", "Rotary>NSS", "Rotary>NSS", "Rotary>NSS"]);
+});
+
+test("sql/203: a program with no one on it yet is kept, its own days logged; once someone is added only theirs are", { skip }, async () => {
+  await wipe(); await as(U1);
+  const a = await rpc("calendar_save", prog({ unassigned: true }));
+  await rpc("calendar_save", prog({ program_id: a, unassigned: true, place: "Kollam", end: "2027-01-05" }));
+  let g = groupHistory((await hist()).filter((x) => !x.teacher_id));
+  assert.deepEqual(g.map((x) => [x.kind, x.from, x.to]).sort(), [["added", "2027-01-04", "2027-01-06"], ["changed", "2027-01-04", "2027-01-05"], ["removed", "2027-01-06", "2027-01-06"]]);
+  const n = (await hist()).length; await as(U1);
+  await rpc("calendar_save", prog({ program_id: a, unassigned: false, place: "Kollam", end: "2027-01-05", plans: [{ id: null, teacher_id: T1, start: "2027-01-04", end: "2027-01-05" }] }));
+  assert.deepEqual((await hist()).slice(n).map((x) => [x.teacher_id, x.kind]), [[T1, "added"], [T1, "added"]]);
+  assert.equal((await q("select unassigned from calendar_programs"))[0].unassigned, false); await as(U1);
+  const b = await rpc("calendar_save", prog({ unassigned: true })); await rpc("calendar_remove", { program_id: b });
+  assert.equal((await hist()).filter((x) => x.program_id === b && x.kind === "removed").length, 3); await as(U1);
+  await rpc("calendar_save", prog({ request_id: R1, unassigned: true, organisation: "X" }));
+  assert.equal((await q("select unassigned from calendar_programs where request_id is not null"))[0].unassigned, false);
 });
 
 test("a save is all or nothing", { skip }, async () => {

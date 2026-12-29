@@ -1208,7 +1208,7 @@ export function travelMap<R extends FitReq, L extends TravelLabel>(o: { runs: Pl
 export type BlockLabel = CalLabel & { progDays: number; language: string; travelDays?: number | null; allowVolunteers?: boolean | null };
 export type DayRow = { teacher_id: string; entry_date: string; program_text: string; place_text: string; edited_in_app?: boolean | null; edited_by?: string | null; edited_at?: string | null; program_id?: string | null; organisation?: string | null };
 export type PlanRow = CalPlan & { program_id?: string | null; organisation?: string | null };
-export type ProgramRow = { id: string; label_id: string | null; title: string; start_date: string; end_date: string; place: string; organisation: string; status: "Planned" | "Confirmed"; request_id: string | null };
+export type ProgramRow = { id: string; label_id: string | null; title: string; start_date: string; end_date: string; place: string; organisation: string; status: "Planned" | "Confirmed"; request_id: string | null; /** Planned before anyone is chosen (SQL 203). */ unassigned?: boolean | null };
 export type BlockMember = { teacher_id: string; src: "sheet" | "app" | "request"; planId?: string; days: string[]; edited: boolean };
 export type Block = {
   key: string; src: "request" | "sheet" | "app";
@@ -1320,14 +1320,14 @@ export function buildBlocks<R extends CalReq & { created_at?: string | null }, L
     into.xs.push(p);
     for (const g of hit) if (g !== into && !g.program) { into.xs.push(...g.xs); groups.splice(groups.indexOf(g), 1); }
   }
-  for (const p of o.programs ?? []) if (!p.request_id && (vols.get(p.id) ?? []).length && !groups.some((g) => g.program === p.id)) groups.push({ program: p.id, xs: [] });
+  for (const p of o.programs ?? []) if (!p.request_id && (p.unassigned || (vols.get(p.id) ?? []).length) && !groups.some((g) => g.program === p.id)) groups.push({ program: p.id, xs: [] });
 
   // Days the app left blank, by the program they were taken from: that program was edited too.
   const cut = new Map(o.rows.filter((e) => e.edited_in_app && e.program_id && !e.program_text.trim() && !e.place_text.trim()).map((e) => [e.program_id!, e.edited_by ?? null]));
   for (const g of groups) {
     const rec = g.program ? programs.get(g.program) : undefined, x = g.xs[0], v = rec ? vols.get(rec.id) ?? [] : [];
     const label = x ? x.label : (rec?.label_id && byId.get(rec.label_id)) || null, title = x ? x.title : rec!.title, pt = x ? x.place : rec!.place, pid = x ? x.pid : placeId(rec!.place, o);
-    const ends = [...g.xs.map((p) => ({ start: p.start, end: p.end })), ...(rec && v.length ? [{ start: rec.start_date, end: rec.end_date }] : [])];
+    const ends = [...g.xs.map((p) => ({ start: p.start, end: p.end })), ...(rec && (v.length || !g.xs.length) ? [{ start: rec.start_date, end: rec.end_date }] : [])];
     const start = ends.map((e) => e.start).sort()[0], end = ends.map((e) => e.end).sort().reverse()[0];
     const fits = reqs.filter((r) => g.xs.some((p) => { const run = runOf(p); return !!run && runFitsRequest(run, r, o.reqLabel(r)); })).sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "") || a.id.localeCompare(b.id));
     // A request nobody is on yet: the run's days around it are travel days too.
@@ -1377,7 +1377,7 @@ export function personNotes(blocks: Block[], who: { teacher?: string; volunteer?
 export type ProgramForm = { labelId: string | null; label: string; title: string; place: string; organisation: string; start: string; end: string; status: "Planned" | "Confirmed"; people: string[]; volunteers: string[] | null };
 export type DayRef = { teacher_id: string; entry_date: string };
 export type SavePayload = {
-  program_id: string | null; request_id: string | null; label_id: string | null; title: string; start: string; end: string; place: string; organisation: string; status: string; volunteers: string[] | null;
+  program_id: string | null; request_id: string | null; label_id: string | null; title: string; start: string; end: string; place: string; organisation: string; status: string; volunteers: string[] | null; /** No one is on it yet: it stays on the calendar by itself. */ unassigned: boolean;
   place_map: { place_key: string; place_text: string; city_id: string } | null;
   entries: (DayRef & { program_text: string; place_text: string; edited: boolean })[]; blanks: DayRef[];
   plans: { id: string | null; teacher_id: string; start: string; end: string }[]; drop_plans: string[];
@@ -1396,7 +1396,7 @@ export function movedDays(days: string[], old: Range, now: Range): Range {
  *  added to either gets an app plan. replaces: other programs of the sheet the new dates would write over, for the person to agree to. */
 export function savePayload<L extends BlockLabel>(o: { block: Block | null; form: ProgramForm; rows: Map<string, DayRow>; ctx: BlockCtx<L> }): { payload: SavePayload; replaces: (DayRef & { was: string })[] } {
   const { block: b, form: f, ctx } = o;
-  const p: SavePayload = { program_id: b?.programId ?? null, request_id: b?.requestId ?? null, label_id: f.labelId, title: f.labelId ? "" : f.title.trim(), start: f.start, end: f.end, place: f.place.trim(), organisation: f.organisation.trim(), status: f.status, volunteers: f.volunteers, place_map: null, entries: [], blanks: [], plans: [], drop_plans: [] };
+  const p: SavePayload = { program_id: b?.programId ?? null, request_id: b?.requestId ?? null, label_id: f.labelId, title: f.labelId ? "" : f.title.trim(), start: f.start, end: f.end, place: f.place.trim(), organisation: f.organisation.trim(), status: f.status, volunteers: f.volunteers, unassigned: b?.src !== "request" && !f.people.length && !(f.volunteers ?? b?.volunteers ?? []).length, place_map: null, entries: [], blanks: [], plans: [], drop_plans: [] };
   const replaces: (DayRef & { was: string })[] = [];
   if (b?.src === "request") return { payload: { ...p, label_id: b.labelId, title: b.labelId ? "" : b.label, start: b.start, end: b.end, place: b.place, status: b.status }, replaces };
   const sameProg = !!b && (b.labelId ? b.labelId === f.labelId : !f.labelId && f.title.trim() === b.label), samePlace = !!b && placeKey(b.place) === placeKey(f.place);

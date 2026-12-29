@@ -38,7 +38,7 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
   const [own, setOwn] = useState<{ name: string; colour: string } | null>(null);
   const [touched, setTouched] = useState(!!b || (!b && open.start !== open.end));
   const [q, setQ] = useState(""), [vq, setVq] = useState("");
-  const [adding, setAdding] = useState(!b && !open.people.length), [addV, setAddV] = useState(false);
+  const [adding, setAdding] = useState(!b && !open.people.length && !data.noOneOk), [addV, setAddV] = useState(false);
   const [nv, setNv] = useState<{ name: string; phone: string; err: string } | null>(null);   // a new volunteer, typed here
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [hist, setHist] = useState<DayHistory[] | null>(null), [allHist, setAllHist] = useState(false);
@@ -107,7 +107,9 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
     if (showVols && nv) return setErr("Add the new volunteer first, or cancel it.");
     if (!fromReq && !own && !f.labelId && !f.title.trim()) return setErr("Choose a program first.");
     if (own && !own.name.trim()) return setErr("Type a name for the program.");
-    if (!fromReq && !f.people.length && !(showVols && f.volunteers?.length)) return setErr(showVols ? "Choose at least one Ishanga or volunteer." : "Choose at least one Ishanga.");
+    const noOne = !fromReq && !f.people.length && !(showVols && f.volunteers?.length);
+    if (noOne && data.noOneOk && f.status === "Confirmed") return setErr("Choose who is on it before confirming, or save it as Planned.");
+    if (noOne && !data.noOneOk) return setErr(showVols ? "Choose at least one Ishanga or volunteer." : "Choose at least one Ishanga.");
     if (daysBetween(f.start, f.end) > 60) return setErr("A program longer than 60 days? Please check the dates.");
     const form: ProgramForm = { ...f, volunteers: showVols ? f.volunteers : null };
     const release: string[] = [];
@@ -142,7 +144,7 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
     if (await call("calendar_save", payload)) {
       const at = [form.label || form.title, form.place].filter(Boolean).join(" at "), who = [...form.people.map(nameOf), ...(form.volunteers ?? []).map(volOf)].join(", ");
       await log(b ? "e" : form.status === "Confirmed" ? "a" : "p", `${b ? "Updated" : form.status === "Confirmed" ? "Confirmed" : "Planned"} ${at}${who ? ` for ${who}` : ""}, ${rangeWords(form.start, form.end)}.`);
-      done("Saved. The calendar is up to date.");
+      done(noOne ? "Saved. It is on the Program calendar, with no one assigned yet." : "Saved. The calendar is up to date.");
     }
     setBusy(false);
   };
@@ -248,7 +250,7 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
             <div><span className="lb">Status</span><div className="igseg" role="group" aria-label="Status">{(["Planned", "Confirmed"] as const).map((s) => <button key={s} type="button" aria-pressed={f.status === s} onClick={() => setF({ ...f, status: s })}>{s}</button>)}</div></div>
           )}
 
-          <div><span className="lb">Ishangas</span>
+          <div><span className="lb">Ishangas{!fixed && data.noOneOk && f.status === "Planned" && <> <em>optional</em></>}</span>
             {f.people.map((id) => <div key={id}>{chosen(nameOf(id), fromReq ? [] : notes({ teacher: id }), fixed ? null : () => setF({ ...f, people: f.people.filter((x) => x !== id) }))}</div>)}
             {!f.people.length && fixed && <div className="mut">None</div>}
             {!fixed && (adding ? (
