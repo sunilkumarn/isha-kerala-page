@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ic } from "./Icons";
 import type { PickGroup } from "@/lib/ishangaSheet";
 
-export type PickItem = { id: string; name: string; group: PickGroup; note?: string };
+export type PickItem = { id: string; name: string; group: PickGroup; note?: string; /** A quiet line under the name (travel days). Never stops the choice. */ under?: string };
 
 // In this order. "here", "differ" and "busy" come from the Ishanga calendar sheet; the rest from the app's own plans and requests.
 const GROUPS: { k: PickGroup; label: string }[] = [
@@ -58,7 +58,7 @@ export default function IshangaPicker({ label, value, onChange, items, noneLabel
         <span className={cur ? "" : "ph"}>{loading ? "Loading the list…" : cur ? cur.name : noneLabel}</span>
         <Ic n="down" />
       </button>
-      {!open && cur && caption ? <div className="ikc">{caption}</div> : null}
+      {!open && cur && (caption || cur.under) ? <div className="ikc">{[caption, cur.under].filter(Boolean).join(" · ")}</div> : null}
       {open && (
         <div className="ikl" role="listbox" aria-label={label} style={pos ?? { visibility: "hidden" }}>
           {items.length > 12 && <input className="iks" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${label.toLowerCase()}`} aria-label={`Search ${label}`} autoFocus />}
@@ -73,7 +73,7 @@ export default function IshangaPicker({ label, value, onChange, items, noneLabel
                   {rows.map((x) => (
                     <button key={x.id} type="button" role="option" aria-selected={x.id === value} aria-disabled={g.k === "taken"} disabled={g.k === "taken"}
                       className={`ikr${x.id === value ? " sel" : ""}${g.k === "taken" ? " dis" : ""}`} onClick={() => pickIt(x.id)}>
-                      <span className="ikn">{x.name}</span>
+                      <span className="ikn">{x.name}{x.under ? <small className="iku">{x.under}</small> : null}</span>
                       {x.note ? <span className="ikt">{x.note}</span> : null}
                       {x.id === value ? <Ic n="check" /> : null}
                     </button>

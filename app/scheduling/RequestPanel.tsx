@@ -6,9 +6,10 @@ import { supabase } from "@/lib/supabase";
 import { plainName } from "./whoName";
 import { canTemplates, isOnline, centreHistoryLine, dateLabel, isCentreOnly, isHathaOnly, baseName, ACTIVE_STATUSES, NEXT_STATUS, canPlanFor, labelForRequest, centreLabel, creativeCentre, creativeForCentre, daysBetween, isStaff, isoAddDays, kindLabel, onCalendar, shortLinkKind, webSubmitted, cancelChangeOf, progTitle, venueAddr, type RequestRow } from "@/lib/scheduling";
 import { buildCopyText, copyRange } from "@/lib/requestCopy";
+import { loadCalendarData, type CalendarData } from "@/lib/calendarData";
 import IshangaPicker, { type PickItem } from "./IshangaPicker";
 import { busyOnRequests, crewErrorText, saveCrew, type CrewDb } from "@/lib/requestCrew";
-import { addIshanga, appRuns, confirmWord, coverage, dateRuns, dayRange, mainIshanga, noFullCover, partialNote, pickGroup, plannedFor, preselectCrew, sheetRuns, takenOn, sheetState, type PlaceMap } from "@/lib/ishangaSheet";
+import { addIshanga, appRuns, confirmWord, coverage, dateRuns, dayRange, mainIshanga, noFullCover, partialNote, personNotes, pickGroup, plannedFor, preselectCrew, sheetRuns, takenOn, sheetState, type PlaceMap } from "@/lib/ishangaSheet";
 import { useMe } from "./MeContext";
 import { Ic } from "./Icons";
 import ChangeRow, { LINK_BTN } from "./ChangeRow";
@@ -553,7 +554,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const other = hathaOnly ? (await busyElsewhere(r.start_date, e)).find((x) => x.teacher_id === teacherId) : undefined;
     if (other) { setError(`Already confirmed on another program (${shortRange(other.start_date, other.end_date)}). Choose someone else, or ask Program Scheduling to change it first.`); return false; }
     const labs = new Map((lb.data ?? []).map((l) => [l.id as string, l as { label: string; program_name: string | null; days?: number | null; language?: string | null }]));
-    const over = (pl.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date!);
+    // A plan that meets these dates only on its travel days is no conflict.
+    const onlyTravel = (x: { start_date: string; end_date: string | null }) => { let d = x.start_date > r.start_date! ? x.start_date : r.start_date!; const z = (x.end_date ?? x.start_date) < e ? x.end_date ?? x.start_date : e; for (; d <= z; d = isoAddDays(d, 1)) if (!cal?.travel.has(`${teacherId}|${d}`)) return false; return true; };
+    const over = (pl.data ?? []).filter((x) => (x.end_date ?? x.start_date) >= r.start_date! && !onlyTravel(x));
     const centreName = (r.cities?.name ?? "").trim().toLowerCase();
     // a plan for this program only counts as this request's own when it names no place, or names this centre's place
     const reqDays = daysBetween(r.start_date!, e) + 1;
@@ -731,6 +734,18 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const n = Math.min(60, Math.max(0, daysBetween(r.start_date, end)));
     return Array.from({ length: n + 1 }, (_, i) => isoAddDays(r.start_date!, i));
   }, [r.start_date, end]);
+  // Travel days around these dates (lib/calendarData): a quiet note under the name. They never put anyone in a busy group. Unreadable: no notes.
+  const [cal, setCal] = useState<CalendarData | null>(null);
+  const wantsCal = sched && !hathaOnly && !!r.start_date && ACTIVE_STATUSES.includes(r.status);
+  useEffect(() => {
+    setCal(null);
+    if (!wantsCal) return;
+    let live = true;
+    loadCalendarData(r.start_date!, end ?? r.start_date!).then((x) => { if (live) setCal(x); }, () => {});
+    return () => { live = false; };
+  }, [wantsCal, r.id, r.start_date, end]);
+  const elsewhere = useMemo(() => (cal?.blocks ?? []).filter((x) => !x.standsFor.includes(r.id)), [cal, r.id]);
+  const travelNote = (tid: string) => (r.start_date ? personNotes(elsewhere, { teacher: tid }, r.start_date, end ?? r.start_date).filter((x) => x.startsWith("Travelling")).join(" ") : "");
   const pickItems: PickItem[] = eligible.map((t) => {
     const b = busyOf(t.id);
     const p = plans.find((x) => x.teacher_id === t.id);
@@ -738,8 +753,9 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
     const own = !!p && !!lab && lab.program_name === baseName(r.program_name) && (!lab.language || lab.language === r.language) && (!lab.days || lab.days === daysBetween(r.start_date!, end!) + 1) && (!p.place || String(p.place).trim().toLowerCase() === (r.cities?.name ?? "").trim().toLowerCase());
     const app = !p ? { kind: "none" as const } : own ? { kind: "this" as const } : { kind: "else" as const, note: `${lab?.label ?? "A plan"}${p.place ? `, ${p.place}` : ""}` };
     const onSheet = !!sheetMap && sheetMap.mapped.includes(t.id) && onCalendar(t);
-    const sheet = sheetState(reqDates, onSheet ? sheetRows.filter((x) => x.teacher_id === t.id) : [], r.city_id, sheetMap?.places ?? {}, onSheet);
-    return { id: t.id, name: t.name, ...pickGroup(app, sheet, b?.program_name) };
+    const sheet = sheetState(reqDates, onSheet ? sheetRows.filter((x) => x.teacher_id === t.id && !cal?.travel.has(`${t.id}|${x.entry_date}`)) : [], r.city_id, sheetMap?.places ?? {}, onSheet);
+    const g = pickGroup(app, sheet, b?.program_name), tn = travelNote(t.id);
+    return { id: t.id, name: t.name, ...g, ...(tn ? { under: tn } : {}) };
   });
   // The person already on the request stays in the list even when they are not in the eligible set.
   if (r.teacher_id && !eligible.some((t) => t.id === r.teacher_id)) pickItems.push({ id: r.teacher_id, name: teachers.find((t) => t.id === r.teacher_id)?.name ?? (r as unknown as { teachers?: { name?: string } | null }).teachers?.name ?? "Assigned", group: "free" });

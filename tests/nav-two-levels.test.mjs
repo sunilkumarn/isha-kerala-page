@@ -20,6 +20,7 @@ function before(m) {
   if (!teamOnly) out.push(...(centreOnly ? ["/scheduling", "/scheduling/venues", "/scheduling/contacts"] : ["/scheduling"]));
   const hatha = isHathaOnly(m);   // Hatha Scheduling alone: no calendars and no short links, since sql/191
   if (staff && !hatha) out.push("/scheduling/ishangas", "/scheduling/satsang", "/scheduling/share");
+  if (admin || r("scheduling")) out.push("/scheduling/program-calendar", "/scheduling/people");   // the Program calendar, and People for its volunteers (sql/202)
   if (creative || r("communication")) out.push("/scheduling/creatives");
   if (r("communication") || admin) out.push("/scheduling/communication");
   if (admin) out.push("/scheduling/mandala", "/scheduling/settings/mandala");
@@ -53,7 +54,7 @@ test("the new grouping: Calendars, Creatives, Communication and Settings hold wh
   const a = Object.fromEntries(navTree(me(["admin"]), "/scheduling", H).map((x) => [x.label, x.items.map((i) => i.label)]));
   assert.deepEqual(Object.keys(a), ["Home", "Calendars", "Creatives", "Communication", "Groups", "Settings"]);
   assert.deepEqual(a.Groups, ["Mandala Home", "Groups"]);
-  assert.deepEqual(a.Calendars, ["Ishanga Calendar", "Satsang Ishanga Calendar", "Ishanga calendar sync", "Share upcoming programs"]);
+  assert.deepEqual(a.Calendars, ["Ishanga Calendar", "Program Calendar", "Satsang Ishanga Calendar", "Ishanga calendar sync", "Share upcoming programs"]);
   assert.deepEqual(a.Creatives, ["Dashboard", "To make", "Assigned", "Under review", "Approved", "Cancelled", "Custom creatives"]);
   assert.deepEqual(a.Communication, ["Dashboard", "Central creatives", "Messages"]);
   assert.deepEqual(a.Settings, ["Team", "Program setup", "Plan labels", "Fees", "Mandala", "Places", "Website"]);

@@ -186,7 +186,7 @@ export function hathaOnlyRoles(roles: Iterable<string> | null | undefined): bool
 export const isHathaOnly = (me: Me | null) => !!me && hathaOnlyRoles(me.roles);
 
 /** The pages of the Calendars area. A Hatha-only person has none of them, by the menu or by a link. */
-export const CALENDAR_PAGES = ["/scheduling/ishangas", "/scheduling/satsang", "/scheduling/settings/ishanga-sync", "/scheduling/share"];
+export const CALENDAR_PAGES = ["/scheduling/ishangas", "/scheduling/program-calendar", "/scheduling/satsang", "/scheduling/settings/ishanga-sync", "/scheduling/share"];
 export const isCalendarPage = (path: string) => CALENDAR_PAGES.some((p) => path === p || path.startsWith(`${p}/`));
 
 /** A Hatha program: one whose capabilities in Program setup include Hatha teacher, the same list the teacher picker goes by. No program is

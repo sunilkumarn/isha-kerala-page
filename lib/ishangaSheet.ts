@@ -139,26 +139,37 @@ export function distinctPlaces(g: Grid, l: Layout, cols: { first_col: number }[]
 
 export type Change = { teacher_id: string; entry_date: string; was: { program: string; place: string } | null; now: { program: string; place: string } | null };
 
+/** A stored day with the app's own mark (SQL 202). edited_in_app: a person changed or removed it in the app, so the sheet no longer decides it. */
+export type StoredEntry = SheetEntry & { edited_in_app?: boolean | null };
+/** A day the app decides and the sheet says something else about: shown in the sync review, never changed. app or sheet null: nothing there. */
+export type Kept = { teacher_id: string; entry_date: string; app: { program: string; place: string } | null; sheet: { program: string; place: string } | null };
+
 /** What differs between the stored entries and the sheet, for the dates the sheet has. A cell that became blank is a change (the row is deleted).
- *  Only dates present in `dates` are compared, so a stored date the sheet no longer lists is left alone. */
-export function diffEntries(stored: SheetEntry[], fresh: SheetEntry[], dates: string[], teacherIds: string[]): { upserts: SheetEntry[]; deletes: { teacher_id: string; entry_date: string }[]; changes: Change[] } {
+ *  Only dates present in `dates` are compared, so a stored date the sheet no longer lists is left alone. A day edited in the app is never an
+ *  upsert, a delete or a change: when the sheet says something else it is listed in kept. A stored blank day counts as nothing there. */
+export function diffEntries(stored: StoredEntry[], fresh: SheetEntry[], dates: string[], teacherIds: string[]): { upserts: SheetEntry[]; deletes: { teacher_id: string; entry_date: string }[]; changes: Change[]; kept: Kept[] } {
   const inDates = new Set(dates), teachers = new Set(teacherIds);
   const old = new Map(stored.filter((s) => inDates.has(s.entry_date) && teachers.has(s.teacher_id)).map((s) => [`${s.teacher_id}|${s.entry_date}`, s]));
   const now = new Map(fresh.filter((s) => teachers.has(s.teacher_id)).map((s) => [`${s.teacher_id}|${s.entry_date}`, s]));
-  const upserts: SheetEntry[] = [], deletes: { teacher_id: string; entry_date: string }[] = [], changes: Change[] = [];
+  const upserts: SheetEntry[] = [], deletes: { teacher_id: string; entry_date: string }[] = [], changes: Change[] = [], kept: Kept[] = [];
+  const said = (e: SheetEntry) => (e.program_text.trim() || e.place_text.trim() ? { program: e.program_text, place: e.place_text } : null);
   for (const [k, n] of now) {
     const o = old.get(k);
     if (o && o.program_text === n.program_text && o.place_text === n.place_text) continue;
+    if (o?.edited_in_app) { kept.push({ teacher_id: n.teacher_id, entry_date: n.entry_date, app: said(o), sheet: said(n) }); continue; }
     upserts.push(n);
-    changes.push({ teacher_id: n.teacher_id, entry_date: n.entry_date, was: o ? { program: o.program_text, place: o.place_text } : null, now: { program: n.program_text, place: n.place_text } });
+    changes.push({ teacher_id: n.teacher_id, entry_date: n.entry_date, was: o ? said(o) : null, now: { program: n.program_text, place: n.place_text } });
   }
   for (const [k, o] of old) {
     if (now.has(k)) continue;
+    if (o.edited_in_app) { if (said(o)) kept.push({ teacher_id: o.teacher_id, entry_date: o.entry_date, app: said(o), sheet: null }); continue; }
+    if (!said(o)) continue;   // blank here and in the sheet
     deletes.push({ teacher_id: o.teacher_id, entry_date: o.entry_date });
     changes.push({ teacher_id: o.teacher_id, entry_date: o.entry_date, was: { program: o.program_text, place: o.place_text }, now: null });
   }
   changes.sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.teacher_id.localeCompare(b.teacher_id));
-  return { upserts, deletes, changes };
+  kept.sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.teacher_id.localeCompare(b.teacher_id));
+  return { upserts, deletes, changes, kept };
 }
 
 /** "Training at IYC", "Break", "Pandalam", or "blank". */
@@ -494,7 +505,9 @@ export function calendarCells<P extends CalPlan, R extends CalReq, L extends Cal
 
 /** Every Ishanga-day with an app item compared with the synced sheet (the calendar's ≠ marks). Nothing before the first sync.
  *  cleared (clearedDays): days a sync took away from a request, marked when blank even after the sheet's last filled day. */
-export function calendarMarks<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: { cells: Map<string, CalEntry<P, R>>; labels: L[]; reqLabel: (r: R) => L | null; synced: boolean; syncDay: string; coveredTo: string; sheet: Map<string, { program_text: string; place_text: string }>; cityIds: Map<string, string>; places: PlaceMap; cleared?: Set<string> }): Map<string, DayMark> {
+export function calendarMarks<P extends CalPlan, R extends CalReq, L extends CalLabel>(o: { cells: Map<string, CalEntry<P, R>>; labels: L[]; reqLabel: (r: R) => L | null; synced: boolean; syncDay: string; coveredTo: string; sheet: Map<string, { program_text: string; place_text: string }>; cityIds: Map<string, string>; places: PlaceMap; cleared?: Set<string>;
+  /** Days edited in the app (SQL 202). One the app left blank is not "Not in the sheet": a person took the sheet's program off there. */
+  edited?: Set<string> }): Map<string, DayMark> {
   const m = new Map<string, DayMark>();
   if (!o.synced) return m;
   const byId = new Map(o.labels.map((l) => [l.id, l]));
@@ -503,7 +516,7 @@ export function calendarMarks<P extends CalPlan, R extends CalReq, L extends Cal
     const expected = x.plan ? (x.plan.label_id ? byId.get(x.plan.label_id)?.name ?? null : null) : x.req ? o.reqLabel(x.req)?.name ?? null : null;
     const city = x.req ? x.req.city_id ?? null : x.plan?.place ? o.cityIds.get(x.plan.place.trim().toLowerCase()) ?? null : null;
     const mk = compareDay({ sheet: o.sheet.get(k), covered: (d >= o.syncDay && !!o.coveredTo && d <= o.coveredTo) || (!!x.req && !!o.cleared?.has(`${x.req.id}|${k}`)), expectedLabel: expected, appCityId: city, labels: o.labels, places: o.places, appPlaces: x.req ? [x.req.cities?.name, x.req.place] : [x.plan?.place] });
-    if (mk) m.set(k, mk);
+    if (mk && !(mk.kind === "missing" && o.edited?.has(k))) m.set(k, mk);
   });
   return m;
 }
@@ -1146,4 +1159,307 @@ export function edgeScroll(y: number, top: number, bottom: number, zone = 24, ma
   if (y < top + zone) return -Math.min(max, Math.ceil(((top + zone - y) / zone) * max * 0.5));
   if (y > bottom - zone) return Math.min(max, Math.ceil(((y - (bottom - zone)) / zone) * max * 0.5));
   return 0;
+}
+
+// ---------- Travel days: the sheet often plans a program longer than its request, because the Ishanga travels ----------
+
+/** Travel days allowed on each side when a plan label does not say (plan_labels.travel_days, SQL 202). */
+export const TRAVEL_DAYS = 1;
+type Range = { start: string; end: string };
+const span = (a: string, b: string) => { const out: string[] = []; for (let d = a; d <= b && out.length < 400; d = addDays(d, 1)) out.push(d); return out; };
+
+/** The matching rule: the request's dates are inside the run, and the run goes past them by at most n days on each side. Then the days before and
+ *  after the request are travel days (none when the dates are the same). Null: the run is too long, or does not cover the request. */
+export function travelDays(run: Range, r: Pick<FitReq, "start_date" | "end_date">, n: number): { before: string[]; after: string[] } | null {
+  if (!r.start_date) return null;
+  const end = r.end_date ?? r.start_date;
+  if (run.start > r.start_date || run.end < end) return null;
+  const before = span(run.start, addDays(r.start_date, -1)), after = span(addDays(end, 1), run.end);
+  return before.length > n || after.length > n ? null : { before, after };
+}
+
+/** A run is this request's program: the same programme and centre (runFitsRequest), and its dates by the travel rule. */
+export function matchesRequest(run: PlanRun, r: FitReq, reqLabel: FitLabel | null, n: number): boolean {
+  return runFitsRequest(run, r, reqLabel) && travelDays(run, r, n) !== null;
+}
+
+export type TravelDay = { side: "before" | "after"; label: string; place: string };
+type TravelLabel = FitLabel & { travelDays?: number | null };
+const allowed = (l: TravelLabel) => l.travelDays ?? TRAVEL_DAYS;
+
+/** Every travel day, "<teacher_id>|<date>", for the runs of Ishangas on a request (main or extra), or of a request nobody is on yet. A day that is
+ *  another request's own day for the same run is not a travel day. Information only: nothing here makes anyone busy. */
+export function travelMap<R extends FitReq, L extends TravelLabel>(o: { runs: PlanRun<L>[]; reqs: R[]; reqLabel: (r: R) => FitLabel | null; extras?: Map<string, string[]> }): Map<string, TravelDay> {
+  const out = new Map<string, TravelDay>();
+  for (const run of o.runs) {
+    const fits = o.reqs.filter((r) => (!r.teacher_id || r.teacher_id === run.teacher_id || !!o.extras?.get(r.id)?.includes(run.teacher_id)) && runFitsRequest(run, r, o.reqLabel(r)));
+    for (const r of fits) {
+      const t = travelDays(run, r, allowed(run.label));
+      if (!t) continue;
+      const own = (d: string) => fits.some((x) => x.start_date! <= d && d <= (x.end_date ?? x.start_date!));
+      for (const [side, days] of [["before", t.before], ["after", t.after]] as const) for (const d of days) if (!own(d)) out.set(`${run.teacher_id}|${d}`, { side, label: run.label.name, place: run.place });
+    }
+  }
+  return out;
+}
+
+// ---------- Programs: one block per program, from the requests, the app's plans, the sheet's days and the volunteers (SQL 202) ----------
+
+export type BlockLabel = CalLabel & { progDays: number; language: string; travelDays?: number | null; allowVolunteers?: boolean | null };
+export type DayRow = { teacher_id: string; entry_date: string; program_text: string; place_text: string; edited_in_app?: boolean | null; edited_by?: string | null; edited_at?: string | null; program_id?: string | null; organisation?: string | null };
+export type PlanRow = CalPlan & { program_id?: string | null; organisation?: string | null };
+export type ProgramRow = { id: string; label_id: string | null; title: string; start_date: string; end_date: string; place: string; organisation: string; status: "Planned" | "Confirmed"; request_id: string | null };
+export type BlockMember = { teacher_id: string; src: "sheet" | "app" | "request"; planId?: string; days: string[]; edited: boolean };
+export type Block = {
+  key: string; src: "request" | "sheet" | "app";
+  programId: string | null;
+  /** The request it comes from; for a plan or sheet program, the requests that stand for it (newest first). */
+  requestId: string | null; standsFor: string[];
+  labelId: string | null; label: string; program: string; colour: string;
+  /** place: a centre's full name, or the sheet's own text (what the edit sheet's list holds). shown: as the calendar writes it. */
+  place: string; shown: string; organisation: string;
+  start: string; end: string; travel: { before: string[]; after: string[] };
+  status: "Planned" | "Confirmed"; members: BlockMember[]; volunteers: string[]; edited: boolean; editedBy: string | null;
+};
+export type BlockCtx<L extends BlockLabel> = { labels: L[]; places: PlaceMap; cities: Record<string, CityName>; cityIds: Map<string, string> };
+
+/** Whether a label shows the Volunteers field (Settings, Plan labels: "Allow volunteers other than ishangas"). */
+export const showsVolunteers = (l: { allowVolunteers?: boolean | null } | null | undefined): boolean => !!l?.allowVolunteers;
+
+/** A place as the blocks compare it: "c:<city id>" for a centre (mapped, or by its own name), else its text; "" for none. */
+const placeId = (t: string, c: { places: PlaceMap; cityIds: Map<string, string> }) => {
+  const k = placeKey(t), m = k ? c.places[k] : undefined;
+  if (!k) return "";
+  const id = m?.kind === "centre" && m.city_id ? m.city_id : !m || m.kind === "centre" ? c.cityIds.get(t.trim().toLowerCase()) : undefined;
+  return id ? `c:${id}` : `t:${k}`;
+};
+
+/** The programs, one block each. A request's block holds the Ishangas on it, and takes in their plans and sheet days when these are its own dates
+ *  plus travel days. Other plans and sheet days join the program they were saved with (while they still agree with it); the rest are one program when
+ *  they have the same label, the same place and at least one day together. Without a place they are never joined. */
+export function buildBlocks<R extends CalReq & { created_at?: string | null }, L extends BlockLabel>(o: BlockCtx<L> & {
+  plans: PlanRow[]; rows: DayRow[]; reqs: R[]; reqLabel: (r: R) => L | null; active: readonly string[]; extras?: Map<string, string[]>;
+  programs?: ProgramRow[]; volunteers?: { program_id: string; volunteer_id: string }[];
+}): Block[] {
+  type Piece = { src: "sheet" | "app"; planId?: string; teacher_id: string; start: string; end: string; label: L | null; title: string; place: string; pid: string; org: string; program: string | null; status: "Planned" | "Confirmed"; edited: boolean; by: string | null; used?: boolean };
+  const byId = new Map(o.labels.map((l) => [l.id, l]));
+  const full = (id: string, t: string) => (id.startsWith("c:") ? o.cities[id.slice(2)]?.name ?? t.trim() : t.trim());
+  const shown = (id: string, t: string) => { const c = id.startsWith("c:") ? o.cities[id.slice(2)] : undefined; return c ? (c.short_name ?? "").trim() || c.name : t.trim(); };
+  const kind = (x: { label: L | null; title: string }) => (x.label ? `l:${x.label.id}` : `t:${sheetKey(x.title)}`);
+
+  const pieces: Piece[] = o.plans.map((p) => ({ src: "app", planId: p.id, teacher_id: p.teacher_id, start: p.start_date, end: p.end_date ?? p.start_date, label: (p.label_id && byId.get(p.label_id)) || null, title: "Planned",
+    place: p.place ?? "", pid: placeId(p.place ?? "", o), org: p.organisation ?? "", program: p.program_id ?? null, status: p.status, edited: false, by: null }));
+  let cur: Piece | null = null;
+  for (const e of [...o.rows].sort((a, b) => a.teacher_id.localeCompare(b.teacher_id) || a.entry_date.localeCompare(b.entry_date))) {
+    const prog = e.program_text.trim(), place = e.place_text.trim();
+    if (!prog && !place) { cur = null; continue; }
+    const label = prog ? matchSheetLabel(prog, place, o.labels) : null, pid = placeId(place, o);
+    if (cur && cur.teacher_id === e.teacher_id && addDays(cur.end, 1) === e.entry_date && cur.pid === pid && kind(cur) === kind({ label, title: prog })) {
+      cur.end = e.entry_date; cur.org ||= e.organisation ?? ""; cur.program ??= e.program_id ?? null;
+      if (e.edited_in_app) { cur.edited = true; cur.by = e.edited_by ?? cur.by; }
+      continue;
+    }
+    cur = { src: "sheet", teacher_id: e.teacher_id, start: e.entry_date, end: e.entry_date, label, title: prog, place, pid, org: e.organisation ?? "", program: e.program_id ?? null, status: "Planned", edited: !!e.edited_in_app, by: e.edited_in_app ? e.edited_by ?? null : null };
+    pieces.push(cur);
+  }
+  const runOf = (p: Piece): PlanRun<L> | null => (p.label ? { src: p.src, teacher_id: p.teacher_id, start: p.start, end: p.end, label: p.label, cityId: p.pid.startsWith("c:") ? p.pid.slice(2) : null, anyCentre: p.src === "app" && !p.pid, place: p.place } : null);
+
+  const programs = new Map((o.programs ?? []).map((p) => [p.id, p])), byReq = new Map((o.programs ?? []).filter((p) => p.request_id).map((p) => [p.request_id!, p]));
+  const vols = new Map<string, string[]>();
+  for (const v of o.volunteers ?? []) vols.set(v.program_id, [...(vols.get(v.program_id) ?? []), v.volunteer_id]);
+  const reqs = o.reqs.filter((r) => !!r.start_date && o.active.includes(r.status));
+  const out: Block[] = [];
+  const uniq = (xs: string[]) => Array.from(new Set(xs)).sort();
+  const allRuns = pieces.map(runOf).filter((x): x is PlanRun<L> => !!x);
+
+  for (const r of reqs) {
+    const people = [...(r.teacher_id ? [r.teacher_id] : []), ...(o.extras?.get(r.id) ?? [])];
+    const rec = byReq.get(r.id);
+    if (!people.length && !(rec && (vols.get(rec.id) ?? []).length)) continue;
+    const lab = o.reqLabel(r), end = r.end_date ?? r.start_date!;
+    const before: string[] = [], after: string[] = [];
+    const members = people.map((tid): BlockMember => {
+      const days = tid === r.teacher_id ? requestDays(r.start_date, end) : coverOf(tid, allRuns, r, lab).days, extra: string[] = [];
+      for (const p of pieces) {
+        const run = p.teacher_id === tid ? runOf(p) : null;
+        if (!run || !runFitsRequest(run, r, lab)) continue;
+        const t = travelDays(run, r, allowed(run.label));
+        if (t) { before.push(...t.before); after.push(...t.after); extra.push(...t.before, ...t.after); }
+        if (t || (run.start >= r.start_date! && run.end <= end)) p.used = true;
+      }
+      return { teacher_id: tid, src: "request", days: uniq([...days, ...extra]), edited: false };
+    });
+    const cid = r.city_id ? `c:${r.city_id}` : "", at = r.place?.trim() ?? "";
+    out.push({ key: `r${r.id}`, src: "request", programId: rec?.id ?? null, requestId: r.id, standsFor: [r.id], labelId: lab?.id ?? null, label: lab?.name ?? calBase(r.program_name), program: calBase(r.program_name), colour: lab?.colour ?? NEUTRAL_CHIP,
+      place: r.cities?.name ?? "", shown: [shown(cid, r.cities?.name ?? ""), at].filter(Boolean).join(" · "), organisation: rec?.organisation ?? "", start: r.start_date!, end, travel: { before: uniq(before), after: uniq(after) },
+      status: r.status === "Submitted" ? "Planned" : "Confirmed", members, volunteers: rec ? vols.get(rec.id) ?? [] : [], edited: false, editedBy: null });
+  }
+
+  type Group = { program: string | null; xs: Piece[] };
+  const groups: Group[] = [];
+  const agrees = (p: Piece, g: ProgramRow) => (p.label ? p.label.id === g.label_id : !g.label_id && sheetKey(p.title) === sheetKey(g.title)) && p.pid === placeId(g.place, o);
+  const together = (a: Piece, b: Piece) => !!a.pid && a.pid === b.pid && kind(a) === kind(b) && a.start <= b.end && b.start <= a.end;
+  const left = pieces.filter((p) => !p.used), loose: Piece[] = [];
+  for (const p of left) {
+    const g = p.program ? programs.get(p.program) : undefined;
+    if (!g || g.request_id || !agrees(p, g)) { loose.push(p); continue; }
+    const had = groups.find((x) => x.program === g.id);
+    if (had) had.xs.push(p); else groups.push({ program: g.id, xs: [p] });
+  }
+  for (const p of loose) {
+    const hit = groups.filter((g) => g.xs.some((x) => together(x, p)));
+    const into = hit.find((g) => g.program) ?? hit[0];
+    if (!into) { groups.push({ program: null, xs: [p] }); continue; }
+    into.xs.push(p);
+    for (const g of hit) if (g !== into && !g.program) { into.xs.push(...g.xs); groups.splice(groups.indexOf(g), 1); }
+  }
+  for (const p of o.programs ?? []) if (!p.request_id && (vols.get(p.id) ?? []).length && !groups.some((g) => g.program === p.id)) groups.push({ program: p.id, xs: [] });
+
+  // Days the app left blank, by the program they were taken from: that program was edited too.
+  const cut = new Map(o.rows.filter((e) => e.edited_in_app && e.program_id && !e.program_text.trim() && !e.place_text.trim()).map((e) => [e.program_id!, e.edited_by ?? null]));
+  for (const g of groups) {
+    const rec = g.program ? programs.get(g.program) : undefined, x = g.xs[0], v = rec ? vols.get(rec.id) ?? [] : [];
+    const label = x ? x.label : (rec?.label_id && byId.get(rec.label_id)) || null, title = x ? x.title : rec!.title, pt = x ? x.place : rec!.place, pid = x ? x.pid : placeId(rec!.place, o);
+    const ends = [...g.xs.map((p) => ({ start: p.start, end: p.end })), ...(rec && v.length ? [{ start: rec.start_date, end: rec.end_date }] : [])];
+    const start = ends.map((e) => e.start).sort()[0], end = ends.map((e) => e.end).sort().reverse()[0];
+    const fits = reqs.filter((r) => g.xs.some((p) => { const run = runOf(p); return !!run && runFitsRequest(run, r, o.reqLabel(r)); })).sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "") || a.id.localeCompare(b.id));
+    // A request nobody is on yet: the run's days around it are travel days too.
+    const t = label && start ? fits.filter((r) => !r.teacher_id).map((r) => travelDays({ start, end }, r, allowed(label))).find((d) => !!d) : null;
+    out.push({ key: g.program ? `p${g.program}` : `${x.src[0]}${x.planId ?? `${x.teacher_id}|${x.start}`}`, src: g.xs.some((p) => p.src === "sheet") ? "sheet" : "app", programId: g.program, requestId: null, standsFor: fits.map((r) => r.id),
+      labelId: label?.id ?? null, label: label?.name ?? (title || "Planned"), program: label?.program || label?.name || title, colour: label?.colour ?? NEUTRAL_CHIP, place: full(pid, pt), shown: shown(pid, pt),
+      organisation: rec?.organisation || g.xs.find((p) => p.org)?.org || "", start, end, travel: t ?? { before: [], after: [] }, status: g.xs.find((p) => p.src === "app")?.status ?? rec?.status ?? "Planned",
+      members: g.xs.map((p) => ({ teacher_id: p.teacher_id, src: p.src, planId: p.planId, days: span(p.start, p.end), edited: p.edited })), volunteers: v, 
+      // A sheet program someone changed in the app: its days, who is on it, its organisation or its volunteers.
+      edited: g.xs.some((p) => p.edited) || (g.xs.some((p) => p.src === "sheet") && !!rec && (g.xs.some((p) => p.src === "app") || cut.has(rec.id) || !!rec.organisation || v.length > 0)),
+      editedBy: g.xs.find((p) => p.by)?.by ?? (rec ? cut.get(rec.id) ?? null : null) });
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start) || a.label.localeCompare(b.label) || a.shown.localeCompare(b.shown) || a.key.localeCompare(b.key));
+}
+
+/** The first and last day a block is drawn on: its dates and its travel days. */
+export const blockSpan = (b: Pick<Block, "start" | "end" | "travel">): Range => ({ start: b.travel.before[0] && b.travel.before[0] < b.start ? b.travel.before[0] : b.start, end: [...b.travel.after, b.end].sort().reverse()[0] });
+export const isTravelDay = (b: Pick<Block, "travel">, d: string) => b.travel.before.includes(d) || b.travel.after.includes(d);
+/** The Ishangas on a block, each once. */
+export const blockPeople = (b: Pick<Block, "members">): string[] => Array.from(new Set(b.members.map((m) => m.teacher_id)));
+
+/** "5 Jan", "4 to 6 Jan", "30 Dec to 2 Jan". */
+export function rangeWords(a: string, b: string): string {
+  return a === b ? dayMon(a) : a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)} to ${dayMon(b)}` : `${dayMon(a)} to ${dayMon(b)}`;
+}
+
+/** The quiet notes under a person in a picker: what they are on, or travelling for, on these dates. Never a reason they cannot be chosen.
+ *  who: an Ishanga's or a volunteer's id. except: the block being edited. */
+export function personNotes(blocks: Block[], who: { teacher?: string; volunteer?: string }, a: string, b: string, except?: string | null): string[] {
+  const out: string[] = [];
+  for (const x of blocks) {
+    if (x.key === except) continue;
+    const days = who.teacher ? x.members.filter((m) => m.teacher_id === who.teacher).flatMap((m) => m.days) : who.volunteer && x.volunteers.includes(who.volunteer) ? span(x.start, x.end) : [];
+    const hit = Array.from(new Set(days)).filter((d) => d >= a && d <= b).sort();
+    if (!hit.length) continue;
+    const what = [x.program || x.label, x.shown].filter(Boolean).join(", ");
+    const say = (w: string, ds: string[]) => { if (ds.length) out.push(`${w} ${what} (${rangeWords(ds[0], ds[ds.length - 1])}). Check with them before assigning.`); };
+    say("On", hit.filter((d) => !isTravelDay(x, d)));
+    say("Travelling before", hit.filter((d) => x.travel.before.includes(d)));
+    say("Travelling after", hit.filter((d) => x.travel.after.includes(d)));
+  }
+  return out;
+}
+
+// ---------- What saving the edit sheet writes (calendar_save and calendar_remove, SQL 202) ----------
+
+export type ProgramForm = { labelId: string | null; label: string; title: string; place: string; organisation: string; start: string; end: string; status: "Planned" | "Confirmed"; people: string[]; volunteers: string[] | null };
+export type DayRef = { teacher_id: string; entry_date: string };
+export type SavePayload = {
+  program_id: string | null; request_id: string | null; label_id: string | null; title: string; start: string; end: string; place: string; organisation: string; status: string; volunteers: string[] | null;
+  place_map: { place_key: string; place_text: string; city_id: string } | null;
+  entries: (DayRef & { program_text: string; place_text: string; edited: boolean })[]; blanks: DayRef[];
+  plans: { id: string | null; teacher_id: string; start: string; end: string }[]; drop_plans: string[];
+};
+
+/** A person's days when the program moves from old to now: someone there the whole time stays so; someone there for part keeps their part, moving with
+ *  the end they shared and cut to the new dates. Someone whose part falls outside gets the whole of the new dates. */
+export function movedDays(days: string[], old: Range, now: Range): Range {
+  const a = days[0], b = days[days.length - 1];
+  if (old.start === now.start && old.end === now.end) return { start: a, end: b };
+  const start = a <= old.start ? now.start : a < now.start ? now.start : a, end = b >= old.end ? now.end : b > now.end ? now.end : b;
+  return start <= end ? { start, end } : now;
+}
+
+/** Everything one save writes. A sheet program stays in the sheet's days (marked as edited where they change), an app plan stays a plan, and an Ishanga
+ *  added to either gets an app plan. replaces: other programs of the sheet the new dates would write over, for the person to agree to. */
+export function savePayload<L extends BlockLabel>(o: { block: Block | null; form: ProgramForm; rows: Map<string, DayRow>; ctx: BlockCtx<L> }): { payload: SavePayload; replaces: (DayRef & { was: string })[] } {
+  const { block: b, form: f, ctx } = o;
+  const p: SavePayload = { program_id: b?.programId ?? null, request_id: b?.requestId ?? null, label_id: f.labelId, title: f.labelId ? "" : f.title.trim(), start: f.start, end: f.end, place: f.place.trim(), organisation: f.organisation.trim(), status: f.status, volunteers: f.volunteers, place_map: null, entries: [], blanks: [], plans: [], drop_plans: [] };
+  const replaces: (DayRef & { was: string })[] = [];
+  if (b?.src === "request") return { payload: { ...p, label_id: b.labelId, title: b.labelId ? "" : b.label, start: b.start, end: b.end, place: b.place, status: b.status }, replaces };
+  const sameProg = !!b && (b.labelId ? b.labelId === f.labelId : !f.labelId && f.title.trim() === b.label), samePlace = !!b && placeKey(b.place) === placeKey(f.place);
+  const inSheet = !!b?.members.some((m) => m.src === "sheet" && f.people.includes(m.teacher_id));
+  let placeText = f.place.trim();
+  if (inSheet && !samePlace && placeText) {
+    // The sheet's days hold a place as text: the centre's own name when it means that centre, else a text already matched to it.
+    const city = ctx.cityIds.get(placeText.toLowerCase()), k = placeKey(placeText), m = ctx.places[k];
+    if (city && !(m?.kind === "centre" && m.city_id === city)) {
+      const known = Object.entries(ctx.places).find(([, x]) => x.kind === "centre" && x.city_id === city)?.[0];
+      if (known) placeText = known; else if (!m) p.place_map = { place_key: k, place_text: placeText, city_id: city };
+    }
+  }
+  const old = b ? { start: b.start, end: b.end } : null, now = { start: f.start, end: f.end };
+  for (const m of b?.members ?? []) {
+    const stays = f.people.includes(m.teacher_id);
+    if (m.src === "app") { if (stays) { const r = movedDays(m.days, old!, now); p.plans.push({ id: m.planId!, teacher_id: m.teacher_id, ...r }); } else p.drop_plans.push(m.planId!); continue; }
+    const r = stays ? movedDays(m.days, old!, now) : null, keep = new Set(r ? span(r.start, r.end) : []);
+    for (const d of m.days) if (!keep.has(d)) p.blanks.push({ teacher_id: m.teacher_id, entry_date: d });
+    keep.forEach((d) => {
+      const had = o.rows.get(`${m.teacher_id}|${d}`), mine = m.days.includes(d);
+      const like = mine ? had : o.rows.get(`${m.teacher_id}|${m.days[0]}`);
+      const e = { teacher_id: m.teacher_id, entry_date: d, program_text: sameProg && like ? like.program_text : f.labelId ? f.label : f.title.trim(), place_text: samePlace && like ? like.place_text : placeText };
+      const was = had && !mine ? [had.program_text.trim(), had.place_text.trim()].filter(Boolean).join(", ") : "";
+      if (was) replaces.push({ teacher_id: m.teacher_id, entry_date: d, was });
+      p.entries.push({ ...e, edited: !mine || !had || had.program_text !== e.program_text || had.place_text !== e.place_text });
+    });
+  }
+  const had = new Set((b?.members ?? []).map((m) => m.teacher_id));
+  for (const t of f.people) if (!had.has(t)) p.plans.push({ id: null, teacher_id: t, ...now });
+  return { payload: p, replaces };
+}
+
+/** Removing a whole program: its sheet days left blank and marked, its plans deleted. */
+export function removePayload(b: Block): { program_id: string | null; blanks: DayRef[]; drop_plans: string[] } {
+  return { program_id: b.programId, blanks: b.members.filter((m) => m.src === "sheet").flatMap((m) => m.days.map((d) => ({ teacher_id: m.teacher_id, entry_date: d }))), drop_plans: b.members.flatMap((m) => (m.planId ? [m.planId] : [])) };
+}
+
+// ---------- The history of one program's days (SQL 202, ishanga_calendar_history) ----------
+
+export type DayHistory = { at: string | Date; teacher_id: string | null; volunteer_id: string | null; entry_date: string; kind: HistoryKind | "follow"; source: "sheet" | "app"; by_name: string; old_program: string; new_program: string; old_place: string; new_place: string; old_organisation: string; new_organisation: string };
+export type HistoryGroup = Omit<DayHistory, "at" | "teacher_id" | "volunteer_id" | "entry_date"> & { at: number; from: string; to: string; people: string[] };
+
+/** Newest first. The same change by the same person at the same moment is one line: consecutive days together, and everyone it was made for together. */
+export function groupHistory(rows: DayHistory[]): HistoryGroup[] {
+  const sig = (x: DayHistory) => JSON.stringify([+new Date(x.at), x.kind, x.source, x.by_name, x.old_program, x.new_program, x.old_place, x.new_place, x.old_organisation, x.new_organisation]);
+  const who = (x: DayHistory) => x.teacher_id ?? x.volunteer_id ?? "";
+  const runs: { k: string; g: HistoryGroup }[] = [];
+  let last: { s: string; w: string; g: HistoryGroup } | null = null;
+  for (const x of [...rows].sort((a, b) => sig(a).localeCompare(sig(b)) || who(a).localeCompare(who(b)) || a.entry_date.localeCompare(b.entry_date))) {
+    const s = sig(x), w = who(x);
+    if (last && last.s === s && last.w === w && addDays(last.g.to, 1) === x.entry_date) { last.g.to = x.entry_date; continue; }
+    const { teacher_id: _t, volunteer_id: _v, entry_date: d, at: t, ...rest } = x;
+    void _t; void _v;
+    const g: HistoryGroup = { ...rest, at: +new Date(t), from: d, to: d, people: w ? [w] : [] };
+    last = { s, w, g };
+    runs.push({ k: s, g });
+  }
+  const out = new Map<string, HistoryGroup>();
+  for (const { k, g } of runs) { const id = `${k}|${g.from}|${g.to}`, had = out.get(id); if (had) had.people.push(...g.people); else out.set(id, g); }
+  return Array.from(out.values()).sort((a, b) => b.at - a.at || a.from.localeCompare(b.from));
+}
+
+/** One history line: "4 to 6 Jan added", and what it was or became. */
+export function historyWordsOf(g: HistoryGroup): { head: string; detail: string } {
+  const what = (p: string, pl: string, o: string) => [p, pl, o].filter(Boolean).join(", ");
+  const head = `${rangeWords(g.from, g.to)} ${g.kind === "follow" ? "set to follow the sheet again" : g.kind}`;
+  if (g.kind === "added") return { head, detail: what(g.new_program, g.new_place, g.new_organisation) };
+  if (g.kind === "removed") return { head, detail: what(g.old_program, g.old_place, g.old_organisation) };
+  if (g.kind === "follow") return { head, detail: "" };
+  const parts = ([["", g.old_program, g.new_program], ["Place: ", g.old_place, g.new_place], ["Organisation: ", g.old_organisation, g.new_organisation]] as const).filter(([, a, b]) => a !== b).map(([l, a, b]) => `${l}${a || "not set"} → ${b || "not set"}`);
+  return { head, detail: parts.join(" · ") };
 }

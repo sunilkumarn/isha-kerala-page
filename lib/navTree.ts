@@ -74,7 +74,9 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
 
   const cal: NavItem[] = [];
   if (h.isStaff(me) && !hathaOnly) {
-    cal.push(it("calendar", "Ishanga Calendar", "/scheduling/ishangas"), it("users", "Satsang Ishanga Calendar", "/scheduling/satsang"),
+    cal.push(it("calendar", "Ishanga Calendar", "/scheduling/ishangas"));
+    if (r("scheduling") || h.isAdmin(me)) cal.push(it("list", "Program Calendar", "/scheduling/program-calendar"));
+    cal.push(it("users", "Satsang Ishanga Calendar", "/scheduling/satsang"),
       it("calendar", "Ishanga calendar sync", "/scheduling/settings/ishanga-sync"), it("share", "Share upcoming programs", "/scheduling/share"));
   }
   if (cal.length) areas.push({ key: "cal", icon: "calendar", label: "Calendars", items: cal });
@@ -99,6 +101,7 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
 
   const st: NavItem[] = [];
   if (h.isAdmin(me) || r("communication")) st.push(it("users", "Team", "/scheduling/people"));
+  else if (r("scheduling")) st.push(it("users", "Volunteers", "/scheduling/people?w=vol"));   // the scheduling team keeps the volunteers; the rest of People is the admin's
   if (h.isStaff(me) || h.isCreativeCoordinator(me)) st.push(it("sliders", "Program setup", "/scheduling/settings/program-setup"));
   if (h.isAdmin(me)) st.push(it("tag", "Plan labels", "/scheduling/settings/plan-labels"), it("rupee", "Fees", "/scheduling/settings/fees"));
   st.push(...mandalaSet);

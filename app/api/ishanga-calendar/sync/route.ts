@@ -2,14 +2,15 @@ import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { readTab, sheetClientEmail } from "@/lib/googleSheets";
 import { SHEET_ERROR, caller, canSync, todayIst } from "@/lib/ishangaServer";
-import { ACTIVE_STATUSES, labelForRequest, onCalendar } from "@/lib/scheduling";
+import { ACTIVE_STATUSES, isoAddDays, labelForRequest, onCalendar } from "@/lib/scheduling";
 import {
-  centreRemark, changeWords, compareDay, dateRuns, diffEntries, entryWords, fingerprint, fingerprintChanges, historyChanges, historyMissing, historySummary, matchSheetLabel, NEUTRAL_CHIP, parseEntries, placeKey, placeText, plannedBefore, readColumns,
-  type CityName, type Layout, type PlaceKind, type PlaceMap, type SheetEntry, type ShowCtx,
+  TRAVEL_DAYS, centreRemark, changeWords, compareDay, dateRuns, diffEntries, entryWords, fingerprint, fingerprintChanges, historyChanges, historyMissing, historySummary, matchSheetLabel, NEUTRAL_CHIP, parseEntries, placeKey, placeText, plannedBefore, readColumns, sheetRuns, travelMap,
+  type CityName, type Layout, type PlaceKind, type PlaceMap, type SheetEntry, type ShowCtx, type StoredEntry,
 } from "@/lib/ishangaSheet";
 
 // Sync now. "plan" reads the sheet and says what would change; "apply" does it, only if the sheet still gives the same plan.
 // Writes go through the person's own sign-in (scheduling or admin, enforced by the database). Never touches teacher_plans or plan_labels.
+// A day edited in the app (SQL 202) is never changed: when the sheet says something else, the plan lists it under kept.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -42,10 +43,10 @@ export async function POST(req: Request) {
   const places = new Map(((pm.data ?? []) as { place_key: string; kind: PlaceKind; city_id: string | null }[]).map((p) => [p.place_key, p]));
   // Plan labels (their own names in messages) and centres with their optional short names (before SQL 172, names only).
   const [pl, cq] = await Promise.all([
-    db.from("plan_labels").select("label, colour, kind, program_name, days, language"),
+    db.from("plan_labels").select("label, colour, kind, program_name, days, language, travel_days").then(async (x) => (x.error ? await db.from("plan_labels").select("label, colour, kind, program_name, days, language") : x)),   // before SQL 202
     db.from("cities").select("id, name, short_name").then(async (x) => (x.error ? await db.from("cities").select("id, name") : x)),
   ]);
-  const labels = ((pl.data ?? []) as { label: string; colour: string | null; kind: string | null; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({ name: x.label, colour: x.colour ?? NEUTRAL_CHIP, kind: x.kind ?? "c", program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" }));
+  const labels = ((pl.data ?? []) as { label: string; colour: string | null; kind: string | null; program_name: string | null; days: number | null; language: string | null; travel_days?: number | null }[]).map((x) => ({ name: x.label, colour: x.colour ?? NEUTRAL_CHIP, kind: x.kind ?? "c", program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "", travelDays: x.travel_days ?? TRAVEL_DAYS }));
   const placeObj: PlaceMap = Object.fromEntries(Array.from(places, ([k, v]) => [k, { kind: v.kind, city_id: v.city_id }]));
   const cities: Record<string, CityName> = Object.fromEntries(((cq.data ?? []) as { id: string; name: string; short_name?: string | null }[]).map((x) => [x.id, { name: x.name, short_name: x.short_name ?? null }]));
   const ctx: ShowCtx = { labels, places: placeObj, cities };
@@ -68,11 +69,14 @@ export async function POST(req: Request) {
   // 3) From today onward only; past dates are never touched.
   const today = todayIst();
   const { entries, dates, skipped } = parseEntries(g, layout, mapped, today);
-  const stored: SheetEntry[] = [];
+  const stored: StoredEntry[] = [];
+  // Before SQL 202 there is no mark: every day follows the sheet, as before.
+  const marked = !(await db.from("ishanga_calendar_entries").select("edited_in_app").limit(1)).error;
+  const cols = `teacher_id, entry_date, program_text, place_text${marked ? ", edited_in_app" : ""}`;
   for (let from = 0; ; from += 1000) {
-    const r = await db.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", today).in("teacher_id", ids).order("entry_date").order("teacher_id").range(from, from + 999);
+    const r = await db.from("ishanga_calendar_entries").select(cols).gte("entry_date", today).in("teacher_id", ids).order("entry_date").order("teacher_id").range(from, from + 999);
     if (r.error) return fail(r.error.message, 500);
-    stored.push(...((r.data ?? []) as SheetEntry[]));
+    stored.push(...((r.data ?? []) as unknown as StoredEntry[]));
     if ((r.data ?? []).length < 1000) break;
   }
   const diff = diffEntries(stored, entries, dates, ids);
@@ -82,13 +86,17 @@ export async function POST(req: Request) {
   // 4) Requests already assigned to these Ishangas on the changed dates (programs the app schedules itself are left out).
   //    A request is notified only when the new sheet entry no longer fits it, by the same rule the calendar marks days with:
   //    the label differs, the place is another centre or not a centre, or the entry became blank.
+  // Travel days (a sheet run may start and end a few days around its request): only marked in the review, never a difference.
+  let travel = new Map<string, unknown>();
   const notes: { request_id: string; title: string; teacher: string; teacher_id: string; program: string; centre: string; start: string; end: string; lines: string[]; days: string[] }[] = [];
   if (diff.changes.length) {
     const changedIds = Array.from(new Set(diff.changes.map((x) => x.teacher_id)));
     const last = diff.changes[diff.changes.length - 1].entry_date;
+    // Requests a little outside the changed days too: a changed day can be the travel day before one starts or after one ends.
+    const from = isoAddDays(today, -14), to = isoAddDays(last, 14);
     const reqCols = "id, program_name, start_date, end_date, language, teacher_id, city_id, details, cities(name)";
     const [rq, ps, xr] = await Promise.all([
-      db.from("requests").select(reqCols).in("teacher_id", changedIds).in("status", ACTIVE_STATUSES).lte("start_date", last).or(`end_date.gte.${today},and(end_date.is.null,start_date.gte.${today})`).limit(2000),
+      db.from("requests").select(reqCols).in("teacher_id", changedIds).in("status", ACTIVE_STATUSES).lte("start_date", to).or(`end_date.gte.${from},and(end_date.is.null,start_date.gte.${from})`).limit(2000),
       db.from("program_setup").select("name, scheduled_in_app"),
       // Extra Ishangas on requests (SQL 174): their sheet changes notify those requests too. Unreadable: main Ishangas only, as before.
       db.from("request_ishangas").select("request_id, teacher_id").in("teacher_id", changedIds).limit(5000),
@@ -98,9 +106,12 @@ export async function POST(req: Request) {
     const have = new Set(((rq.data ?? []) as unknown as Req[]).map((x) => x.id));
     const moreIds = Array.from(new Set(xrows.map((x) => x.request_id))).filter((x) => !have.has(x));
     const more = moreIds.length
-      ? await db.from("requests").select(reqCols).in("id", moreIds.slice(0, 500)).in("status", ACTIVE_STATUSES).lte("start_date", last).or(`end_date.gte.${today},and(end_date.is.null,start_date.gte.${today})`)
+      ? await db.from("requests").select(reqCols).in("id", moreIds.slice(0, 500)).in("status", ACTIVE_STATUSES).lte("start_date", to).or(`end_date.gte.${from},and(end_date.is.null,start_date.gte.${from})`)
       : null;
     const allReqs = [...((rq.data ?? []) as unknown as Req[]), ...(more && !more.error ? ((more.data ?? []) as unknown as Req[]) : [])];
+    const extras = new Map<string, string[]>();
+    for (const x of xrows) extras.set(x.request_id, [...(extras.get(x.request_id) ?? []), x.teacher_id]);
+    travel = travelMap({ runs: sheetRuns(entries.filter((e) => changedIds.includes(e.teacher_id)), labels, placeObj), reqs: allReqs, reqLabel: (r) => labelForRequest(r, labels), extras });
     const inApp = new Set(((ps.data ?? []) as { name: string; scheduled_in_app?: boolean | null }[]).filter((x) => x.scheduled_in_app).map((x) => x.name));
     // One note per request and Ishanga on it (main or extra) whose sheet days in the request changed.
     const pairs: [Req, string][] = [];
@@ -131,6 +142,8 @@ export async function POST(req: Request) {
   const changedDays = new Set(diff.changes.map((x) => x.entry_date)).size;
   const plan = {
     key, changedDays, changes: diff.changes.length, skipped, unmatched,
+    // Edited in the app and different from the sheet: kept as they are, for the review's own list.
+    kept: diff.kept.slice(0, 1000).map((x) => ({ who: teachers.get(x.teacher_id)?.name ?? "", teacher_id: x.teacher_id, date: x.entry_date, app: entryWords(x.app, ctx), sheet: entryWords(x.sheet, ctx) })),
     // For the review: the new entry as the calendar draws it (the plan label's own name and colour, the place by placeText), and the earlier one in words.
     lines: diff.changes.slice(0, 3000).map((x) => {
       const lab = x.now?.program.trim() ? matchSheetLabel(x.now.program, x.now.place, labels) : null;
@@ -138,6 +151,7 @@ export async function POST(req: Request) {
         who: teachers.get(x.teacher_id)?.name ?? "", teacher_id: x.teacher_id, date: x.entry_date, text: changeWords(x, ctx),
         now: x.now ? { label: lab ? lab.name : x.now.program.trim(), colour: lab ? lab.colour : NEUTRAL_CHIP, place: x.now.place.trim() ? placeText(x.now.place, placeObj, cities) : "" } : null,
         was: entryWords(x.was, ctx),
+        travel: !!x.now && travel.has(`${x.teacher_id}|${x.entry_date}`),
       };
     }),
     requests: notes,
@@ -162,13 +176,14 @@ export async function POST(req: Request) {
   // 5) Write only what changed: one batched upsert, the cleared cells deleted, then the notifications and one log line.
   const now = new Date().toISOString();
   if (diff.upserts.length) {
-    const up = await db.from("ishanga_calendar_entries").upsert(diff.upserts.map((e) => ({ ...e, synced_at: now })), { onConflict: "teacher_id,entry_date" });
+    const up = await db.from("ishanga_calendar_entries").upsert(diff.upserts.map((e) => ({ ...e, synced_at: now, ...(marked ? { edited_in_app: false } : {}) })), { onConflict: "teacher_id,entry_date" });
     if (up.error) return fail(`Nothing was changed: ${up.error.message}`, 500);
   }
   const delBy = new Map<string, string[]>();
   for (const d of diff.deletes) delBy.set(d.teacher_id, [...(delBy.get(d.teacher_id) ?? []), d.entry_date]);
   for (const [tid, ds] of delBy) {
-    const del = await db.from("ishanga_calendar_entries").delete().eq("teacher_id", tid).in("entry_date", ds).gte("entry_date", today);
+    const q = db.from("ishanga_calendar_entries").delete().eq("teacher_id", tid).in("entry_date", ds).gte("entry_date", today);
+    const del = await (marked ? q.eq("edited_in_app", false) : q);   // never a day someone edited in the app meanwhile
     if (del.error) return fail(`The changed days were saved, but clearing the blank ones failed: ${del.error.message}`, 500);
   }
   let warn: string | null = null;
