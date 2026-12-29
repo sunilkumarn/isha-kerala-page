@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { isoAddDays } from "@/lib/scheduling";
 import { CAL_DAYS, blockPeople, blockSpan, canSyncRoles, chipInk, isTravelDay, type Block } from "@/lib/ishangaSheet";
-import { loadCalendarData, type CalendarData } from "@/lib/calendarData";
+import { loadCalendarData, withVolunteer, type CalendarData } from "@/lib/calendarData";
 import { useMe } from "../MeContext";
 import { Ic } from "../Icons";
 import ProgramSheet, { type SheetStart } from "../ProgramSheet";
@@ -93,7 +93,7 @@ export default function ProgramCalendar() {
           {!byDay.size && <div className="sub">{q.trim() ? "No program matches." : "No programs in these dates."}</div>}
         </div>
       )}
-      {open && data && <ProgramSheet key={open.block?.key ?? "new"} data={data} open={open} canPlan={may && data.ready} onClose={close} onSaved={saved} />}
+      {open && data && <ProgramSheet key={open.block?.key ?? "new"} data={data} open={open} canPlan={may && data.ready} onClose={close} onSaved={saved} onVolunteer={(v) => setData((d) => d && withVolunteer(d, v))} />}
       <div className={`igtoast${toast ? " on" : ""}`} role="status">{toast}</div>
     </div>
   );

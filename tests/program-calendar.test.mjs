@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   blockPeople, buildBlocks, calendarCells, calendarMarks, diffEntries, groupHistory, historyWordsOf, isTravelDay, matchesRequest, movedDays, personNotes, planOverlaps,
-  removePayload, savePayload, sheetRuns, showsVolunteers, travelDays, travelMap,
+  removePayload, savePayload, sheetRuns, showsVolunteers, travelDays, volunteerBody, travelMap,
 } from "../lib/ishangaSheet.ts";
 import { ACTIVE_STATUSES, labelForRequest } from "../lib/scheduling.ts";
 
@@ -164,6 +164,12 @@ test("the picker note for a travelling Ishanga, one on a program, and a voluntee
 test("allow_volunteers shows or hides the field, in Add program and the edit sheet", () => {
   assert.equal(showsVolunteers(IE), true); assert.equal(showsVolunteers(SAT), false); assert.equal(showsVolunteers(undefined), false); assert.equal(showsVolunteers({ allowVolunteers: null }), false);
   assert.match(src("app/scheduling/ProgramSheet.tsx"), /\{showVols && \(/);
+});
+test("a new volunteer can be added while adding a program: a name, and a 10-digit phone or none", () => {
+  assert.deepEqual(volunteerBody("  Vimal  K ", "+91 90000 00001"), { name: "Vimal K", phone: "9000000001" }); assert.deepEqual(volunteerBody("Veena", ""), { name: "Veena", phone: null });
+  assert.ok("error" in volunteerBody(" ", "")); assert.ok("error" in volunteerBody("Veena", "12345"));
+  const s = src("app/scheduling/ProgramSheet.tsx");
+  assert.match(s, /as a new volunteer/); assert.match(s, /from\("volunteers"\)\.insert\(body\)/); assert.doesNotMatch(s, /people\?w=vol/);
 });
 test("volunteers and the Program calendar are for the scheduling team and admins; no emails, no Call button", () => {
   assert.match(src("app/scheduling/people/page.tsx"), /const mayVol = isAdmin\(me\) \|\| !!me\?\.roles\.includes\("scheduling"\)/);

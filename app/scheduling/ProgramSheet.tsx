@@ -6,10 +6,10 @@ import { supabase } from "@/lib/supabase";
 import { canPlanFor, daysBetween, isoAddDays } from "@/lib/scheduling";
 import { invalidate } from "@/lib/refcache";
 import {
-  blockPeople, groupHistory, historyWordsOf, isTravelDay, personNotes, rangeWords, removePayload, savePayload, showsVolunteers,
+  blockPeople, groupHistory, historyWordsOf, isTravelDay, personNotes, rangeWords, removePayload, savePayload, showsVolunteers, volunteerBody,
   type Block, type DayHistory, type DayRef, type ProgramForm,
 } from "@/lib/ishangaSheet";
-import type { CalendarData } from "@/lib/calendarData";
+import type { CalVolunteer, CalendarData } from "@/lib/calendarData";
 import { useMe } from "./MeContext";
 
 const SW = ["#D9EAD3", "#FFD6A5", "#D9CCF5", "#D4F1F0", "#F5C6D0", "#FFE59A", "#C9D8F5", "#E8D5C4"];
@@ -23,8 +23,10 @@ export type SheetStart = { block: Block } | { block: null; people: string[]; sta
 /** The one edit sheet of the Ishanga calendar and the Program calendar: a program's dates, label, place, organisation, Ishangas and (when its label
  *  allows) volunteers, removing it, and its history. A program from a request keeps its dates, place and Ishangas in the request.
  *  Each save is one database call (calendar_save, SQL 202): all of it, or nothing. */
-export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, onRequest }: {
+export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, onRequest, onVolunteer }: {
   data: CalendarData; open: SheetStart; canPlan: boolean; onClose: () => void; onSaved: (msg: string) => void; onRequest?: (id: string) => void;
+  /** Someone added to the volunteers from here: they are in the pool at once, also when the program is not saved. */
+  onVolunteer: (v: CalVolunteer) => void;
 }) {
   const me = useMe();
   const b = open.block;
@@ -37,6 +39,7 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
   const [touched, setTouched] = useState(!!b || (!b && open.start !== open.end));
   const [q, setQ] = useState(""), [vq, setVq] = useState("");
   const [adding, setAdding] = useState(!b && !open.people.length), [addV, setAddV] = useState(false);
+  const [nv, setNv] = useState<{ name: string; phone: string; err: string } | null>(null);   // a new volunteer, typed here
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [hist, setHist] = useState<DayHistory[] | null>(null), [allHist, setAllHist] = useState(false);
 
@@ -101,6 +104,7 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
 
   const save = async () => {
     setErr("");
+    if (showVols && nv) return setErr("Add the new volunteer first, or cancel it.");
     if (!fromReq && !own && !f.labelId && !f.title.trim()) return setErr("Choose a program first.");
     if (own && !own.name.trim()) return setErr("Type a name for the program.");
     if (!fromReq && !f.people.length && !(showVols && f.volunteers?.length)) return setErr(showVols ? "Choose at least one Ishanga or volunteer." : "Choose at least one Ishanga.");
@@ -158,6 +162,27 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
   const notes = (who: { teacher?: string; volunteer?: string }) => personNotes(data.blocks, who, f.start, f.end, b?.key);
   const people = data.teachers.filter((t) => !f.people.includes(t.id) && t.name.toLowerCase().includes(q.trim().toLowerCase())).map((t) => ({ t, n: notes({ teacher: t.id }) })).sort((x, y) => Number(!!x.n.length) - Number(!!y.n.length));
   const vols = data.volunteers.filter((v) => v.active && !f.volunteers?.includes(v.id) && v.name.toLowerCase().includes(vq.trim().toLowerCase())).map((v) => ({ v, n: notes({ volunteer: v.id }) }));
+  // A name nobody in the pool has can be added from here. Someone inactive with that name is made active again instead of being added twice.
+  const typed = vq.replace(/\s+/g, " ").trim(), same = typed ? data.volunteers.filter((v) => v.name.toLowerCase() === typed.toLowerCase()) : [];
+  const asleep = same.length && !same.some((v) => v.active) ? same[0] : null;
+  const put = (v: CalVolunteer) => { onVolunteer(v); setF((x) => ({ ...x, volunteers: [...(x.volunteers ?? []).filter((id) => id !== v.id), v.id] })); setNv(null); setVq(""); };
+  const addNew = async () => {
+    if (!nv || busy) return;
+    const body = volunteerBody(nv.name, nv.phone);
+    if ("error" in body) return setNv({ ...nv, err: body.error });
+    setBusy(true);
+    const r = await supabase.from("volunteers").insert(body).select("id, name, phone, active").single();
+    setBusy(false);
+    if (r.error) return setNv({ ...nv, err: r.error.message });
+    put(r.data as CalVolunteer);
+  };
+  const wake = async (v: CalVolunteer) => {
+    setBusy(true); setErr("");
+    const r = await supabase.from("volunteers").update({ active: true }).eq("id", v.id).select("id, name, phone, active").single();
+    setBusy(false);
+    if (r.error) return setErr(r.error.message);
+    put(r.data as CalVolunteer);
+  };
   const groups = useMemo(() => groupHistory(hist ?? []), [hist]);
   const len = daysBetween(f.start, f.end) + 1;
   const travel = b ? [...b.travel.before, ...b.travel.after] : [];
@@ -241,13 +266,26 @@ export default function ProgramSheet({ data, open, canPlan, onClose, onSaved, on
           {showVols && (
             <div><span className="lb">Volunteers</span>
               {(f.volunteers ?? []).map((id) => <div key={id}>{chosen(volOf(id), notes({ volunteer: id }), ro ? null : () => setF({ ...f, volunteers: (f.volunteers ?? []).filter((x) => x !== id) }))}</div>)}
-              {ro ? (!f.volunteers?.length && <div className="mut">None</div>) : addV ? (
+              {ro ? (!f.volunteers?.length && <div className="mut">None</div>) : nv ? (
+                <div className="igcust">
+                  <label className="lb" htmlFor="ps_vn">New volunteer</label>
+                  <input id="ps_vn" maxLength={80} value={nv.name} onChange={(e) => setNv({ ...nv, name: e.target.value, err: "" })} />
+                  <label className="lb" htmlFor="ps_vp" style={{ marginTop: 8 }}>Phone <em>optional</em></label>
+                  <input id="ps_vp" inputMode="tel" maxLength={16} value={nv.phone} onChange={(e) => setNv({ ...nv, phone: e.target.value, err: "" })} />
+                  {nv.err && <div className="err" role="alert">{nv.err}</div>}
+                  <div className="acts" style={{ marginTop: 10 }}><button type="button" disabled={busy} onClick={addNew}>{busy ? "Adding…" : "Add volunteer"}</button><button type="button" className="o" onClick={() => setNv(null)}>Cancel</button></div>
+                  <div className="mut" style={{ marginTop: 6 }}>They are also saved under People, so you can pick them again next time.</div>
+                </div>
+              ) : addV ? (
                 <>
-                  <input type="search" aria-label="Search volunteers" placeholder="Search volunteers" value={vq} onChange={(e) => setVq(e.target.value)} />
+                  <input type="search" aria-label="Search volunteers" placeholder="Search, or type a new name" value={vq} onChange={(e) => setVq(e.target.value)} />
                   <div className="who pshl">
                     {vols.map(({ v, n }) => <button key={v.id} type="button" className="wr" onClick={() => setF({ ...f, volunteers: [...(f.volunteers ?? []), v.id] })}><span className="av">{ini(v.name)}</span><span className="nm"><b>{v.name}</b>{n.map((x) => <small key={x}>{x}</small>)}</span></button>)}
-                    {!vols.length && <div className="mut">{data.volunteers.some((v) => v.active) ? "No one matches." : <>No volunteers yet. <Link className="iglk" href="/scheduling/people?w=vol">Add them under People</Link></>}</div>}
+                    {!vols.length && !same.length && (typed || !data.volunteers.some((v) => v.active)) && <div className="mut">{typed ? "No one matches." : "No volunteers yet."}</div>}
+                    {same.some((v) => f.volunteers?.includes(v.id)) && !vols.length && <div className="mut">{typed} is already on this program.</div>}
                   </div>
+                  {asleep ? <div><button type="button" className="iglk" disabled={busy} onClick={() => wake(asleep)}>{asleep.name} is inactive. Make active and add</button></div>
+                    : !same.length && <div><button type="button" className="iglk" onClick={() => setNv({ name: typed, phone: "", err: "" })}>{typed ? `+ Add “${typed}” as a new volunteer` : "+ New volunteer"}</button></div>}
                   <button type="button" className="iglk" onClick={() => { setAddV(false); setVq(""); }}>Done</button>
                 </>
               ) : <button type="button" className="iglk" onClick={() => setAddV(true)}>+ Add volunteers</button>}

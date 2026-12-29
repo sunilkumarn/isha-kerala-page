@@ -69,3 +69,6 @@ export async function loadCalendarData(from: string, to: string): Promise<Calend
     travel: travelMap({ runs: planRuns({ plans, sheet: rows, labels, places, cityIds }), reqs, reqLabel, extras }),
   };
 }
+
+/** The same data with one volunteer added, or replaced, so the edit sheet can offer them without reading everything again. */
+export const withVolunteer = (d: CalendarData, v: CalVolunteer): CalendarData => ({ ...d, volunteers: [...d.volunteers.filter((x) => x.id !== v.id), v].sort((a, b) => a.name.localeCompare(b.name)) });

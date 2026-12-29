@@ -1223,6 +1223,13 @@ export type Block = {
 };
 export type BlockCtx<L extends BlockLabel> = { labels: L[]; places: PlaceMap; cities: Record<string, CityName>; cityIds: Map<string, string> };
 
+/** What is saved for a volunteer, from the list under People or straight from a program: a name, and a 10-digit phone or none. */
+export function volunteerBody(name: string, phone: string): { error: string } | { name: string; phone: string | null } {
+  const n = name.replace(/\s+/g, " ").trim(), p = phone.replace(/\D/g, "").slice(-10);
+  if (!n) return { error: "Enter a name." };
+  if (p && p.length < 10) return { error: "The phone number needs 10 digits." };
+  return { name: n, phone: p || null };
+}
 /** Whether a label shows the Volunteers field (Settings, Plan labels: "Allow volunteers other than ishangas"). */
 export const showsVolunteers = (l: { allowVolunteers?: boolean | null } | null | undefined): boolean => !!l?.allowVolunteers;
 

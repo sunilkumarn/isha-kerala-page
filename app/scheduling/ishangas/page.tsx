@@ -15,7 +15,7 @@ import { shortNames } from "@/lib/shortName";
 import RequestPanel from "../RequestPanel";
 import SyncHistory from "./SyncHistory";
 import ProgramSheet, { type SheetStart } from "../ProgramSheet";
-import { loadCalendarData, type CalendarData } from "@/lib/calendarData";
+import { loadCalendarData, withVolunteer, type CalendarData } from "@/lib/calendarData";
 import StateIcon, { NeqIcon, STATE_TITLE } from "./StateIcon";
 import { useDetailScreen } from "../useDetailScreen";
 
@@ -1167,7 +1167,7 @@ export default function IshangaScheduling() {
       <div className={`igbk${comp ? " on" : ""}`} onClick={close} />
       <aside className={`igdr${comp ? " on" : ""}`} role="dialog" aria-label="Plan a program">{drawer}</aside>
       {ps && cd && <ProgramSheet key={ps.block ? ps.block.key : `new|${ps.start}`} data={cd} open={ps} canPlan={canPlan} onClose={closePs}
-        onSaved={(m) => { closePs(); load(); say(m); }}
+        onSaved={(m) => { closePs(); load(); say(m); }} onVolunteer={(v) => setCd((d) => d && withVolunteer(d, v))}
         onRequest={(id) => { const r = cd.reqs.find((x) => x.id === id); if (!r) return; const b = ps.block; closePs(); openReq([r as Req], { src: "req", tid: b?.members[0]?.teacher_id ?? "", d: b?.start ?? today }); }} />}
       {rqv && <div className="igbk on" onClick={closeRq} />}
       {rqDrawer}

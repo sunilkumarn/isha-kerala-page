@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { volunteerBody } from "@/lib/ishangaSheet";
 
 type V = { id: string; name: string; phone: string | null; active: boolean };
 type Form = { id: string | null; name: string; phone: string; active: boolean };
@@ -22,11 +23,11 @@ export default function Volunteers() {
   useEffect(() => { load(); }, [load]);
 
   const save = async () => {
-    if (!f?.name.trim()) return setMsg("Enter a name.");
-    const phone = f.phone.replace(/\D/g, "").slice(-10);
-    if (phone && phone.length < 10) return setMsg("The phone number needs 10 digits.");
+    if (!f) return;
+    const v = volunteerBody(f.name, f.phone);
+    if ("error" in v) return setMsg(v.error);
     setBusy(true);
-    const body = { name: f.name.trim(), phone: phone || null, active: f.active };
+    const body = { ...v, active: f.active };
     const r = f.id ? await supabase.from("volunteers").update(body).eq("id", f.id) : await supabase.from("volunteers").insert(body);
     setBusy(false);
     if (r.error) return setMsg(r.error.message);
