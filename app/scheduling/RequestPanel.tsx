@@ -20,6 +20,7 @@ import { cached } from "@/lib/refcache";
 import VenueMl, { type VenueMlRow } from "./VenueMl";
 import BoardingMl from "./BoardingMl";
 import VenueChange from "./VenueChange";
+import { boardingMapOf } from "@/lib/boarding";
 import ContactChange from "./ContactChange";
 import ChangeActs from "./ChangeActs";
 import { CentreDetailSections } from "./CentreExtras";
@@ -945,7 +946,7 @@ export default function RequestPanel({ r, onChanged, creative = false, extra }: 
           </>
         )}
         {visit && d.boarding ? (
-          <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{d.map ? <> · <a className="lk" href={S(d.map)} target="_blank" rel="noreferrer">Map</a></> : null}{mlLink}{mlBox}</div></div>
+          <div className="ln"><Ic n="pin" /><div>Boarding {S(d.boarding)}{boardingMapOf(d) ? <> · <a className="lk" href={boardingMapOf(d)} target="_blank" rel="noreferrer">Map</a></> : null}{mlLink}{mlBox}</div></div>
         ) : inst ? (
           <>
             <div className="ln"><Ic n="user" /><div><span className="xk">Institution:</span> <b>{inst.in}</b>{[inst.ia, inst.ip].filter(Boolean).length ? ` · ${[inst.ia, inst.ip].filter(Boolean).join(" · ")}` : ""}<Cp on={cp} text={[S(inst.in), S(inst.ia), S(inst.ip)].filter(Boolean).join(", ")} /></div></div>

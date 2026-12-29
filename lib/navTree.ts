@@ -106,7 +106,7 @@ export function navTree(me: Me, pathname: string, h: Helpers, search = ""): Area
   if (h.isAdmin(me)) st.push(it("tag", "Plan labels", "/scheduling/settings/plan-labels"), it("rupee", "Fees", "/scheduling/settings/fees"));
   st.push(...mandalaSet);
   const places: NavItem[] = [];
-  if (h.isAdmin(me)) places.push(it("map", "Centres", "/scheduling/settings/centres"), it("pin", "Venues", "/scheduling/settings/venues"), it("pin", "Temples", "/scheduling/settings/temples"));
+  if (h.isAdmin(me)) places.push(it("map", "Centres", "/scheduling/settings/centres"), it("pin", "Venues", "/scheduling/settings/venues"), it("pin", "Boarding points", "/scheduling/settings/boarding-points"), it("pin", "Temples", "/scheduling/settings/temples"));
   if (me.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling")) places.push(it("building", "Private institutions", "/scheduling/settings/institutions"));
   if (places.length) st.push(it("map", "Places", "", places));
   const web: NavItem[] = [];

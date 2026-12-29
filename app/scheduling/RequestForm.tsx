@@ -11,6 +11,7 @@ import { loadOnline } from "@/lib/onlinePrograms";
 import { loadContactSetups } from "./contactGroups";
 import { useMe } from "./MeContext";
 import { useCentreChoice } from "./CentreChoice";
+import BoardingPick, { useBoardingPoints } from "./BoardingPick";
 
 type City = { id: string; name: string };
 type InstRow = { id: string; city_id: string; name: string; address: string | null; pincode: string | null; map_url: string | null; name_ml: string | null; address_ml: string | null; contact_name: string | null; contact_phone: string | null };
@@ -263,6 +264,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
   }, [dc?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const langMode = driven && chosen?.ask_language ? chosen.ask_language : LANG_REQ.includes(base) ? "required" : NOLANG.includes(base) ? "none" : "optional";
   const isVisit = VISITS.includes(base);
+  const boardPts = useBoardingPoints(s.cityId, isVisit);
   const isTemple = base === "Temple offerings";
   const isHatha = base === "Hatha Yoga";
   // Programs the centre runs publish straight to the website, so the centre gives the registration link here. Ashram programs get it at the web update step.
@@ -431,7 +433,7 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
       ...(base === "Other" ? { otherName: s.otherName.trim() } : {}),
       ...(canChoose ? { regBy } : {}),
       ...(canSayVol ? { volAssigned } : {}),
-      ...(isVisit ? { visitType: s.vt, boarding: s.visit.vb, boardingMl: (s.visit.vbm ?? "").trim(), departDate: s.visit.vdd, departTime: s.visit.vdt, arriveDate: s.visit.vad, arriveTime: s.visit.vat, regLink: s.visit.vr, fee: s.visit.vf } : {}),
+      ...(isVisit ? { visitType: s.vt, boarding: s.visit.vb, boardingMl: (s.visit.vbm ?? "").trim(), boardingMap: (s.visit.vm ?? "").trim(), departDate: s.visit.vdd, departTime: s.visit.vdt, arriveDate: s.visit.vad, arriveTime: s.visit.vat, regLink: s.visit.vr, fee: s.visit.vf } : {}),
       ...(isPrivate ? { institution: { ...s.inst, same: instSame ? "Yes" : "No", ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}),
       ...(isTemple ? { occasion: s.temple.toc === "Other occasion" ? s.temple.ton || "Other occasion" : s.temple.toc, offerings: s.tof, temple: { ...s.temple, facilities: s.tfa } } : {}),
       form: s,   // the whole form, so Edit request can reopen it exactly as it was filled in
@@ -640,6 +642,11 @@ export default function RequestForm({ initial, open = false }: { initial?: Reque
         <section className="card">
           <h2>{s.vt}</h2>
           <div className="stack">
+            {boardPts.length > 0 && (
+              <Field label="Earlier boarding points" hint="Pick one to fill in its name, Malayalam and map link. You can still change them.">
+                <BoardingPick id="vb_pick" list={boardPts} name={s.visit.vb ?? ""} onPick={(b) => setS((p) => ({ ...p, visit: { ...p.visit, vb: b.name, vbm: b.name_ml ?? "", vm: b.map_url ?? "" } }))} />
+              </Field>
+            )}
             <Field label="Boarding point" req><input maxLength={200} value={s.visit.vb ?? ""} onChange={(e) => setIn("visit", "vb", e.target.value)} placeholder="Where the group boards, e.g. Mavungal, Kanhangad" /></Field>
             <Field label="Boarding point in Malayalam" req hint="This goes on the poster.">
               <input lang="ml" maxLength={300} value={s.visit.vbm ?? ""} onChange={(e) => setIn("visit", "vbm", e.target.value)} />

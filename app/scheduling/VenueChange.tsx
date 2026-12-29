@@ -6,6 +6,8 @@ import { VC_TEAMS, venueAddr, venueChangeOf, type RequestRow } from "@/lib/sched
 import { Ic } from "./Icons";
 import ChangeActs from "./ChangeActs";
 import ChangeRow, { LINK_BTN } from "./ChangeRow";
+import BoardingPick, { useBoardingPoints } from "./BoardingPick";
+import { boardingMapOf } from "@/lib/boarding";
 
 type V = { id: string; name: string; address?: string | null; name_ml: string | null };
 const NEW = "__new";
@@ -23,6 +25,7 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone,
   const [nv, setNv] = useState({ name: "", addr: "", ml: "", addrMl: "", pin: "", map: "" });
   const curB = String(r.details?.boarding ?? "");
   const [bd, setBd] = useState({ b: "", ml: "", map: "" });
+  const points = useBoardingPoints(r.city_id, open && trip);
 
   useEffect(() => {
     if (!open || trip) return;
@@ -40,7 +43,7 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone,
   const bdOk = bd.b.trim() && bd.ml.trim();
   const close = () => { setOpen(false); setErr(null); };
   const openPanel = () => {
-    setBd({ b: curB, ml: String(r.details?.boardingMl ?? ""), map: String(r.details?.boardingMap ?? "") });
+    setBd({ b: curB, ml: String(r.details?.boardingMl ?? ""), map: boardingMapOf(r.details) });
     setOpen(true);
   };
   const confirmChange = async () => {
@@ -80,6 +83,7 @@ export default function VenueChange({ r, canChange, trip = false, needs, onDone,
           <>
             {trip ? (
               <>
+                {points.length > 0 && <><label htmlFor={`vcl${r.id}`}>Earlier boarding points</label><BoardingPick id={`vcl${r.id}`} list={points} name={bd.b} onPick={(b) => setBd({ b: b.name, ml: b.name_ml ?? "", map: b.map_url ?? "" })} /></>}
                 {field(`vcb${r.id}`, "Boarding point", bd.b, (s) => setBd((p) => ({ ...p, b: s })))}
                 {field(`vcm${r.id}`, "Boarding point in Malayalam", bd.ml, (s) => setBd((p) => ({ ...p, ml: s })))}
                 {field(`vcp${r.id}`, "Google map link (optional)", bd.map, (s) => setBd((p) => ({ ...p, map: s })), "https://…")}

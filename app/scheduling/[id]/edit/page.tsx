@@ -9,6 +9,8 @@ import { loadHathaTest } from "@/lib/hathaPrograms";
 import HathaNotAvailable from "../../HathaNotAvailable";
 import { useMe } from "../../MeContext";
 import { Ic } from "../../Icons";
+import { useBoardingPoints } from "../../BoardingPick";
+import { boardingEdit } from "@/lib/boarding";
 import { baseName } from "../../RequestPanel";
 import { hathaCheck, hathaNote, ieCheck, ieNote, loadFeeCtx, num, rupees, stdFee, IE_PCT, type FeeCtx } from "@/lib/feecheck";
 
@@ -86,6 +88,7 @@ export default function EditRequestPage() {
   // Batches and the closing day belong to Inner Engineering only. Every request saves an empty batch list, so its presence says nothing.
   const showBatches = isIE && (days >= 7 || (Array.isArray(d.batches) && d.batches.length > 0));
   const temple = baseName(r?.program_name ?? "") === "Temple offerings" || (!!d.temple && typeof d.temple === "object");
+  const points = useBoardingPoints(r?.city_id ?? "", visit);   // the centre's boarding points, suggested while typing
   // The request form asks the hall questions only for programs held in a hall: not visits, temple offerings or meetings.
   const hallRows = !visit && !temple && !meetingProg;
   const hasInst = !!d.institution && typeof d.institution === "object";
@@ -217,7 +220,7 @@ export default function EditRequestPage() {
       nextSent.oe = so.oe ?? s(d.oe);
     }
     const details: Record<string, unknown> = {
-      ...d, ...(hasInst ? { institution: { ...v.inst, ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}), venueText: !instSame && v.venueId === "other" ? v.venueText.trim() : "", ...(!instSame && v.venueId === "other" ? { venueAddress: v.vaddr.trim(), venueMl: v.vml.trim(), venueAddressMl: v.vaml.trim() } : { venueAddress: "", venueAddressMl: "" }), hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: (hasInst && instSame ? s(v.inst.ip) : v.pin).trim(), map: (hasInst && instSame ? s(v.inst.im) : v.map).trim(), ...(visit ? { boarding: v.board.trim() } : {}),
+      ...d, ...(hasInst ? { institution: { ...v.inst, ...(instSame ? {} : { inml: "", iaml: "" }) } } : {}), venueText: !instSame && v.venueId === "other" ? v.venueText.trim() : "", ...(!instSame && v.venueId === "other" ? { venueAddress: v.vaddr.trim(), venueMl: v.vml.trim(), venueAddressMl: v.vaml.trim() } : { venueAddress: "", venueAddressMl: "" }), hallBooked: v.hall ? "Yes" : "No", hallRent: v.rent.trim(), regExpected: v.reg.trim(), pincode: (hasInst && instSame ? s(v.inst.ip) : v.pin).trim(), map: (hasInst && instSame ? s(v.inst.im) : v.map).trim(), ...(visit ? boardingEdit(d, v.board, points) : {}),
       ...(showBatches ? { batches: v.batches, closingMorning: v.closing } : {}),
       ...(timeRow ? { timeFrom: v.tf, timeTo: v.tt } : {}),
       ...(isIE ? { gamesGround: v.games, classMaterials: v.mats } : {}),
@@ -340,7 +343,7 @@ export default function EditRequestPage() {
         </>
       ) }]),
     ...(visit ? [{ g: "Boarding", label: "Boarding point", sent: was.board || "not set", now: v.board || "not set",
-      cell: <input className="tx" value={v.board} onChange={(e) => set({ board: e.target.value })} aria-label="Boarding point" /> }] : []),
+      cell: <><input className="tx" list="board-list" value={v.board} onChange={(e) => set({ board: e.target.value })} aria-label="Boarding point" /><datalist id="board-list">{points.map((b) => <option key={b.id} value={b.name} />)}</datalist></> }] : []),
     ...(hasInst && instSame ? [] : [{ g: "Venue", label: "Pincode", sent: was.pin || "not set", now: v.pin || "not set",
       cell: <input className="tx" inputMode="numeric" value={v.pin} onChange={(e) => set({ pin: e.target.value })} aria-label="Pincode" /> },
     { g: "Venue", label: "Google Map link", sent: was.map || "not set", now: v.map || "not set",

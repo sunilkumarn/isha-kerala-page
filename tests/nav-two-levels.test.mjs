@@ -32,7 +32,7 @@ function before(m) {
   if (admin) out.push("/scheduling/settings/plan-labels", "/scheduling/settings/fees");
   if (staff && !hatha) out.push("/scheduling/settings/ishanga-sync");
   if (canTemplates(m)) out.push("/scheduling/settings/templates");
-  if (admin) out.push("/scheduling/settings/centres", "/scheduling/settings/venues", "/scheduling/settings/temples");
+  if (admin) out.push("/scheduling/settings/centres", "/scheduling/settings/venues", "/scheduling/settings/boarding-points", "/scheduling/settings/temples");
   if (m.roles.some((x) => x === "admin" || x === "scheduling" || x === "hatha_scheduling")) out.push("/scheduling/settings/institutions");
   if (staff && !hatha) out.push("/scheduling/settings/short-links");
   if (staff || (!centreOnly && r("requester") && m.centre_ids.length > 0)) out.push("/scheduling/settings/contacts");
