@@ -195,44 +195,35 @@ export default function IshangaScheduling() {
   };
 
   const load = useCallback(async () => {
-    loadCalendarData(today, last).then(setCd, () => { /* without it the calendar still shows; editing stays as it was */ });
     invalidate("teachers-", "plan-labels");   // these pages reload after every save, so the lists other pages keep in memory are refreshed too
-    const [t, l, p, r, c, g, se, sl, sp, ri, nt] = await Promise.all([
-      supabase.from("teachers").select("id, name, capabilities, full_time, tags").eq("active", true).order("name"),
-      supabase.from("plan_labels").select("id, label, colour, kind, default_days, program_name, days, language").order("label"),
-      supabase.from("teacher_plans").select("id, teacher_id, label_id, start_date, end_date, place, status").lte("start_date", last),
-      supabase.from("requests").select("id, program_name, status, start_date, end_date, language, teacher_id, city_id, created_at, place:details->>place, cities(name)").in("status", ACTIVE_STATUSES).lte("start_date", last).limit(3000),
-      // The optional short name (SQL 172); before it exists, names only.
-      supabase.from("cities").select("id, name, short_name").order("name").then(async (x) => (x.error ? await supabase.from("cities").select("id, name").order("name") : x)),
+    // One read of everything the calendars share (lib/calendarData: also some weeks around these dates), and the two lists only this page has.
+    const [d, g, nt] = await Promise.all([
+      loadCalendarData(today, last),
       supabase.from("plan_log").select("id, at, by_email, kind, text").order("at", { ascending: false }).limit(200),
-      supabase.from("ishanga_calendar_entries").select("teacher_id, entry_date, program_text, place_text").gte("entry_date", today).lte("entry_date", last).order("entry_date").limit(5000),
-      supabase.from("ishanga_calendar_sync_log").select("at, by_name").eq("kind", "sync").order("at", { ascending: false }).limit(1),
-      supabase.from("ishanga_calendar_place_map").select("place_key, kind, city_id"),
-      supabase.from("request_ishangas").select("request_id, teacher_id, added_at").limit(10000),
       // The days earlier syncs took away from a request (clearedDays); unreadable means none.
       supabase.from("request_history").select("request_id, at, changes").eq("action", "Ishanga calendar changed").not("changes->days", "is", null).order("at", { ascending: false }).limit(1000),
     ]);
-    setIshRows(ri.error ? null : ((ri.data ?? []) as { request_id: string; teacher_id: string }[]));
-    setCleared(clearedDays(nt.error ? null : (nt.data as SyncNotice[] | null), ri.error ? null : ri.data));
-    const e = t.error ?? l.error ?? p.error ?? r.error ?? c.error ?? g.error;
-    setErr(e ? e.message : null);
-    setTeachers(((t.data ?? []) as Teacher[]).filter(onCalendar));
-    setLabels(((l.data ?? []) as { id: string; label: string; colour: string | null; kind: string | null; default_days: number | null; program_name: string | null; days: number | null; language: string | null }[]).map((x) => ({ id: x.id, name: x.label, colour: x.colour ?? "#E6E6E6", kind: x.kind ?? "c", days: x.default_days ?? 1, program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" })));
-    setPlans(((p.data ?? []) as Plan[]).filter((x) => endOf(x.start_date, x.end_date) >= today));
-    setReqs(((r.data ?? []) as unknown as Req[]).filter((x) => x.start_date && endOf(x.start_date, x.end_date) >= today));
-    setPlaces(((c.data ?? []) as { name: string }[]).map((x) => x.name));
-    setCityIds(new Map(((c.data ?? []) as { id: string; name: string }[]).map((x) => [x.name.trim().toLowerCase(), x.id])));
-    setCityNames(Object.fromEntries(((c.data ?? []) as { id: string; name: string; short_name?: string | null }[]).map((x) => [x.id, { name: x.name, short_name: x.short_name ?? null }])));
+    const w = d.raw;
+    setCd(d);
+    setIshRows(w.extras);
+    setCleared(clearedDays(nt.error ? null : (nt.data as SyncNotice[] | null), w.extras));
+    setErr(d.error ?? g.error?.message ?? null);
+    setTeachers((w.teachers as Teacher[]).filter(onCalendar));
+    setLabels(w.labels.map((x) => ({ id: x.id, name: x.label, colour: x.colour ?? "#E6E6E6", kind: x.kind ?? "c", days: x.default_days ?? 1, program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "" })));
+    setPlans((w.plans as Plan[]).filter((x) => x.start_date <= last && endOf(x.start_date, x.end_date) >= today));
+    setReqs((w.reqs as unknown as Req[]).filter((x) => x.start_date && x.start_date <= last && endOf(x.start_date, x.end_date) >= today));
+    setPlaces(w.cities.map((x) => x.name));
+    setCityIds(new Map(w.cities.map((x) => [x.name.trim().toLowerCase(), x.id])));
+    setCityNames(Object.fromEntries(w.cities.map((x) => [x.id, { name: x.name, short_name: x.short_name ?? null }])));
     setLog((g.data ?? []) as Log[]);
     // The sheet is optional: before the sync exists (or if it cannot be read) the calendar shows only the app's own items.
-    const rows = se.error ? [] : ((se.data ?? []) as ({ teacher_id: string; entry_date: string } & SheetCell)[]);
+    const rows = w.entries.filter((x) => x.entry_date >= today && x.entry_date <= last);
     setSheet(new Map(rows.map((x) => [`${x.teacher_id}|${x.entry_date}`, { program_text: x.program_text ?? "", place_text: x.place_text ?? "" }])));
     setCoveredTo(rows.reduce((m, x) => (x.entry_date > m ? x.entry_date : m), ""));
-    const ls = sl.error ? null : ((sl.data ?? []) as { at: string; by_name: string }[])[0] ?? null;
-    setLastSync(ls ? { ...ls, age: Math.floor((Date.now() - new Date(ls.at).getTime()) / 864e5) } : null);
+    setLastSync(w.sync ? { ...w.sync, age: Math.floor((Date.now() - new Date(w.sync.at).getTime()) / 864e5) } : null);
     setSyncLoaded(true);
-    setPlaceMap(sp.error ? {} : Object.fromEntries(((sp.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((x) => [x.place_key, { kind: x.kind, city_id: x.city_id }])));
-  }, [last, today]);
+    setPlaceMap(w.places);
+  }, [last, today, setCd]);
   useEffect(() => { load(); }, [load]);
   // Which programs are scheduled in the app: from the program list the request form keeps cached (the same key and read), so usually no new query.
   useEffect(() => {

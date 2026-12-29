@@ -15,6 +15,14 @@ export type CalendarData = {
   /** teachers: the Ishangas on the calendar, for the pickers. names: everyone, for showing. hatha: Hatha teachers only, who are no Ishangas. */
   teachers: CalTeacher[]; names: Map<string, string>; hatha: Set<string>; labels: (BlockLabel & { days: number })[]; volunteers: CalVolunteer[]; centres: string[];
   ctx: BlockCtx<BlockLabel & { days: number }>; blocks: Block[]; rows: Map<string, DayRow>; reqs: CalendarReq[]; travel: Map<string, TravelDay>; lastSync: string | null;
+  /** The rows as they were read, for the Ishanga calendar, so that page does not read the same lists a second time. */
+  raw: CalendarRaw;
+};
+export type RawLabel = { id: string; label: string; colour: string | null; kind: string | null; default_days: number | null; program_name: string | null; days: number | null; language: string | null; allow_volunteers?: boolean | null; travel_days?: number | null };
+export type CalendarRaw = {
+  teachers: CalTeacher[]; labels: RawLabel[]; plans: PlanRow[]; reqs: CalendarReq[]; cities: { id: string; name: string; short_name?: string | null }[]; entries: DayRow[]; places: PlaceMap;
+  /** null: the table could not be read. */
+  extras: { request_id: string; teacher_id: string; added_at: string }[] | null; sync: { at: string; by_name: string } | null;
 };
 /** Days read before and after the ones asked for, so a program that began earlier, and travel days beside a request, are whole. */
 const AROUND = 21;
@@ -42,29 +50,32 @@ export async function loadCalendarData(from: string, to: string): Promise<Calend
     supabase.from("cities").select("id, name, short_name").order("name").then(async (q) => (q.error ? await supabase.from("cities").select("id, name").order("name") : q)),
     entries("teacher_id, entry_date, program_text, place_text, edited_in_app, edited_by, edited_at, program_id, organisation").then(async (q) => q ?? (await entries("teacher_id, entry_date, program_text, place_text"))),
     supabase.from("ishanga_calendar_place_map").select("place_key, kind, city_id"),
-    supabase.from("request_ishangas").select("request_id, teacher_id").limit(10000),
-    supabase.from("ishanga_calendar_sync_log").select("at").eq("kind", "sync").order("at", { ascending: false }).limit(1),
+    supabase.from("request_ishangas").select("request_id, teacher_id, added_at").limit(10000),
+    supabase.from("ishanga_calendar_sync_log").select("at, by_name").eq("kind", "sync").order("at", { ascending: false }).limit(1),
     supabase.from("calendar_programs").select("id, label_id, title, start_date, end_date, place, organisation, status, request_id").lte("start_date", b).gte("end_date", a).limit(3000),
     supabase.from("calendar_program_volunteers").select("program_id, volunteer_id").limit(10000),
     supabase.from("volunteers").select("id, name, phone, active").order("name"),
   ]);
-  const labels = ((l.data ?? []) as { id: string; label: string; colour: string | null; kind: string | null; default_days: number | null; program_name: string | null; days: number | null; language: string | null; allow_volunteers?: boolean | null; travel_days?: number | null }[])
+  const rawLabels = (l.data ?? []) as RawLabel[];
+  const labels = rawLabels
     .map((y) => ({ id: y.id, name: y.label, colour: y.colour ?? NEUTRAL_CHIP, kind: y.kind ?? "c", days: y.default_days ?? 1, program: y.program_name ?? "", progDays: y.days ?? 0, language: y.language ?? "", allowVolunteers: !!y.allow_volunteers, travelDays: y.travel_days ?? TRAVEL_DAYS }));
   const cityRows = (c.data ?? []) as { id: string; name: string; short_name?: string | null }[];
   const cities: Record<string, CityName> = Object.fromEntries(cityRows.map((y) => [y.id, { name: y.name, short_name: y.short_name ?? null }]));
   const cityIds = new Map(cityRows.map((y) => [y.name.trim().toLowerCase(), y.id]));
   const places: PlaceMap = m.error ? {} : Object.fromEntries(((m.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((y) => [y.place_key, { kind: y.kind, city_id: y.city_id }]));
   const teachers = (t.data ?? []) as CalTeacher[], plans = (p.data ?? []) as unknown as PlanRow[], reqs = ((r.data ?? []) as unknown as CalendarReq[]).filter((y) => !!y.start_date);
-  const lastSync = s.error ? null : (((s.data ?? []) as { at: string }[])[0]?.at ?? null);
+  const sync = s.error ? null : (((s.data ?? []) as { at: string; by_name: string }[])[0] ?? null), lastSync = sync?.at ?? null;
+  const extraRows = x.error ? null : ((x.data ?? []) as NonNullable<CalendarRaw["extras"]>);
   const rowList = lastSync ? e ?? [] : (e ?? []).filter((y) => y.edited_in_app);   // before the first sync there is no sheet to show
   const rows = new Map(rowList.map((y) => [`${y.teacher_id}|${y.entry_date}`, y]));
-  const extras = extrasByRequest(x.error ? null : ((x.data ?? []) as { request_id: string; teacher_id: string }[]), new Map(reqs.map((y) => [y.id, y.teacher_id])));
+  const extras = extrasByRequest(extraRows, new Map(reqs.map((y) => [y.id, y.teacher_id])));
   const ctx = { labels, places, cities, cityIds }, reqLabel = (y: CalendarReq) => labelForRequest(y, labels);
   const err = t.error ?? l.error ?? p.error ?? r.error ?? c.error;
   return {
     ready: !pr.error && !pv.error && !vo.error, error: err ? err.message : null,
     teachers: teachers.filter(onCalendar), names: new Map(teachers.map((y) => [y.id, y.name])),
     hatha: new Set(teachers.filter((y) => !y.full_time && y.capabilities.length > 0 && y.capabilities.every((k) => k.toLowerCase() === "hatha teacher")).map((y) => y.id)), labels, volunteers: vo.error ? [] : ((vo.data ?? []) as CalVolunteer[]), centres: cityRows.map((y) => y.name), ctx, rows, reqs, lastSync,
+    raw: { teachers, labels: rawLabels, plans, reqs, cities: cityRows, entries: e ?? [], places, extras: extraRows, sync },
     blocks: buildBlocks({ ...ctx, plans, rows: rowList, reqs, reqLabel, active: ACTIVE_STATUSES, extras, programs: pr.error ? [] : ((pr.data ?? []) as ProgramRow[]), volunteers: pv.error ? [] : ((pv.data ?? []) as { program_id: string; volunteer_id: string }[]) }),
     travel: travelMap({ runs: planRuns({ plans, sheet: rows, labels, places, cityIds }), reqs, reqLabel, extras }),
   };
