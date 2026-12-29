@@ -377,7 +377,7 @@
 .sch .wsl label{display:flex;align-items:center;gap:8px;min-height:34px;margin:0;font-weight:400;font-size:14px;cursor:pointer}
 /* Mandala Home: five tiles, then the list (a third) beside the chosen program (two thirds) */
 .sch .wmk{padding:8px;margin-bottom:12px}
-.sch .wmk .ovst.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+.sch .wmk .ovst{grid-template-columns:repeat(4,minmax(0,1fr))}
 .sch.sch .wmk .ovs.on,.sch.sch .wmi.on{background:color-mix(in srgb,var(--ac) 10%,var(--card));color:var(--ink)}
 .sch .wmk .ovs.zero:not(.on) .ovl{color:var(--mut)}
 .sch .wmg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;align-items:start}
@@ -417,7 +417,7 @@
 .sch .wmof{display:flex;justify-content:space-between;align-items:center}
 @media(max-width:719px){
   .sch .wmk{padding:4px}
-  .sch .wmk .ovst.five{gap:2px}
+  .sch .wmk .ovst{gap:2px}
   .sch .wmk .ovs{flex-direction:column;align-items:center;gap:0;padding:6px 2px;text-align:center}
   .sch .wmk .ovl{font-size:11px;line-height:1.2}
   .sch .wmk .ovl::before{display:none}

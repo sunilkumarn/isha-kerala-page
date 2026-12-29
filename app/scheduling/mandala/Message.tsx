@@ -51,6 +51,7 @@ export default function Message({ program: p, group: g, template, days, recipien
       <section className="wms">
         <div className="wmhd"><h3>Welcome message</h3>
           {g.welcome_sent_at && <span className="sub">Sent on {longDate(todayIst(Date.parse(g.welcome_sent_at)))} <button type="button" className="wgb" disabled={busy} onClick={() => onSent(null)}>Undo</button></span>}</div>
+        <div className="sub">Send this message with the contacts file below. The coordinator creates the WhatsApp group and adds everyone from the file.</div>
         <div className="wmhd">
           <span>{to ? <>To: <b>{to.name}</b>{to.role.startsWith("Meditators") ? "" : ` (${to.role})`} · {showPhone(to.phone) || "no phone"}</> : "This centre has no coordinators yet. They are added in Settings, Centres."}</span>
           {rest.length > 0 && <button type="button" className="wgb" aria-expanded={others} onClick={() => setOthers(!others)}>Other contacts</button>}

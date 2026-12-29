@@ -81,7 +81,7 @@ export default function MandalaHomePage() {
     <>
       <div className="pghd"><h1>Mandala Home</h1></div>
       <div className="card ovc cmk wmk">
-        <div className="ovst five">
+        <div className="ovst">
           {MANDALA_TASKS.map(([k, label], i) => (
             <button key={k} type="button" aria-pressed={task === k} className={`ovs s${(i + 1) % 5}${lists[k].length ? "" : " zero"}${task === k ? " on" : ""}`} onClick={() => pick(k)}>
               <span className="ovn">{d ? lists[k].length : "–"}</span><span className="ovl">{label}</span>
