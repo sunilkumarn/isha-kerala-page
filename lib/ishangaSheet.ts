@@ -228,6 +228,19 @@ export function suggestCentre(place: string, centres: { id: string; name: string
   return best <= limit && ids.length === 1 ? ids[0] : null;
 }
 
+/** The matched places, and every centre by its own name (with or without its bracketed part) or short name: a sheet place written exactly like a
+ *  centre is that centre without being matched on the sync screen. What is matched there always wins. A name two centres share is left out. */
+export function withCentres(places: PlaceMap, centres: { id: string; name: string; short_name?: string | null }[]): PlaceMap {
+  const own = new Map<string, Set<string>>();
+  for (const c of centres) for (const n of [c.name, c.name.replace(/\(.*?\)/g, ""), c.short_name ?? ""]) {
+    const k = placeKey(n);
+    if (k) own.set(k, (own.get(k) ?? new Set<string>()).add(c.id));
+  }
+  const out: PlaceMap = {};
+  for (const [k, ids] of own) if (ids.size === 1) out[k] = { kind: "centre", city_id: [...ids][0] };
+  return { ...out, ...places };
+}
+
 // ---------- Allotting suggestions ----------
 
 export type SheetState = { kind: "here" | "blank" | "other" | "none"; note?: string };

@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  withCentres,
   colLetters, colNumber, detectHeaderRows, describeChange, diffEntries, distinctPlaces, fingerprint, fingerprintChanges,
   calendarCells, calendarMarks, clearedDays, plannedBefore, cardRequests, matchMark, requestMatches, coverage, coverOf, mainIshanga, confirmWord, noFullCover, partialNote, addIshanga, preselectCrew, planRuns, extraSpans, extrasByRequest, requestDays, chipState, chipInk, chipCols, CHIP_COLS, CHIP_INK, contrastRatio, cellFilterKeys, CHIP_FILTERS, filterCounts, matchesAny, parseShow, historyChanges, historyDay, historyLine, historyMissing, historySummary, historyWords, historyRange, historyRow, clockTime, HISTORY_CAP, canSyncRoles, safeBack, CALENDAR_PATH, syncStatus, SYNC_STALE_DAYS, takeRunFlag, runGuard, sheetPrefill, planOverlaps, sheetRuns, appRuns, plannedFor, runFitsRequest, expectsRequest, CENTRE_ASKS, openCircles, plannedItems, cellView, centreRemark, noRequestMark, changeWords, compareDay, dateRuns, dayRange, changeGroups, entryWords, placeText, matchSheetLabel, NEUTRAL_CHIP, sheetChip, normName, parseEntries, pickGroup, PICK_ORDER, placeKey, readColumns, serialToIso, sheetState, suggestCentre, suggestTeacher,
 } from "../lib/ishangaSheet.ts";
@@ -139,6 +140,14 @@ test("suggestion ordering: at the centre, then blank, then busy; plan and sheet 
   assert.equal(here.kind, "here");
   assert.equal(blank.kind, "blank");
   assert.deepEqual(busy, { kind: "other", note: "Busy: IEP at IYC on 2 Jan (+1 more day)" });
+  // A place written like the centre's own name is that centre though it was never matched on the sync screen; what is matched there wins.
+  const cs = [{ id: "kz", name: "Kozhikode" }, { id: "an", name: "Angadipuram (Perinthalmanna)", short_name: "Angdp" }, { id: "a", name: "Twin" }, { id: "b", name: "twin" }];
+  const kz = [{ entry_date: "2027-02-03", program_text: "IEP/Eng 7days", place_text: "Kozhikode " }];
+  assert.equal(sheetState(["2027-02-03"], kz, "kz", {}, true).kind, "other");
+  assert.equal(sheetState(["2027-02-03"], kz, "kz", withCentres({}, cs), true).kind, "here");
+  assert.equal(sheetState(["2027-02-03"], kz, "an", withCentres({}, cs), true).kind, "other", "another centre is still busy");
+  assert.equal(sheetState(["2027-02-03"], kz, "kz", withCentres({ kozhikode: { kind: "not_a_centre", city_id: null } }, cs), true).kind, "other");
+  assert.deepEqual(Object.keys(withCentres({}, cs)).sort(), ["angadipuram", "angadipuramperinthalmanna", "angdp", "kozhikode"]);
   assert.equal(unmapped.kind, "none");
 
   const none = { kind: "none" };

@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { ACTIVE_STATUSES, isoAddDays, labelForRequest, onCalendar } from "@/lib/scheduling";
 import {
+  withCentres,
   NEUTRAL_CHIP, TRAVEL_DAYS, buildBlocks, extrasByRequest, planRuns, travelMap,
   type Block, type BlockCtx, type BlockLabel, type CityName, type DayRow, type PlaceMap, type PlanRow, type ProgramRow, type TravelDay,
 } from "@/lib/ishangaSheet";
@@ -70,7 +71,7 @@ export async function loadCalendarData(from: string, to: string): Promise<Calend
   const cityRows = (c.data ?? []) as { id: string; name: string; short_name?: string | null }[];
   const cities: Record<string, CityName> = Object.fromEntries(cityRows.map((y) => [y.id, { name: y.name, short_name: y.short_name ?? null }]));
   const cityIds = new Map(cityRows.map((y) => [y.name.trim().toLowerCase(), y.id]));
-  const places: PlaceMap = m.error ? {} : Object.fromEntries(((m.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((y) => [y.place_key, { kind: y.kind, city_id: y.city_id }]));
+  const places: PlaceMap = m.error ? {} : withCentres(Object.fromEntries(((m.data ?? []) as { place_key: string; kind: PlaceMap[string]["kind"]; city_id: string | null }[]).map((y) => [y.place_key, { kind: y.kind, city_id: y.city_id }])), cityRows);
   const teachers = (t.data ?? []) as CalTeacher[], plans = (p.data ?? []) as unknown as PlanRow[], reqs = ((r.data ?? []) as unknown as CalendarReq[]).filter((y) => !!y.start_date);
   const sync = s.error ? null : (((s.data ?? []) as { at: string; by_name: string }[])[0] ?? null), lastSync = sync?.at ?? null;
   const extraRows = x.error ? null : ((x.data ?? []) as NonNullable<CalendarRaw["extras"]>);

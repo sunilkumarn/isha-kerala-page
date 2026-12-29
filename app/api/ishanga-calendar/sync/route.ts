@@ -4,6 +4,7 @@ import { readTab, sheetClientEmail } from "@/lib/googleSheets";
 import { SHEET_ERROR, caller, canSync, todayIst } from "@/lib/ishangaServer";
 import { ACTIVE_STATUSES, isoAddDays, labelForRequest, onCalendar } from "@/lib/scheduling";
 import {
+  withCentres,
   TRAVEL_DAYS, centreRemark, changeWords, compareDay, dateRuns, diffEntries, entryWords, fingerprint, fingerprintChanges, historyChanges, historyMissing, historySummary, matchSheetLabel, NEUTRAL_CHIP, parseEntries, placeKey, placeText, plannedBefore, readColumns, sheetRuns, travelMap,
   type CityName, type Layout, type PlaceKind, type PlaceMap, type SheetEntry, type ShowCtx, type StoredEntry,
 } from "@/lib/ishangaSheet";
@@ -47,7 +48,7 @@ export async function POST(req: Request) {
     db.from("cities").select("id, name, short_name").then(async (x) => (x.error ? await db.from("cities").select("id, name") : x)),
   ]);
   const labels = ((pl.data ?? []) as { label: string; colour: string | null; kind: string | null; program_name: string | null; days: number | null; language: string | null; travel_days?: number | null }[]).map((x) => ({ name: x.label, colour: x.colour ?? NEUTRAL_CHIP, kind: x.kind ?? "c", program: x.program_name ?? "", progDays: x.days ?? 0, language: x.language ?? "", travelDays: x.travel_days ?? TRAVEL_DAYS }));
-  const placeObj: PlaceMap = Object.fromEntries(Array.from(places, ([k, v]) => [k, { kind: v.kind, city_id: v.city_id }]));
+  const placeObj: PlaceMap = withCentres(Object.fromEntries(Array.from(places, ([k, v]) => [k, { kind: v.kind, city_id: v.city_id }])), (cq.data ?? []) as { id: string; name: string; short_name?: string | null }[]);
   const cities: Record<string, CityName> = Object.fromEntries(((cq.data ?? []) as { id: string; name: string; short_name?: string | null }[]).map((x) => [x.id, { name: x.name, short_name: x.short_name ?? null }]));
   const ctx: ShowCtx = { labels, places: placeObj, cities };
 
@@ -81,7 +82,7 @@ export async function POST(req: Request) {
   }
   const diff = diffEntries(stored, entries, dates, ids);
   // Places not mapped yet: shown as the sheet's own text (placeText gives the raw text for an unmapped place).
-  const unmatched = Array.from(new Map(entries.filter((e) => e.place_text && !places.has(placeKey(e.place_text))).map((e) => [placeKey(e.place_text), e.place_text])).values()).sort();
+  const unmatched = Array.from(new Map(entries.filter((e) => e.place_text && !placeObj[placeKey(e.place_text)]).map((e) => [placeKey(e.place_text), e.place_text])).values()).sort();
 
   // 4) Requests already assigned to these Ishangas on the changed dates (programs the app schedules itself are left out).
   //    A request is notified only when the new sheet entry no longer fits it, by the same rule the calendar marks days with:
